@@ -192,12 +192,17 @@ export function useRepositorySelection(
     navigation: {
       selected: isSplit && selection !== 'loading' ? selection : undefined,
       beside,
+      canView: model.canView,
       onShow: (next) => {
         if (!isSplit) {
           setPressed(next);
         } else {
           // A list opened by its name stands beside its first entry.
-          select(!next.show && next.list ? { ...firstOfList(model, next.list), ...next } : next);
+          select(
+            !next.show && next.list && model.canView
+              ? { ...firstOfList(model, next.list), ...next }
+              : next,
+          );
         }
       },
     },

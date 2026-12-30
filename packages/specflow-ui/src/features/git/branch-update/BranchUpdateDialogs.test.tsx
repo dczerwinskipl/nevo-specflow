@@ -42,7 +42,7 @@ function statusIcons(preview: Partial<BranchUpdatePreview>, stale = false, willC
         willConflict={willConflict}
         pending={false}
         outdated={stale ? 'changed' : undefined}
-        blockers={<BlockerLines held={value} integration="main" actions={actions} />}
+        blockers={<BlockerLines held={value} actions={actions} />}
         onCancel={() => undefined}
         onConfirm={() => undefined}
         onRefresh={() => undefined}
@@ -365,7 +365,7 @@ describe('what holds the update, line by line', () => {
   const lines = (blockers: BranchUpdatePreview['blockers']) =>
     render(
       <LocalizationProvider instance={createSpecFlowI18n('en')}>
-        <BlockerLines held={{ blockers }} integration="origin/main" actions={actions} />
+        <BlockerLines held={previewOf({ blockers })} actions={actions} />
       </LocalizationProvider>,
     );
 
@@ -373,7 +373,7 @@ describe('what holds the update, line by line', () => {
     lines([
       { ...blocker, kind: 'spec-records-changed', paths: ['specs/nevo-6-calendar/state.json'] },
     ]);
-    expect(screen.getByText(/origin\/main/)).toBeTruthy();
+    expect(screen.getByText(/changed in main\. Merge with Git\./)).toBeTruthy();
     const files = screen.getByRole('button', { name: 'Show files' });
     expect(files.getAttribute('aria-expanded')).toBe('false');
 

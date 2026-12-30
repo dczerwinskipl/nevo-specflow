@@ -78,7 +78,7 @@ export function MergeFileList({
 
     return {
       selected: isChosen(selected, to),
-      onOpen: () => onShow({ ...to, list }, { query }),
+      onOpen: model.canView ? () => onShow({ ...to, list }, { query }) : undefined,
     };
   };
 

@@ -111,7 +111,7 @@ export function useRepositoryPage(
         waiting: read.waiting,
         isOld: read.isOld,
       },
-      upstream.preview?.blockers,
+      upstream,
     ),
     after: usePageNews(model, read, remote, update),
     remote,

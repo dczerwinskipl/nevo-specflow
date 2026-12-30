@@ -10,8 +10,12 @@ import { commitTime } from '../times';
 
 export interface RowEntry {
   readonly selected: boolean;
-  readonly onOpen: () => void;
+  /** Absent for somebody who may not see the changes. */
+  readonly onOpen: (() => void) | undefined;
 }
+
+const ROW =
+  'flex min-h-7 min-w-0 items-center gap-2 py-1 text-left text-body-sm text-content-primary pointer-coarse:min-h-11 pointer-coarse:text-body-md';
 
 /** One thing of a list: the whole row opens its changes. */
 export function Row({
@@ -25,12 +29,17 @@ export function Row({
   /** Tells rows of one name apart, when the focus returns to a list that was mounted again. */
   readonly 'data-focus-key'?: string;
 }) {
-  return (
+  return !onOpen ? (
+    <div className={ROW} {...marker}>
+      {children}
+    </div>
+  ) : (
     <button
       type="button"
       aria-current={selected || undefined}
       className={cn(
-        '-mx-2 flex min-h-7 w-[calc(100%+1rem)] min-w-0 cursor-pointer items-center gap-2 rounded-control-inline px-2 py-1 text-left text-body-sm text-content-primary focus-visible:outline-2 focus-visible:outline-focus-ring pointer-coarse:min-h-11 pointer-coarse:text-body-md',
+        ROW,
+        '-mx-2 w-[calc(100%+1rem)] cursor-pointer rounded-control-inline px-2 focus-visible:outline-2 focus-visible:outline-focus-ring',
         selected ? 'bg-surface-selected' : 'hover:bg-surface-hover',
       )}
       onClick={onOpen}

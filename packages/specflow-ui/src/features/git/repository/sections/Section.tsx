@@ -17,6 +17,8 @@ export interface SectionAction {
   readonly label: string;
   readonly state: ActionState;
   readonly onPress: () => void;
+  /** After the reason it waits for. */
+  readonly wayOut?: ReactNode;
   /** To find the button again after its dialog. */
   readonly marker?: 'data-create-pull-request';
 }
@@ -160,7 +162,9 @@ export function Section({
         </div>
         {reason ? (
           <div id={reasonId}>
-            <Note>{say(reason)}</Note>
+            <Note>
+              {say(reason)} {action?.wayOut}
+            </Note>
           </div>
         ) : null}
         {lead}

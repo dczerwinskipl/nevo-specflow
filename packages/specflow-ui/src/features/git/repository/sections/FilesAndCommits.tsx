@@ -13,6 +13,7 @@ import type { RepositoryPageState } from '../page/useRepositoryPage';
 import { entryOf, type PageNavigation } from './navigation';
 import { CommitRow, FileRow, LabelRow, More, Said } from './Row';
 import { Note, Section, type SectionAction } from './Section';
+import { WayOutLink } from './WayOutLink';
 
 export interface SectionProps {
   readonly page: RepositoryPageState;
@@ -22,13 +23,20 @@ export interface SectionProps {
 }
 
 const actionOf = (
-  { actions, run }: RepositoryPageState,
+  page: RepositoryPageState,
   id: ActionId,
   label: string,
 ): SectionAction | undefined => {
-  const state = actions.states[id];
+  const state = page.actions.states[id];
 
-  return state && { label, state, onPress: run[id] };
+  return (
+    state && {
+      label,
+      state,
+      onPress: page.run[id],
+      wayOut: state.kind === 'held' ? <WayOutLink to={state.wayOut} page={page} /> : undefined,
+    }
+  );
 };
 
 /** Why the last push or pull did nothing: what it is about stands under it. */
@@ -98,7 +106,7 @@ function CommitRows({
           {t('git.page.showAll', { count: total })}
         </More>
       ) : null}
-      {total > 1 && first.length > 0 ? (
+      {total > 1 && first.length > 0 && navigation.canView ? (
         <LabelRow
           icon={productIcons.changes}
           label={t('git.page.allChanges')}
@@ -165,7 +173,7 @@ export function Unpushed({ page, navigation, shown }: SectionProps) {
 export function OnRemote({ page, navigation, shown }: SectionProps) {
   const { t } = useTranslation();
   const { model, after, remote, upstream } = page;
-  const { origin, unpushed } = model;
+  const { origin, notPublished } = model;
   if (origin.total === 0 || after.outdated.has('origin')) {
     return null;
   }
@@ -182,8 +190,8 @@ export function OnRemote({ page, navigation, shown }: SectionProps) {
       )}
       lead={
         <>
-          {upstream.isDiverged && unpushed.total > 0 ? (
-            <Note>{t('git.page.origin.merges', { count: unpushed.total })}</Note>
+          {upstream.isDiverged ? (
+            <Note>{t('git.page.origin.merges', { count: notPublished })}</Note>
           ) : null}
           <Failed notice={remote?.pullNotice} />
           {upstream.failure ? <GitNotice tone="danger" text={upstream.failure} /> : null}
@@ -266,7 +274,11 @@ export function Incoming({ page, navigation, shown }: SectionProps) {
               file={{ path, status: 'M' }}
               // It opens all the changes at that file, so their row is the marked one.
               selected={false}
-              onOpen={() => navigation.onShow({ show: 'incoming', file: path })}
+              onOpen={
+                navigation.canView
+                  ? () => navigation.onShow({ show: 'incoming', file: path })
+                  : undefined
+              }
             />
           ))}
         </div>
@@ -281,11 +293,13 @@ export function Incoming({ page, navigation, shown }: SectionProps) {
             selected={navigation.beside === 'incoming'}
             onOpen={() => navigation.onShow({ list: 'incoming' })}
           />
-          <LabelRow
-            icon={productIcons.changes}
-            label={t('git.page.allChanges')}
-            {...entryOf(navigation, { show: 'incoming' })}
-          />
+          {navigation.canView ? (
+            <LabelRow
+              icon={productIcons.changes}
+              label={t('git.page.allChanges')}
+              {...entryOf(navigation, { show: 'incoming' })}
+            />
+          ) : null}
         </div>
       ) : (
         <CommitRows commits={incoming} list="incoming" shown={shown} navigation={navigation} />

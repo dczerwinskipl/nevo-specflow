@@ -297,6 +297,9 @@ function endedElsewhere(
     : state;
 }
 
+const NO_REMOTE_RIGHTS = { fetch: false, push: false, pull: false, pullIntegration: false };
+const NO_HOST_RIGHTS = { push: false, merge: false };
+
 export const pageStates = {
   owner: () =>
     stateOf({
@@ -439,13 +442,25 @@ export const pageStates = {
   'read-only': () =>
     stateOf({
       ...everything,
+      git: { ...dirty, canCommit: false },
       remote: remoteOf({
         unpushed: latest,
-        can: { fetch: false, push: false, pull: false, pullIntegration: false },
+        can: NO_REMOTE_RIGHTS,
       }),
       status: statusOf(previewOf({ ahead: 149, behind: 3 }), false),
-      requests: { ...without(), can: { push: false, merge: false } },
+      requests: { ...without(), can: NO_HOST_RIGHTS },
     }),
+  /** May see the Specification, and nothing of its repository. */
+  viewer: () => {
+    const state = stateOf({ ...everything, requests: { ...without(), can: NO_HOST_RIGHTS } });
+
+    return {
+      ...state,
+      git: { ...state.git!, canCommit: false },
+      remote: remoteOf({ unpushed: latest, can: NO_REMOTE_RIGHTS }),
+      status: { ...state.status!, canUpdate: false, canCompare: false },
+    };
+  },
   'git-operation': () =>
     stateOf({
       ...everything,
@@ -499,12 +514,13 @@ export const pageStates = {
 
     return {
       ...state,
+      git: { ...state.git!, canCommit: false },
       remote: remoteOf({
-        can: { fetch: false, push: false, pull: false, pullIntegration: false },
+        can: NO_REMOTE_RIGHTS,
         blockers: [OPEN_UPDATE],
       }),
       status: { ...state.status!, canUpdate: false },
-      requests: { ...open({ headline: 'conflict' }), can: { push: false, merge: false } },
+      requests: { ...open({ headline: 'conflict' }), can: NO_HOST_RIGHTS },
     };
   },
   'scale-conflict': () => {

@@ -1,24 +1,45 @@
-import type { BranchUpdateBlocker, SpecChangeRequests } from '@nevo/specflow-contracts/specs';
+import type {
+  BranchUpdateBlocker,
+  BranchUpdatePreview,
+  SpecChangeRequests,
+} from '@nevo/specflow-contracts/specs';
 import { message, type Message } from '../../../../i18n/message';
 import { blockerText } from '../../branch-update/blockerText';
 import { targetName } from '../../branch-update/source';
 import { gitOperationHolding, gitOperationKey } from '../../read-model';
-import { openPullOf, type GitOn, type RepositoryModel, type RepositoryReads } from './model';
+import { openPullOf, type RepositoryModel, type RepositoryReads } from './model';
 
 /** What the page can change. Everything that only shows something is a link or a row. */
 export const ACTIONS = ['commit', 'push', 'pull', 'update', 'create'] as const;
 export type ActionId = (typeof ACTIONS)[number];
 
+/** Where the thing is that a reason names; `compare`: the comparison that failed, once again. */
+export type WayOut =
+  | { readonly kind: 'session'; readonly sessionId: string }
+  | { readonly kind: 'documents' }
+  | { readonly kind: 'compare' };
+
 export type ActionState =
   | { readonly kind: 'ready' }
   /** `reason` is absent where the page says it once for all its actions (`PageCause`). */
-  | { readonly kind: 'held'; readonly reason?: Message | undefined }
+  | {
+      readonly kind: 'held';
+      readonly reason?: Message | undefined;
+      readonly wayOut?: WayOut | undefined;
+    }
   /** In place of the button while its operation runs. */
   | { readonly kind: 'running'; readonly label: Message };
 
 export interface PageCause {
   readonly kind: PageCauseKind;
   readonly text: Message;
+  readonly wayOut?: WayOut | undefined;
+}
+
+/** What is known of a merge with the branch of the same name on the remote. */
+export interface Upstream {
+  readonly preview: BranchUpdatePreview | undefined;
+  readonly isFailed: boolean;
 }
 
 /** The operations of this page, and what it waits for after them. */
@@ -42,12 +63,35 @@ export interface PageActions {
  */
 const PAGE_CAUSES = ['access', 'operation', 'specflow', 'agent', 'agent-unknown'] as const;
 type PageCauseKind = (typeof PAGE_CAUSES)[number];
-type Hold = { readonly page: PageCauseKind } | { readonly reason: Message };
+type Hold =
+  | { readonly page: PageCauseKind }
+  | { readonly reason: Message; readonly wayOut?: WayOut | undefined }
+  /** A read that is on its way. */
+  | 'waits';
 
 const page = (kind: PageCauseKind): Hold => ({ page: kind });
-const because = (key: Message['key'], values?: Message['values']): Hold => ({
+const isOnPage = (hold: Hold | undefined): hold is { readonly page: PageCauseKind } =>
+  typeof hold === 'object' && 'page' in hold;
+const because = (key: Message['key'], values?: Message['values'], wayOut?: WayOut): Hold => ({
   reason: message(key, values),
+  wayOut,
 });
+
+const DOCUMENTS: WayOut = { kind: 'documents' };
+
+/** The Session of the agent that holds the checkout, where a read names it. */
+function sessionOf({ remote, status }: RepositoryReads): WayOut | undefined {
+  const blockers = [
+    ...(status?.kind === 'preview' ? status.preview.blockers : []),
+    ...(remote?.remote ? remote.blockers : []),
+  ];
+  const holder = blockers
+    .filter(({ kind }) => kind === 'agent-turn')
+    .map((blocker) => blocker.holder)
+    .find((one) => one?.kind === 'external');
+
+  return holder?.kind === 'external' ? { kind: 'session', sessionId: holder.ownerId } : undefined;
+}
 
 const isAgentUnknown = ({ holder }: Pick<BranchUpdateBlocker, 'holder'>) =>
   holder?.kind === 'external' && holder.phase === 'unknown';
@@ -112,7 +156,12 @@ const INCOMPLETE = {
   'status-unreadable': 'git.page.commitHeld.status-unreadable',
 } as const;
 
-function commitHold(git: GitOn | undefined): Hold | undefined {
+function commitHold(reads: RepositoryReads): Hold | undefined {
+  const { git } = reads;
+  if (git?.canCommit === false) {
+    return because('git.page.noRight.commit');
+  }
+
   const wait = git?.waits.commit;
   switch (wait) {
     case 'git-operation-in-progress':
@@ -132,7 +181,15 @@ function commitHold(git: GitOn | undefined): Hold | undefined {
   // The owner's commit is what ends the other two.
   return wait === undefined || wait === 'uncommitted-files' || wait === 'attempt-commit-failed'
     ? undefined
-    : because(`git.page.commitHeld.${wait}`);
+    : because(
+        `git.page.commitHeld.${wait}`,
+        undefined,
+        wait === 'document-commit-failed'
+          ? DOCUMENTS
+          : wait === 'held-suspension'
+            ? sessionOf(reads)
+            : undefined,
+      );
 }
 
 const pullFirst = ({ remote, origin }: RepositoryModel): Hold =>
@@ -176,7 +233,7 @@ function pushHold(model: RepositoryModel, { remote }: RepositoryReads): Hold | u
 function pullHold(
   model: RepositoryModel,
   { remote }: RepositoryReads,
-  upstream: readonly BranchUpdateBlocker[],
+  upstream: Upstream,
 ): Hold | undefined {
   if (!remote?.remote) {
     return undefined;
@@ -191,14 +248,19 @@ function pullHold(
   return (
     remote.blockers.map((blocker) => pageHold(blocker)).find((hold) => hold !== undefined) ??
     // Only a merge of both sides has reasons of its own: another commit of the branch.
-    (isDiverged ? updateBlockerHold(upstream, model) : undefined)
+    (!isDiverged
+      ? undefined
+      : upstream.preview
+        ? updateBlockerHold(upstream.preview, model)
+        : upstream.isFailed
+          ? because('git.page.upstreamUnread', { remote: model.remote ?? '' }, { kind: 'compare' })
+          : 'waits')
   );
 }
 
-function updateBlockerHold(
-  blockers: readonly BranchUpdateBlocker[],
-  model: RepositoryModel,
-): Hold | undefined {
+/** `preview`: of this merge, whichever its source is. */
+function updateBlockerHold(preview: BranchUpdatePreview, model: RepositoryModel): Hold | undefined {
+  const { blockers } = preview;
   const hold = blockers.map((blocker) => pageHold(blocker)).find((one) => one !== undefined);
   const [blocker] = blockers;
   if (hold || !blocker) {
@@ -217,10 +279,7 @@ function updateBlockerHold(
     return because('git.page.commitFirst', { files: message('git.page.files', { count }) });
   }
 
-  const text = blockerText(blocker, {
-    integration: model.targetRef ?? '',
-    mergedUnknown: model.preview?.mergedUnknown === true,
-  });
+  const text = blockerText(blocker, preview);
 
   return text
     ? {
@@ -228,6 +287,7 @@ function updateBlockerHold(
           text.length === 1
             ? text[0]!
             : message('git.page.sentences', { first: text[0]!, second: text[1]! }),
+        wayOut: blocker.kind === 'document-commits-failed' ? DOCUMENTS : undefined,
       }
     : because('git.page.sentences', { first: blocker.summary, second: blocker.remedy });
 }
@@ -235,7 +295,7 @@ function updateBlockerHold(
 function updateHold(model: RepositoryModel, { status }: RepositoryReads): Hold | undefined {
   return status?.canUpdate === false
     ? because('git.page.noRight.update')
-    : updateBlockerHold(model.preview?.blockers ?? [], model);
+    : model.preview && updateBlockerHold(model.preview, model);
 }
 
 function createHold(model: RepositoryModel, { requests }: RepositoryReads): Hold | undefined {
@@ -262,8 +322,9 @@ function createHold(model: RepositoryModel, { requests }: RepositoryReads): Hold
 }
 
 /** Nobody but the project's owner can change that: no action of the page is allowed. */
-function isReadOnly({ remote, status, requests }: RepositoryReads): boolean {
+function isReadOnly({ git, remote, status, requests }: RepositoryReads): boolean {
   return (
+    git?.canCommit !== true &&
     status?.canUpdate === false &&
     (!remote?.remote || (!remote.can.push && !remote.can.pull)) &&
     (requests?.status !== 'available' || !requests.can.push)
@@ -347,7 +408,7 @@ export function pageActions(
   reads: RepositoryReads,
   { running, waiting, isOld }: PageProgress = {},
   /** What holds a merge with the branch of the same name on the remote. */
-  upstream: readonly BranchUpdateBlocker[] = [],
+  upstream: Upstream = { preview: undefined, isFailed: false },
 ): PageActions {
   const shown = shownActions(model, reads);
   if (isReadOnly(reads)) {
@@ -358,7 +419,7 @@ export function pageActions(
   }
 
   const holds: Record<ActionId, () => Hold | undefined> = {
-    commit: () => commitHold(reads.git),
+    commit: () => commitHold(reads),
     push: () => pushHold(model, reads),
     pull: () => pullHold(model, reads, upstream),
     update: () => updateHold(model, reads),
@@ -373,14 +434,14 @@ export function pageActions(
   const onPage = shown.filter((id) => {
     const hold = held.get(id);
 
-    return hold !== undefined && 'page' in hold;
+    return isOnPage(hold);
   });
   // Each read has its own moment: one of before can still name a merge in Git that was SpecFlow's.
   const isOwn = reads.git?.operation?.startedBy === 'specflow';
   const kinds = new Set(
     onPage.map((id) => {
       const hold = held.get(id);
-      const cause = hold && 'page' in hold ? hold.page : undefined;
+      const cause = isOnPage(hold) ? hold.page : undefined;
 
       return cause === 'operation' && isOwn ? 'specflow' : cause;
     }),
@@ -391,8 +452,8 @@ export function pageActions(
     const hold = held.get(id);
     if (running === id) {
       states[id] = { kind: 'running', label: message(`git.page.running.${id}`) };
-    } else if (hold && 'reason' in hold) {
-      states[id] = { kind: 'held', reason: hold.reason };
+    } else if (hold && hold !== 'waits' && 'reason' in hold) {
+      states[id] = { kind: 'held', reason: hold.reason, wayOut: hold.wayOut };
     } else if (hold) {
       states[id] = { kind: 'held' };
     } else if (running === 'push' || running === 'pull') {
@@ -411,8 +472,14 @@ export function pageActions(
     }
   }
 
+  const wayOut = kind === 'agent' || kind === 'agent-unknown' ? sessionOf(reads) : undefined;
+
   return {
-    cause: kind && { kind, text: causeText(kind, onPage, reads, running === 'update') },
+    cause: kind && {
+      kind,
+      text: causeText(kind, onPage, reads, running === 'update'),
+      ...(wayOut ? { wayOut } : {}),
+    },
     states,
   };
 }

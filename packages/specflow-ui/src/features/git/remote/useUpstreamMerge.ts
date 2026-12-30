@@ -38,7 +38,9 @@ export interface UpstreamMerge {
   readonly stage: string | undefined;
   readonly outdated: 'changed' | 'unread' | undefined;
   readonly isReading: boolean;
-  /** Why the merge did not start, or that the two could not be compared. */
+  /** The two could not be compared: nobody knows what holds their merge. */
+  readonly isFailed: boolean;
+  /** Why the merge did not start. */
   readonly failure: string | undefined;
   /** Opens the confirmation. */
   readonly ask: () => void;
@@ -84,9 +86,8 @@ export function useUpstreamMerge(specId: string): UpstreamMerge {
     stage,
     outdated,
     isReading: awaited !== undefined && !outdated,
-    failure: !isDiverged
-      ? undefined
-      : (failure ?? (upstream.isError ? t('git.branchUpdate.requestFailed') : undefined)),
+    isFailed: isDiverged && upstream.isError && !upstream.isFetching,
+    failure: isDiverged ? failure : undefined,
     ask: () => {
       setUpdateId(newId());
       setStale(false);

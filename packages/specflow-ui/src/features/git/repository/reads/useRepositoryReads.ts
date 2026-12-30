@@ -56,7 +56,7 @@ export function useRepositoryReads(specId: string): PageReads {
   const preview = status.data?.kind === 'preview' ? status.data.preview : undefined;
   const { behind = 0, ahead = 0 } = preview?.relation ?? {};
   const comparison = useBranchComparison(specId, {
-    head: preview?.relation ? preview.head : undefined,
+    head: preview?.relation && status.data?.canCompare !== false ? preview.head : undefined,
     tip: preview?.integration?.commit,
   });
   const isMerging =

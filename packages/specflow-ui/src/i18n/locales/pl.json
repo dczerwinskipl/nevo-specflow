@@ -5913,8 +5913,8 @@
         "attempt-records-unreadable": "Nie można odczytać zapisu pracy agenta. Napraw go albo usuń z lokalnego stanu projektu.",
         "branch-protected": "SpecFlow nie robi commitów na {{branch}}. Zaktualizuj branch w Gicie albo zmień git.commits.",
         "push-target-differs": "Push trafiłby do innego repozytorium. Sprawdź git remote -v.",
-        "spec-records-changed": "Na {{integration}} zmieniły się zapisy tej specyfikacji. Cofnij tam te zmiany albo zmerguj branche w Gicie.",
-        "spec-records-unknown": "Na {{integration}} zmieniły się zapisy tej specyfikacji, być może przez jej merge. Zrób fetch, żeby to sprawdzić, albo zmerguj branche w Gicie."
+        "spec-records-changed": "W {{integration}} zmieniły się pliki SpecFlow tej specyfikacji. Zrób merge w Gicie.",
+        "spec-records-unknown": "W {{integration}} zmieniły się pliki SpecFlow tej specyfikacji, być może przez jej merge. Zrób fetch, żeby to sprawdzić, albo zrób merge w Gicie."
       },
       "blockerUncommitted_one": "{{count}} niezacommitowany plik. Najpierw zrób commit lub stash.",
       "blockerUncommitted_few": "{{count}} niezacommitowane pliki. Najpierw zrób commit lub stash.",
@@ -6191,9 +6191,6 @@
       "goneDescription": "Wybierz inny plik lub commit."
     },
     "remote": {
-      "fact": "Remote",
-      "compared": "Względem {{ref}} · fetch {{time}}",
-      "comparedOnly": "Względem {{ref}}",
       "fetch": "Fetch",
       "fetching": "Trwa fetch z {{remote}}…",
       "fetchFailed": {
@@ -6210,12 +6207,11 @@
       "localOwnCommits": "Lokalny {{branch}} ma commity, których nie ma na {{remote}}.",
       "inSync": "Zgodny z {{remote}}",
       "toPush": "Niewypchnięte commity",
-      "toPushBoth": "{{code}} z kodem, {{records}} z zapisami",
+      "toPushBoth": "{{code}} z kodem, {{records}} z plikami SpecFlow",
       "toPushCode": "{{count}} z kodem",
-      "toPushRecords": "{{count}} z zapisami",
+      "toPushRecords": "{{count}} z plikami SpecFlow",
       "remoteOlder": "Branch na {{remote}} jest w tyle.",
       "push": "Push",
-      "pushing": "Trwa push…",
       "toPull": "Nowe commity na remote",
       "toPullCount_one": "{{count}} nowy commit na {{remote}}",
       "toPullCount_few": "{{count}} nowe commity na {{remote}}",
@@ -6260,12 +6256,6 @@
       "pullDirty": "Są niezacommitowane zmiany. Zrób commit albo je cofnij.",
       "pullLocalDirty": "Lokalny {{branch}} ma niezacommitowane zmiany. Zrób commit albo je cofnij.",
       "pullBusy": "Na branchu trwa praca. Zrób pull, gdy się skończy.",
-      "divergedTitle": "Branch rozszedł się z {{remote}}",
-      "divergedCounts": "{{incoming}}, {{outgoing}} tylko tutaj",
-      "onlyOnRemote_one": "{{count}} commit tylko na {{remote}}",
-      "onlyOnRemote_few": "{{count}} commity tylko na {{remote}}",
-      "onlyOnRemote_many": "{{count}} commitów tylko na {{remote}}",
-      "onlyOnRemote_other": "{{count}} commita tylko na {{remote}}",
       "pullAndMerge": "Pull i merge",
       "pullAndMergeTitle": "Zrobić pull i merge?",
       "commitsFrom_one": "{{count}} commit z {{remote}}",
@@ -6274,9 +6264,7 @@
       "commitsFrom_other": "{{count}} commita z {{remote}}",
       "mergeConflicts": "Jeśli wystąpią konflikty, rozwiążesz je przed zakończeniem.",
       "replacedHere": "Mogą wrócić zmiany, które wcześniej usunięto z tego brancha.",
-      "lastFetched": "Ostatni fetch: {{time}}.",
-      "showChanges": "Pokaż zmiany",
-      "recordsChanged": "Na {{ref}} zmieniły się zapisy tej specyfikacji. Zmerguj branche w Gicie."
+      "lastFetched": "Ostatni fetch: {{time}}."
     },
     "page": {
       "section": {
@@ -6365,18 +6353,19 @@
         "refresh": "{{will}} po odświeżeniu danych."
       },
       "running": {
-        "commit": "Trwa commit…",
         "push": "Trwa push…",
         "pull": "Trwa pull…",
-        "update": "Trwa aktualizacja…",
-        "create": "Tworzenie PR…"
+        "update": "Trwa aktualizacja…"
       },
       "noRight": {
         "push": "Nie masz uprawnienia do pusha. Nadaje je właściciel projektu.",
         "pull": "Nie masz uprawnienia do pulla. Nadaje je właściciel projektu.",
         "update": "Nie masz uprawnienia do aktualizacji brancha. Nadaje je właściciel projektu.",
         "create": "Nie masz uprawnienia do tworzenia PR. Nadaje je właściciel projektu.",
-        "merge": "Nie masz uprawnienia do dokończenia merge. Nadaje je właściciel projektu."
+        "merge": "Nie masz uprawnienia do dokończenia merge. Nadaje je właściciel projektu.",
+        "commit": "Nie masz uprawnienia do commita. Nadaje je właściciel projektu.",
+        "view": "Nie masz dostępu do zmian",
+        "viewText": "Dostęp do repozytorium nadaje właściciel projektu."
       },
       "needsRemote": {
         "push": "Nie skonfigurowano remote. Dodasz go w Gicie: git remote add.",
@@ -6644,7 +6633,8 @@
         "commit": "Nie udało się odczytać commita",
         "changes": "Nie udało się odczytać zmian",
         "pull": "Nie udało się sprawdzić pull requestów"
-      }
+      },
+      "upstreamUnread": "Nie udało się porównać brancha z {{remote}}."
     }
   },
   "agentNotes": {

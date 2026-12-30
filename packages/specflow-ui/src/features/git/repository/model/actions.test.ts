@@ -3,6 +3,8 @@ import type { BranchUpdateBlocker } from '@nevo/specflow-contracts/specs';
 import { createSpecFlowI18n } from '../../../../i18n';
 import { translateMessage } from '../../../../i18n/message';
 import {
+  HEAD,
+  PAGE_BRANCH,
   chain,
   filesOf,
   gitOf,
@@ -13,18 +15,35 @@ import {
   requestsOf,
   statusOf,
 } from '../reads.stories-support';
-import { pageActions, type ActionId, type PageProgress } from './actions';
+import { pageActions, type ActionId, type PageProgress, type Upstream } from './actions';
 import { modelOf, type RepositoryReads } from './model';
 
 const pl = createSpecFlowI18n('pl');
 
+/** A merge with the branch of the same name on the remote. */
+const upstreamOf = (blockers: BranchUpdateBlocker[] = [], mergedUnknown = false) =>
+  previewOf({
+    integration: { branch: PAGE_BRANCH, source: 'upstream', remote: 'origin', commit: HEAD },
+    blockers,
+    ...(mergedUnknown ? { mergedUnknown: true } : {}),
+  });
+
+function actionsOf(
+  overrides: Partial<RepositoryReads>,
+  progress?: PageProgress,
+  upstream?: Upstream,
+) {
+  const reads = readsOf(overrides);
+
+  return pageActions(modelOf(reads), reads, progress, upstream);
+}
+
 function decided(
   overrides: Partial<RepositoryReads>,
   progress: PageProgress = {},
-  upstream: readonly BranchUpdateBlocker[] = [],
+  upstream: Upstream = { preview: upstreamOf(), isFailed: false },
 ) {
-  const reads = readsOf(overrides);
-  const { cause, states } = pageActions(modelOf(reads), reads, progress, upstream);
+  const { cause, states } = actionsOf(overrides, progress, upstream);
 
   return {
     cause: cause && translateMessage(pl.t, cause.text, 'pl'),
@@ -54,6 +73,9 @@ const waiting = {
   status: statusOf(previewOf({ behind: 3 })),
   requests: requestsOf([pullOf()]),
 };
+
+const origin = chain(2, { head: 'f'.repeat(40) });
+const diverged = { remote: remoteOf({ origin, unpushed: chain(1) }) };
 
 describe('what the page can change', () => {
   it('offers each action with what it acts on, and no other', () => {
@@ -169,18 +191,27 @@ describe('what the page can change', () => {
   });
 
   it('names a missing right at its action, and a reader without any at the top', () => {
+    const nothing = {
+      ...waiting,
+      remote: remoteOf({
+        unpushed: chain(1),
+        can: { fetch: true, push: false, pull: false, pullIntegration: false },
+      }),
+      status: statusOf(previewOf({ behind: 3 }), false),
+      requests: requestsOf([pullOf()], { can: { push: false, merge: false } }),
+    };
+    // Somebody who may commit does not only look.
+    expect(decided(nothing)).toEqual({
+      cause: undefined,
+      commit: 'ready',
+      push: 'Nie masz uprawnienia do pusha. Nadaje je właściciel projektu.',
+      update: 'Nie masz uprawnienia do aktualizacji brancha. Nadaje je właściciel projektu.',
+    });
     const can = { fetch: true, push: false, pull: true, pullIntegration: true };
     expect(decided({ remote: remoteOf({ unpushed: chain(1), can }) }).push).toBe(
       'Nie masz uprawnienia do pusha. Nadaje je właściciel projektu.',
     );
-    expect(
-      decided({
-        ...waiting,
-        remote: remoteOf({ unpushed: chain(1), can: { ...can, pull: false } }),
-        status: statusOf(previewOf({ behind: 3 }), false),
-        requests: requestsOf([pullOf()], { can: { push: false, merge: false } }),
-      }),
-    ).toEqual({
+    expect(decided({ ...nothing, git: { ...dirty, canCommit: false } })).toEqual({
       cause: 'Możesz tylko przeglądać. Uprawnienia do zmian nadaje właściciel projektu.',
       commit: 'held',
       push: 'held',
@@ -208,11 +239,70 @@ describe('what the page can change', () => {
   });
 
   it('gives the reasons of a merge with the remote only where both sides have commits', () => {
-    const own = [blocker('spec-records-changed')];
-    const origin = chain(2, { head: 'f'.repeat(40) });
+    const preview = upstreamOf([blocker('spec-records-changed')]);
+    const own = { preview, isFailed: false };
     expect(decided({ remote: remoteOf({ origin }) }, {}, own).pull).toBe('ready');
-    expect(decided({ remote: remoteOf({ origin, unpushed: chain(1) }) }, {}, own).pull).toContain(
-      'zapisy tej specyfikacji',
+    expect(decided(diverged, {}, own).pull).toBe(
+      `W origin/${PAGE_BRANCH} zmieniły się pliki SpecFlow tej specyfikacji. Zrób merge w Gicie.`,
     );
+    // What is unknown of main says nothing of this merge, and the other way round.
+    expect(
+      decided({ ...diverged, status: statusOf(previewOf({ mergedUnknown: true })) }, {}, own).pull,
+    ).not.toContain('być może');
+    expect(
+      decided(
+        diverged,
+        {},
+        {
+          preview: upstreamOf([blocker('spec-records-changed')], true),
+          isFailed: false,
+        },
+      ).pull,
+    ).toContain('być może');
+  });
+
+  it('starts no merge with the remote before the two were compared', () => {
+    expect(decided(diverged, {}, { preview: undefined, isFailed: false }).pull).toBe('held');
+    expect(decided(diverged, {}, { preview: undefined, isFailed: true }).pull).toBe(
+      'Nie udało się porównać brancha z origin.',
+    );
+    expect(
+      actionsOf(diverged, {}, { preview: undefined, isFailed: true }).states.pull,
+    ).toMatchObject({ wayOut: { kind: 'compare' } });
+  });
+
+  it('leads to what a reason names', () => {
+    const working = blocker('agent-turn', {
+      holder: { kind: 'external', operationId: 'o', ownerId: 'session-1', phase: 'dispatched' },
+    });
+    const session = { kind: 'session', sessionId: 'session-1' };
+    const agent = actionsOf({
+      git: { ...dirty, waits: { commit: 'agent-working' } },
+      remote: remoteOf({ unpushed: chain(2), blockers: [working] }),
+    });
+    expect(agent.cause?.wayOut).toEqual(session);
+    expect(
+      actionsOf({ ...waiting, remote: remoteOf({ unpushed: chain(2), blockers: [AGENT] }) }).cause,
+    ).not.toHaveProperty('wayOut');
+
+    const failed = [blocker('document-commits-failed', { count: 1 })];
+    expect(
+      actionsOf({ status: statusOf(previewOf({ behind: 3, blockers: failed })) }).states.update,
+    ).toMatchObject({ wayOut: { kind: 'documents' } });
+    expect(
+      actionsOf({ git: { ...dirty, waits: { commit: 'document-commit-failed' } } }).states.commit,
+    ).toMatchObject({ wayOut: { kind: 'documents' } });
+  });
+
+  it('does not offer a commit to somebody who may not make one', () => {
+    const git = { ...dirty, canCommit: false };
+
+    expect(decided({ git }).commit).toBe(
+      'Nie masz uprawnienia do commita. Nadaje je właściciel projektu.',
+    );
+    // Before what it waits for: that ends, and the right does not come with it.
+    expect(
+      decided({ git: { ...git, waits: { commit: 'document-commit-failed' } } }).commit,
+    ).toMatch(/^Nie masz uprawnienia/);
   });
 });

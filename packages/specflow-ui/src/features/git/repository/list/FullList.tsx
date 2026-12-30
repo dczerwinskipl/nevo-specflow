@@ -54,7 +54,7 @@ function Commits(props: FullListProps & { readonly list: 'unpushed' | 'origin' |
 
           return {
             selected: isChosen(selected, to),
-            onOpen: () => onShow({ ...to, list }, { query, commit }),
+            onOpen: model.canView ? () => onShow({ ...to, list }, { query, commit }) : undefined,
           };
         }}
       />
@@ -78,7 +78,7 @@ function Files(props: FullListProps) {
   const whole: Selection = { show: list, ...(item === undefined ? {} : { item }) };
   const entry = (to: Selection) => ({
     selected: isChosen(selected, to),
-    onOpen: () => onShow({ ...to, list }, { query }),
+    onOpen: model.canView ? () => onShow({ ...to, list }, { query }) : undefined,
   });
 
   return (

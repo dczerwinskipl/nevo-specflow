@@ -87,7 +87,6 @@ export function PageDialogs({
           blockers={
             <BlockerLines
               held={upstream.preview}
-              integration={upstream.source}
               actions={update.actions}
               plain={fetchNotice !== undefined && mergeReading === undefined}
             />

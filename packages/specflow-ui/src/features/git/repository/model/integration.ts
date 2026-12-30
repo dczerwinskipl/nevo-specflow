@@ -63,8 +63,13 @@ export function branchState(
       return undefined;
     }
 
+    const history = message('git.page.branch.history', { commits: commitsOf(model.ahead) });
+    if (!model.canView) {
+      return { history };
+    }
+
     return {
-      history: message('git.page.branch.history', { commits: commitsOf(model.ahead) }),
+      history,
       said: { kind: 'unknown', text: unknownText(target, 'failed') },
       ...(mergeBase ? { whole: { base: mergeBase } } : {}),
     };

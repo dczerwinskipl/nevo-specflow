@@ -57,6 +57,8 @@ export interface RepositoryReads {
 /** What the Repository page shows and decides from, in one shape for every state of the reads. */
 export interface RepositoryModel {
   readonly specId: string;
+  /** Whether this person may open changes. Without it the files and commits are names. */
+  readonly canView: boolean;
   readonly branch: string | undefined;
   readonly head: string | undefined;
   /** The integration branch: `main`, and as it was read: `origin/main`. */
@@ -191,6 +193,7 @@ export function modelOf(reads: RepositoryReads): RepositoryModel {
 
   return {
     specId: reads.specId,
+    canView: status?.canCompare !== false,
     branch: git?.branch ?? preview?.branch ?? operation?.branch ?? branch?.name,
     head,
     target: integration?.branch ?? (remote?.remote ? remote.integration?.branch : undefined),

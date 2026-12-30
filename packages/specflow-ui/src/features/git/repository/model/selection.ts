@@ -6,7 +6,14 @@ import type { ConflictFile } from '../../branch-update/statusView';
 import { TAKEN_BACK, type ListName, type Selection } from '../address';
 import { branchState } from './integration';
 import { isCommitList, isCompared, isFolded } from './lists';
-import { isWhole, openPullOf, type Commits, type PageFile, type RepositoryModel } from './model';
+import {
+  isUntouched,
+  isWhole,
+  openPullOf,
+  type Commits,
+  type PageFile,
+  type RepositoryModel,
+} from './model';
 import { whatHappened } from './merge';
 import { baseOfCommits } from './ranges';
 
@@ -39,6 +46,8 @@ export type Shown =
   | { readonly kind: 'history' }
   /** The commits of a pull request are not in this repository. */
   | { readonly kind: 'pull-unreadable'; readonly url: string }
+  /** Changes that this person may not see. */
+  | { readonly kind: 'no-right' }
   /** What the address asks for is not there any more; `conflict`, `outside`: a file of a merge. */
   | {
       readonly kind: 'gone';
@@ -115,6 +124,10 @@ export function firstSelection(
     return 'loading';
   }
 
+  if (!model.canView) {
+    return isUntouched(model) ? { show: 'branch' } : { show: 'history' };
+  }
+
   if (merge) {
     const [next] = merge.conflicts;
 
@@ -182,6 +195,10 @@ export function selectionOf(
   model: RepositoryModel,
   unread: SelectionReads['unread'],
 ): Selection | 'loading' {
+  if (!asked.show && asked.list && !model.canView) {
+    return { show: 'history', list: asked.list };
+  }
+
   if (!asked.show) {
     const first = asked.list ? firstOfList(model, asked.list) : firstSelection(model, unread);
 
@@ -280,6 +297,10 @@ export function shownFor(
   const { show, item, file } = selection;
   const { specId, target = '', head } = model;
   const headRef = model.branch ?? '';
+  if (!model.canView && show !== 'history') {
+    return isUntouched(model) ? { kind: 'nothing' } : { kind: 'no-right' };
+  }
+
   const one = isListed ? (path: string) => [path] : undefined;
 
   switch (show) {

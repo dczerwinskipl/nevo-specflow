@@ -5913,8 +5913,8 @@
         "attempt-records-unreadable": "A record of agent work cannot be read. Repair it, or remove it from the project's local state.",
         "branch-protected": "SpecFlow does not commit on {{branch}}. Update the branch with Git, or change git.commits.",
         "push-target-differs": "A push would go to another repository. Check git remote -v.",
-        "spec-records-changed": "The records of this specification changed on {{integration}}. Undo those changes there, or merge the branches with Git.",
-        "spec-records-unknown": "The records of this specification changed on {{integration}}, perhaps by its own merge. Fetch to check, or merge the branches with Git."
+        "spec-records-changed": "SpecFlow's files of this specification changed in {{integration}}. Merge with Git.",
+        "spec-records-unknown": "SpecFlow's files of this specification changed in {{integration}}, perhaps by its own merge. Fetch to check, or merge with Git."
       },
       "blockerUncommitted_one": "{{count}} uncommitted file. Commit or stash it first.",
       "blockerUncommitted_few": "{{count}} uncommitted files. Commit or stash them first.",
@@ -6191,9 +6191,6 @@
       "goneDescription": "Choose another file or commit."
     },
     "remote": {
-      "fact": "Remote",
-      "compared": "Against {{ref}} · fetched {{time}}",
-      "comparedOnly": "Against {{ref}}",
       "fetch": "Fetch",
       "fetching": "Fetching from {{remote}}…",
       "fetchFailed": {
@@ -6210,12 +6207,11 @@
       "localOwnCommits": "Local {{branch}} has commits that are not on {{remote}}.",
       "inSync": "In sync with {{remote}}",
       "toPush": "To push",
-      "toPushBoth": "{{code}} with code, {{records}} with records",
+      "toPushBoth": "{{code}} with code, {{records}} with SpecFlow files",
       "toPushCode": "{{count}} with code",
-      "toPushRecords": "{{count}} with records",
+      "toPushRecords": "{{count}} with SpecFlow files",
       "remoteOlder": "The branch on {{remote}} is behind.",
       "push": "Push",
-      "pushing": "Pushing…",
       "toPull": "To pull",
       "toPullCount_one": "{{count}} new commit on {{remote}}",
       "toPullCount_few": "{{count}} new commits on {{remote}}",
@@ -6260,12 +6256,6 @@
       "pullDirty": "There are uncommitted changes. Commit or discard them.",
       "pullLocalDirty": "Local {{branch}} has uncommitted changes. Commit or discard them.",
       "pullBusy": "The branch is in use. Pull when the work has finished.",
-      "divergedTitle": "The branch and {{remote}} have diverged",
-      "divergedCounts": "{{incoming}}, {{outgoing}} only here",
-      "onlyOnRemote_one": "{{count}} commit only on {{remote}}",
-      "onlyOnRemote_few": "{{count}} commits only on {{remote}}",
-      "onlyOnRemote_many": "{{count}} commits only on {{remote}}",
-      "onlyOnRemote_other": "{{count}} commits only on {{remote}}",
       "pullAndMerge": "Pull and merge",
       "pullAndMergeTitle": "Pull and merge?",
       "commitsFrom_one": "{{count}} commit from {{remote}}",
@@ -6274,9 +6264,7 @@
       "commitsFrom_other": "{{count}} commits from {{remote}}",
       "mergeConflicts": "If they conflict, you resolve them before the merge is finished.",
       "replacedHere": "Changes removed from this branch earlier can come back.",
-      "lastFetched": "Last fetched {{time}}.",
-      "showChanges": "Show changes",
-      "recordsChanged": "{{ref}} changed this Specification's own records. Merge with Git."
+      "lastFetched": "Last fetched {{time}}."
     },
     "page": {
       "section": {
@@ -6365,18 +6353,19 @@
         "refresh": "{{will}} after the data is refreshed."
       },
       "running": {
-        "commit": "Committing…",
         "push": "Pushing…",
         "pull": "Pulling…",
-        "update": "Updating…",
-        "create": "Creating PR…"
+        "update": "Updating…"
       },
       "noRight": {
         "push": "You don't have the right to push. The project owner grants it.",
         "pull": "You don't have the right to pull. The project owner grants it.",
         "update": "You don't have the right to update the branch. The project owner grants it.",
         "create": "You don't have the right to create a PR. The project owner grants it.",
-        "merge": "You are not allowed to finish the merge. The project owner grants it."
+        "merge": "You are not allowed to finish the merge. The project owner grants it.",
+        "commit": "You don't have the right to commit. The project owner grants it.",
+        "view": "You have no access to the changes",
+        "viewText": "The project owner grants access to the repository."
       },
       "needsRemote": {
         "push": "No remote is configured. Add one in Git: git remote add.",
@@ -6644,7 +6633,8 @@
         "commit": "Couldn't read the commit",
         "changes": "Couldn't read the changes",
         "pull": "Couldn't check the pull requests"
-      }
+      },
+      "upstreamUnread": "Couldn't compare the branch with {{remote}}."
     }
   },
   "agentNotes": {

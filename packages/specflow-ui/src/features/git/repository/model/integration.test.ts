@@ -157,6 +157,18 @@ describe('the branch against the integration branch', () => {
     ).toBeUndefined();
   });
 
+  it('says only what the history has to somebody who may not see the changes', () => {
+    const status = { ...statusOf(previewOf()), canCompare: false };
+
+    expect(stateOf(undefined, { status })).toEqual({
+      history: '7 commitów w historii brancha',
+      said: undefined,
+      changes: undefined,
+      takenBack: undefined,
+      whole: undefined,
+    });
+  });
+
   it('is neutral for commits that change nothing', () => {
     expect(
       stateOf({ commits: { total: 2, merged: [], rest: 2 }, integration: { state: 'integrated' } }),

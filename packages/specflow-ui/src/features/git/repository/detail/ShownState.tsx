@@ -1,4 +1,5 @@
 import { EmptyState, Skeleton } from '@nevo/ui';
+import { Lock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
@@ -38,10 +39,13 @@ export function ShownLoading() {
   );
 }
 
-export type NotThere = Extract<Shown, { kind: 'gone' | 'unread' | 'pull-unreadable' }>;
+export type NotThere = Extract<Shown, { kind: 'gone' | 'unread' | 'no-right' | 'pull-unreadable' }>;
 
 export const isNotThere = (shown: Shown): shown is NotThere =>
-  shown.kind === 'gone' || shown.kind === 'unread' || shown.kind === 'pull-unreadable';
+  shown.kind === 'gone' ||
+  shown.kind === 'unread' ||
+  shown.kind === 'no-right' ||
+  shown.kind === 'pull-unreadable';
 
 /** What a link asked for cannot be shown: why, and what to do. */
 export function NotShown({
@@ -52,6 +56,17 @@ export function NotShown({
   readonly onReadAgain: () => void;
 }) {
   const { t } = useTranslation();
+  if (shown.kind === 'no-right') {
+    return (
+      <EmptyState
+        variant="pane"
+        icon={Lock}
+        title={t('git.page.noRight.view')}
+        description={t('git.page.noRight.viewText')}
+      />
+    );
+  }
+
   if (shown.kind === 'unread') {
     return (
       <EmptyState

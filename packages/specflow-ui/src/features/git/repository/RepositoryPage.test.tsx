@@ -173,6 +173,30 @@ describe('beside the changes', () => {
   });
 });
 
+describe('somebody who may not see the changes', () => {
+  it('reads what there is, and nothing opens but the history', async () => {
+    const page = open('viewer', 'show=pull&item=80');
+
+    expect(await screen.findByText('You have no access to the changes')).toBeTruthy();
+    const files = await section('uncommitted');
+    expect(files.getByTitle('src/booking/SlotPicker.tsx')).toBeTruthy();
+    expect(files.queryByRole('button', { name: /SlotPicker/ })).toBeNull();
+    expect((await section('pulls')).queryByRole('button', { name: /^#80/ })).toBeNull();
+    expect(screen.queryByText(/Git did not answer|All changes/)).toBeNull();
+
+    const branch = await section('branch');
+    expect(branch.getAllByRole('button')).toHaveLength(1);
+    fireEvent.click(branch.getByRole('button', { name: /^149 commits in/ }));
+    await waitFor(() => expect(page.search().get('show')).toBe('history'));
+  });
+
+  it('opens with the history', async () => {
+    open('viewer');
+
+    await waitFor(() => expect(marked()).toEqual([expect.stringMatching(/^149 commits in/)]));
+  });
+});
+
 describe('a read that failed', () => {
   const inOrder = () => document.querySelector('[data-in-order]')?.textContent;
   const refresh = () =>

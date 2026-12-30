@@ -1,8 +1,9 @@
 import type { BranchUpdateBlocker, BranchUpdatePreview } from '@nevo/specflow-contracts/specs';
 import { message, type Message } from '../../../i18n/message';
+import { targetName } from './source';
 
-/** What holds an update, as its preview says it. */
-export type HeldUpdate = Pick<BranchUpdatePreview, 'blockers' | 'mergedUnknown'>;
+/** What holds an update, and what it would merge, as its preview says it. */
+export type HeldUpdate = Pick<BranchUpdatePreview, 'blockers' | 'integration' | 'mergedUnknown'>;
 
 /** The files of the checkout without a commit, those of agents too. */
 function uncommittedOf({ repository, paths }: BranchUpdateBlocker): number | undefined {
@@ -19,8 +20,9 @@ function uncommittedOf({ repository, paths }: BranchUpdateBlocker): number | und
  */
 export function blockerText(
   blocker: BranchUpdateBlocker,
-  { integration, mergedUnknown }: { readonly integration: string; readonly mergedUnknown: boolean },
+  held: Omit<HeldUpdate, 'blockers'>,
 ): readonly Message[] | undefined {
+  const integration = held.integration ? targetName(held.integration) : '';
   const { kind, attempts = [], count = 1, branch = integration } = blocker;
   switch (kind) {
     case 'uncommitted-changes': {
@@ -58,7 +60,7 @@ export function blockerText(
     case 'spec-records-changed':
       return [
         message(
-          mergedUnknown
+          held.mergedUnknown === true
             ? 'git.branchUpdate.blocker.spec-records-unknown'
             : 'git.branchUpdate.blocker.spec-records-changed',
           { integration },

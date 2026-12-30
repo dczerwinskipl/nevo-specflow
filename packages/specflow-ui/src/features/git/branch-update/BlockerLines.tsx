@@ -11,14 +11,11 @@ import type { CheckoutLinks } from './statusView';
 
 /** Why the update is held: one status, its first reason; the others are lines under its text. */
 export function BlockerLines({
-  held: { blockers, mergedUnknown },
-  integration,
+  held,
   actions,
   plain = false,
 }: {
   readonly held: HeldUpdate;
-  /** What the update merges: `origin/main`. */
-  readonly integration: string;
   /** The status stands above already: every reason is a line under it. */
   readonly plain?: boolean;
   readonly actions: CheckoutLinks;
@@ -31,10 +28,7 @@ export function BlockerLines({
       return `${t(gitOperationKey(actions.gitOperation))} · ${t('git.panel.startedInGit')}`;
     }
 
-    const text = blockerText(blocker, {
-      integration,
-      mergedUnknown: mergedUnknown === true,
-    });
+    const text = blockerText(blocker, held);
 
     return text ? text.map((part) => say(part)).join(' ') : `${blocker.summary} ${blocker.remedy}`;
   }
@@ -66,7 +60,7 @@ export function BlockerLines({
 
   return (
     <div className="grid gap-1.5" data-branch-update-blockers="">
-      {blockers.map((blocker, index) => {
+      {held.blockers.map((blocker, index) => {
         const paths = blocker.kind === 'spec-records-changed' ? (blocker.paths ?? []) : [];
 
         return (

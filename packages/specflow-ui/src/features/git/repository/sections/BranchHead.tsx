@@ -13,6 +13,7 @@ import type { PageCause } from '../model/actions';
 import type { RepositoryPageState } from '../page/useRepositoryPage';
 import { Said } from './Row';
 import { PAGE_CAUSE_ID } from './Section';
+import { WayOutLink } from './WayOutLink';
 
 const CAUSE_ICONS = {
   agent: { icon: productIcons.agent, tone: 'text-content-primary' },
@@ -157,7 +158,9 @@ export function BranchHead({
     <div className="grid min-w-0 gap-4 outline-none" tabIndex={-1} data-branch-line="">
       {cause ? (
         <div id={PAGE_CAUSE_ID} data-page-cause={cause.kind}>
-          <Said {...CAUSE_ICONS[cause.kind]}>{say(cause.text)}</Said>
+          <Said {...CAUSE_ICONS[cause.kind]}>
+            {say(cause.text)} <WayOutLink to={cause.wayOut} page={page} />
+          </Said>
         </div>
       ) : null}
       <div className="grid min-w-0 gap-1">

@@ -39,7 +39,6 @@ export function UpdateDialogs({
     blockers: preview ? (
       <BlockerLines
         held={preview}
-        integration={integration}
         actions={actions}
         // Under what could not be read again: the reasons are lines of that status.
         plain={fetchNotice !== undefined && refreshing === undefined}

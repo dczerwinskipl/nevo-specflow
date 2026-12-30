@@ -14,7 +14,10 @@ const blocker = (
 ): BranchUpdateBlocker => ({ kind, summary: 'Engine.', reason: 'Engine.', remedy: '', ...details });
 const { t } = createSpecFlowI18n('pl');
 const say = (one: BranchUpdateBlocker, mergedUnknown = false) =>
-  blockerText(one, { integration: 'origin/main', mergedUnknown })
+  blockerText(one, {
+    integration: { branch: 'main', source: 'configured', remote: 'origin' },
+    ...(mergedUnknown ? { mergedUnknown: true } : {}),
+  })
     ?.map((one) => translateMessage(t, one))
     .join(' ');
 
@@ -41,8 +44,10 @@ describe('what holds an update', () => {
     expect(say(blocker('uncommitted-changes', { repository: other }))).toBeUndefined();
   });
 
-  it('does not ask to undo records that may be of its own merge', () => {
-    expect(say(blocker('spec-records-changed'))).toMatch(/origin\/main.*Cofnij/);
+  it('says that a change of its records may be its own merge', () => {
+    expect(say(blocker('spec-records-changed'))).toBe(
+      'W main zmieniły się pliki SpecFlow tej specyfikacji. Zrób merge w Gicie.',
+    );
     expect(say(blocker('spec-records-changed'), true)).toMatch(/Zrób fetch/);
   });
 });

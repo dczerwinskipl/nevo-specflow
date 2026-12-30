@@ -47,6 +47,29 @@ function show(
 const dirty = { git: gitOf({ files: filesOf('src/a.ts', 'src/b.ts') }) };
 const toPush = { remote: remoteOf({ unpushed: chain(3) }) };
 
+describe('without the right to see changes', () => {
+  const status = { ...statusOf(previewOf({ behind: 3 })), canCompare: false };
+  const pulls = { requests: requestsOf([pullOf()]) };
+
+  it('opens with the commits, which are their names alone', () => {
+    expect(select({}, { ...dirty, ...pulls, status })).toEqual({ show: 'history' });
+    expect(select({ list: 'incoming' }, { status })).toEqual({ show: 'history', list: 'incoming' });
+    expect(show({}, { status })).toEqual({ kind: 'history' });
+  });
+
+  it('asks for no changes, whatever an address names', () => {
+    for (const asked of [
+      { show: 'uncommitted', item: 'src/a.ts' },
+      { show: 'commit', item: HEAD },
+      { show: 'pull', item: '80' },
+      { show: 'branch' },
+      { show: 'incoming' },
+    ] as const) {
+      expect(show(asked, { ...dirty, ...pulls, status })).toEqual({ kind: 'no-right' });
+    }
+  });
+});
+
 describe('a read that failed', () => {
   const unread = (what: string) => ({ kind: 'unread', what });
 

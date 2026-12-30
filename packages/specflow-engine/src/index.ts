@@ -238,6 +238,11 @@ export {
   type ManualCommitScope,
 } from './specs/manual-commit';
 export { forgetGitAnswers } from './git/ask-once';
+export {
+  validateSpecificationFolders,
+  type SpecificationProblem,
+  type SpecificationsReport,
+} from './specs/validate-folders';
 export { runBranchRead } from './specs/branch-read';
 export { readBranchComparison, readConflictPatches } from './specs/branch-update/comparison';
 export { integrationName } from './specs/integration-branch';

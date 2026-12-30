@@ -28,6 +28,7 @@ nevo-specflow specs create --title "Payments" --archetype feature --with behavio
 nevo-specflow specs create --title "Payments" --archetype minimal --worktree --base-ref HEAD
 nevo-specflow specs create --title "Payments" --archetype minimal --worktree --integration-target-workspace-id <uuid>
 nevo-specflow specs list --json
+nevo-specflow specs validate [<checkout>...] [--json]
 nevo-specflow specs resolve <spec-id> --json
 nevo-specflow specs close <spec-id> --preview
 nevo-specflow specs close <spec-id> --archive-only --yes
@@ -53,6 +54,15 @@ nevo-specflow specs branch continue <spec-id> [--include <path>]... [--accept <p
 nevo-specflow specs branch abort <spec-id> [--confirm] [--operation-id <uuid>]
 nevo-specflow specs branch recover <spec-id> [--release] [--confirmed-stopped] [--operation-id <uuid>]
 ```
+
+`specs validate` reads the files of every Specification in `specs/active` and `specs/archive` of the
+current checkout, or of the given ones, with the Engine's parsers. It changes nothing and uses no Git
+for the check. An error is a file the Engine refuses: a damaged `specification.yaml`, Task manifest, run
+record or note, or two Specifications with the same id or folder name. It names the file and exits 1.
+A warning is something the Engine reads and shows, such as a registered document without a file or a
+Task the index does not list; warnings alone exit 0. SpecFlow writes these folders, so a repository
+that checks formatting with Prettier can ignore `specs/active/*/` and `specs/archive/*/` and run this
+check in CI instead.
 
 `specs branch` updates a Specification's branch from its integration branch (`readBranchUpdateStatus`,
 `updateBranch`, `continueBranchUpdate`, `abortBranchUpdate`, `recoverBranchUpdate`). `status` is a

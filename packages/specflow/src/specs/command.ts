@@ -48,6 +48,7 @@ import {
 } from './close/preview';
 import { reportingCloseRefusals, type RefusedClose } from './close/refusal';
 import { closeResultLines } from './close/result';
+import { createValidateCommand } from './validate';
 import { runExecution } from '../execution-session';
 import { localOwner } from '../local-actor';
 import {
@@ -676,6 +677,8 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
         }
       }
     });
+
+  specs.addCommand(createValidateCommand(context));
 
   specs
     .command('resolve')

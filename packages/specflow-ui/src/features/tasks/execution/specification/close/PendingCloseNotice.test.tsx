@@ -9,7 +9,10 @@ import { createSpecFlowQueryClient } from '../../../../../app/queryClient';
 import { runtimeKeys } from '../../../../../app/useRuntimeMode';
 import { createSpecFlowI18n, LocalizationProvider } from '../../../../../i18n';
 import { createSpecFlowAppServices } from '../../../../../services';
+import { fakeBranchRemoteApi } from '../../../../git/remote/remote.stories-support';
+import { remoteOf } from '../../../../git/repository/reads.stories-support';
 import { refusal } from '../../../authoring/authoring.test-support';
+import { closings } from '../../../../git/next-action/closing.stories-support';
 import type { WorkflowExecutionApi } from '../../api';
 import { SPEC } from '../../projections.stories-support';
 import { interruptedClose, notMergedClose, pendingClose } from './close.stories-support';
@@ -38,6 +41,7 @@ function renderNotice(
   operation: CloseResult,
   resumeClose: WorkflowExecutionApi['resumeClose'],
   worktreeClosePreview = mergedPreview,
+  inRequests = false,
 ) {
   stubLayoutApis();
   const defaults = createSpecFlowAppServices();
@@ -49,6 +53,7 @@ function renderNotice(
       worktreeClosePreview,
       closeWorktree,
     },
+    ...(inRequests ? { branchRemoteApi: fakeBranchRemoteApi(remoteOf()) } : {}),
   });
   const queryClient = createSpecFlowQueryClient();
   queryClient.setQueryData(runtimeKeys.info, { dataMode: 'project' });
@@ -56,7 +61,13 @@ function renderNotice(
     <QueryClientProvider client={queryClient}>
       <TestServicesRouterContext services={services}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
-          <PendingCloseNotice specId={SPEC} specTitle="SSO sign-in" sessions={sessions} />
+          <PendingCloseNotice
+            specId={SPEC}
+            specTitle="SSO sign-in"
+            integrationBranch="main"
+            sessions={sessions}
+            {...(inRequests ? { onOpenRepository: vi.fn() } : {})}
+          />
         </LocalizationProvider>
       </TestServicesRouterContext>
     </QueryClientProvider>
@@ -227,4 +238,45 @@ it.each([
   expect(screen.getByText(what).closest(LIVE)).toBeNull();
   expect(announced.textContent).toBe(message);
   expect(screen.getByRole('button', { name: copy })).toBeTruthy();
+});
+
+const throughRequest = (closing: CloseResult['closing']): CloseResult => ({
+  operationId: closings.worktree().operationId,
+  specId: SPEC,
+  kind: 'specification-close',
+  status: closing?.closedAt ? 'main-pending' : 'in-progress',
+  ...(closing ? { closing } : {}),
+});
+
+it('says that it is closed while the local branch waits for the person, and tries again', async () => {
+  const operation = throughRequest(closings['main-behind']());
+  const resumeClose = vi.fn<WorkflowExecutionApi['resumeClose']>(never);
+  renderNotice(operation, resumeClose);
+
+  expect((await screen.findByRole('heading')).textContent?.replaceAll('\u00a0', ' ')).toBe(
+    'The local copy of main has 2 commits of its own',
+  );
+  expect(
+    screen.getByText('Move them to another branch. The Specification is closed.'),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+  await waitFor(() => expect(resumeClose).toHaveBeenCalledWith(SPEC, operation, undefined));
+});
+
+it.each(['ci-running', 'worktree'] as const)(
+  'says nothing of a Close that SpecFlow finishes by itself: %s',
+  async (scenario) => {
+    renderNotice(throughRequest(closings[scenario]()), vi.fn());
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole('heading')).toBeNull();
+  },
+);
+
+it('leads an archive that is not merged to its branch where pull requests merge it', async () => {
+  const resumeClose = vi.fn();
+  renderNotice(notMergedClose, resumeClose, mergedPreview, true);
+
+  expect(await screen.findByRole('button', { name: 'Open branch' })).toBeTruthy();
+  expect(resumeClose).not.toHaveBeenCalled();
 });

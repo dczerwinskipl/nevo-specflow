@@ -5,7 +5,9 @@ import type {
   CloseRefusalBlocker,
   CloseRefusalReason,
   CloseResult,
+  NotIntegrated,
   RepositoryBlocker,
+  SpecificationClosing,
 } from '@nevo/specflow-contracts/specs';
 import type { CloseOperation } from '../api';
 import { workflowRefusalKey, type WorkflowRefusal } from '../refusal';
@@ -34,6 +36,10 @@ import { workflowRefusalKey, type WorkflowRefusal } from '../refusal';
  * - `not-merged`: the Specification is archived and its branch is not merged; what refused the merge
  *   when the answer says it: the `repository` blockers, else the reason;
  * - `unfinished`: the Close stopped on its way and is continued;
+ * - `not-integrated`: the project merges its branches through pull requests, and this one is not
+ *   merged: why, and the next action of the screen;
+ * - `going-on`: the archive is on its way through a pull request, and SpecFlow goes on by itself. With
+ *   `closing.closedAt` the Specification is closed already;
  * - `closing`: the confirmed Close runs (the planned facts stay on screen, read-only);
  * - `ready`: the preview planned the Close and what it merges; the confirm sends it. The files of the
  *   worktree may have changed since they were shown (`filesChanged`).
@@ -87,6 +93,8 @@ export type CloseDialogOutcome =
       readonly reasonKey?: CloseRefusalKey;
     }
   | { readonly kind: 'unfinished'; readonly operation: CloseOperation }
+  | { readonly kind: 'not-integrated'; readonly refusal: NotIntegrated }
+  | { readonly kind: 'going-on'; readonly closing: SpecificationClosing }
   | { readonly kind: 'closing'; readonly merge: CloseMerge }
   | { readonly kind: 'ready'; readonly merge: CloseMerge; readonly filesChanged: boolean };
 
@@ -141,6 +149,15 @@ function settledAs(operation: CloseOperation): CloseDialogOutcome {
     return { kind: 'closed' };
   }
 
+  if (operation.status === 'cancelled') {
+    return { kind: 'not-closed', reasonKey: 'workflowExecution.close.refusal.nothingClosed' };
+  }
+
+  const isWaiting = operation.status === 'in-progress' || operation.status === 'main-pending';
+  if (isWaiting && 'closing' in operation && operation.closing) {
+    return { kind: 'going-on', closing: operation.closing };
+  }
+
   if (operation.status === 'cleanup-pending' && operation.cleanup) {
     return { kind: 'cleanup-pending', operation, cleanup: operation.cleanup };
   }
@@ -156,6 +173,37 @@ function settledAs(operation: CloseOperation): CloseDialogOutcome {
         ...(operation.mergeState === 'done' ? { merged: true as const } : {}),
         ...mergeRefusedBy(operation),
       };
+}
+
+/**
+ * A Close that goes on by itself, as the screen read it since. `wasRead`: that read had it before, so
+ * without it now it is over: closed, or given up.
+ */
+export function followed(
+  outcome: CloseDialogOutcome,
+  read: {
+    readonly closing: SpecificationClosing | undefined;
+    readonly closedAt: string | undefined;
+    readonly wasRead: boolean;
+  },
+): CloseDialogOutcome {
+  if (outcome.kind !== 'going-on') {
+    return outcome;
+  }
+
+  if (read.closing?.operationId === outcome.closing.operationId) {
+    return { kind: 'going-on', closing: read.closing };
+  }
+
+  if (read.closedAt !== undefined) {
+    const { standing: _over, ...closing } = outcome.closing;
+
+    return { kind: 'going-on', closing: { ...closing, closedAt: read.closedAt } };
+  }
+
+  return read.wasRead
+    ? { kind: 'not-closed', reasonKey: 'workflowExecution.close.refusal.nothingClosed' }
+    : outcome;
 }
 
 /** `CLOSE_BLOCKED` is about the worktree the Close removes, `CLOSE_CONFLICT` about any checkout. */
@@ -226,6 +274,10 @@ function blockedBy(refusal: WorkflowRefusal | undefined): CloseDialogOutcome | u
     (named.length > 0 && named.every(({ kind }) => kind === 'session-turn-running'))
   ) {
     return agentWorking(refusal.code, named);
+  }
+
+  if (refusal.notIntegrated) {
+    return { kind: 'not-integrated', refusal: refusal.notIntegrated };
   }
 
   const blockers = refusal.code === 'CLOSE_BLOCKED' ? named : [];
@@ -371,6 +423,7 @@ export type CloseRefusalKey =
       | 'filesNeedDecision'
       | 'notMerged'
       | 'nothingClosed'
+      | 'alreadyMerging'
       | 'unknown'}`;
 
 /** What to say by what the person can do, for a code without a sentence of its own. */
@@ -513,6 +566,8 @@ export function closeRefusalKey(facts: Partial<WorkflowRefusal>): CloseRefusalKe
       return refusal.heldBy === 'close'
         ? 'workflowExecution.close.refusal.otherClosePending'
         : BY_REASON[refusal.closeReason ?? 'changed-meanwhile'];
+    case 'CLOSE_ALREADY_MERGING':
+      return 'workflowExecution.close.refusal.alreadyMerging';
     case 'REGISTRY_CONFLICT':
     case 'SPEC_CONFLICT':
       return 'workflowExecution.close.refusal.conflict';

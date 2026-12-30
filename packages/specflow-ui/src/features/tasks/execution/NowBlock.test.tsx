@@ -66,6 +66,7 @@ function renderNow(ui: ReactNode, start: WorkflowExecutionApi['start'] = vi.fn(n
       pendingClose: vi.fn(never),
       closeOperation: vi.fn(never),
       resumeClose: vi.fn(never),
+      cancelClose: vi.fn(never),
     },
   });
 

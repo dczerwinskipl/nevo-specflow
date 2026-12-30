@@ -174,6 +174,8 @@ export interface NowBlockProps {
   readonly notesInNeedsYou?: NotesInNeedsYou | undefined;
   /** A line under the position's title (an abandonment's reason). */
   readonly titleNote?: ReactNode;
+  /** What goes on now, in place of where the workflow stands: the closing of a Specification. */
+  readonly state?: ReactNode;
   /** A summary under the position (a terminal Specification's Tasks). */
   readonly summary?: ReactNode;
   /** A start was sent and its new position is not read yet: say so instead of "Ready to start". */
@@ -247,6 +249,7 @@ export function NowBlock({
   activeWorks,
   notesInNeedsYou,
   titleNote,
+  state,
   summary,
   starting = false,
   hold,
@@ -673,7 +676,9 @@ export function NowBlock({
             )}
             aria-live="polite"
           >
-            {phase ? (
+            {state !== undefined ? (
+              state
+            ) : phase ? (
               <>
                 {phase.content}
                 {/* The heading names the step; the wait step's progress says the rest. */}
@@ -685,7 +690,7 @@ export function NowBlock({
             ) : (
               titleLine
             )}
-            {titleNote}
+            {state === undefined ? titleNote : null}
             {hold?.reason ? (
               <Typography
                 as="p"
@@ -696,7 +701,7 @@ export function NowBlock({
                 {hold.reason}
               </Typography>
             ) : null}
-            {quietAfterWaiting ? null : quietLine}
+            {quietAfterWaiting || state !== undefined ? null : quietLine}
             {compact ? executor : null}
           </div>
           {compact ? actionRow : null}

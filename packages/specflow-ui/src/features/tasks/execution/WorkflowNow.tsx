@@ -115,6 +115,7 @@ export interface WorkflowNowProps {
     /** The notes its Needs you rows show, which the block names once. */
     readonly notesInNeedsYou?: NowBlockProps['notesInNeedsYou'];
     readonly titleNote?: ReactNode;
+    readonly state?: ReactNode;
   };
 }
 
@@ -1019,6 +1020,7 @@ export function WorkflowNow({
               activeWorks: specification.activeWorks,
               notesInNeedsYou: specification.notesInNeedsYou,
               titleNote: specification.titleNote,
+              state: specification.state,
             }
           : {})}
       />

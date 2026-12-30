@@ -66,6 +66,7 @@ function renderTaskNow(
       pendingClose: vi.fn(never),
       closeOperation: vi.fn(never),
       resumeClose: vi.fn(never),
+      cancelClose: vi.fn(never),
     },
   });
   const ui = (projection = taskWorkflowProjection(scenario)): ReactNode => (

@@ -1,7 +1,15 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import type { WorkspaceHeaderAction } from '@nevo/ui';
+import type { SpecificationClosing } from '@nevo/specflow-contracts/specs';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { useApplicationCollection } from '../../../../app/navigation/ApplicationLocation';
 import { useRuntimeMode } from '../../../../app/useRuntimeMode';
@@ -12,6 +20,7 @@ import { goToHeading } from '../goToHeading';
 import { AbandonSpecificationDialog } from './AbandonSpecificationDialog';
 import type { BlockerTask } from './BlockerGroups';
 import { CloseSpecificationDialog } from './CloseSpecificationDialog';
+import { useClosingCommands, type ClosingControls } from './close/useClosingCommands';
 import { TaskAttentionHost } from '../../overview/TaskAttentionHost';
 import { useSpecificationOverviewRefresh } from './useSpecificationOverviewRefresh';
 
@@ -28,6 +37,8 @@ interface SpecificationWorkflowValue {
   readonly retryRead: () => void;
   readonly retrying: boolean;
   readonly openExit: (dialog: ExitDialog) => void;
+  /** It is being closed through a pull request: how it goes, and what a person may do about it. */
+  readonly closing?: { readonly closing: SpecificationClosing; readonly commands: ClosingControls };
   /** Opens the Tasks page (`/specs/:specId/tasks`). */
   readonly openTasks: () => void;
   /** Opens New task; absent while the projection does not allow creating a Task. */
@@ -87,6 +98,19 @@ function ProjectSpecificationWorkflow({
   // The Overview follows the Specification's agents and attempts without a reload.
   useSpecificationOverviewRefresh(specId);
   const [dialog, setDialog] = useState<WorkflowDialog>();
+  const closing = workspace?.closing;
+  const commands = useClosingCommands(specId, closing);
+  // Its last steps go on in the background, and it is in the archive. The dialog says so itself.
+  const isClosed = (workspace?.closedAt ?? closing?.closedAt) !== undefined;
+  const isDialogOpen = dialog === 'close';
+  const toArchive = useEffectEvent(
+    () => void navigate({ to: '.', search: { collection: 'archive' }, replace: true }),
+  );
+  useEffect(() => {
+    if (isClosed && !isDialogOpen) {
+      toArchive();
+    }
+  }, [isClosed, isDialogOpen]);
   const all = (workspace?.taskGroups ?? []).flatMap((group) => group.tasks);
   const asBlocker = (task: (typeof all)[number]): BlockerTask => ({
     id: task.id,
@@ -125,6 +149,7 @@ function ProjectSpecificationWorkflow({
         retryRead: () => void actions.refetch(),
         retrying: actions.isFetching,
         openExit: setDialog,
+        ...(closing ? { closing: { closing, commands } } : {}),
         openTasks,
         ...(canCreateTask ? { openNewTask: () => setDialog('new-task') } : {}),
       }}
@@ -246,7 +271,8 @@ export function useSpecificationNowVisible(): boolean {
 
 /**
  * The Overview header's overflow actions: Close specification (it opens the Close preflight) and,
- * when the projection allows it, Abandon specification (danger).
+ * when the projection allows it, Abandon specification (danger). While it is being closed: giving that
+ * up, until the archive is being merged.
  */
 export function useSpecificationExitActions(): WorkspaceHeaderAction[] {
   const { t } = useTranslation();
@@ -254,6 +280,21 @@ export function useSpecificationExitActions(): WorkspaceHeaderAction[] {
   const exit = workflow?.projection?.specification?.exit;
   if (!workflow || !exit) {
     return [];
+  }
+
+  if (workflow.closing) {
+    const { closing, commands } = workflow.closing;
+
+    return closing.cancelling || (closing.step !== 'request' && closing.step !== 'waiting')
+      ? []
+      : [
+          {
+            id: 'cancel-closing',
+            label: t('git.next.step.cancel-closing'),
+            disabled: commands.isPending,
+            onPress: () => commands.start('cancel'),
+          },
+        ];
   }
 
   // A Runtime without a repository (the demo) cannot close: the menu says so instead of a dialog

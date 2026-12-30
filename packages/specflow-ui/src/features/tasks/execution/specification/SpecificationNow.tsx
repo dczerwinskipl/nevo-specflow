@@ -10,7 +10,7 @@ import type {
 import type { NoteAction } from '../../../../app/navigation/noteAction';
 import { useSpecificationWorkspace, type TaskProgressData } from '../../../specs/read-model';
 import { TextAction } from '../../../../shared/actions';
-import { NextActionButton, NextLine, PullRequestInNow } from '../../../git';
+import { ClosingProgress, NextActionButton, NextLine, PullRequestInNow } from '../../../git';
 import { useCheckoutGitState } from '../../../git/read-model';
 import {
   leftToOwnerOf,
@@ -43,6 +43,7 @@ import { useDecisionsInNow } from '../now/useDecisionsInNow';
 import { phaseBarOf } from '../now/phases';
 import { SpecificationWorkGroups } from '../now/SpecificationWorkGroups';
 import { isCheckoutInUse } from '../agent/agentAttempt';
+import { ClosingAction, ClosingRefusal } from './close/ClosingAction';
 import { useCheckoutFollowsWork } from './useCheckoutFollowsWork';
 import {
   SPECIFICATION_NOW_HEADING,
@@ -115,7 +116,8 @@ export interface SpecificationNowProps {
  * (project Runtime, current Specification) the block, else `fallback`. With phase facts the step is
  * the heading over the phase bar (O4 = D). At the wait step: the Task progress, then the work
  * groups (Needs you, In progress, Next) and why the wait cannot continue; Last completed closes
- * it. Once the workflow ended, it has the one next action of finished work (`nextAction`).
+ * it. Once the workflow ended, it has the one next action of finished work (`nextAction`), and while
+ * the Specification is being closed how far that got.
  */
 export function SpecificationNow(props: SpecificationNowProps) {
   const { t } = useTranslation();
@@ -295,11 +297,13 @@ function SpecificationNowBlock({
   // block's alone. An ended workflow is finished also when it made no Tasks, or all were cancelled.
   const isWorkDone = terminal ? !abandonment : progress !== undefined && allTasksDone(progress);
   const hasChanges = isWorkDone && workspace.data?.hasCheckout === true;
-  const pullRequest = !hasChanges ? undefined : terminal ? (
-    <NextLine specId={specId} />
-  ) : (
-    <PullRequestInNow specId={specId} />
-  );
+  const going = workflow.closing;
+  const pullRequest =
+    !hasChanges || going ? undefined : terminal ? (
+      <NextLine specId={specId} />
+    ) : (
+      <PullRequestInNow specId={specId} />
+    );
   const openClose = () => workflow.openExit('close');
 
   const waitingContent = (ownRow: ReactNode | undefined) => (
@@ -417,7 +421,7 @@ function SpecificationNowBlock({
       />
     ) : undefined;
   const terminalText =
-    terminal && progress ? terminalSummary(progress, position.outcome, t) : undefined;
+    terminal && !going && progress ? terminalSummary(progress, position.outcome, t) : undefined;
   // The step's purpose lives on the Workflow panel's current step card, not in Now: Now says
   // where the work is and what to do next.
   const summary =
@@ -503,7 +507,14 @@ function SpecificationNowBlock({
         }}
         primaryAction={
           terminal && projection.specification?.exit ? (
-            projection.specification.exit.close.kind === 'unavailable' ? (
+            going ? (
+              <ClosingAction
+                specId={specId}
+                title={workspace.data?.title ?? specId}
+                closing={going.closing}
+                commands={going.commands}
+              />
+            ) : projection.specification.exit.close.kind === 'unavailable' ? (
               <Typography as="p" variant="body-sm" className="text-content-muted">
                 {t('workflowExecution.close.noRepository')}
               </Typography>
@@ -560,6 +571,19 @@ function SpecificationNowBlock({
           ...(heldBy !== undefined ? { agentHeldBy: heldBy } : {}),
           ...(otherWork ? { activeWorks: otherWork } : {}),
           notesInNeedsYou: notesInNeedsYou(decided.attention, activeWorks, decided.shown),
+          ...(going
+            ? {
+                state: (
+                  <div className="grid gap-2" data-now-closing="">
+                    <Typography as="p" variant="title-sm">
+                      {t('git.next.closing.title')}
+                    </Typography>
+                    <ClosingProgress specId={specId} closing={going.closing} />
+                    <ClosingRefusal refusal={going.commands.refusal} />
+                  </div>
+                ),
+              }
+            : {}),
           ...(abandonment
             ? {
                 // One archive icon, on the title; the reason under it, said once.

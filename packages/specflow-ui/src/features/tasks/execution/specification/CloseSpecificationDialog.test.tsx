@@ -143,6 +143,7 @@ function renderDialog({
     pendingClose,
     closeOperation,
     resumeClose,
+    cancelClose: vi.fn(never),
   };
   const defaults = createSpecFlowAppServices();
   const services = createSpecFlowAppServices({

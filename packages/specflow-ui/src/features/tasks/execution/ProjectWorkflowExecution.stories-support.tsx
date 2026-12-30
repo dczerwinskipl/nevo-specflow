@@ -1094,6 +1094,7 @@ function services(
     pendingClose: () => Promise.resolve({}),
     closeOperation: never,
     resumeClose: never,
+    cancelClose: never,
     worktreeClosePreview: never,
     closeWorktree: never,
   };

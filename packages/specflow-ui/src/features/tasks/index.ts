@@ -29,6 +29,7 @@ export {
   taskWorkOf,
   type SituationAttention,
 } from './execution/progress/SpecificationSituation';
+export { ClosingLeft, ClosingSituation } from './execution/progress/ClosingSituation';
 export { NowTaskProgress, TaskProgress } from './execution/progress/TaskProgress';
 export { allTasksDone } from './overview/progress';
 // Run with agent (workflow-execution.md): the agent and model picker of a fresh Session, the dialog

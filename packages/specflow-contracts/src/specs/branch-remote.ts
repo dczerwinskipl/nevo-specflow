@@ -103,6 +103,12 @@ export const BranchRemoteStateSchema = Type.Union([
               Type.Literal('diverged'),
             ]),
             /**
+             * The commit of the branch of the same name on the remote, as of the last fetch or push;
+             * absent when the remote has no such branch. A change request about another commit says
+             * nothing of what was pushed.
+             */
+            remoteHead: Type.Optional(Type.String()),
+            /**
              * Commits the branch of the same name on the remote does not have, the counterpart of
              * `incoming.total`; absent when the remote has no such branch.
              */

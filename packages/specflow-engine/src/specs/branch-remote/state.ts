@@ -30,6 +30,8 @@ export interface PublishedBranch {
   readonly name: string;
   readonly head: string;
   readonly state: BranchRemoteRelation;
+  /** The commit of its counterpart on the remote; absent when there is none. */
+  readonly remoteHead?: string;
   /** Commits its counterpart does not have, also when another branch of the remote does. */
   readonly ahead?: number;
   /**
@@ -207,6 +209,7 @@ async function publishedBranch(
     name,
     head,
     state: relationOf(sides),
+    ...(published !== undefined ? { remoteHead: published } : {}),
     ...(sides !== undefined ? { ahead: sides.ahead } : {}),
     outgoing: { ...counts, ...(outgoingCommits ? { commits: outgoingCommits } : {}) },
     incoming: { total: behind, ...(incomingCommits ? { commits: incomingCommits } : {}) },

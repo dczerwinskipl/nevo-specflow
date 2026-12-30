@@ -127,6 +127,7 @@ describe.concurrent('a branch against its remote', { timeout: 120_000 }, () => {
       incoming: { total: 0, commits: [] },
     });
     expect(unpublished.branch).not.toHaveProperty('ahead');
+    expect(unpublished.branch).not.toHaveProperty('remoteHead');
     expect(unpublished.branch?.outgoing.commits?.[0]).toMatchObject({
       subject: 'merge side',
       merge: true,
@@ -140,8 +141,13 @@ describe.concurrent('a branch against its remote', { timeout: 120_000 }, () => {
       outgoing: { code: 0, records: 0, commits: [] },
     });
 
+    const pushed = git(work, 'rev-parse', 'HEAD');
     await commit(work, 'app.txt', 'more\n');
-    expect((await read()).branch).toMatchObject({ state: 'to-push', outgoing: { code: 1 } });
+    expect((await read()).branch).toMatchObject({
+      state: 'to-push',
+      remoteHead: pushed,
+      outgoing: { code: 1 },
+    });
 
     git(colleague, 'fetch', 'origin');
     git(colleague, 'switch', 'feature/a');
@@ -149,7 +155,11 @@ describe.concurrent('a branch against its remote', { timeout: 120_000 }, () => {
     git(colleague, 'push', 'origin', 'feature/a');
     expect(await port.fetch(work, origin)).toEqual({ ok: true });
     const diverged = await read();
-    expect(diverged.branch).toMatchObject({ state: 'diverged', incoming: { total: 1 } });
+    expect(diverged.branch).toMatchObject({
+      state: 'diverged',
+      remoteHead: git(colleague, 'rev-parse', 'HEAD'),
+      incoming: { total: 1 },
+    });
     expect(diverged.branch?.incoming.commits).toEqual([
       expect.objectContaining({ subject: 'change theirs.txt' }),
     ]);

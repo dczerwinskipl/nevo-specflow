@@ -77,7 +77,8 @@ async function assertStagedAsReviewed(
       throw blockedContinue(
         'review-stale',
         'The files changed while they were staged: review them again. If nothing changed them, a clean ' +
-          'filter does not give the same result twice: conclude the merge with git commit in the checkout.',
+          'filter does not give the same result twice, or a submodule has uncommitted changes inside: ' +
+          'conclude the merge with git commit in the checkout.',
         [path],
       );
     }

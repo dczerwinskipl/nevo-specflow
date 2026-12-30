@@ -527,7 +527,9 @@ export const WHOLE_INDEX = ['-c', 'core.splitIndex=false'] as const;
 
 /**
  * Runs `work` with the environment that makes Git compare each of `paths` as it is on disk, also a file
- * {@link stageExactly} names that Git would take from the index. Nothing of the repository is written.
+ * {@link stageExactly} names that Git would take from the index. Only for `paths`: the copy is newer than
+ * the index, so Git trusts the times of another file changed right after it was staged. Nothing of the
+ * repository is written.
  */
 export const withFilesReadAnew = <T>(
   root: string,

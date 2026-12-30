@@ -188,6 +188,27 @@ it('shows a staged file as it is on disk, also where Git takes it for the staged
   expect(await readFile(join(root, '.git/index'))).toEqual(index);
 });
 
+// Fails without its fix only where a copied file gets a new time (Linux, macOS), not on Windows.
+it('shows a file rewritten right after it was staged as it is, next to a staged one', async () => {
+  const when = new Date('2026-01-01T00:00:00Z');
+  git('config', 'core.trustctime', 'false');
+  git('config', 'core.autocrlf', 'true');
+  await write('same.txt', 'staged\n');
+  await write('mod.txt', 'EVIL\n');
+  await utimes(join(root, 'mod.txt'), when, when);
+  git('add', '-A');
+  await write('mod.txt', 'GOOD\n');
+  await utimes(join(root, 'mod.txt'), when, when);
+  await utimes(join(root, '.git/index'), when, when);
+  expect(git('--no-optional-locks', 'status', '--short')).toBe('MM mod.txt\nM  same.txt');
+
+  const [staged, rewritten] = await patches(await manifest(), ['same.txt', 'mod.txt']);
+
+  expect(textOf(staged)).toContain('+staged');
+  expect(textOf(rewritten)).toContain('+GOOD');
+  expect(textOf(rewritten)).not.toContain('EVIL');
+});
+
 it('answers a file that changed since as stale alone, and all of them after a commit', async () => {
   await write('mod.txt', 'a\nB\nc\n');
   await write('added.txt', 'new\n');

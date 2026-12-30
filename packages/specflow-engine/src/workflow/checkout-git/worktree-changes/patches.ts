@@ -150,7 +150,8 @@ export async function readWorktreeFilePatches(
           return { path, state: 'stale' };
         }
 
-        const patch = await patchOf(path, previousPath, held, env);
+        // The copy is newer than the index, so Git would trust the times of a file not prepared in it.
+        const patch = await patchOf(path, previousPath, held, staged.has(path) ? env : undefined);
 
         return named(await readHeldNow(root, path)) === content ? patch : { path, state: 'stale' };
       },

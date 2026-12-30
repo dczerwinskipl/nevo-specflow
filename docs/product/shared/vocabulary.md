@@ -124,6 +124,7 @@ defer to these definitions instead of redefining the word.
 | **Fetch**              | Reading the current state of a remote without changing the branch.                                                                              | **fetch** ("zrób fetch", "ostatni fetch"). Not "pobierz".                                                             |
 | **Remote**             | A Git remote.                                                                                                                                   | **remote** ("remote'a", "na remote"). Not "repozytorium zdalne".                                                      |
 | **Stash**              | Changes put aside with Git stash.                                                                                                               | **stash** ("zrób stash", "stashe", "stashy"). Not "odłóż" or "odłożone zmiany".                                       |
+| **Staged**             | Changes added to the Git index for the next commit.                                                                                             | **staged** ("pliki staged"), verbs "zrób stage", "zrób unstage". Not "w indeksie" or "usuń z indeksu".                |
 | **Checkout**           | The folder with a checked-out state of the repository, whether the primary folder or a linked worktree.                                         | **checkout** ("w checkoucie"), only in this Git meaning; a linked one is a worktree.                                  |
 
 ## Documentation vocabulary

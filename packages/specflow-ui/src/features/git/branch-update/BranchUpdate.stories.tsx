@@ -417,9 +417,7 @@ export const BlockedIndex: Story = {
   args: { scenario: 'blocked-index' },
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
-    await expect(
-      block.getByText(/^Take the changes outside the conflict out of the index/),
-    ).toBeVisible();
+    await expect(block.getByText(/^Unstage the changes outside the conflict/)).toBeVisible();
   },
 };
 

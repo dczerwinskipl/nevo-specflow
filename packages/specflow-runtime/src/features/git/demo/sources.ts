@@ -135,6 +135,7 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
         return ownBranch(checkout);
       },
       behind: () => Promise.resolve(undefined),
+      ranges: () => Promise.resolve([]),
       // A new one starts with a push, and the demo has no repository to push from.
       creatable: () => Promise.resolve(undefined),
       draft: () => Promise.resolve(undefined),

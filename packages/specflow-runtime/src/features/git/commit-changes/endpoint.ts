@@ -120,7 +120,7 @@ export const commitChangesEndpoint: FastifyPluginCallback<CommitChangesEndpointO
     {
       onRequest: viewGuard(options.projectId),
       bodyLimit: COMMIT_PATCHES_BODY_LIMIT_BYTES,
-      config: { oversizedBodyCode: 'DOCUMENT_TOO_LARGE' },
+      config: { oversizedBodyCode: 'DOCUMENT_TOO_LARGE', clientRead: true },
       schema: {
         tags: ['Documents'],
         summary: 'Read the patches of files of a commit of a Specification',
@@ -181,7 +181,7 @@ export const commitChangesEndpoint: FastifyPluginCallback<CommitChangesEndpointO
     {
       onRequest: viewGuard(options.projectId),
       bodyLimit: COMMIT_PATCHES_BODY_LIMIT_BYTES,
-      config: { oversizedBodyCode: 'DOCUMENT_TOO_LARGE' },
+      config: { oversizedBodyCode: 'DOCUMENT_TOO_LARGE', clientRead: true },
       schema: {
         tags: ['Documents'],
         summary: "Read the patches of files of a range of a Specification's branch",

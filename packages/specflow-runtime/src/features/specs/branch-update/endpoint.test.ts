@@ -431,7 +431,8 @@ describe('branch update routes', () => {
 });
 
 describe('the commit list tells a reader whether they may open each commit (#428)', () => {
-  const page = (range: 'branch' | 'incoming') => ({
+  type Range = Parameters<typeof readBranchCommits>[1]['range'];
+  const page = (range: Range) => ({
     range,
     integration: { branch: 'main', commit: 'b'.repeat(40) },
     head: 'a'.repeat(40),
@@ -440,10 +441,10 @@ describe('the commit list tells a reader whether they may open each commit (#428
   });
 
   /** The real authorization with the built-in roles: one developer or viewer at the given scope. */
-  async function listFor(
+  async function askFor(
     role: 'viewer' | 'developer',
     scope: Readonly<Record<string, string>>,
-    range: 'branch' | 'incoming' = 'branch',
+    query: string,
   ) {
     const subject = { kind: 'user' as const, id: role };
     const authorization = createAuthorization({
@@ -459,26 +460,38 @@ describe('the commit list tells a reader whether they may open each commit (#428
       roles: specFlowRoleCapabilities(),
       assignments: [{ subject, role, scope }],
     });
-    vi.mocked(readBranchCommits).mockResolvedValue(page(range));
+    vi.mocked(readBranchCommits).mockReset().mockResolvedValue(page('branch'));
     const app = Fastify({ ajv, schemaController });
     registerSharedContracts(app);
     registerRuntimeErrorHandler(app);
     app.decorateRequest('authz', {
       getter: () => createRequestAuthorization({ mode: 'subject', subject }, authorization),
     });
-    void app.register(specsBranchUpdateEndpoint, { engine, resolver: resolverMock().resolver });
+    void app.register(specsBranchUpdateEndpoint, {
+      engine,
+      resolver: resolverMock().resolver,
+      lastMergedChanges: () => Promise.resolve([MERGED]),
+    });
     try {
-      const list = await app.inject({
+      return await app.inject({
         method: 'GET',
-        url: `/api/specs/${SPEC}/branch/commits?range=${range}`,
+        url: `/api/specs/${SPEC}/branch/commits?${query}`,
       });
-      expect(list.statusCode, list.body).toBe(200);
-
-      return list.json<{ readonly canViewChanges: boolean }>().canViewChanges;
     } finally {
       await app.close();
     }
   }
+
+  const listFor = async (
+    role: 'viewer' | 'developer',
+    scope: Readonly<Record<string, string>>,
+    range: Range = 'branch',
+  ) => {
+    const list = await askFor(role, scope, `range=${range}`);
+    expect(list.statusCode, list.body).toBe(200);
+
+    return list.json<{ readonly canViewChanges: boolean }>().canViewChanges;
+  };
 
   it('is false for a viewer, true for a developer at the project, false for a developer at the Specification', async () => {
     expect(await listFor('viewer', { projectId: PROJECT })).toBe(false);
@@ -487,8 +500,34 @@ describe('the commit list tells a reader whether they may open each commit (#428
     expect(await listFor('developer', { specId: SPEC })).toBe(false);
   });
 
-  it('is false for the incoming commits, which are not on the branch', async () => {
-    expect(await listFor('developer', { projectId: PROJECT }, 'incoming')).toBe(false);
+  it('is true for the incoming commits too, and only for who reads the repository', async () => {
+    expect(await listFor('developer', { projectId: PROJECT }, 'incoming')).toBe(true);
+    expect(await listFor('viewer', { projectId: PROJECT }, 'incoming')).toBe(false);
+  });
+
+  it('lists what a push or a pull moves only for who reads the repository, with the search', async () => {
+    for (const range of ['outgoing', 'origin'] as const) {
+      const query = `range=${range}`;
+      const viewer = await askFor('viewer', { projectId: PROJECT }, query);
+      expect(viewer.statusCode).toBe(403);
+      const narrow = await askFor('developer', { projectId: PROJECT, specId: SPEC }, query);
+      expect(narrow.statusCode).toBe(403);
+      expect(readBranchCommits).not.toHaveBeenCalled();
+    }
+
+    const found = await askFor(
+      'developer',
+      { projectId: PROJECT },
+      'range=outgoing&q=booking&limit=5',
+    );
+    expect(found.statusCode, found.body).toBe(200);
+    expect(readBranchCommits).toHaveBeenCalledExactlyOnceWith(engine, {
+      specId: SPEC,
+      range: 'outgoing',
+      search: 'booking',
+      limit: 5,
+      merged: [MERGED],
+    });
   });
 });
 

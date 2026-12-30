@@ -9,8 +9,9 @@ areas: [runtime, workflow, ui]
 tags: [authorization, repository-view, commit-changes, changes-viewer, provenance, branch]
 summary: >
   The changes reads of a Specification open its agent attempt commits under spec.view, as before,
-  and, for a caller with the new capability repository.view at the project scope, every commit
-  reachable from the HEAD of the Specification's checkout. Every other commit, whether it exists
+  and, for a caller with the new capability repository.view at the project scope, every commit in the
+  history of the HEAD of the Specification's checkout, of its integration branch or of its counterpart
+  on the remote, and every range inside these. Every other commit, whether it exists
   elsewhere or the caller lacks the capability, is the same 404 COMMIT_NOT_FOUND as an unknown sha.
   The content of the uncommitted files of the checkout needs the same capability.
 related:
@@ -50,9 +51,11 @@ Specification-scoped grant or a viewer can read, and without rebuilding the auth
    is directional); a global or `{projectId}` assignment does.
 3. **Readability.** A commit is readable through a Specification's changes reads when either:
    - (a) an agent attempt of the Specification or one of its Tasks recorded it (unchanged); or
-   - (b) the caller holds `repository.view` at `{projectId}` and the commit is reachable from the
-     HEAD of the Specification's checkout (`git merge-base --is-ancestor <sha> HEAD`). A commit
-     already integrated into the integration branch stays readable while it is reachable.
+   - (b) the caller holds `repository.view` at `{projectId}` and the commit is in the history of the
+     HEAD of the Specification's checkout (`git merge-base --is-ancestor <sha> HEAD`), of its
+     integration branch, or of the branch of the same name on the project's remote, the last two as
+     of the last fetch (extended 2026-12-30: the commits a pull or an update brings are opened before
+     they are merged).
 
    For a caller with `repository.view` the Engine checks (b) first, one Git process, and the
    attempts' journals only when it fails. Both routes still require `spec.view` on the
@@ -63,8 +66,8 @@ Specification-scoped grant or a viewer can read, and without rebuilding the auth
 5. **First parent.** A merge commit is compared with its first parent, as every commit already is.
 6. **Exclusions.** The sensitive file rules and `.nevoignore` of the checkout root hide files of
    these commits exactly as of attempt commits: the same read path, no second one.
-7. **UI.** The commit list answers `canViewChanges`, computed by the Runtime (true for
-   `range=branch` with `repository.view` at `{projectId}`); each entry then offers the shared
+7. **UI.** The commit list answers `canViewChanges`, computed by the Runtime (true with
+   `repository.view` at `{projectId}`); each entry then offers the shared
    View changes action, and the viewer names the commit by its subject and its Task.
 8. **Uncommitted files** (owner decision, 2026-12-29). The content of the uncommitted files of the
    Specification's checkout (`/git/worktree/changes` and `/patches`) needs `spec.view` and
@@ -88,10 +91,14 @@ Specification-scoped grant or a viewer can read, and without rebuilding the auth
   commits to push and to pull under `repository.view`.
 - **Branch comparison (#428 B4)** follows the same rule. The range reads
   (`/git/compare/:base/:head/changes` and `/patches`) need `spec.view` and `repository.view` at
-  `{projectId}`, with no attempt route; `head` must be reachable from the checkout's HEAD, from
-  the integration branch or from the branch's counterpart on the project's remote, and `base` an ancestor of both `head` and the other branch's tip, so a
-  range pinned to a merge base stays readable while either branch moves forward. Every other range
-  is the same `404 COMMIT_NOT_FOUND`, and the same exclusions hide its files. The branch update
-  status answers `canCompare` for the Branch status actions.
+  `{projectId}`, with no attempt route; `head` must be a commit that point 3 (b) opens and `base` in
+  its history. The reader can then open every commit of the range one by one, so the range shows
+  nothing more. A range pinned to a merge base stays readable while either branch moves forward, and
+  one inside the branch reads too: after a squash the integration branch does not have the last commit
+  of the pull request, and what came after it starts there. Every other range is the same
+  `404 COMMIT_NOT_FOUND`, and the same exclusions hide its files. The branch update status answers
+  `canCompare` for the Branch status actions.
+- A pull request names its range only when both of its commits are here and readable. A read never
+  fetches them: without a range the client links to the host.
 - The list's flag is page-wide: a viewer sees no View changes in the Repository's commit list, even
   for an attempt commit it could open from the workflow histories.

@@ -12,11 +12,13 @@ import {
   readCommitsBehind,
   readNewChangeRequest,
   readProjectHosting,
+  readProposedRanges,
   type BranchPushRequest,
   type BranchPushResult,
   type BranchRemoteErrorDetails,
   type ChangeRequestDraft,
   type ChangeRequestPublication,
+  type CommitRange,
   type MergedChange,
   type NewChangeRequest,
   type SpecFlowEngine,
@@ -93,6 +95,14 @@ export interface ChangeRequestSource {
   branchOf(specId: string): Promise<Partial<ChangeRequestBranch> & { readonly root?: string }>;
   /** Commits of the integration branch that its branch does not have, as of the last fetch. */
   behind(specId: string): Promise<number | undefined>;
+  /**
+   * What each one brings, in their order; `undefined` when it cannot be read in this repository. The
+   * link to it on the host stays, so a failure is no error.
+   */
+  ranges(
+    specId: string,
+    changes: readonly Pick<HostedChangeRequest, 'baseCommit' | 'headCommit'>[],
+  ): Promise<readonly (CommitRange | undefined)[]>;
   /** Whether a new one of its branch makes sense; whether one is open is for the caller to know. */
   creatable(specId: string, merged: readonly MergedChange[]): Promise<NewChangeRequest | undefined>;
   /** As `creatable`, with what the form of one starts from when it is available. */
@@ -198,6 +208,12 @@ export function createEngineChangeRequestSource(
     },
     branchOf: (specId) => readChangeRequestBranch(engine, specId),
     behind: (specId) => readCommitsBehind(engine, specId),
+    ranges: (specId, changes) =>
+      readProposedRanges(
+        engine,
+        specId,
+        changes.map(({ baseCommit: base, headCommit: head }) => ({ base, head })),
+      ).catch(() => []),
     creatable: (specId, merged) => readNewChangeRequest(engine, specId, merged),
     draft: (specId, merged) => readChangeRequestDraft(engine, specId, merged),
     push: (request) => expiringAfter(pushBranch(engine, request)),

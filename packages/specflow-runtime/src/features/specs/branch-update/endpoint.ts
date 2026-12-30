@@ -38,6 +38,7 @@ import {
 } from '@nevo/specflow-contracts/specs';
 import { RepositoryCapabilities } from '@nevo/specflow-contracts/documents';
 import { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
+import type { Scope } from '@nevo/authorization';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 
@@ -52,7 +53,12 @@ import { contractRef } from '../../../server/shared-contracts';
 import { specScope, type ProjectIdSource } from '../scope';
 import { authorizeCheckout } from './authorize-checkout';
 import { branchUpdateRefusal } from './errors';
-import { engineBranchReads, type BranchReads, type MergedChangesOf } from './reads';
+import {
+  engineBranchReads,
+  type BranchReads,
+  type LastMergedChangesOf,
+  type MergedChangesOf,
+} from './reads';
 import {
   createBranchUpdateResolver,
   engineBranchUpdatePort,
@@ -65,6 +71,8 @@ export interface SpecsBranchUpdateEndpointOptions {
   readonly reads?: BranchReads;
   /** Absent: an update takes only Git's own history into account. */
   readonly mergedChanges?: MergedChangesOf;
+  /** Absent: the commits of merged change requests count as not pushed. */
+  readonly lastMergedChanges?: LastMergedChangesOf;
   /** The project when there is no Engine to read it from. */
   readonly projectId?: ProjectIdSource;
   /** The Session coordinator Resolve with agent and Stop agent & abort use; absent: no agents. */
@@ -92,7 +100,8 @@ const REFUSALS =
 /**
  * Update a Specification branch from its integration branch (#264): status and preview, the update,
  * the readiness read and Continue, Abort, Recover, Resolve with agent, Stop agent & abort, and the
- * branch's commit list. The reads need `spec.view`; every change needs `spec.update-branch` on
+ * branch's commit list. The reads need `spec.view`, and for the commits a push or a pull moves
+ * `repository.view` at the project as the state against the remote does (ADR 0044); every change needs `spec.update-branch` on
  * every Specification of the checkout (an update of a shared checkout changes each one's branch).
  * Resolve with agent also needs what starting a write Turn needs (`session.execute-write`, never
  * Specification-scoped, with `spec.start-session` and `session.create` for a new Session or
@@ -114,6 +123,18 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     capability: SpecCapabilities.capabilities.View,
     scope: (request) => specScope(projectId() ?? options.projectId?.(), specIdOf(request)),
   });
+  /** What the reads of the repository's content need (ADR 0039). */
+  const repositoryView = () => {
+    const project = projectId();
+    const scope: Scope = project === undefined ? {} : { projectId: project };
+
+    return {
+      resource: RepositoryCapabilities,
+      capability: RepositoryCapabilities.capabilities.View,
+      scope,
+    } as const;
+  };
+
   const reads = options.reads ?? (engine ? engineBranchReads(engine) : undefined);
   const preHandler = requireCapability({
     resource: SpecCapabilities,
@@ -249,15 +270,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
             capability: SpecCapabilities.capabilities.UpdateBranch,
             scope: specScope(project, request.params.specId),
           }),
-          // The comparisons with the integration branch read the repository (ADR 0039): only a
-          // project-wide `repository.view` opens them.
-          canCompare:
-            project !== undefined &&
-            request.authz.can({
-              resource: RepositoryCapabilities,
-              capability: RepositoryCapabilities.capabilities.View,
-              scope: { projectId: project },
-            }),
+          canCompare: project !== undefined && request.authz.can(repositoryView()),
         };
       }),
   );
@@ -521,7 +534,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
         tags,
         summary: "List the commits of a Specification's branch",
         description:
-          "`range=branch`: the branch's own commits since it left its integration branch; `range=incoming`: what an update would bring in. Newest first, paged with `cursor`; each Engine commit carries its SpecFlow record (kind, attempt, Task, agent, resolver Sessions). `canViewChanges`: the caller may open the changes of every listed commit, true only for `range=branch` with `repository.view` at the project scope `{projectId}` (a Specification- or Session-scoped grant does not count)." +
+          "`range=branch`: the branch's own commits since it left its integration branch; `range=incoming`: what an update would bring in; `range=outgoing`: what a push sends that is new, the commits `outgoing` of `/api/specs/{specId}/branch/remote` counts; `range=origin`: what the branch of the same name on the remote has and this one does not, as of the last fetch (nothing is fetched). The last two need `repository.view` at the project scope `{projectId}` too, and are empty without a remote or with a detached HEAD. Newest first, `limit` at a time, the next ones with `cursor`; `total` counts the whole range. `q` keeps the commits with this text in the subject, the author's name or the Task, or at the start of the commit id: the whole range is searched, and `total` counts the matches. When the range changed since the cursor it is 409 `BRANCH_UPDATE_STALE`: list from the start. `recordsOnly` marks a commit that changes only `specs/`; each Engine commit carries its SpecFlow record (kind, attempt, Task, agent, resolver Sessions). `canViewChanges`: the caller may open the changes of every listed commit, `repository.view` at `{projectId}` (a Specification- or Session-scoped grant does not count)." +
           REFUSALS,
         params: BranchUpdateSpecParamsSchema,
         querystring: BranchCommitsQuerySchema,
@@ -530,25 +543,27 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     },
     (request, reply) =>
       answerRead(reply, async (current) => {
-        const page = await current.commits({
-          specId: request.params.specId,
-          range: request.query.range,
-          ...(request.query.limit !== undefined ? { limit: Number(request.query.limit) } : {}),
-          ...(request.query.cursor !== undefined ? { cursor: request.query.cursor } : {}),
-        });
-        const project = projectId();
-        // The branch's own commits are reachable from its HEAD: the changes reads open each of them
-        // for a project-wide `repository.view` (ADR 0039); incoming commits are not on the branch.
-        const canViewChanges =
-          page.range === 'branch' &&
-          project !== undefined &&
-          request.authz.can({
-            resource: RepositoryCapabilities,
-            capability: RepositoryCapabilities.capabilities.View,
-            scope: { projectId: project },
-          });
+        const { specId } = request.params;
+        const { range, q, limit, cursor } = request.query;
+        if (range === 'outgoing' || range === 'origin') {
+          request.authz.require(repositoryView());
+        }
 
-        return { ...page, canViewChanges };
+        const page = await current.commits({
+          specId,
+          range,
+          ...(q !== undefined ? { search: q } : {}),
+          ...(limit !== undefined ? { limit: Number(limit) } : {}),
+          ...(cursor !== undefined ? { cursor } : {}),
+          ...(range === 'outgoing'
+            ? { merged: (await options.lastMergedChanges?.(specId)) ?? [] }
+            : {}),
+        });
+
+        return {
+          ...page,
+          canViewChanges: projectId() !== undefined && request.authz.can(repositoryView()),
+        };
       }),
   );
 

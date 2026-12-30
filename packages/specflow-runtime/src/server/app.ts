@@ -553,6 +553,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
   const changeRequests =
     demo?.git.changeRequests ??
     (engine ? createEngineChangeRequestSource(engine, environment) : undefined);
+  const mergedChanges = changeRequests && createMergedChanges(changeRequests);
   const specsFeature = createSpecsFeature({
     ...(config.specs ? { config: config.specs } : {}),
     dependencies: {
@@ -598,7 +599,9 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       sessions: sessionReferences,
       projectId,
       ...(demo ? { branchReads: demo.branchReads } : {}),
-      ...(changeRequests ? { mergedChanges: createMergedChanges(changeRequests).read } : {}),
+      ...(mergedChanges
+        ? { mergedChanges: mergedChanges.read, lastMergedChanges: mergedChanges.last }
+        : {}),
       // Branch update's Resolve with agent runs a Turn in a Session of the Specification (#264).
       ...(mode === 'project' && engine
         ? { branchUpdateSessions: () => sessionsFeature.runtime?.coordinator }

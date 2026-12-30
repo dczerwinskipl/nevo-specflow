@@ -117,9 +117,10 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
   - Both need View, as the Git state does. `sha` is the full 40 or 64 character commit id (a ref
     name or a short id is a 400). Readable: a commit that an agent attempt of the Specification or
     one of its Tasks recorded, and, for a caller with `repository.view` at the project scope
-    `{projectId}` (a Specification- or Session-scoped grant does not count), any commit reachable
-    from the HEAD of the Specification's checkout: a merge commit (compared with its first parent)
-    and commits already in the integration branch included
+    `{projectId}` (a Specification- or Session-scoped grant does not count), any commit in the
+    history of the HEAD of the Specification's checkout, of its integration branch or of the branch of
+    the same name on the remote as of the last fetch, a merge commit (compared with its first parent)
+    included
     ([ADR 0039](../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
     Any other commit, or a commit object no longer in the repository, is `COMMIT_NOT_FOUND` (404),
     with one body whatever the reason. Git off, an unavailable checkout, a Git older than 2.41 or an
@@ -172,15 +173,15 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
     path of 4096 characters each even when every character is a JSON escape.
 - `GET /api/specs/{specId}/git/compare/{base}/{head}/changes` and
   `POST /api/specs/{specId}/git/compare/{base}/{head}/patches` read a range of the Specification's
-  branch against its integration branch, `git diff <base> <head>`, in the same shapes with `base`
+  branch, `git diff <base> <head>`, in the same shapes with `base`
   and `head` in place of `sha` and `parent`, the same limits, batch size, causes, exclusions and
   `readKey` (#428 B4).
   - Readable only for a caller with `spec.view` and `repository.view` at `{projectId}`: no attempt
     route, so a viewer or a Specification-scoped grant gets the same 404. Both are full commit ids
-    (else a 400); `head` must be reachable from the checkout's HEAD or from the integration
-    branch's local tip, and `base` an ancestor of `head` and of the other branch's tip (their merge
-    base, as the client pins it). A range pinned this way stays readable while either branch moves
-    forward. Every other range is `COMMIT_NOT_FOUND` (404) with the one body.
+    (else a 400); `head` is a commit the commit reads open under `repository.view`, and `base` is in
+    its history: the merge base with the integration branch or the remote's branch, or an earlier commit
+    of the branch, such as the last one of a merged pull request. A range stays readable while the
+    branches move forward. Every other range is `COMMIT_NOT_FOUND` (404) with the one body.
   - The branch update status (`GET /api/specs/{specId}/branch-update`) answers `canCompare`, true
     with `repository.view` at `{projectId}`, for the Repository's View branch changes and View
     incoming changes.
@@ -225,6 +226,14 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
     `missing`. Neither path of a rename is paired with the other.
   - The comparison needs `spec.view`, and the patches also `repository.view` at `{projectId}`. Refusals are
     those of the branch update (`BRANCH_UPDATE_*`).
+- `GET /api/specs/{specId}/branch/commits?range=` lists the commits these reads open, newest first:
+  `branch`, `incoming`, `outgoing` (what a push sends) or `origin` (what a pull brings). The last two
+  need `repository.view` at `{projectId}`. A page has `limit` commits (1 to 200, 50 by default), and
+  `nextCursor` reads the next one; `BRANCH_UPDATE_STALE` (409) means that the range changed, so the
+  client lists from the start. `q` searches the whole range, not the page, and `total` counts the
+  matches. `recordsOnly` marks a commit that changes only `specs/`.
+- The patches routes are POSTs that only read. Like a GET, their Git reads end when the client
+  disconnects.
 
 Task document writes use the Task-scoped `.../documents` and
 `.../document-operations` routes. Saving content and committing it to Git are

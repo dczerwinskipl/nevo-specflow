@@ -83,7 +83,7 @@ export const worktreeChangesEndpoint: FastifyPluginCallback<WorktreeChangesEndpo
     {
       onRequest: worktreeReadGuards(options.projectId),
       bodyLimit: COMMIT_PATCHES_BODY_LIMIT_BYTES,
-      config: { oversizedBodyCode: 'DOCUMENT_TOO_LARGE' },
+      config: { oversizedBodyCode: 'DOCUMENT_TOO_LARGE', clientRead: true },
       schema: {
         tags: ['Documents'],
         summary: 'Read the patches of uncommitted files of a Specification',

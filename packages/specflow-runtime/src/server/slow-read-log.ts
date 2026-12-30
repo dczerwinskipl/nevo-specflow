@@ -18,7 +18,7 @@ const LIMITS: SlowReadLimits = { slowMs: 3_000, leftMs: 1_000, quietMs: 10_000 }
  * Specification, a branch, a file, a Git argument or an answer.
  */
 export interface SlowRead {
-  readonly method: 'GET';
+  readonly method: string;
   readonly route: string;
   /** `running`: not answered yet. `left`: the client did not wait for the answer. */
   readonly outcome: 'running' | 'answered' | 'left';
@@ -44,7 +44,11 @@ export interface FollowedRead {
 
 export interface SlowReadLog {
   /** `streams`: whether an answer has begun, which for a stream never is a wait. */
-  follow(route: string | undefined, read: ClientRead, streams: () => boolean): FollowedRead;
+  follow(
+    route: { readonly method: string; readonly url: string | undefined },
+    read: ClientRead,
+    streams: () => boolean,
+  ): FollowedRead;
 }
 
 /** Writes one line for a read that is slow or whose client gave up. */
@@ -73,7 +77,7 @@ export function createSlowReadLog(
   }
 
   return {
-    follow(route = 'unknown', read, streams) {
+    follow({ method, url: route = 'unknown' }, read, streams) {
       const startedAt = performance.now();
       const thread = performance.eventLoopUtilization();
       const atArrival = {
@@ -89,7 +93,7 @@ export function createSlowReadLog(
         }
 
         report({
-          method: 'GET',
+          method,
           route,
           outcome,
           ms,

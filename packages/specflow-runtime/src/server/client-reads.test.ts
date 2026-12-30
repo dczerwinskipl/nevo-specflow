@@ -62,6 +62,11 @@ async function serve(options: { readonly http2?: boolean } = {}) {
 
   app.get<{ Params: { id: string } }>('/held/:id', ({ params, log }) => held(params.id, log));
   app.post<{ Params: { id: string } }>('/held/:id', ({ params, log }) => held(params.id, log));
+  app.post<{ Params: { id: string } }>(
+    '/read/:id',
+    { config: { clientRead: true } },
+    ({ params, log }) => held(params.id, log),
+  );
   app.get('/broken', () => {
     throw new Error('broken');
   });
@@ -128,6 +133,24 @@ describe('a GET whose client leaves', () => {
     server.goOn('operation');
     await vi.waitUntil(() => server.ended.includes('operation'));
     expect(server.lines).toEqual([]);
+  });
+
+  it('ends a request of another method on a route that only reads, also when its body came later', async () => {
+    const server = await serve();
+    const left = request(`${server.origin}/read/left`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+    }).on('error', () => undefined);
+    left.write('{"files":');
+    // The route has begun, and the rest of its request comes later.
+    await sleep(50);
+    left.end('[]}');
+    const read = await server.read('left');
+    left.destroy();
+    await vi.waitUntil(() => read.left);
+    server.goOn('left');
+    await vi.waitUntil(() => server.ended.includes('left'));
+    expect(server.lines).toMatchObject([{ method: 'POST', route: '/read/:id', outcome: 'left' }]);
   });
 
   it('has not left once it was answered, also when its connection is used again and then closes', async () => {
@@ -207,8 +230,8 @@ describe('createSlowReadLog', () => {
   it('tells of a slow read while it runs and when it is answered, with counts and times only', async () => {
     const { entries, log } = setUp();
     const read = new ClientRead();
-    const other = log.follow(ROUTE, new ClientRead(), () => false);
-    const followed = log.follow(ROUTE, read, () => false);
+    const other = log.follow({ method: 'GET', url: ROUTE }, new ClientRead(), () => false);
+    const followed = log.follow({ method: 'GET', url: ROUTE }, read, () => false);
     read.git.start()();
     read.git.start();
     await vi.waitUntil(() => entries.length > 0);
@@ -238,14 +261,15 @@ describe('createSlowReadLog', () => {
 
   it('says nothing about a quick answer, or a client that left at once', () => {
     const { entries, log } = setUp();
-    log.follow(ROUTE, new ClientRead(), () => false).answered();
-    log.follow(ROUTE, new ClientRead(), () => false).closed();
+    log.follow({ method: 'GET', url: ROUTE }, new ClientRead(), () => false).answered();
+    log.follow({ method: 'GET', url: ROUTE }, new ClientRead(), () => false).closed();
     expect(entries).toEqual([]);
   });
 
   it('writes one line for a route in a while, and then how many it left out', async () => {
     const { entries, log } = setUp({ slowMs: 10_000, leftMs: 0, quietMs: 40 });
-    const leave = (route: string) => log.follow(route, new ClientRead(), () => false).closed();
+    const leave = (route: string) =>
+      log.follow({ method: 'GET', url: route }, new ClientRead(), () => false).closed();
     leave(ROUTE);
     leave(ROUTE);
     leave(ROUTE);

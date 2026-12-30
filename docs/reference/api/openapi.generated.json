@@ -3956,6 +3956,12 @@
                                 "merge": {
                                   "type": "boolean"
                                 },
+                                "recordsOnly": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                },
                                 "specflow": {
                                   "type": "object",
                                   "required": [
@@ -4137,6 +4143,12 @@
                                 },
                                 "merge": {
                                   "type": "boolean"
+                                },
+                                "recordsOnly": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
                                 },
                                 "specflow": {
                                   "type": "object",
@@ -45765,6 +45777,28 @@
                                   "base": {
                                     "type": "string"
                                   },
+                                  "headCommit": {
+                                    "type": "string",
+                                    "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                                  },
+                                  "range": {
+                                    "type": "object",
+                                    "required": [
+                                      "base",
+                                      "head"
+                                    ],
+                                    "properties": {
+                                      "base": {
+                                        "type": "string",
+                                        "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                                      },
+                                      "head": {
+                                        "type": "string",
+                                        "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
                                   "openedAt": {
                                     "type": "string"
                                   },
@@ -82536,7 +82570,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "`range=branch`: the branch's own commits since it left its integration branch; `range=incoming`: what an update would bring in. Newest first, paged with `cursor`; each Engine commit carries its SpecFlow record (kind, attempt, Task, agent, resolver Sessions). `canViewChanges`: the caller may open the changes of every listed commit, true only for `range=branch` with `repository.view` at the project scope `{projectId}` (a Specification- or Session-scoped grant does not count). Refusals carry a machine-readable `code` (`BRANCH_UPDATE_*`), the message (what, why and what to do) and `reason` where a refusal has several; preconditions name `blockers`.",
+        "description": "`range=branch`: the branch's own commits since it left its integration branch; `range=incoming`: what an update would bring in; `range=outgoing`: what a push sends that is new, the commits `outgoing` of `/api/specs/{specId}/branch/remote` counts; `range=origin`: what the branch of the same name on the remote has and this one does not, as of the last fetch (nothing is fetched). The last two need `repository.view` at the project scope `{projectId}` too, and are empty without a remote or with a detached HEAD. Newest first, `limit` at a time, the next ones with `cursor`; `total` counts the whole range. `q` keeps the commits with this text in the subject, the author's name or the Task, or at the start of the commit id: the whole range is searched, and `total` counts the matches. When the range changed since the cursor it is 409 `BRANCH_UPDATE_STALE`: list from the start. `recordsOnly` marks a commit that changes only `specs/`; each Engine commit carries its SpecFlow record (kind, attempt, Task, agent, resolver Sessions). `canViewChanges`: the caller may open the changes of every listed commit, `repository.view` at `{projectId}` (a Specification- or Session-scoped grant does not count). Refusals carry a machine-readable `code` (`BRANCH_UPDATE_*`), the message (what, why and what to do) and `reason` where a refusal has several; preconditions name `blockers`.",
         "parameters": [
           {
             "schema": {
@@ -82552,12 +82586,34 @@
                   "enum": [
                     "incoming"
                   ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "outgoing"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "origin"
+                  ]
                 }
               ]
             },
             "in": "query",
             "name": "range",
             "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "q",
+            "required": false
           },
           {
             "schema": {
@@ -82601,7 +82657,6 @@
                   "type": "object",
                   "required": [
                     "range",
-                    "integration",
                     "head",
                     "total",
                     "commits",
@@ -82620,6 +82675,18 @@
                           "type": "string",
                           "enum": [
                             "incoming"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "outgoing"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "origin"
                           ]
                         }
                       ]
@@ -82704,6 +82771,12 @@
                           },
                           "merge": {
                             "type": "boolean"
+                          },
+                          "recordsOnly": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
                           },
                           "specflow": {
                             "type": "object",
@@ -83339,6 +83412,12 @@
                                           "merge": {
                                             "type": "boolean"
                                           },
+                                          "recordsOnly": {
+                                            "type": "boolean",
+                                            "enum": [
+                                              true
+                                            ]
+                                          },
                                           "specflow": {
                                             "type": "object",
                                             "required": [
@@ -83520,6 +83599,12 @@
                                           },
                                           "merge": {
                                             "type": "boolean"
+                                          },
+                                          "recordsOnly": {
+                                            "type": "boolean",
+                                            "enum": [
+                                              true
+                                            ]
                                           },
                                           "specflow": {
                                             "type": "object",
@@ -84949,6 +85034,12 @@
                                           "merge": {
                                             "type": "boolean"
                                           },
+                                          "recordsOnly": {
+                                            "type": "boolean",
+                                            "enum": [
+                                              true
+                                            ]
+                                          },
                                           "specflow": {
                                             "type": "object",
                                             "required": [
@@ -85130,6 +85221,12 @@
                                           },
                                           "merge": {
                                             "type": "boolean"
+                                          },
+                                          "recordsOnly": {
+                                            "type": "boolean",
+                                            "enum": [
+                                              true
+                                            ]
                                           },
                                           "specflow": {
                                             "type": "object",
@@ -86513,6 +86610,12 @@
                                       "merge": {
                                         "type": "boolean"
                                       },
+                                      "recordsOnly": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
+                                      },
                                       "specflow": {
                                         "type": "object",
                                         "required": [
@@ -86694,6 +86797,12 @@
                                       },
                                       "merge": {
                                         "type": "boolean"
+                                      },
+                                      "recordsOnly": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
                                       },
                                       "specflow": {
                                         "type": "object",
@@ -87805,7 +87914,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "The pull requests from the branch of the Specification's checkout, newest first (at most 20, none from forks), read from the Git host of the project's remote. `status: unavailable` with a `reason` when there is no supported host; nothing is sent then. `ci` is the result of the checks that count: the required ones, or all of them in a repository that requires none. A host that cannot be read is 200 with `failure` and what was read before, as of `readAt`. An answer is repeated for 15 seconds. `create` says whether a new pull request makes sense: `available`, `agent-working` (it needs a push first, which waits for the agent), `update-first` (the branch does not have the merge of an earlier pull request yet, and it has new work or that is not known), `pull-first` (the remote has commits of the branch that are not here) or `nothing-new` (no code to propose, or none after the merged one); it is absent when any of the branch is open, whatever its base is, while the branch is rebased, when a push could not send it, in a fork, for a caller without `spec.push-branch`, and with `failure`. `behind` counts the commits of `integration` that the branch does not have, as of the last fetch. `can` says what the caller may do with them. Needs `spec.view`, and `repository.view` at the project scope `{projectId}`. A Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
+        "description": "The pull requests from the branch of the Specification's checkout, newest first (at most 20, none from forks), read from the Git host of the project's remote. `status: unavailable` with a `reason` when there is no supported host; nothing is sent then. `ci` is the result of the checks that count: the required ones, or all of them in a repository that requires none. A host that cannot be read is 200 with `failure` and what was read before, as of `readAt`. An answer is repeated for 15 seconds. `create` says whether a new pull request makes sense: `available`, `agent-working` (it needs a push first, which waits for the agent), `update-first` (the branch does not have the merge of an earlier pull request yet, and it has new work or that is not known), `pull-first` (the remote has commits of the branch that are not here) or `nothing-new` (no code to propose, or none after the merged one); it is absent when any of the branch is open, whatever its base is, while the branch is rebased, when a push could not send it, in a fork, for a caller without `spec.push-branch`, and with `failure`. `behind` counts the commits of `integration` that the branch does not have, as of the last fetch. `headCommit` of a pull request is its newest commit at the host, and `range` what it brings (from where it left its base branch to that commit), for `/api/specs/{specId}/git/compare/{base}/{head}/changes`: only when both commits are in this repository and readable there, as nothing is fetched. `can` says what the caller may do with them. Needs `spec.view`, and `repository.view` at the project scope `{projectId}`. A Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
         "parameters": [
           {
             "schema": {
@@ -88125,6 +88234,28 @@
                               },
                               "base": {
                                 "type": "string"
+                              },
+                              "headCommit": {
+                                "type": "string",
+                                "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                              },
+                              "range": {
+                                "type": "object",
+                                "required": [
+                                  "base",
+                                  "head"
+                                ],
+                                "properties": {
+                                  "base": {
+                                    "type": "string",
+                                    "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                                  },
+                                  "head": {
+                                    "type": "string",
+                                    "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                                  }
+                                },
+                                "additionalProperties": false
                               },
                               "openedAt": {
                                 "type": "string"
@@ -90211,6 +90342,28 @@
                             "base": {
                               "type": "string"
                             },
+                            "headCommit": {
+                              "type": "string",
+                              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                            },
+                            "range": {
+                              "type": "object",
+                              "required": [
+                                "base",
+                                "head"
+                              ],
+                              "properties": {
+                                "base": {
+                                  "type": "string",
+                                  "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                                },
+                                "head": {
+                                  "type": "string",
+                                  "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
                             "openedAt": {
                               "type": "string"
                             },
@@ -91401,6 +91554,28 @@
                             },
                             "base": {
                               "type": "string"
+                            },
+                            "headCommit": {
+                              "type": "string",
+                              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                            },
+                            "range": {
+                              "type": "object",
+                              "required": [
+                                "base",
+                                "head"
+                              ],
+                              "properties": {
+                                "base": {
+                                  "type": "string",
+                                  "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                                },
+                                "head": {
+                                  "type": "string",
+                                  "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                                }
+                              },
+                              "additionalProperties": false
                             },
                             "openedAt": {
                               "type": "string"

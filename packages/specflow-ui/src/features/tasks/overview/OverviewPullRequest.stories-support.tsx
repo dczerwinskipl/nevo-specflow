@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { GitOperationKind } from '@nevo/specflow-contracts/documents';
-import type { SpecificationClosing } from '@nevo/specflow-contracts/specs';
+import type { CloseResult } from '@nevo/specflow-contracts/specs';
 import type { AppLocale } from '../../../i18n';
 import { fakeBranchUpdateApi } from '../../git/branch-update/BranchUpdate.stories-support';
 import {
@@ -8,6 +8,12 @@ import {
   fakeChangeRequestsApi,
   type ChangeRequestScenario,
 } from '../../git/change-requests/changeRequests.stories-support';
+import {
+  ARCHIVE_REQUEST,
+  closings,
+  refusedAs,
+  type ClosingScenario,
+} from '../../git/next-action/closing.stories-support';
 import type { ChangeRequestsApi, CheckoutGitApi } from '../../git/read-model';
 import { fakeBranchRemoteApi, REMOTE_HEAD } from '../../git/remote/remote.stories-support';
 import {
@@ -20,6 +26,9 @@ import {
   remoteOf,
   statusOf,
 } from '../../git/repository/reads.stories-support';
+import { quietWorktree } from '../execution/specification/close/close.stories-support';
+import type { WorkflowExecutionApi } from '../execution/api';
+import { SPEC } from '../execution/projections.stories-support';
 import {
   controlCenterHistory,
   controlCenterProjection,
@@ -47,15 +56,19 @@ export interface OverviewPullRequestProps {
   readonly operation?: GitOperationKind;
   /** `unpushed`: 20 commits; `closes-here`: a Close merges the branch without a pull request. */
   readonly checkout?: 'uncommitted' | 'agent-working' | 'unpushed' | 'closes-here';
-  /** What an accepted Close waits for. */
-  readonly standing?: SpecificationClosing['standing'];
+  /** A Close that was accepted, or in the archive what is left of it. */
+  readonly closing?: ClosingScenario;
+  /** It is closed: its Overview in the archive. */
+  readonly archived?: boolean;
+  /** What the Close dialog is answered with. */
+  readonly close?: 'accepted' | 'request-open' | 'missing';
   readonly locale?: AppLocale;
 }
 
 async function workspaceOf(
   scenario: 'completed' | 'waiting',
   without: OverviewPullRequestProps['tasks'],
-  standing: OverviewPullRequestProps['standing'],
+  { closing, archived = false }: Pick<OverviewPullRequestProps, 'closing' | 'archived'>,
 ): ReturnType<typeof controlCenterWorkspace> {
   const workspace = await controlCenterWorkspace(scenario);
   const { tasks } = workspace.sections;
@@ -63,18 +76,9 @@ async function workspaceOf(
 
   return {
     ...workspace,
-    checkout: { kind: 'linked' },
-    ...(standing
-      ? {
-          closing: {
-            operationId: '6f2cf0b5-7a53-4a59-9d0c-3f1f1b8d9a10',
-            step: 'waiting',
-            startedAt: minutesAgo(4),
-            changeRequest: { number: 83, url: 'https://github.com/nevo/nevo-crm/pull/83' },
-            standing,
-          },
-        }
-      : {}),
+    checkout: { kind: 'linked', integrationBranch: { branch: 'main', source: 'configured' } },
+    ...(closing ? { closing: closings[closing]() } : {}),
+    ...(archived ? { closedAt: minutesAgo(12), archiveChangeRequest: ARCHIVE_REQUEST } : {}),
     ...(without && tasks.state === 'available'
       ? {
           sections: {
@@ -186,15 +190,63 @@ function branchOf({
   };
 }
 
+const closed = (more: Partial<CloseResult>): CloseResult => ({
+  operationId: closings.worktree().operationId,
+  specId: SPEC,
+  kind: 'specification-close',
+  status: 'in-progress',
+  ...more,
+});
+
+function closesOf({ close, closing }: OverviewPullRequestProps): Partial<WorkflowExecutionApi> {
+  const { operationId } = closings.worktree();
+
+  return {
+    pendingClose: () =>
+      Promise.resolve(
+        closing
+          ? { operation: closed({ status: 'main-pending', closing: closings[closing]() }) }
+          : {},
+      ),
+    closePreview: () =>
+      close === 'request-open'
+        ? Promise.reject(
+            refusedAs({
+              reason: 'request-open',
+              branch: 'main',
+              changeRequest: { number: 82, url: '' },
+            }),
+          )
+        : close === 'missing'
+          ? Promise.reject(refusedAs({ reason: 'update-first', branch: 'main' }))
+          : Promise.resolve({
+              operationId,
+              via: 'pull-request',
+              mergedRequest: { reference: '#82' },
+              merge: {
+                status: 'integrates',
+                sourceBranch: BRANCH,
+                targetBranch: 'main',
+                commitsAhead: 0,
+              },
+              worktree: quietWorktree,
+            }),
+    ...(close === 'accepted'
+      ? { close: () => Promise.resolve(closed({ closing: closings['ci-running']() })) }
+      : {}),
+  };
+}
+
 export function overviewPullRequestSource(props: OverviewPullRequestProps): ControlCenterSource {
-  const { phase, pullRequest, tasks, standing } = props;
+  const { phase, pullRequest, tasks } = props;
   const scenario = phase === 'closing' ? 'completed' : 'waiting';
 
   return {
-    workspace: () => workspaceOf(scenario, tasks, standing),
+    workspace: () => workspaceOf(scenario, tasks, props),
     projection: () => controlCenterProjection(scenario),
     taskList: (query) => controlCenterTaskList(scenario, query),
     history: () => controlCenterHistory(scenario),
+    closes: closesOf(props),
     ...branchOf(props),
     changeRequests:
       pullRequest === 'reading'
@@ -212,5 +264,11 @@ export function OverviewPullRequest({ locale, ...props }: OverviewPullRequestPro
     [key],
   );
 
-  return <RoutedSpecificationApp source={source} locale={locale} />;
+  return (
+    <RoutedSpecificationApp
+      source={source}
+      locale={locale}
+      {...(props.archived ? { path: `/specs/${SPEC}?collection=archive` } : {})}
+    />
+  );
 }

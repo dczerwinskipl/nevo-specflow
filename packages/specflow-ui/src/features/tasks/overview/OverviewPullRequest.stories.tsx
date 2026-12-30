@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, screen } from 'storybook/test';
 import { OverviewPullRequest } from './OverviewPullRequest.stories-support';
 
 const meta = {
@@ -63,12 +64,63 @@ export const ClosingUnreachable: Story = { args: { pullRequest: 'unreachable' } 
 export const ClosingSignedOut: Story = { args: { pullRequest: 'signed-out' } };
 /** The place of the line and the button is held until the first answer. */
 export const ClosingReading: Story = { args: { pullRequest: 'reading' } };
-/** Accepted, and the Runtime finishes it. */
-export const ClosingAccepted: Story = {
-  args: {
-    pullRequest: 'merged-now',
-    standing: { kind: 'ci-running', at: '2026-12-30T08:00:00.000Z' },
-  },
+/** Accepted: SpecFlow opened the pull request with the archive and waits for its CI. */
+export const CloseWaiting: Story = {
+  ...visual,
+  args: { pullRequest: 'merged-now', closing: 'ci-running' },
+};
+/** It stopped, and what helps is on the Git host. */
+export const CloseStopped: Story = {
+  ...visual,
+  args: { pullRequest: 'merged-now', closing: 'ci-failed' },
+};
+/** What helps is a decision of the person: SpecFlow writes the archive again. */
+export const CloseStoppedForGood: Story = {
+  args: { pullRequest: 'merged-now', closing: 'files-changed' },
+};
+export const CloseCancelling: Story = {
+  args: { pullRequest: 'merged-now', closing: 'cancelling' },
+};
+/** Closed, with nothing left to do. */
+export const Closed: Story = { ...visual, args: { pullRequest: 'merged-now', archived: true } };
+/** Closed all the same: only the local `main` waits for the person. */
+export const ClosedMainBehind: Story = {
+  ...visual,
+  args: { pullRequest: 'merged-now', archived: true, closing: 'main-behind' },
+};
+
+const opensClose: Story['play'] = async ({ canvas, userEvent }) => {
+  await userEvent.click(
+    await canvas.findByRole('button', { name: /^(Close specification|Zamknij specyfikację)$/ }),
+  );
+  await expect(await screen.findByRole('dialog')).toBeVisible();
+};
+
+/** The menu offers the Close while Now names another step. */
+const opensCloseFromMenu: Story['play'] = async ({ canvas, userEvent }) => {
+  await userEvent.click(
+    await canvas.findByRole('button', { name: /^(More actions|Więcej akcji)$/ }),
+  );
+  await userEvent.click(await screen.findByRole('menuitem', { name: /^(Close|Zamknij)/ }));
+  await expect(await screen.findByRole('dialog')).toBeVisible();
+};
+
+/** The branch is merged: the dialog names that pull request and what SpecFlow does. */
+export const CloseDialog: Story = {
+  ...visual,
+  args: { pullRequest: 'merged-now' },
+  play: opensClose,
+};
+/** The pull request is open: nothing to confirm, one thing to do. */
+export const CloseDialogRequestOpen: Story = {
+  ...visual,
+  args: { pullRequest: 'passed', close: 'request-open' },
+  play: opensCloseFromMenu,
+};
+/** Something of the branch is not in `main`. */
+export const CloseDialogRefused: Story = {
+  args: { pullRequest: 'merged-now', close: 'missing' },
+  play: opensClose,
 };
 export const NoPullRequest: Story = { args: { pullRequest: 'none' } };
 /** Somebody merges on a host that SpecFlow cannot ask. */

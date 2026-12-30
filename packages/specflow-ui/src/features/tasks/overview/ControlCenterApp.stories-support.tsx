@@ -87,6 +87,8 @@ export interface ControlCenterSource {
   readonly checkOutcome?: ManagedSessionsApi['reconcile'];
   /** What the Runtime answers a finish with; absent: it never answers. */
   readonly finish?: WorkflowExecutionApi['finish'];
+  /** What the Runtime answers the Close dialog and a closing with; the rest never answers. */
+  readonly closes?: Partial<WorkflowExecutionApi>;
   /** The provider limits reading (the agent picker's); absent: the default fake's. */
   readonly providerLimits?: () => Promise<ProviderLimits>;
   /** The provider catalogue; absent: every managed provider can start an agent. */
@@ -176,6 +178,8 @@ function services(source: ControlCenterSource) {
       pendingClose: never,
       closeOperation: never,
       resumeClose: never,
+      cancelClose: never,
+      ...source.closes,
     },
     documentApi: source.documents ?? taskDocumentApi,
     checkoutGitApi: source.git ?? GIT_OFF,

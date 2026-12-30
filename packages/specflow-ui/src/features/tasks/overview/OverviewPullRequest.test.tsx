@@ -127,8 +127,13 @@ describe('the pull request on the Overview', () => {
     ],
     [
       'an accepted Close',
-      { pullRequest: 'merged', standing: { kind: 'ci-running', at: '2026-12-30T08:00:00.000Z' } },
+      { pullRequest: 'merged', closing: 'ci-running' },
       ['PR #83 with the archive is waiting for CI > host'],
+    ],
+    [
+      'an accepted Close that stopped',
+      { pullRequest: 'merged', closing: 'ci-failed' },
+      ['PR #83 with the archive: CI failed', '*Open PR #83'],
     ],
   ])('has one next action in Now: %s', async (_, props, expected) => {
     show({ phase: 'closing', ...props });
@@ -382,5 +387,80 @@ describe('the pull request on the Overview', () => {
     expect(list).toHaveBeenCalledOnce();
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(list).toHaveBeenCalledTimes(5);
+  });
+});
+
+describe('a Close through a pull request, on the Overview', () => {
+  const said = (element: HTMLElement) => element.textContent?.replaceAll('\u00a0', ' ');
+  const openDialog = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Close specification' }));
+
+    return screen.findByRole('dialog');
+  };
+
+  it('is confirmed for what is merged, then followed in the dialog and in Now', async () => {
+    const props = { phase: 'closing', pullRequest: 'merged-now', close: 'accepted' } as const;
+    const before = overviewPullRequestSource(props);
+    const after = overviewPullRequestSource({ ...props, closing: 'ci-running' });
+    let isAccepted = false;
+    const close = vi.fn<NonNullable<typeof before.closes>['close'] & object>((...input) => {
+      isAccepted = true;
+
+      return before.closes!.close!(...input);
+    });
+    show(props, {
+      workspace: (...input) => (isAccepted ? after : before).workspace(...input),
+      closes: { ...before.closes, close },
+    });
+    const dialog = await openDialog();
+
+    await waitFor(() => expect(said(dialog)).toContain('PR #82 is merged'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close specification' }));
+    await waitFor(() =>
+      expect(said(dialog)).toContain('PR #83 with the archive is waiting for CI'),
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() =>
+      expect(next()).toEqual(['PR #83 with the archive is waiting for CI > host']),
+    );
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('names in a refused dialog what Now would do', async () => {
+    show({ phase: 'closing', pullRequest: 'merged-now', close: 'missing' });
+    const dialog = await openDialog();
+
+    await waitFor(() => expect(said(dialog)).toContain('Some changes are not in main'));
+    expect(within(dialog).queryByRole('button', { name: 'Close specification' })).toBeNull();
+  });
+
+  it('is cancelled from the menu while it waits', async () => {
+    const props = { phase: 'closing', pullRequest: 'merged-now', closing: 'ci-running' } as const;
+    const cancelClose = vi.fn(() => new Promise<never>(() => undefined));
+    show(props, { closes: { ...overviewPullRequestSource(props).closes, cancelClose } });
+    await waitFor(() => expect(next()[0]).toContain('waiting for CI'));
+
+    fireEvent.keyDown(await screen.findByRole('button', { name: 'More actions' }), {
+      key: 'Enter',
+    });
+    const items = await screen.findAllByRole('menuitem');
+    const names = items.map((one) => one.textContent);
+    expect(names).toContain('Cancel closing');
+    expect(names).not.toContain('Close specification');
+    fireEvent.click(items[names.indexOf('Cancel closing')]!);
+    await waitFor(() => expect(cancelClose).toHaveBeenCalledOnce());
+  });
+
+  it('shows when it was closed and the pull request with the archive', async () => {
+    show({ phase: 'closing', pullRequest: 'merged-now', archived: true });
+
+    const link = await screen.findByRole('link', { name: /#83/ });
+    expect(link.getAttribute('href')).toBe('https://github.com/nevo/nevo-crm/pull/83');
+    expect(screen.getByText('Archive PR')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Close specification' })).toBeNull();
+    // Its pages are those of the archive.
+    await waitFor(() =>
+      expect(document.querySelector('a[href^="/specs/"][href*="collection=archive"]')).toBeTruthy(),
+    );
   });
 });

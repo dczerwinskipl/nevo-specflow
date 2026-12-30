@@ -143,9 +143,10 @@ Use `--preview` before any destructive Close; mutation requires `--yes`.
 Workspace Close takes `workspaceId`, not one of its Specs. Reuse the original
 `--operation-id` on retries. Before `specs close`, `specs worktree close` and `specs workspace close`
 check the integration branch they fetch from the project's Git remote, unless a fetch was tried in the
-last 60 seconds. `specs close --archive-only` merges nothing and does not fetch. When it fails or takes longer than 10 seconds, they say so and go on with the last
-fetched state. These commands work offline; the CLI does **not** call Runtime
-HTTP and its local OS-account trust is distinct from authenticated HTTP grants.
+last 60 seconds. `specs close --archive-only` merges nothing and does not fetch. When it fails or takes
+longer than 10 seconds, they say so and go on with the last fetched state. These commands work offline,
+except `specs close` through a pull request, which is refused when it cannot reach the remote or the Git
+host. The CLI does **not** call Runtime HTTP and its local OS-account trust is distinct from authenticated HTTP grants.
 
 A Close that removes a worktree with files that are not in Git asks what to do with them
 ([files of the worktree](../../architecture/runtime/specification-close-admission.md#files-of-the-worktree)).
@@ -167,12 +168,16 @@ In a project that merges its branches through pull requests, `specs close` needs
 Specification to be merged on the remote first, then opens a pull request with nothing but the archive.
 The command makes one pass: it goes as far as the Git host allows now, prints the number and the address
 of the pull request and what it waits for, and exits 0 (`status: "in-progress"` with `closing` in
-`--json`). A running Runtime goes on with it by itself. Without one, run `specs close <spec-id> --resume`:
-it finds the unfinished Close of the Specification, so it needs no operation ID. `main-pending` in
+`--json`). `specs close` does not start beside a running Runtime with Sessions (below). A Runtime started
+after it goes on by itself. Without one, run `specs close <spec-id> --resume` again: it finds the
+unfinished Close of the Specification, so it needs no operation ID. `main-pending` in
 `--json` means that the Specification is closed and only the local integration branch does not have the
 archive yet. A Runtime where people sign in does not go on for the CLI: a person with the right to close
-continues it in the UI. A choice about the files of the worktree counts at the start of the Close and at
-the removal; in between the command says that it was not used.
+continues it in the UI. The CLI cannot cancel such a Close; the UI and the HTTP API can. A choice about
+the files of the worktree counts at the start of the Close and at the removal; in between the command
+says that it was not used.
+[Close through a pull request](../../architecture/runtime/specification-close-through-pull-request.md) lists
+what it can wait for.
 
 A Specification Close that archived the Specification and could not merge its branch prints
 `Archived, not merged` and the Worktree Close that merges it (`reason: "archived-not-merged"` in `--json`).
@@ -194,8 +199,8 @@ differing or missing path; a retry of the same `--operation-id` that flips the f
 2026-11-20): Specification Close's contract requires the Specification to end up canonically archived
 at the destination, which this mode never proves (it skips merge/integration entirely), so it refuses
 the combination explicitly with `CLOSE_EXTERNAL_MERGE_UNSUPPORTED` rather than reporting a false
-success. Close the worktree with `specs worktree close --finish-after-external-merge` instead, and
-close the Specification normally once its archive is integrated into the target branch.
+success. `specs worktree close --finish-after-external-merge` only removes the worktree. In a project that
+merges through pull requests, `specs close` proves by itself that the branch was merged.
 
 A Close that removes a linked worktree (Worktree and Workspace Close, `specs close` with integration)
 refuses with `CLOSE_BLOCKED` while a running Runtime owns the Project's Session store, because an agent
@@ -228,7 +233,7 @@ receive the Close on stderr. Each candidate is shown with the facts that make it
 branch of a remote, read from the local `refs/remotes/<remote>/HEAD` without fetching; the branch
 this worktree's branch started from; and the branch checked out in the main folder. The other local
 branches follow. Nothing is chosen for you and no branch name is assumed. The text depends on the
-Specification's checkout. For a linked worktree, closing merges its branch into the chosen branch.
+Specification's checkout. For a linked worktree, closing brings its branch into the chosen branch.
 For the main folder, closing archives directly on the chosen branch, with nothing to merge. Set
 `git.integrationTargetBranch` in `.nevo/config.yaml`, then preview again. With `--json` the refusal
 is also printed on stdout as `{error: {code, reason, message, repository}}`

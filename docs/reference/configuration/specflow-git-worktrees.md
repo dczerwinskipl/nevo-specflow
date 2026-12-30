@@ -9,11 +9,13 @@ read_when:
   - editing committed git policy
   - implementing branch and integration destination choices
 summary: >
-  Exact implemented E2 Git configuration defaults and their Create versus Close meanings.
+  Exact implemented E2 Git configuration defaults and their Create versus Close meanings, with the
+  choice between a local merge and a pull request.
 related:
   - adr.0018-engine-commit-policy-and-manual-commit
   - architecture.runtime.specflow-project-home
   - architecture.runtime.specflow-lifecycle
+  - architecture.runtime.specification-close-through-pull-request
   - reference.configuration.git-hosting
 ---
 
@@ -42,7 +44,7 @@ git:
 | `git.worktrees.baseRef`         | Where a new worktree starts. Unset: `integrationTargetBranch` on the Git remote, fetched before the Create (offline: as of the last fetch); without a remote or without that branch on it, `HEAD` at **Project Home**. Set: `HEAD`, a local branch, a full commit ID, a tag (`refs/tags/…`) or a branch of the project's remote (`refs/remotes/origin/…`), used as it is |
 | `git.worktrees.branchPattern`   | Default `feature/{key}-{slug}`; supports `{slug}`, `{key}` (the Specification key, `nevo-12`) and `{shortId}` (each at most once, at least one required)                                                                                                                                                                                                                 |
 | `git.worktrees.buildOutput`     | Names of ignored files and folders that Close deletes with a worktree without asking; `*` and `?` match within one name. Replaces the default: `bin`, `obj`, `node_modules`, `dist`, `coverage`, `.turbo`, `.next`, `.vs`, `TestResults`, `*.tsbuildinfo`. At most 50                                                                                                    |
-| `git.integrationTargetBranch`   | Optional short local branch name for later default Close into **primary** with `git.enabled: true`; primary must physically have that branch checked out                                                                                                                                                                                                                 |
+| `git.integrationTargetBranch`   | Optional short name of the branch a Close brings the work into by default, with `git.enabled: true`. The main folder must have it checked out: for a local Close at its start, for one through a pull request after the merge                                                                                                                                            |
 | `git.integration`               | Optional `pull-request` or `local`: how Close brings a finished Specification into the integration branch. See [Integration](#integration)                                                                                                                                                                                                                               |
 | `git.commits.protectedBranches` | Optional list of branch patterns on which the Engine never commits (default: none). See [Engine commits and protected branches](#engine-commits-and-protected-branches)                                                                                                                                                                                                  |
 | `git.commits.allowedBranches`   | Optional allow-list of branch patterns; when non-empty the Engine commits only on matching branches (default: none = any branch)                                                                                                                                                                                                                                         |
@@ -72,12 +74,16 @@ requests are read from ([Git host configuration](git-hosting.md)).
 | `pull-request` | any        | through a pull request                                   |
 | `local`        | any, none  | merges into the local integration branch, pushes nothing |
 
+[Close through a pull request](../../architecture/runtime/specification-close-through-pull-request.md)
+needs the branch merged on the remote first, then opens one for the archive. A Close keeps the way it
+started with when the setting changes. Worktree and Workspace Close never merge locally in such a project.
+
 Only a worktree that goes into `git.integrationTargetBranch` can use a pull request. A Specification in
 the main folder, or in a worktree pinned to another branch, is always closed locally.
 
 The remote is the one the integration branch tracks, else `origin`, else the only one. With several
 remotes and none of these SpecFlow has no remote to use, as in a project without one. A remote without
-a supported Git host counts.
+a supported Git host counts: the pull requests are then opened and merged by hand.
 
 ## Engine commits and protected branches
 

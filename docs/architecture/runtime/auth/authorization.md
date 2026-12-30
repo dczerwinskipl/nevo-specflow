@@ -93,7 +93,11 @@ The current feature-owned resources are:
   `spec.merge-change-request` on every Specification of the checkout, because it changes the
   integration branch for everybody ([ADR 0048](../../decisions/0048-what-the-git-host-merges.md)); all
   three also need `repository.view`. Pulling the local
-  integration branch needs `project-git.integrate`. Resolve with agent also
+  integration branch needs `project-git.integrate`. A Specification Close that integrates needs
+  `spec.close-specification` and `project-git.integrate`. Through a pull request these two also cover the
+  merge of the archive, and the Runtime checks them again for the person who started or resumed the Close
+  before it pushes, opens or merges anything
+  ([ADR 0050](../../decisions/0050-close-through-a-pull-request.md)). Resolve with agent also
   needs what a write Turn needs (`session.execute-write`, never Specification-scoped, with
   `spec.start-session` and `session.create` for a new Session or `session.manage` on a chosen one),
   and Stop agent & abort needs `session.manage` on the Session whose Turn it stops;

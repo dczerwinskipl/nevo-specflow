@@ -33,7 +33,8 @@ is recognised and answered with "not supported yet".
 It **extends** [ADR 0044](0044-git-remote.md), which left the API of a Git host, pull requests and
 checks undecided. It is **extended by** [ADR 0048](0048-what-the-git-host-merges.md): whether a merge
 is possible, creating and merging, and Update branch after a merge on the host, which changes
-decision 10.
+decision 10. It is **amended by** [ADR 0050](0050-close-through-a-pull-request.md): Close decides by
+pull requests and CI.
 
 ## Context
 
@@ -91,8 +92,9 @@ the shapes.
    an answer is given again for 15 seconds (a minute for the list of Specifications) and then read
    anew. Equal reads at the same time are one request. After a failure the last answer stays, with its
    time, and the host is asked again after 3 seconds. When the host says to wait, nothing is sent to it until then.
-10. **Nothing decides by it.** No operation of SpecFlow checks a pull request or CI. A merge on the
-    host is shown and changes nothing here: Close is still the user's.
+10. **Only Close waits for it.** A merge on the host is shown and starts nothing here: Close is still
+    the user's. Once a user started it, a Close through a pull request goes by the pull requests of the
+    branch and by the CI of the archive ([ADR 0050](0050-close-through-a-pull-request.md)).
 11. **Access.** `spec.view` and, at the project scope, `repository.view`: the host's content is the
     repository's ([ADR 0039](0039-branch-commits-readable-with-repository-view.md)). Every reader sees
     what the host account of the computer that runs SpecFlow may read. The one who runs it for others

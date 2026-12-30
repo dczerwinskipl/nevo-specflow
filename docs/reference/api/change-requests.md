@@ -363,7 +363,8 @@ The merge is asked for once and then watched, so the request can last over two m
 `not-confirmed` or `unknown` the same request can be sent again: a merge that still runs is found and
 not asked for twice. While one runs in SpecFlow, another request is 409 `CHANGE_REQUEST_BUSY`. After
 `merged` the remote is fetched, so `behind` counts the merge. No branch is deleted and the
-Specification stays open.
+Specification stays open. The pull request of an archive is not merged by this route: the
+[Close](specflow-specification-operations.md#close) does it by itself.
 
 ## Checks
 

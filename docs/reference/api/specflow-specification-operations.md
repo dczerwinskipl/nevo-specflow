@@ -103,6 +103,8 @@ worktree. The preview says so with `via: "pull-request"`.
   refused with `CLOSE_ALREADY_MERGING` (409).
 
 See [Close admission and refusals](../../architecture/runtime/specification-close-admission.md)
-for blockers and required confirmation, and
+for blockers and required confirmation,
+[Close through a pull request](../../architecture/runtime/specification-close-through-pull-request.md)
+for its stages and what each `standing` waits for, and
 [Specification lifecycle](../../architecture/runtime/specification-lifecycle.md)
 for Git effects, journal recovery and rebind guarantees.

@@ -44,11 +44,12 @@ export interface PageReads {
   /** Of the branch against its remote: what this page did last, until it is read again. */
   readonly afterRemote: AwaitedRead | undefined;
   readonly afterUpdate: AwaitedRead | undefined;
-  /**
-   * When this page last began, finished or aborted an update (0: never); `undefined` until what it
-   * did to the branch is read.
-   */
-  readonly updated: number | undefined;
+  /** When this page last began, finished or aborted an update (0: never). */
+  readonly updated: {
+    readonly at: number;
+    /** What it did to the branch is read. */
+    readonly isRead: boolean;
+  };
   /** Actions that wait for a read after this page's last operation. */
   readonly waiting: ReadonlySet<ActionId>;
 }
@@ -191,7 +192,7 @@ export function useRepositoryReads(specId: string): PageReads {
     isReading: [git, status, remote, requests].some(({ isFetching }) => isFetching),
     afterRemote,
     afterUpdate,
-    updated: awaitsUpdate ? undefined : lastUpdate,
+    updated: { at: lastUpdate, isRead: !awaitsUpdate },
     waiting,
   };
 }

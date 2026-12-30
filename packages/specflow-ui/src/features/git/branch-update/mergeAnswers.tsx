@@ -10,11 +10,16 @@ import { filesOfReadiness, type ReviewedFiles } from './reviewedFiles';
 /** The owner's word that the resolved files were read, with what they were at that moment. */
 export interface Reviewed {
   readonly fingerprint: string;
+  /** The one of the status, read without the owner's choices: it can know of a change earlier. */
+  readonly statusFingerprint: string | undefined;
   readonly files: ReviewedFiles;
   /** What the page showed of them then; it is what the Engine compares with the merge. */
   readonly shown: readonly ReviewedFile[];
-  /** The Engine found other content in these files: it is not a review of what is there. */
-  readonly refused?: readonly string[];
+  /**
+   * These files were found to be other ones since, by the page or by the Engine: it is over, also
+   * when they hold again what they did.
+   */
+  readonly outdated?: readonly string[];
 }
 
 /** The owner's part in one stopped merge. */
@@ -70,19 +75,24 @@ export function useMergeAnswers(operationId: string | undefined) {
         accepted: withPath(current.accepted, path, isAccepted),
         reviewed: undefined,
       })),
-    onReviewed: (readiness: ContinueReadiness, shown: readonly ReviewedFile[] | undefined) =>
+    onReviewed: (
+      readiness: ContinueReadiness,
+      statusFingerprint: string | undefined,
+      shown: readonly ReviewedFile[] | undefined,
+    ) =>
       change((current) => ({
         ...current,
         reviewed: shown && {
           fingerprint: readiness.reviewFingerprint,
+          statusFingerprint,
           files: filesOfReadiness(readiness),
           shown,
         },
       })),
-    onRefused: (paths: readonly string[]) =>
+    onOutdated: (paths: readonly string[]) =>
       change((current) => ({
         ...current,
-        reviewed: current.reviewed && { ...current.reviewed, refused: paths },
+        reviewed: current.reviewed && { ...current.reviewed, outdated: paths },
       })),
   };
 }

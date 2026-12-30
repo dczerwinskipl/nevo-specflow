@@ -77,6 +77,8 @@ export interface MergeDisk {
   readonly unchanged?: ReadonlySet<string>;
   /** The list of uncommitted files waits for this. */
   listAfter?: Promise<void>;
+  /** So do the diffs of the files on that list. */
+  readonly diffsAfter?: Promise<void>;
 }
 
 const FIRST = '1'.repeat(64);
@@ -161,14 +163,21 @@ function changesApi(state: PageState, disk?: MergeDisk): CommitChangesApi {
           })),
       );
     },
-    worktreePatches: (_spec, { files }) =>
-      Promise.resolve({
-        files: files.map(({ path }) => {
+    worktreePatches: async (_spec, { files }) => {
+      await disk?.diffsAfter;
+
+      return {
+        files: files.map(({ path, content }) => {
+          if (disk?.files.has(path) && disk.files.get(path) !== content) {
+            return { path, state: 'stale' as const };
+          }
+
           const patch = samplePatch(fakeChangedFile(path));
 
           return { path, state: 'patch' as const, patch, bytes: patch.length };
         }),
-      }),
+      };
+    },
     conflictPatches: (_spec, { head, tip, paths }) =>
       Promise.resolve({ head, tip, files: patches(paths.map((path) => ({ path }))) }),
   };

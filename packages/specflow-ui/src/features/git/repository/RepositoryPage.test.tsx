@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { focusManager } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -498,11 +499,12 @@ describe('on a phone', () => {
 describe('after an operation of the reader', () => {
   const press = async (name: string) =>
     fireEvent.click(await screen.findByRole('button', { name }));
-  const update = async () => {
+  const update = async (beforeConfirming?: () => void) => {
     await press('Update branch');
     const dialog = within(await screen.findByRole('dialog', { name: 'Update branch?' }));
     const confirm = dialog.getByRole<HTMLButtonElement>('button', { name: 'Update branch' });
     await waitFor(() => expect(confirm.disabled).toBe(false));
+    beforeConfirming?.();
     fireEvent.click(confirm);
   };
 
@@ -558,6 +560,23 @@ describe('after an operation of the reader', () => {
     await waitFor(() =>
       expect(document.activeElement?.hasAttribute('data-branch-line')).toBe(true),
     );
+  });
+
+  it('keeps the address it is opened with when the update was answered before', async () => {
+    const hangs = new Set<PageRead>();
+    const page = open('behind', '', 'desktop', { updateStops: true, hangs });
+    await section('incoming');
+    // Answered, and what it did to the branch is not read yet.
+    await update(() => void hangs.add('branch'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    act(() => page.history.push('/settings'));
+    await waitFor(() => expect(document.querySelector('[data-repository-page]')).toBeNull());
+
+    hangs.clear();
+    act(() => page.history.push(`/specs/${SPEC}/repository?show=history`));
+    await section('conflict');
+    expect(await heading(/^Commits on this branch/)).toBeTruthy();
+    expect(page.search().get('show')).toBe('history');
   });
 
   it('opens nothing over the page of a phone', async () => {
@@ -712,6 +731,42 @@ describe('a merge that waits', () => {
     await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
     fireEvent.click(await box(REVIEWED));
     await waitFor(() => expect(finish().disabled).toBe(false));
+  });
+
+  it('has to be confirmed again also when a file was changed and changed back', async () => {
+    const path = 'src/booking/api.ts';
+    const disk: MergeDisk = { files: new Map([[path, 'a'.repeat(64)]]) };
+    open('conflict-resolved', '', 'desktop', { disk });
+    await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
+    fireEvent.click(await box(REVIEWED));
+    await waitFor(() => expect(finish().disabled).toBe(false));
+
+    for (const content of ['b', 'a']) {
+      disk.files.set(path, content.repeat(64));
+      act(() => focusManager.onFocus());
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(await screen.findByText(/^api\.ts changed after the review/)).toBeTruthy();
+      await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
+      expect((await box(REVIEWED)).getAttribute('aria-checked')).toBe('false');
+      expect(finish().disabled).toBe(true);
+    }
+  });
+
+  it('reads the merge again when an open diff finds that its file changed', async () => {
+    const path = 'src/booking/api.ts';
+    const diffs = Promise.withResolvers<void>();
+    const disk: MergeDisk = { files: new Map([[path, 'a'.repeat(64)]]), diffsAfter: diffs.promise };
+    open('conflict-resolved', '', 'desktop', { disk });
+    await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
+    fireEvent.click(await box(REVIEWED));
+
+    // Before the diff was read, and with nothing else that tells the page about it.
+    disk.files.set(path, 'b'.repeat(64));
+    act(() => diffs.resolve());
+    expect(await screen.findByText(/^api\.ts changed after the review/)).toBeTruthy();
+    expect(finish().disabled).toBe(true);
+    await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
+    expect(screen.queryByText('This file changed after the list was read.')).toBeNull();
   });
 
   it('keeps an answer given in the list in full, also on the page', async () => {

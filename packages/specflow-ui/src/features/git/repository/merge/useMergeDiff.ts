@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 import type { ContinueReadiness, ReviewedFile } from '@nevo/specflow-contracts/specs';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAppServices } from '../../../../app/useAppServices';
@@ -6,6 +6,7 @@ import { readSourceManifest, type ChangesManifest } from '../../changes/api';
 import { filesOfReadiness, isSameFiles, shownFiles } from '../../branch-update/reviewedFiles';
 import { UNCOMMITTED } from '../../read-model';
 import { commitChangesKeys, retryOnceOnServerFailure } from '../../changes/queries';
+import { StaleFileError } from '../../changes/loading/patchReader';
 import type { ShownDiff } from '../model/merge';
 
 /** The part of the readiness that says what the files hold. */
@@ -122,6 +123,33 @@ export function useMergeDiff(
       readOlder();
     }
   }, [isMergeOld, dataUpdatedAt]);
+
+  // A diff beside the page found another file than its list names: the merge has another one too.
+  // Once for each content of a file, however often its diff answers so.
+  const stale = useRef(new Set<string>());
+  const onStale = useEffectEvent((path: string) => {
+    const one = JSON.stringify([path, data && contentsOf(data).get(path)]);
+    if (!stale.current.has(one)) {
+      stale.current.add(one);
+      readAgain();
+    }
+  });
+  const isWaiting = merge !== undefined && canRead === true;
+  useEffect(
+    () =>
+      isWaiting
+        ? client.getQueryCache().subscribe((event) => {
+            if (
+              event.type === 'updated' &&
+              event.action.type === 'error' &&
+              event.action.error instanceof StaleFileError
+            ) {
+              onStale(event.action.error.path);
+            }
+          })
+        : undefined,
+    [client, isWaiting],
+  );
 
   const shown = shownDiff();
   const listed = canRead === false ? 'unreadable' : data && contentsOf(data);

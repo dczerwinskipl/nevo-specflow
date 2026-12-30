@@ -80,17 +80,17 @@ function useFirstChoice(
 /**
  * An update that the reader started, finished or aborted on this page leaves what was chosen behind
  * once: after it the page opens as anew, on the first file to solve or on the merge commit. Nothing
- * that happens in the background does so.
+ * that happens in the background does so, nor one that was answered before the page was opened.
  */
-function useAnswerOfUpdate(updated: number | undefined, address: string) {
+function useAnswerOfUpdate(updated: PageReads['updated'], address: string) {
   const [state, setState] = useState<{
     of: number;
     episode: number;
     /** The address of before, until it is cleared. */
     left?: string | undefined;
-  }>({ of: updated ?? 0, episode: 0 });
-  if (updated !== undefined && updated !== state.of) {
-    setState({ of: updated, episode: state.episode + 1, left: address });
+  }>({ of: updated.at, episode: 0 });
+  if (updated.isRead && updated.at !== state.of) {
+    setState({ of: updated.at, episode: state.episode + 1, left: address });
   } else if (state.left !== undefined && state.left !== address) {
     setState({ ...state, left: undefined });
   }

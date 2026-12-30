@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useEffectEvent, useMemo } from 'react';
 import type { ContinueReadiness, ReviewedFile } from '@nevo/specflow-contracts/specs';
 import type { ContinueChoice } from './api';
 import { useMergeAnswers } from './mergeAnswers';
@@ -29,7 +29,8 @@ export interface MergeReview {
 /**
  * The owner's part in a stopped merge: files outside the conflicts taken in, conflicts kept as Git
  * left them, and the confirmation of what was reviewed. The confirmation holds for that content
- * alone: once a file is another one, whoever wrote it, it has to be given again.
+ * alone: once a file is another one, whoever wrote it, it has to be given again, also when the file
+ * is then written back.
  */
 export function useMergeReview(
   specId: string,
@@ -64,34 +65,46 @@ export function useMergeReview(
   const isUnread = isChosen && chosen.isError && !chosen.isFetching;
   const isRechecking =
     !isUnread && (readiness === undefined || (isChosen && chosen.isPlaceholderData));
-  const isSame =
-    readiness !== undefined &&
-    reviewed?.fingerprint === readiness.reviewFingerprint &&
-    reviewed.refused === undefined;
+  const settled = isRechecking ? undefined : readiness;
+  const isOther =
+    reviewed !== undefined &&
+    ((settled !== undefined && settled.reviewFingerprint !== reviewed.fingerprint) ||
+      (ofStatus !== undefined && ofStatus.reviewFingerprint !== reviewed.statusFingerprint));
+  const isOver = isOther || reviewed?.outdated !== undefined;
+  const now = settled ?? ofStatus;
+  const changed =
+    reviewed && now && isOver
+      ? [
+          ...new Set([
+            ...changedSince(reviewed.files, filesOfReadiness(now)),
+            ...(reviewed.outdated ?? []),
+          ]),
+        ].sort()
+      : undefined;
+  const isFirst = isOther && reviewed.outdated === undefined;
+  const { onOutdated } = answers;
+  const end = useEffectEvent(() => onOutdated(changed ?? []));
+  useEffect(() => {
+    if (isFirst) {
+      end();
+    }
+  }, [isFirst]);
 
   return {
     choice,
     readiness,
     isRechecking,
     isUnread,
-    reviewed: isSame ? reviewed.shown : undefined,
-    changed:
-      reviewed && readiness && !isSame && !isRechecking
-        ? [
-            ...new Set([
-              ...changedSince(reviewed.files, filesOfReadiness(readiness)),
-              ...(reviewed.refused ?? []),
-            ]),
-          ].sort()
-        : undefined,
+    reviewed: isOver ? undefined : reviewed?.shown,
+    changed: isRechecking ? undefined : changed,
     onInclude: answers.onInclude,
     onAccept: answers.onAccept,
     onReviewed: (shown) => {
       if (readiness) {
-        answers.onReviewed(readiness, shown);
+        answers.onReviewed(readiness, ofStatus?.reviewFingerprint, shown);
       }
     },
-    onRefused: answers.onRefused,
+    onRefused: onOutdated,
     readAgain: () => {
       if (isChosen) {
         void chosen.refetch();

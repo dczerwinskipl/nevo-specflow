@@ -25,7 +25,7 @@ import {
 } from '../changes/api.stories-support';
 import { fakeBranchRemoteApi } from '../remote/remote.stories-support';
 import { pageStates, type PageState, type PageStateName } from './pageStates.stories-support';
-import { SPEC } from './reads.stories-support';
+import { chain, SPEC } from './reads.stories-support';
 
 const localSession: AuthSessionResponse = {
   authenticationRequired: false,
@@ -120,7 +120,7 @@ function createApplication({ state: name, search = '', history }: RepositoryPage
     hasCheckout: true,
   });
   const branches = fakeBranchUpdateApi(status!, {
-    commits: lists?.branch ?? lists?.outgoing ?? [],
+    commits: lists?.branch ?? chain(comparison?.commits.total ?? 0),
     ...(lists ? { lists } : {}),
     ...(comparison ? { comparison: () => comparison } : {}),
     ...(state.runs === 'update'

@@ -95,6 +95,7 @@ const behind = {
   lists: { incoming },
 };
 const conflicts = {
+  status: preview({ behind: 3, bothSides: BOTH }),
   comparison: comparisonOf({ commits, conflicts: { state: 'exact', paths: BOTH, total: 2 } }),
 };
 const oneToPush = { remote: remoteOf({ unpushed: latest }), lists: { outgoing: latest } };
@@ -156,7 +157,7 @@ const manyDirty: Partial<PageState> = {
   remote: remoteOf({ unpushed: manyUnpushed }),
 };
 const farBehind: Partial<PageState> = {
-  status: preview({ behind: 312 }),
+  status: preview({ behind: 312, bothSides: manyConflicts }),
   incoming: {
     range: 'incoming',
     head: HEAD,
@@ -409,7 +410,11 @@ export const pageStates = {
       ...scale,
       ...manyDirty,
       ...farBehind,
-      status: preview({ behind: 312, blockers: [{ ...DIRTY_BLOCKS, paths: [...wholeFiles] }] }),
+      status: preview({
+        behind: 312,
+        bothSides: manyConflicts,
+        blockers: [{ ...DIRTY_BLOCKS, paths: [...wholeFiles] }],
+      }),
       lists: { incoming: manyIncoming, outgoing: manyUnpushed },
       requests: requestsOf([
         ...without({ title: LONG_TITLE, headline: 'conflict' }).changeRequests,

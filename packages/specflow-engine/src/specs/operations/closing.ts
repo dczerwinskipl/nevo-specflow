@@ -1,4 +1,5 @@
 import type { SpecFlowEngine } from '../../application';
+import { resolveSpecificationForRead } from '../discovery';
 import {
   isCleanupPending,
   isCloseEffective,
@@ -104,9 +105,14 @@ export interface ClosedSpecification {
   /** The branch it was made on; its worktree may be gone. */
   readonly branch?: string;
   readonly integration?: string;
+  /** The one that brought the archive. Absent on a host without an API. */
+  readonly changeRequest?: { readonly number: number; readonly url: string };
 }
 
-/** The Closes through a change request as their journals tell them: those that go on, and what they closed. */
+/**
+ * The Closes through a change request as their journals tell them: those that go on, and what they
+ * closed, the newest last. A Specification can have been opened again since.
+ */
 export async function readClosings(engine: SpecFlowEngine): Promise<{
   readonly closings: readonly PublicClosing[];
   readonly closed: readonly ClosedSpecification[];
@@ -115,17 +121,52 @@ export async function readClosings(engine: SpecFlowEngine): Promise<{
 
   return {
     closings: journals.flatMap((journal) => projectClosing(journal) ?? []),
-    closed: journals.flatMap(({ stage, plan, request }) =>
-      request?.merged === undefined || !isCloseEffective(stage) || plan.gitOff
-        ? []
-        : [
-            {
-              specId: plan.specId,
-              closedAt: request.merged.at,
-              ...(plan.source.branch !== undefined ? { branch: plan.source.branch } : {}),
-              ...(plan.targetBranch !== undefined ? { integration: plan.targetBranch } : {}),
-            },
-          ],
-    ),
+    closed: journals
+      .flatMap(({ stage, plan, request }) =>
+        request?.merged === undefined || !isCloseEffective(stage) || plan.gitOff
+          ? []
+          : [
+              {
+                specId: plan.specId,
+                closedAt: request.merged.at,
+                ...(plan.source.branch !== undefined ? { branch: plan.source.branch } : {}),
+                ...(plan.targetBranch !== undefined ? { integration: plan.targetBranch } : {}),
+                ...(request.changeRequest !== undefined
+                  ? { changeRequest: request.changeRequest }
+                  : {}),
+              },
+            ],
+      )
+      .sort((a, b) => Date.parse(a.closedAt) - Date.parse(b.closedAt)),
   };
+}
+
+/** How one Specification stands to its Closes through a change request. */
+export interface SpecificationClosings {
+  /** The one that goes on. */
+  readonly closing?: PublicClosing;
+  /**
+   * What closed it, while it is closed: it is in the archive, or only its worktree still has it as
+   * active. Absent once it was opened again.
+   */
+  readonly closed?: ClosedSpecification;
+}
+
+export async function readClosingsOf(
+  engine: SpecFlowEngine,
+  specId: string,
+): Promise<SpecificationClosings> {
+  const { closings, closed } = await readClosings(engine);
+  const closing = closings.find((one) => one.specId === specId);
+  const last = closed.findLast((one) => one.specId === specId);
+  const isClosed =
+    last !== undefined && (closing?.closedAt !== undefined || (await isInArchive(engine, specId)));
+
+  return { ...(closing ? { closing } : {}), ...(isClosed ? { closed: last } : {}) };
+}
+
+async function isInArchive(engine: SpecFlowEngine, specId: string): Promise<boolean> {
+  const found = await resolveSpecificationForRead(engine, specId);
+
+  return found.status === 'available' && found.specification.location === 'archive';
 }

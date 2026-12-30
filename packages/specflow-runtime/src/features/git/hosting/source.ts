@@ -9,7 +9,7 @@ import {
   pushBranch,
   readChangeRequestBranch,
   readChangeRequestDraft,
-  readClosings,
+  readClosingsOf,
   readCommitsBehind,
   readNewChangeRequest,
   readProjectHosting,
@@ -101,7 +101,7 @@ export interface ChangeRequestSource {
   host(): Promise<ChangeRequestHost | Exclude<HostingChoice, { readonly status: 'ready' }>>;
   /** `branch` absent: it is on none of its own. `root` is its checkout. Rejects without one. */
   branchOf(specId: string): Promise<Partial<ChangeRequestBranch> & { readonly root?: string }>;
-  /** The branch a closed Specification was made on; `undefined`: `branchOf` tells all there is. */
+  /** The branch a Specification that is closed now was made on; `undefined`: `branchOf` tells it. */
   closedBranchOf(specId: string): Promise<ChangeRequestBranch | undefined>;
   /** Commits of the integration branch that its branch does not have, as of the last fetch. */
   behind(specId: string): Promise<number | undefined>;
@@ -221,8 +221,7 @@ export function createEngineChangeRequestSource(
     },
     branchOf: (specId) => readChangeRequestBranch(engine, specId),
     async closedBranchOf(specId) {
-      const { closed } = await readClosings(engine);
-      const { branch, integration } = closed.findLast((one) => one.specId === specId) ?? {};
+      const { closed: { branch, integration } = {} } = await readClosingsOf(engine, specId);
 
       return branch === undefined
         ? undefined

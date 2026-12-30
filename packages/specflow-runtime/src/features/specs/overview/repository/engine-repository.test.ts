@@ -72,6 +72,11 @@ it('has a Specification in the archive once its archive is in the integration br
     { id: 'spec', archivedAt: '2026-12-30T08:10:00Z' },
   ]);
 
+  // Opened again: active, and without the time of its earlier Close.
+  const [reopened] = (await over.readCurrent()).items;
+  expect(reopened).toMatchObject({ id: 'spec' });
+  expect(reopened).not.toHaveProperty('archivedAt');
+
   // The list stays, and says that a closing may be missing in it.
   const readable = await repositoryWith(new Map()).readCurrent();
   const unreadable = await repositoryWith(undefined).readCurrent();

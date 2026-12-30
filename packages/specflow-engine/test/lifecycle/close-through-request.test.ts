@@ -11,7 +11,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   advanceClosing,
   listClosings,
+  pushBranch,
   readClosings,
+  readClosingsOf,
+  readNewChangeRequest,
   withCheckoutQuiescence,
   withClosing,
   type SpecFlowEngine,
@@ -403,6 +406,12 @@ describe('a whole Close through a change request', () => {
       },
     });
     expect(headOf(root)).toBe(before);
+    // Its worktree is still there, and nothing more is sent or proposed from it.
+    await expect(
+      pushBranch(engine, { specId: spec.specId, branch, head: headOf(work) }),
+    ).rejects.toMatchObject({ code: 'PUSH_BLOCKED' });
+    expect(await readNewChangeRequest(engine, spec.specId, [])).toBe('nothing-new');
+    expect(await readClosingsOf(engine, spec.specId)).toMatchObject({ closed: { branch } });
     expect(await shown()).toMatchObject({
       step: 'local-branch',
       closedAt: expect.any(String) as string,

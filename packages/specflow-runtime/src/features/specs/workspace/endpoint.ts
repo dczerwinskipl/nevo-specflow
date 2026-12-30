@@ -12,6 +12,7 @@ import {
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import { requireCapability } from '../../auth';
 import type { Closings } from '../closing/closings';
+import { seesRepository } from '../closing/shown';
 import { specScope, type ProjectIdSource } from '../scope';
 import { isSpecsSourceError } from '../read/error';
 import type { SpecificationWorkspaceRepository, WorkspaceContributions } from './repository';
@@ -81,14 +82,17 @@ export const specificationWorkspaceEndpoint: FastifyPluginCallback<
 
       if (result.kind === 'ok') {
         const { closings } = options;
-        const read = await closings?.readIfReadable();
-        const closing = read?.closings.get(request.params.specId);
-        const closed = read?.closed.get(request.params.specId);
+        const { closing, closed } = (await closings?.readOfIfReadable(request.params.specId)) ?? {};
+        const changeRequest =
+          closed && seesRepository(request.authz, options.projectId?.())
+            ? closed.changeRequest
+            : undefined;
 
         return {
           ...result.value,
           ...(closings && closing ? { closing: closings.show(closing, request.authz) } : {}),
           ...(closed ? { closedAt: closed.closedAt } : {}),
+          ...(changeRequest ? { archiveChangeRequest: changeRequest } : {}),
         };
       }
 

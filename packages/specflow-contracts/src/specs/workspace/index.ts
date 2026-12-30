@@ -13,7 +13,7 @@ import { AgentStepOriginSchema, SessionIdSchema } from '../../sessions/model';
 import { SpecIdSchema, TaskIdSchema, WorkspaceIdSchema } from '../../identifiers';
 import { DocumentContentStateSchema } from '../../documents/vocabulary';
 import { CommitShaSchema } from '../../documents/commit-changes';
-import { SpecificationClosingSchema } from '../closing';
+import { ChangeRequestLink, SpecificationClosingSchema } from '../closing';
 import {
   AGENT_UNAVAILABLE_CAUSES,
   AGENT_UNAVAILABLE_REASONS,
@@ -572,9 +572,14 @@ export const SpecificationWorkspaceResponseSchema = Type.Object({
   closedAt: Type.Optional(
     Type.String({
       description:
-        'When the archive of the Specification got into the integration branch, for one closed through a pull request. Absent for any other archived Specification: its time is not recorded.',
+        'When the archive of the Specification got into the integration branch, for one that is closed now and was closed through a pull request. Absent for any other archived Specification: its time is not recorded.',
     }),
   ),
+  /**
+   * With `closedAt`: the pull request that brought the archive, only for a person with
+   * `repository.view`. Absent when it was merged on a host without an API.
+   */
+  archiveChangeRequest: Type.Optional(ChangeRequestLink),
   specification: Type.Object({
     id: IdSchema,
     /** The human key Create gave the Specification (`nevo-2`); absent for one created without. */

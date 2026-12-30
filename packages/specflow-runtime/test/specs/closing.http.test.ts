@@ -7,7 +7,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import type { CloseResult, SpecificationClosingRead } from '@nevo/specflow-contracts/specs';
-import type { SpecOverviewItem, SpecsOverview } from '@nevo/specflow-contracts/specs/overview';
+import type {
+  ArchivedSpecOverviewItem,
+  SpecOverviewItem,
+  SpecsOverview,
+} from '@nevo/specflow-contracts/specs/overview';
 import type { SpecificationWorkspaceResponse } from '@nevo/specflow-contracts/specs/workspace';
 import {
   bootstrapProjectHome,
@@ -214,7 +218,16 @@ it('answers 202, tells everybody how it stands, and goes on after a restart whil
     );
     expect(host.find(archive)?.state).toBe('merged');
     expect(await rowOf(third.guest, 'current')).toBeUndefined();
-    expect(await rowOf(third.guest, 'archive')).toBeDefined();
+    const { archivedAt } = (await rowOf(third.guest, 'archive')) as ArchivedSpecOverviewItem;
+    const workspaceOf = async (ask: Ask) =>
+      (await ask<SpecificationWorkspaceResponse>(`/api/specs/${specId}/workspace`)).body;
+    expect(await workspaceOf(third.owner)).toMatchObject({
+      closedAt: archivedAt,
+      archiveChangeRequest: { number: archive },
+    });
+    const forViewer = await workspaceOf(third.guest);
+    expect(forViewer.closedAt).toBe(archivedAt);
+    expect(forViewer).not.toHaveProperty('archiveChangeRequest');
     expect(existsSync(work)).toBe(false);
     const again = await third.owner<CloseResult>(
       `/api/specs/${specId}/close/operations/${operationId}`,

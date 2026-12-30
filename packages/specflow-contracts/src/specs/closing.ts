@@ -6,7 +6,7 @@ import { OperationIdSchema } from '../operations/progress';
 /** A Specification Close whose archive gets into the integration branch through a pull request. */
 
 const closed = { additionalProperties: false } as const;
-const ChangeRequestLink = Type.Object(
+export const ChangeRequestLink = Type.Object(
   { number: Type.Integer({ minimum: 1 }), url: Type.String() },
   closed,
 );

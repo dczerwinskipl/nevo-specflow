@@ -501,9 +501,11 @@ export {
   listClosings,
   projectClosing,
   readClosings,
+  readClosingsOf,
   type ClosedSpecification,
   type ClosingStep,
   type PublicClosing,
+  type SpecificationClosings,
 } from './specs/operations/closing';
 
 export {

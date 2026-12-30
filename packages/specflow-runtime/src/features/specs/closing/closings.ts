@@ -1,8 +1,10 @@
 import {
   listClosings,
   readClosings,
+  readClosingsOf,
   type ClosedSpecification,
   type PublicClosing,
+  type SpecificationClosings,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 import type { SpecificationClosing } from '@nevo/specflow-contracts/specs';
@@ -20,6 +22,8 @@ export interface Closings extends Pick<ClosingLoop, 'alone' | 'lookAfterCancel'>
   readonly list: () => Promise<ReadonlyMap<string, PublicClosing>>;
   /** For a view that has more to show; `undefined`: they cannot be read. */
   readonly readIfReadable: () => Promise<ReadClosings | undefined>;
+  /** {@link readIfReadable} for one Specification, as it is now. */
+  readonly readOfIfReadable: (specId: string) => Promise<SpecificationClosings | undefined>;
   readonly show: (closing: PublicClosing, authz: RequestAuthorization) => SpecificationClosing;
 }
 
@@ -27,7 +31,7 @@ export interface Closings extends Pick<ClosingLoop, 'alone' | 'lookAfterCancel'>
 export interface ReadClosings {
   /** Those that are not over. */
   readonly closings: ReadonlyMap<string, PublicClosing>;
-  /** The Specifications that were closed through a pull request. */
+  /** The last Close through a pull request of each; it can have been opened again since. */
   readonly closed: ReadonlyMap<string, ClosedSpecification>;
 }
 
@@ -63,23 +67,27 @@ export function createClosings({
       ),
     onFailure,
   });
+  const ifReadable = <T>(read: Promise<T>) =>
+    read.catch((error: unknown) => {
+      onFailure(error);
+
+      return undefined;
+    });
+  /** The last one of each. */
   const bySpec = <T extends { readonly specId: string }>(all: readonly T[]) =>
     new Map(all.map((one) => [one.specId, one]));
 
   return {
     ...loop,
     list: async () => bySpec(await listClosings(engine)),
-    async readIfReadable() {
-      try {
-        const { closings, closed } = await readClosings(engine);
-
-        return { closings: bySpec(closings), closed: bySpec(closed) };
-      } catch (error) {
-        onFailure(error);
-
-        return undefined;
-      }
-    },
+    readIfReadable: () =>
+      ifReadable(
+        readClosings(engine).then(({ closings, closed }) => ({
+          closings: bySpec(closings),
+          closed: bySpec(closed),
+        })),
+      ),
+    readOfIfReadable: (specId) => ifReadable(readClosingsOf(engine, specId)),
     show(closing, authz) {
       const failedAt = loop.failedAt(closing.operationId);
 

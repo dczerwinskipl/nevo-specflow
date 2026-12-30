@@ -53,7 +53,11 @@ import { SPECIFICATION_ROOT } from '../repository';
  * output of a mutation is bounded: enough archived files would stop the Close after its folder was
  * moved.
  */
-const NO_LINE_ENDING_WARNINGS = ['-c', 'core.safecrlf=false'] as const;
+export const NO_LINE_ENDING_WARNINGS = ['-c', 'core.safecrlf=false'] as const;
+
+/** The message of the commit that archives a Specification. */
+export const archiveMessage = (slug: string, operationId: string): string =>
+  tidyMessage([`archive(spec): ${slug} [operation:${operationId}]`]);
 
 function failure(message: string): CloseOperationError {
   return new CloseOperationError('CLOSE_RECOVERY_REQUIRED', message);
@@ -494,7 +498,7 @@ export async function archiveSpecificationWithCommit(
         contents,
         movedPaths: moved.filter((path) => !contents.has(path)),
         conversion: NO_LINE_ENDING_WARNINGS,
-        message: tidyMessage([`archive(spec): ${record.plan.slug} [operation:${operationId}]`]),
+        message: archiveMessage(record.plan.slug, operationId),
         identity: commitIdentity(),
       },
       {

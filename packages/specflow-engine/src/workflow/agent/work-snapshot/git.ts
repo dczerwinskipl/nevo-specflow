@@ -1,16 +1,5 @@
 import { createHash } from 'node:crypto';
-import {
-  chmod,
-  lstat,
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  rm,
-  rmdir,
-  writeFile,
-} from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, lstat, mkdir, readFile, readdir, rmdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { readGitBlob } from '../../../git/blob';
@@ -19,6 +8,7 @@ import { executeGitMutation } from '../../../git/mutation';
 import { executeGit, type GitCommandResult } from '../../../git/process';
 import type { GitProcessInput } from '../../../git/process-shared';
 import { removeFileWindowsSafe, retryTransientFs } from '../../../project/fs/windows-safe-fs';
+import { withTemporaryIndex } from '../../../version-control/git/temporary-index';
 import { AttributionRefusalError } from '../boundary/attribution';
 import { AGENT_DIRTY_FILE_BYTES_MAX } from '../journal/model';
 import { snapshotMessage, type WorkSnapshotManifest, type WorkSnapshotPath } from './manifest';
@@ -325,17 +315,6 @@ async function filteredOids(root: string, paths: readonly string[]): Promise<Map
   }
 
   return oids;
-}
-
-async function withTemporaryIndex<T>(
-  work: (env: GitProcessInput['env']) => Promise<T>,
-): Promise<T> {
-  const directory = await mkdtemp(join(tmpdir(), 'nevo-work-'));
-  try {
-    return await work({ GIT_INDEX_FILE: join(directory, 'index') });
-  } finally {
-    await rm(directory, { recursive: true, force: true }).catch(() => undefined);
-  }
 }
 
 const indexLine = (path: string, entry: { mode: string; oid: string } | undefined, zero: string) =>

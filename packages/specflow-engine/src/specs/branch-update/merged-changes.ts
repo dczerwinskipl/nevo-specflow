@@ -4,10 +4,6 @@
  * second time. The host process says what was merged and as which commit; everything else is decided
  * here, from the commits of this repository.
  */
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
 import { mapBounded, READ_GIT_CONCURRENCY } from '../../concurrency';
 import { GitCapabilityError } from '../../git/errors';
 import { executeGitMutation } from '../../git/mutation';
@@ -15,6 +11,7 @@ import { executeGit, PATH_LIST_MAX_OUTPUT_BYTES } from '../../git/process';
 import { currentScratchObjects } from '../../git/scratch-objects';
 import { KEEP_ADDED_FILES_IN_PLACE } from '../../version-control/git/integration-scratch';
 import { simulateMerge, UNKNOWN_OPTION } from '../../version-control/git/simulated-merge';
+import { withTemporaryIndex } from '../../version-control/git/temporary-index';
 import {
   attachedBranch,
   changedPaths,
@@ -892,25 +889,24 @@ export async function treeOfUpdate(
   const entries = listed
     .split('\0')
     .filter((entry) => kept.has(entry.slice(entry.indexOf('\t') + 1)));
-  const directory = await mkdtemp(join(tmpdir(), 'nevo-branch-update-'));
-  const env = { GIT_INDEX_FILE: join(directory, 'index') };
-  const write = async (args: readonly string[], stdin?: string) => {
-    const options = { env, ...(stdin !== undefined ? { stdin } : {}) };
-    const result =
-      currentScratchObjects() === undefined
-        ? await executeGitMutation(root, args, options)
-        : await executeGit(root, args, { ...options, makesObjects: true });
-    if (result.exitCode !== 0) {
-      throw new GitCapabilityError(
-        'GIT_OPERATION_FAILED',
-        `git ${args[0]!} failed: ${result.stderr.trim().slice(0, 300)}`,
-      );
-    }
 
-    return result.stdout.trim();
-  };
+  return withTemporaryIndex(async (env) => {
+    const write = async (args: readonly string[], stdin?: string) => {
+      const options = { env, ...(stdin !== undefined ? { stdin } : {}) };
+      const result =
+        currentScratchObjects() === undefined
+          ? await executeGitMutation(root, args, options)
+          : await executeGit(root, args, { ...options, makesObjects: true });
+      if (result.exitCode !== 0) {
+        throw new GitCapabilityError(
+          'GIT_OPERATION_FAILED',
+          `git ${args[0]!} failed: ${result.stderr.trim().slice(0, 300)}`,
+        );
+      }
 
-  try {
+      return result.stdout.trim();
+    };
+
     await write(['read-tree', tree]);
     await write(
       ['update-index', '--force-remove', '-z', '--stdin'],
@@ -921,8 +917,6 @@ export async function treeOfUpdate(
       entries.map((entry) => entry + '\0').join(''),
     );
 
-    return await write(['write-tree']);
-  } finally {
-    await rm(directory, { recursive: true, force: true }).catch(() => undefined);
-  }
+    return write(['write-tree']);
+  });
 }

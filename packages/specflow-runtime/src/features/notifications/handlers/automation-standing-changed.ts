@@ -1,9 +1,12 @@
-import type { AutomationStanding } from '@nevo/specflow-contracts/automation';
+import type { AutomationNeed, AutomationStanding } from '@nevo/specflow-contracts/automation';
 
 import type { EventHandler } from '../../../events';
 import type { AutomationEvents } from '../../automation';
 import type { NotificationDeliveryWorker } from '../delivery';
-import { classifyAutomationStandingNotification } from '../policy';
+import {
+  classifyAutomationNeedNotification,
+  classifyAutomationStandingNotification,
+} from '../policy';
 import {
   canPrincipalViewSpec,
   resolveNotificationPrincipals,
@@ -16,6 +19,57 @@ export interface AutomationStandingSnapshot {
   readonly state: 'on' | 'paused' | 'off' | 'unreadable';
   readonly pausedBy?: 'owner' | 'specification-returned';
   readonly standing?: AutomationStanding;
+  readonly needsYou: readonly AutomationNeed[];
+}
+
+export function processAutomationSnapshot(
+  snapshot: AutomationStandingSnapshot,
+  authz: NotificationAuthorizationDependencies,
+  worker: NotificationDeliveryWorker,
+): void {
+  const principals = resolveNotificationPrincipals(authz, snapshot.principal);
+
+  let activeBlockerPrefix: string | undefined;
+  for (const principal of principals) {
+    const access = canPrincipalViewSpec(authz, principal, snapshot.specId);
+    if (!access.allowed) {
+      continue;
+    }
+
+    const decision = classifyAutomationStandingNotification({
+      specId: snapshot.specId,
+      state: snapshot.state,
+      ...(snapshot.pausedBy ? { pausedBy: snapshot.pausedBy } : {}),
+      ...(snapshot.standing ? { standing: snapshot.standing } : {}),
+      canViewProviderLimits: access.canViewProviderLimits,
+    });
+    if (decision) {
+      activeBlockerPrefix = decision.dedupePrefix;
+      worker.enqueueAndDeliver(principal, decision);
+    }
+
+    // Also notify about actionable Tasks in `needsYou` even while Automation continues other work.
+    if (
+      snapshot.state !== 'off' &&
+      !(snapshot.state === 'paused' && snapshot.pausedBy === 'owner')
+    ) {
+      for (const need of snapshot.needsYou) {
+        const needDecision = classifyAutomationNeedNotification({
+          specId: snapshot.specId,
+          taskId: need.taskId,
+          cause: need.cause,
+          ...(need.source !== undefined ? { source: need.source } : {}),
+          ...(snapshot.standing?.since ? { since: snapshot.standing.since } : {}),
+        });
+        if (needDecision) {
+          worker.enqueueAndDeliver(principal, needDecision);
+        }
+      }
+    }
+  }
+
+  // Resolve any previous blocker episodes for this spec that are no longer active.
+  worker.resolvePrefix(`automation-blocker:${snapshot.specId}:`, activeBlockerPrefix);
 }
 
 export function onAutomationStandingChanged(deps: {
@@ -29,23 +83,6 @@ export function onAutomationStandingChanged(deps: {
       return;
     }
 
-    const principals = resolveNotificationPrincipals(deps.authz, snapshot.principal);
-    for (const principal of principals) {
-      const access = canPrincipalViewSpec(deps.authz, principal, snapshot.specId);
-      if (!access.allowed) {
-        continue;
-      }
-
-      const decision = classifyAutomationStandingNotification({
-        specId: snapshot.specId,
-        state: snapshot.state,
-        ...(snapshot.pausedBy ? { pausedBy: snapshot.pausedBy } : {}),
-        ...(snapshot.standing ? { standing: snapshot.standing } : {}),
-        canViewProviderLimits: access.canViewProviderLimits,
-      });
-      if (decision) {
-        deps.worker.enqueueAndDeliver(principal, decision);
-      }
-    }
+    processAutomationSnapshot(snapshot, deps.authz, deps.worker);
   };
 }

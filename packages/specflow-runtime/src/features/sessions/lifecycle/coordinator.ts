@@ -119,6 +119,7 @@ export interface TurnStartOptions {
 
 export interface SessionNotificationContext {
   readonly sessionId: string;
+  readonly specId?: string;
   readonly title?: string;
   readonly turn?: {
     readonly turnId: string;

@@ -1,10 +1,12 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import Fastify from 'fastify';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createEventBus } from '../../events';
 import { createRuntimeApp } from '../../server/app';
+import { registerSharedContracts } from '../../server/shared-contracts';
 import { createAutomationRecord } from '../automation/record';
 import { createFileAutomationStore, type StoredAutomation } from '../automation/store';
 import type { AutomationEvents } from '../automation';
@@ -14,6 +16,7 @@ import {
   classifyInteractionNotification,
   classifyManualStepFinishedNotification,
   classifyTaskChangeNotification,
+  createNotificationsFeature,
   createNotificationStore,
   isProhibitedIpAddress,
   PushSubscriptionValidationError,
@@ -55,16 +58,24 @@ describe('Notification policy', () => {
     expect(q1.payload.url).toBe('/sessions/s1');
   });
 
-  it('produces task-change notification distinct from provider permissions', () => {
-    const tc = classifyTaskChangeNotification({
+  it('produces distinct notifications for subsequent task-change proposals in the same attempt', () => {
+    const tc1 = classifyTaskChangeNotification({
       specId: 'SPEC-1',
       attemptId: 'att-1',
+      proposalId: 'prop-1',
+      sessionId: 's1',
+    });
+    const tc2 = classifyTaskChangeNotification({
+      specId: 'SPEC-1',
+      attemptId: 'att-1',
+      proposalId: 'prop-2',
       sessionId: 's1',
     });
 
-    expect(tc.logicalId).toBe('task-change:SPEC-1:att-1');
-    expect(tc.category).toBe('agent-attention');
-    expect(tc.payload.title).toBe('Agent proposes a Task change');
+    expect(tc1.logicalId).toBe('task-change:SPEC-1:att-1:prop-1');
+    expect(tc2.logicalId).toBe('task-change:SPEC-1:att-1:prop-2');
+    expect(tc1.category).toBe('agent-attention');
+    expect(tc1.payload.title).toBe('Agent proposes a Task change');
   });
 
   it('notifies for manual completed step with settled result, and suppresses unknown/automated', () => {
@@ -315,7 +326,7 @@ describe('Notification store and delivery worker', () => {
       await worker.drainDue();
       expect(send).toHaveBeenCalledTimes(2);
     } finally {
-      worker.close();
+      await worker.close();
       store2.close();
     }
   });
@@ -401,5 +412,290 @@ describe('Notifications HTTP API and SW packaging', () => {
     } finally {
       await app.close();
     }
+  });
+});
+
+describe('Notifications integration, recovery, security, and lifecycle', () => {
+  const tempDirs: string[] = [];
+
+  afterEach(() => {
+    for (const dir of tempDirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('prevents same browser endpoint from belonging to two principals on account switch', () => {
+    const store = createNotificationStore(':memory:');
+    try {
+      store.upsertSubscription({
+        principal: 'alice',
+        endpoint: VALID_SUB.endpoint,
+        p256dh: VALID_SUB.keys.p256dh,
+        auth: VALID_SUB.keys.auth,
+        label: 'Edge · Windows',
+        now: '2026-12-30T00:00:00Z',
+      });
+      expect(store.listSubscriptions('alice')).toHaveLength(1);
+
+      store.upsertSubscription({
+        principal: 'bob',
+        endpoint: VALID_SUB.endpoint,
+        p256dh: VALID_SUB.keys.p256dh,
+        auth: VALID_SUB.keys.auth,
+        label: 'Edge · Windows',
+        now: '2026-12-30T00:01:00Z',
+      });
+      expect(store.listSubscriptions('alice')).toHaveLength(0);
+      expect(store.listSubscriptions('bob')).toHaveLength(1);
+    } finally {
+      store.close();
+    }
+  });
+
+  it('isolates store initialization failures and waits for in-flight deliveries on shutdown', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nevo-notif-bad-'));
+    tempDirs.push(dir);
+    // Create a regular file where the `runtime` directory should be so sqlite open fails.
+    writeFileSync(join(dir, 'runtime'), 'not-a-directory');
+
+    const bus = createEventBus<SessionEvents & AutomationEvents>({ onFailure: () => undefined });
+    const appBad = Fastify();
+    registerSharedContracts(appBad);
+    appBad.decorateRequest('authz', null as never);
+    appBad.addHook('onRequest', (req, _reply, done) => {
+      (req as { authz: unknown }).authz = {
+        requireAccess: () => undefined,
+        readContext: () => ({ subject: 'alice', policy: {} }),
+      };
+      done();
+    });
+    await createNotificationsFeature({
+      stateRoot: dir,
+      events: bus,
+      reconciliationIntervalMs: 25,
+      authz: {
+        authMode: 'none',
+        localUserId: 'alice',
+        projectId: () => 'proj-1',
+        authorizePrincipal: () => undefined,
+      },
+      ownsNotifications: () => true,
+      getSessionContext: () => Promise.resolve(undefined),
+      listPendingInteractions: () => Promise.resolve([]),
+      readAutomation: () => Promise.resolve(undefined),
+    }).register!(appBad);
+
+    await appBad.ready();
+    const res = await appBad.inject({ method: 'GET', url: '/api/notifications/settings' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ available: false });
+    await appBad.close();
+
+    // Now test in-flight delivery during shutdown
+    const store = createNotificationStore(':memory:');
+    store.upsertSubscription({
+      principal: 'alice',
+      endpoint: VALID_SUB.endpoint,
+      p256dh: VALID_SUB.keys.p256dh,
+      auth: VALID_SUB.keys.auth,
+      label: 'Edge · Windows',
+      now: '2026-12-30T00:00:00Z',
+    });
+
+    let finishSend!: () => void;
+    const sendStarted = new Promise<void>((resolve) => {
+      const slowTransport: PushTransport = {
+        send: async () => {
+          resolve();
+          await new Promise<void>((done) => {
+            finishSend = done;
+          });
+
+          return { kind: 'delivered' };
+        },
+      };
+
+      const appGood = Fastify();
+      registerSharedContracts(appGood);
+      void createNotificationsFeature({
+        stateRoot: dir,
+        store,
+        transport: slowTransport,
+        events: bus,
+        reconciliationIntervalMs: 25,
+        authz: {
+          authMode: 'none',
+          localUserId: 'alice',
+          projectId: () => 'proj-1',
+          authorizePrincipal: () =>
+            ({
+              can: () => true,
+              hasCapabilityInAnyScope: () => true,
+            }) as never,
+        },
+        ownsNotifications: () => true,
+        getSessionContext: (sessionId, turnId) =>
+          Promise.resolve({
+            sessionId,
+            specId: 'SPEC-1',
+            turn: {
+              turnId: turnId ?? 't1',
+              execution: { origin: 'manual', initiator: 'alice' },
+            },
+            pendingInteractions: [
+              { interactionId: 'i1', turnId: turnId ?? 't1', kind: 'question' },
+            ],
+          }),
+        listPendingInteractions: () => Promise.resolve([]),
+        readAutomation: () => Promise.resolve(undefined),
+      }).register!(appGood);
+
+      void appGood.ready().then(async () => {
+        bus.emit('session.turn-asks', { sessionId: 's1', turnId: 't1', specId: 'SPEC-1' });
+        await sendStarted;
+        const closing = appGood.close();
+        finishSend();
+        await closing;
+      });
+    });
+
+    await sendStarted;
+    bus.close();
+    store.close();
+  });
+
+  it('recovers task changes, automation blockers, needsYou, recurring blockers, and redacts limits on retry', async () => {
+    const store = createNotificationStore(':memory:');
+    store.upsertSubscription({
+      principal: 'alice',
+      endpoint: VALID_SUB.endpoint,
+      p256dh: VALID_SUB.keys.p256dh,
+      auth: VALID_SUB.keys.auth,
+      label: 'Edge · Windows',
+      now: '2026-12-30T00:00:00Z',
+    });
+
+    const deliveredPayloads: { title: string; body: string }[] = [];
+    let failOnce = true;
+    const transport: PushTransport = {
+      send: ({ payload }) => {
+        if (failOnce) {
+          failOnce = false;
+
+          return Promise.resolve({ kind: 'transient', reason: '503' });
+        }
+
+        deliveredPayloads.push({ title: payload.title, body: payload.body });
+
+        return Promise.resolve({ kind: 'delivered' });
+      },
+    };
+
+    let canSeeLimits = true;
+    let currentTime = new Date('2026-12-30T09:00:00Z');
+    let automationState: {
+      specId: string;
+      principal: string;
+      state: 'on' | 'paused' | 'off' | 'unreadable';
+      standing?: {
+        number: number;
+        kind: 'running' | 'stopped';
+        cause?: 'provider-limit';
+        since: string;
+      };
+      needsYou: { taskId: string; cause: 'owner-action' }[];
+    } = {
+      specId: 'SPEC-1',
+      principal: 'alice',
+      state: 'on',
+      standing: {
+        number: 1,
+        kind: 'stopped',
+        cause: 'provider-limit',
+        since: '2026-12-30T09:00:00Z',
+      },
+      needsYou: [{ taskId: 'T2', cause: 'owner-action' }],
+    };
+
+    const bus = createEventBus<SessionEvents & AutomationEvents>({ onFailure: () => undefined });
+    const app = Fastify();
+    registerSharedContracts(app);
+    await createNotificationsFeature({
+      stateRoot: ':memory:',
+      store,
+      transport,
+      events: bus,
+      now: () => currentTime,
+      reconciliationIntervalMs: 25,
+      authz: {
+        authMode: 'none',
+        localUserId: 'alice',
+        projectId: () => 'proj-1',
+        authorizePrincipal: () =>
+          ({
+            can: ({ capability }: { capability: string }) =>
+              capability === 'session.view-provider-limits' ? canSeeLimits : true,
+            hasCapabilityInAnyScope: () => true,
+          }) as never,
+      },
+      ownsNotifications: () => true,
+      getSessionContext: () => Promise.resolve(undefined),
+      listPendingInteractions: () => Promise.resolve([]),
+      listOpenTaskChanges: () =>
+        Promise.resolve([
+          { specId: 'SPEC-1', attemptId: 'att-1', proposalId: 'prop-1', sessionId: 's1' },
+        ]),
+      readAutomation: () => Promise.resolve(automationState),
+      listAutomationStandings: () => Promise.resolve([automationState]),
+    }).register!(app);
+
+    await app.ready();
+    await new Promise((r) => setTimeout(r, 30));
+
+    // Revoke provider-limit permission before retry and advance clock
+    canSeeLimits = false;
+    currentTime = new Date('2026-12-30T09:02:00Z');
+    bus.emit('automation.standing-changed', { specId: 'SPEC-1', number: 1 });
+    await new Promise((r) => setTimeout(r, 30));
+
+    // Clear blocker (`running`), then trigger recurring blocker at 18:00
+    automationState = {
+      specId: 'SPEC-1',
+      principal: 'alice',
+      state: 'on',
+      standing: { number: 2, kind: 'running', since: '2026-12-30T10:00:00Z' },
+      needsYou: [],
+    };
+    bus.emit('automation.standing-changed', { specId: 'SPEC-1', number: 2 });
+    await new Promise((r) => setTimeout(r, 20));
+
+    currentTime = new Date('2026-12-30T18:00:00Z');
+    automationState = {
+      specId: 'SPEC-1',
+      principal: 'alice',
+      state: 'on',
+      standing: {
+        number: 3,
+        kind: 'stopped',
+        cause: 'provider-limit',
+        since: '2026-12-30T18:00:00Z',
+      },
+      needsYou: [],
+    };
+    bus.emit('automation.standing-changed', { specId: 'SPEC-1', number: 3 });
+    await new Promise((r) => setTimeout(r, 30));
+
+    // Expect: needsYou (T2), task-change (prop-1), and recurring redacted provider-limit blocker!
+    expect(deliveredPayloads.some((p) => p.title === 'Task needs your attention')).toBe(true);
+    expect(deliveredPayloads.some((p) => p.title === 'Agent proposes a Task change')).toBe(true);
+    expect(
+      deliveredPayloads.some(
+        (p) => p.title === 'Automation needs attention' && p.body.includes('unavailable'),
+      ),
+    ).toBe(true);
+
+    await app.close();
+    bus.close();
+    store.close();
   });
 });

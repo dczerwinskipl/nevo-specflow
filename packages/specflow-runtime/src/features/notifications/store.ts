@@ -24,6 +24,12 @@ export interface StoredPushSubscription {
   readonly lastUsedAt?: string;
 }
 
+export interface NotificationResourceContext {
+  readonly specId?: string;
+  readonly sessionId?: string;
+  readonly cause?: string;
+}
+
 export type DeliveryStatus = 'pending' | 'delivered' | 'failed' | 'expired' | 'resolved';
 
 export interface PendingDelivery {
@@ -36,6 +42,7 @@ export interface PendingDelivery {
   readonly auth: string;
   readonly category: NotificationCategory;
   readonly payload: WebPushPayload;
+  readonly context: NotificationResourceContext;
   readonly attempts: number;
   readonly expiresAt: string;
 }
@@ -45,6 +52,7 @@ export interface NotificationInput {
   readonly principal: string;
   readonly category: NotificationCategory;
   readonly payload: WebPushPayload;
+  readonly context?: NotificationResourceContext;
   readonly expiresAt: string;
   readonly createdAt: string;
 }
@@ -72,8 +80,10 @@ export interface NotificationStore {
   deleteSubscription(principal: string, subscriptionId: string): boolean;
   deleteSubscriptionById(subscriptionId: string): void;
   touchSubscriptionUsed(subscriptionId: string, now: string): void;
+  hasUnresolvedNotification(principal: string, logicalIdPrefix: string, now: string): boolean;
   enqueueNotification(input: NotificationInput): number;
   markResolved(logicalId: string, now: string): void;
+  markResolvedByPrefix(logicalIdPrefix: string, now: string, exceptLogicalIdPrefix?: string): void;
   claimDueDeliveries(now: string, limit: number): PendingDelivery[];
   recordDeliveryOutcome(input: {
     readonly id: string;
@@ -86,6 +96,7 @@ export interface NotificationStore {
   getBaselineAt(): string | undefined;
   setBaselineAtIfAbsent(now: string): string;
   prune(olderThanIso: string): number;
+  isClosed(): boolean;
   close(): void;
 }
 
@@ -98,6 +109,7 @@ export function createNotificationStore(dbPath: string): NotificationStore {
   }
 
   const db = new DatabaseSync(dbPath);
+  let closed = false;
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(`
     CREATE TABLE IF NOT EXISTS metadata (
@@ -122,13 +134,12 @@ export function createNotificationStore(dbPath: string): NotificationStore {
       id TEXT PRIMARY KEY,
       principal TEXT NOT NULL,
       endpoint TEXT NOT NULL,
-      endpoint_hash TEXT NOT NULL,
+      endpoint_hash TEXT NOT NULL UNIQUE,
       p256dh TEXT NOT NULL,
       auth TEXT NOT NULL,
       label TEXT NOT NULL,
       created_at TEXT NOT NULL,
-      last_used_at TEXT,
-      UNIQUE(principal, endpoint_hash)
+      last_used_at TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_subscriptions_principal ON subscriptions(principal);
     CREATE TABLE IF NOT EXISTS notifications (
@@ -136,6 +147,7 @@ export function createNotificationStore(dbPath: string): NotificationStore {
       principal TEXT NOT NULL,
       category TEXT NOT NULL,
       payload_json TEXT NOT NULL,
+      context_json TEXT NOT NULL DEFAULT '{}',
       created_at TEXT NOT NULL,
       expires_at TEXT NOT NULL,
       resolved_at TEXT,
@@ -157,6 +169,12 @@ export function createNotificationStore(dbPath: string): NotificationStore {
     );
     CREATE INDEX IF NOT EXISTS idx_deliveries_due ON deliveries(status, next_attempt_at);
   `);
+
+  // Migrate older databases created before context_json or global endpoint_hash uniqueness.
+  const notifCols = db.prepare('PRAGMA table_info(notifications)').all() as { name: string }[];
+  if (!notifCols.some((c) => c.name === 'context_json')) {
+    db.exec("ALTER TABLE notifications ADD COLUMN context_json TEXT NOT NULL DEFAULT '{}'");
+  }
 
   function transaction<T>(fn: () => T): T {
     db.exec('BEGIN IMMEDIATE');
@@ -311,22 +329,28 @@ export function createNotificationStore(dbPath: string): NotificationStore {
       return transaction(() => {
         const existing = db
           .prepare(
-            'SELECT id, created_at, last_used_at FROM subscriptions WHERE principal = ? AND endpoint_hash = ?',
+            'SELECT id, principal, created_at, last_used_at FROM subscriptions WHERE endpoint_hash = ?',
           )
-          .get(principal, endpointHash) as
-          { id: string; created_at: string; last_used_at: string | null } | undefined;
+          .get(endpointHash) as
+          | { id: string; principal: string; created_at: string; last_used_at: string | null }
+          | undefined;
 
         if (existing) {
-          db.prepare(
-            'UPDATE subscriptions SET endpoint = ?, p256dh = ?, auth = ?, label = ? WHERE id = ?',
-          ).run(endpoint, p256dh, auth, label, existing.id);
+          if (existing.principal === principal) {
+            db.prepare(
+              'UPDATE subscriptions SET endpoint = ?, p256dh = ?, auth = ?, label = ? WHERE id = ?',
+            ).run(endpoint, p256dh, auth, label, existing.id);
 
-          return {
-            id: existing.id,
-            label,
-            createdAt: existing.created_at,
-            ...(existing.last_used_at ? { lastUsedAt: existing.last_used_at } : {}),
-          };
+            return {
+              id: existing.id,
+              label,
+              createdAt: existing.created_at,
+              ...(existing.last_used_at ? { lastUsedAt: existing.last_used_at } : {}),
+            };
+          }
+
+          // Never allow the same browser endpoint to belong to two principals or retain prior deliveries.
+          db.prepare('DELETE FROM subscriptions WHERE id = ?').run(existing.id);
         }
 
         const id = randomUUID();
@@ -358,17 +382,28 @@ export function createNotificationStore(dbPath: string): NotificationStore {
       db.prepare('UPDATE subscriptions SET last_used_at = ? WHERE id = ?').run(now, subscriptionId);
     },
 
+    hasUnresolvedNotification(principal, logicalIdPrefix, now) {
+      const row = db
+        .prepare(
+          'SELECT 1 AS ok FROM notifications WHERE principal = ? AND logical_id LIKE ? AND resolved_at IS NULL AND expires_at > ? LIMIT 1',
+        )
+        .get(principal, `${logicalIdPrefix}%`, now) as { ok: number } | undefined;
+
+      return row !== undefined;
+    },
+
     enqueueNotification(input) {
       return transaction(() => {
         const inserted = db
           .prepare(
-            'INSERT OR IGNORE INTO notifications (logical_id, principal, category, payload_json, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+            'INSERT OR IGNORE INTO notifications (logical_id, principal, category, payload_json, context_json, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
           )
           .run(
             input.logicalId,
             input.principal,
             input.category,
             JSON.stringify(input.payload),
+            JSON.stringify(input.context ?? {}),
             input.createdAt,
             input.expiresAt,
           );
@@ -414,13 +449,33 @@ export function createNotificationStore(dbPath: string): NotificationStore {
       });
     },
 
+    markResolvedByPrefix(logicalIdPrefix, now, exceptLogicalIdPrefix) {
+      transaction(() => {
+        if (exceptLogicalIdPrefix) {
+          db.prepare(
+            'UPDATE notifications SET resolved_at = ? WHERE logical_id LIKE ? AND logical_id NOT LIKE ? AND resolved_at IS NULL',
+          ).run(now, `${logicalIdPrefix}%`, `${exceptLogicalIdPrefix}%`);
+          db.prepare(
+            "UPDATE deliveries SET status = 'resolved', updated_at = ? WHERE logical_id LIKE ? AND logical_id NOT LIKE ? AND status = 'pending'",
+          ).run(now, `${logicalIdPrefix}%`, `${exceptLogicalIdPrefix}%`);
+        } else {
+          db.prepare(
+            'UPDATE notifications SET resolved_at = ? WHERE logical_id LIKE ? AND resolved_at IS NULL',
+          ).run(now, `${logicalIdPrefix}%`);
+          db.prepare(
+            "UPDATE deliveries SET status = 'resolved', updated_at = ? WHERE logical_id LIKE ? AND status = 'pending'",
+          ).run(now, `${logicalIdPrefix}%`);
+        }
+      });
+    },
+
     claimDueDeliveries(now, limit) {
       const rows = db
         .prepare(
           `SELECT
              d.id, d.logical_id, d.principal, d.subscription_id, d.attempts,
              s.endpoint, s.p256dh, s.auth,
-             n.category, n.payload_json, n.expires_at
+             n.category, n.payload_json, n.context_json, n.expires_at
            FROM deliveries d
            JOIN notifications n ON n.logical_id = d.logical_id AND n.principal = d.principal
            JOIN subscriptions s ON s.id = d.subscription_id
@@ -441,6 +496,7 @@ export function createNotificationStore(dbPath: string): NotificationStore {
         auth: string;
         category: NotificationCategory;
         payload_json: string;
+        context_json: string;
         expires_at: string;
       }[];
 
@@ -454,6 +510,7 @@ export function createNotificationStore(dbPath: string): NotificationStore {
         auth: row.auth,
         category: row.category,
         payload: JSON.parse(row.payload_json) as WebPushPayload,
+        context: JSON.parse(row.context_json) as NotificationResourceContext,
         attempts: row.attempts,
         expiresAt: row.expires_at,
       }));
@@ -488,8 +545,15 @@ export function createNotificationStore(dbPath: string): NotificationStore {
       return Number(res.changes);
     },
 
+    isClosed() {
+      return closed;
+    },
+
     close() {
-      db.close();
+      if (!closed) {
+        closed = true;
+        db.close();
+      }
     },
   };
 }

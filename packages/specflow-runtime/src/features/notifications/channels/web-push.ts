@@ -1,7 +1,7 @@
 import type { WebPushPayload } from '@nevo/specflow-contracts/notifications';
 import * as webpush from 'web-push';
 
-import { assertSafePushDestination } from '../ssrf';
+import { assertSafePushDestination, createPinnedPushAgent } from '../ssrf';
 
 export interface PushSubscriptionTarget {
   readonly endpoint: string;
@@ -51,6 +51,7 @@ export function createWebPushTransport(options?: {
 }): PushTransport {
   const timeout = options?.timeoutMs ?? 10_000;
   const verifyDestination = options?.verifyDestination ?? assertSafePushDestination;
+  const agent = createPinnedPushAgent();
 
   return {
     async send({ vapid, subscription, payload, ttlSeconds, topic, urgency }) {
@@ -73,6 +74,7 @@ export function createWebPushTransport(options?: {
           {
             TTL: ttlSeconds,
             timeout,
+            agent,
             ...(topic ? { topic: sanitizePushTopic(topic) } : {}),
             ...(urgency ? { urgency } : {}),
             vapidDetails: {

@@ -83,8 +83,19 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Run
         readonly state: AutomationState;
         readonly pausedBy?: 'owner' | 'specification-returned';
         readonly standing?: import('@nevo/specflow-contracts/automation').AutomationStanding;
+        readonly needsYou: readonly import('@nevo/specflow-contracts/automation').AutomationNeed[];
       }
     | undefined
+  >;
+  readonly listStandings: () => Promise<
+    readonly {
+      readonly specId: string;
+      readonly principal: string;
+      readonly state: AutomationState;
+      readonly pausedBy?: 'owner' | 'specification-returned';
+      readonly standing?: import('@nevo/specflow-contracts/automation').AutomationStanding;
+      readonly needsYou: readonly import('@nevo/specflow-contracts/automation').AutomationNeed[];
+    }[]
   >;
 } {
   let loop: AutomationLoop | undefined;
@@ -117,7 +128,32 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Run
         state: record.state,
         ...(record.pausedBy !== undefined ? { pausedBy: record.pausedBy } : {}),
         ...(record.standing !== undefined ? { standing: record.standing } : {}),
+        needsYou: record.needsYou,
       };
+    },
+    listStandings: async () => {
+      if (!options) {
+        return [];
+      }
+
+      const fileStore = createFileAutomationStore(directory);
+      const specIds = await fileStore.list().catch(() => []);
+      const results = [];
+      for (const specId of specIds) {
+        const record = await readForDisplay(fileStore, specId).catch(() => undefined);
+        if (record && typeof record !== 'string') {
+          results.push({
+            specId: record.specId,
+            principal: record.principal,
+            state: record.state,
+            ...(record.pausedBy !== undefined ? { pausedBy: record.pausedBy } : {}),
+            ...(record.standing !== undefined ? { standing: record.standing } : {}),
+            needsYou: record.needsYou,
+          });
+        }
+      }
+
+      return results;
     },
     authorizationResources: [],
     register(app) {

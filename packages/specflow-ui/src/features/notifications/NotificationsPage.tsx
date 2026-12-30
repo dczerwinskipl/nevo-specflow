@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   NotificationPreferences,
   NotificationSettingsResponse,
@@ -78,6 +78,9 @@ export function NotificationsPage() {
     readStoredSubscriptionId(),
   );
   const [hasBrowserSub, setHasBrowserSub] = useState(false);
+  const prefsRef = useRef<NotificationPreferences | undefined>(undefined);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const saveSeqRef = useRef(0);
 
   const browserState = getPushBrowserState();
   const deviceLabel = describeCurrentDevice();
@@ -92,6 +95,7 @@ export function NotificationsPage() {
         getCurrentPushSubscription().catch(() => null),
       ]);
       setSettings(data);
+      prefsRef.current = data.preferences;
       const activeInBrowser = browserSub !== null;
       setHasBrowserSub(activeInBrowser);
 
@@ -133,6 +137,11 @@ export function NotificationsPage() {
     setError(undefined);
     setFeedback(undefined);
     try {
+      if (hasBrowserSub && currentSubId === undefined) {
+        // Clear any leftover browser subscription from a prior account before registering.
+        await unsubscribeCurrentBrowser().catch(() => undefined);
+      }
+
       const sub = await subscribeCurrentBrowser(settings.vapidPublicKey);
       const registered = await registerPushSubscription({
         ...sub,
@@ -186,25 +195,37 @@ export function NotificationsPage() {
     }
   };
 
-  const handleToggleCategory = async (key: keyof NotificationPreferences, checked: boolean) => {
-    if (!settings) {
+  const handleToggleCategory = (key: keyof NotificationPreferences, checked: boolean) => {
+    const base = prefsRef.current ?? settings?.preferences;
+    if (!base) {
       return;
     }
 
     const nextPrefs: NotificationPreferences = {
-      ...settings.preferences,
+      ...base,
       [key]: checked,
     };
-    setSettings({ ...settings, preferences: nextPrefs });
+    prefsRef.current = nextPrefs;
+    setSettings((prev) => (prev ? { ...prev, preferences: nextPrefs } : prev));
     setError(undefined);
 
-    try {
-      const updated = await updateNotificationPreferences(nextPrefs);
-      setSettings(updated);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('notifications.errors.saveFailed'));
-      await load();
-    }
+    const seq = ++saveSeqRef.current;
+    saveQueueRef.current = saveQueueRef.current
+      .catch(() => undefined)
+      .then(async () => {
+        try {
+          const updated = await updateNotificationPreferences(nextPrefs);
+          if (seq === saveSeqRef.current) {
+            prefsRef.current = updated.preferences;
+            setSettings(updated);
+          }
+        } catch (err) {
+          if (seq === saveSeqRef.current) {
+            setError(err instanceof Error ? err.message : t('notifications.errors.saveFailed'));
+            await load();
+          }
+        }
+      });
   };
 
   const handleRemoveOtherDevice = async (id: string) => {

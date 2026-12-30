@@ -1,6 +1,5 @@
 import type { EventHandler } from '../../../events';
-import type { SessionEvents } from '../../sessions';
-import type { SessionNotificationContext } from '../../sessions';
+import type { SessionEvents, SessionNotificationContext } from '../../sessions';
 import type { NotificationDeliveryWorker } from '../delivery';
 import { classifyInteractionNotification, classifyTaskChangeNotification } from '../policy';
 import {
@@ -9,12 +8,17 @@ import {
   type NotificationAuthorizationDependencies,
 } from '../recipients';
 
+export interface AttemptNotificationState {
+  readonly openTaskChangeId?: string;
+  readonly hasSettledResult: boolean;
+}
+
 export function onTurnAsks(deps: {
   readonly getSessionContext: (
     sessionId: string,
     turnId?: string,
   ) => Promise<SessionNotificationContext | undefined>;
-  readonly hasOpenTaskChange?: (specId: string, attemptId: string) => Promise<boolean>;
+  readonly readAttemptState?: (attemptId: string) => Promise<AttemptNotificationState | undefined>;
   readonly authz: NotificationAuthorizationDependencies;
   readonly worker: NotificationDeliveryWorker;
 }): EventHandler<SessionEvents['session.turn-asks']> {
@@ -24,9 +28,10 @@ export function onTurnAsks(deps: {
       return;
     }
 
+    const specId = event.specId ?? ctx.specId;
     const principals = resolveNotificationPrincipals(deps.authz, ctx.turn?.execution?.initiator);
     const authorizedPrincipals = principals.filter((principal) =>
-      canPrincipalViewSession(deps.authz, principal, event.sessionId, event.specId),
+      canPrincipalViewSession(deps.authz, principal, event.sessionId, specId),
     );
     if (authorizedPrincipals.length === 0) {
       return;
@@ -38,19 +43,20 @@ export function onTurnAsks(deps: {
         turnId: interaction.turnId,
         interactionId: interaction.interactionId,
         kind: interaction.kind,
-        ...(event.specId ? { specId: event.specId } : {}),
+        ...(specId ? { specId } : {}),
       });
       for (const principal of authorizedPrincipals) {
         deps.worker.enqueueAndDeliver(principal, decision);
       }
     }
 
-    if (event.specId && event.attemptId && deps.hasOpenTaskChange) {
-      const open = await deps.hasOpenTaskChange(event.specId, event.attemptId).catch(() => false);
-      if (open) {
+    if (specId && event.attemptId && deps.readAttemptState) {
+      const attemptState = await deps.readAttemptState(event.attemptId).catch(() => undefined);
+      if (attemptState?.openTaskChangeId) {
         const decision = classifyTaskChangeNotification({
-          specId: event.specId,
+          specId,
           attemptId: event.attemptId,
+          proposalId: attemptState.openTaskChangeId,
           sessionId: event.sessionId,
         });
         for (const principal of authorizedPrincipals) {

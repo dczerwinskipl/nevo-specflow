@@ -6,6 +6,7 @@ import cookie from '@fastify/cookie';
 import { RuntimeInfoResponseSchema } from '@nevo/specflow-contracts/runtime';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import {
+  openTaskChangeOf,
   engineAttemptCommits,
   openAgentAttempts,
   openWorkflow,
@@ -781,11 +782,56 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
               authorizePrincipal: (principal) => principals.authorize?.(principal),
             },
             ownsNotifications: () => sessionsHolder.runtime?.coordinator !== undefined,
-            getSessionContext: async (sessionId, turnId) =>
-              sessionsHolder.runtime?.coordinator?.notificationContext(sessionId, turnId),
+            getSessionContext: async (sessionId, turnId) => {
+              const ctx = await sessionsHolder.runtime?.coordinator?.notificationContext(
+                sessionId,
+                turnId,
+              );
+              if (!ctx) {
+                return undefined;
+              }
+
+              const identity = await associations.identity(sessionId).catch(() => undefined);
+
+              return {
+                ...ctx,
+                ...(identity?.specId ? { specId: identity.specId } : {}),
+              };
+            },
             listPendingInteractions: async () =>
               (await sessionsHolder.runtime?.coordinator?.pendingNotificationInteractions()) ?? [],
+            ...(agentExecution
+              ? {
+                  readAttemptState: (attemptId: string) =>
+                    agentExecution.notificationAttemptState(attemptId),
+                }
+              : {}),
+            ...(engine
+              ? {
+                  listOpenTaskChanges: async () => {
+                    const attempts = await openAgentAttempts(engine);
+                    const listing = await attempts.journal.listActive();
+                    const open = [];
+                    for (const journal of listing.journals) {
+                      const taskChange = openTaskChangeOf(journal);
+                      if (taskChange) {
+                        open.push({
+                          specId: journal.subject.specId,
+                          attemptId: journal.operationId,
+                          proposalId: taskChange.proposalId,
+                          ...(journal.actor.details.sessionId
+                            ? { sessionId: journal.actor.details.sessionId }
+                            : {}),
+                        });
+                      }
+                    }
+
+                    return open;
+                  },
+                }
+              : {}),
             readAutomation: (specId) => automation.readStanding(specId),
+            listAutomationStandings: () => automation.listStandings(),
             ...(dependencies.notifications ?? {}),
           }
         : undefined,

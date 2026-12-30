@@ -2,10 +2,14 @@ import type { AutomationCause, AutomationStanding } from '@nevo/specflow-contrac
 import type { NotificationCategory, WebPushPayload } from '@nevo/specflow-contracts/notifications';
 import type { TurnOutcome } from '@nevo/specflow-contracts/sessions';
 
+import type { NotificationResourceContext } from './store';
+
 export interface NotificationDecision {
   readonly logicalId: string;
+  readonly dedupePrefix?: string;
   readonly category: NotificationCategory;
   readonly payload: WebPushPayload;
+  readonly context: NotificationResourceContext;
   readonly ttlSeconds: number;
   readonly urgency: 'normal' | 'high';
 }
@@ -23,6 +27,19 @@ const SUPPRESSED_AUTOMATION_CAUSES = new Set<AutomationCause>([
   'context-awaited', // Waiting for another Task's document.
 ]);
 
+export function redactProviderLimitPayload(
+  payload: WebPushPayload,
+  specId?: string,
+): WebPushPayload {
+  return {
+    ...payload,
+    title: 'Automation needs attention',
+    body: specId
+      ? `Automation for ${specId} cannot continue because the agent is unavailable.`
+      : 'Automation cannot continue because the agent is unavailable.',
+  };
+}
+
 export function classifyInteractionNotification(input: {
   readonly sessionId: string;
   readonly turnId: string;
@@ -37,6 +54,10 @@ export function classifyInteractionNotification(input: {
     category: 'agent-attention',
     ttlSeconds: 3600,
     urgency: 'high',
+    context: {
+      sessionId: input.sessionId,
+      ...(input.specId ? { specId: input.specId } : {}),
+    },
     payload: {
       v: 1,
       category: 'agent-attention',
@@ -53,19 +74,24 @@ export function classifyInteractionNotification(input: {
 export function classifyTaskChangeNotification(input: {
   readonly specId: string;
   readonly attemptId: string;
+  readonly proposalId: string;
   readonly sessionId?: string;
 }): NotificationDecision {
   return {
-    logicalId: `task-change:${input.specId}:${input.attemptId}`,
+    logicalId: `task-change:${input.specId}:${input.attemptId}:${input.proposalId}`,
     category: 'agent-attention',
     ttlSeconds: 3600,
     urgency: 'high',
+    context: {
+      specId: input.specId,
+      ...(input.sessionId ? { sessionId: input.sessionId } : {}),
+    },
     payload: {
       v: 1,
       category: 'agent-attention',
       title: 'Agent proposes a Task change',
       body: `Specification ${input.specId} has a Task change awaiting your decision.`,
-      tag: `task-change:${input.attemptId}`,
+      tag: `task-change:${input.proposalId}`,
       url: input.sessionId
         ? `/sessions/${encodeURIComponent(input.sessionId)}`
         : `/specs/${encodeURIComponent(input.specId)}`,
@@ -103,6 +129,10 @@ export function classifyManualStepFinishedNotification(input: {
     category: 'manual-step-finished',
     ttlSeconds: 14_400,
     urgency: 'normal',
+    context: {
+      sessionId: input.sessionId,
+      ...(input.specId ? { specId: input.specId } : {}),
+    },
     payload: {
       v: 1,
       category: 'manual-step-finished',
@@ -112,6 +142,41 @@ export function classifyManualStepFinishedNotification(input: {
         : 'Your manually started step is ready for review.',
       tag: `manual-step:${input.attemptId}`,
       url: targetUrl,
+    },
+  };
+}
+
+export function classifyAutomationNeedNotification(input: {
+  readonly specId: string;
+  readonly taskId: string;
+  readonly cause: AutomationCause;
+  readonly source?: string;
+  readonly since?: string;
+}): NotificationDecision | undefined {
+  if (SUPPRESSED_AUTOMATION_CAUSES.has(input.cause)) {
+    return undefined;
+  }
+
+  const dedupePrefix = `automation-need:${input.specId}:${input.taskId}:${input.cause}:${input.source ?? 'none'}`;
+  const episode = input.since ?? new Date().toISOString();
+
+  return {
+    logicalId: `${dedupePrefix}:${episode}`,
+    dedupePrefix,
+    category: 'automation-attention',
+    ttlSeconds: 3600,
+    urgency: 'high',
+    context: {
+      specId: input.specId,
+      cause: input.cause,
+    },
+    payload: {
+      v: 1,
+      category: 'automation-attention',
+      title: 'Task needs your attention',
+      body: `Task ${input.taskId} in ${input.specId} requires your action.`,
+      tag: `automation-need:${input.specId}:${input.taskId}`,
+      url: `/specs/${encodeURIComponent(input.specId)}`,
     },
   };
 }
@@ -136,6 +201,7 @@ export function classifyAutomationStandingNotification(input: {
       category: 'automation-completed',
       ttlSeconds: 86_400,
       urgency: 'normal',
+      context: { specId: input.specId },
       payload: {
         v: 1,
         category: 'automation-completed',
@@ -164,7 +230,8 @@ export function classifyAutomationStandingNotification(input: {
   }
 
   const cause = standing.cause;
-  const blockerKey = `automation-blocker:${input.specId}:${standing.kind}:${cause ?? 'none'}:${standing.source ?? 'none'}`;
+  const dedupePrefix = `automation-blocker:${input.specId}:${standing.kind}:${cause ?? 'none'}:${standing.source ?? 'none'}`;
+  const logicalId = `${dedupePrefix}:${standing.since}`;
 
   let title = 'Automation needs attention';
   let body = `Specification ${input.specId} cannot continue without intervention.`;
@@ -174,7 +241,6 @@ export function classifyAutomationStandingNotification(input: {
       title = 'Provider limit reached';
       body = `Automation for ${input.specId} is blocked by a provider usage limit.`;
     } else {
-      title = 'Automation needs attention';
       body = `Automation for ${input.specId} cannot continue because the agent is unavailable.`;
     }
   } else if (cause === 'awaiting-confirmation') {
@@ -199,10 +265,15 @@ export function classifyAutomationStandingNotification(input: {
   }
 
   return {
-    logicalId: blockerKey,
+    logicalId,
+    dedupePrefix,
     category: 'automation-attention',
     ttlSeconds: 3600,
     urgency: 'high',
+    context: {
+      specId: input.specId,
+      ...(cause ? { cause } : {}),
+    },
     payload: {
       v: 1,
       category: 'automation-attention',

@@ -7,16 +7,14 @@ import {
   resolveNotificationPrincipals,
   type NotificationAuthorizationDependencies,
 } from '../recipients';
+import type { AttemptNotificationState } from './turn-asks';
 
 export function onTurnEnded(deps: {
   readonly getSessionContext: (
     sessionId: string,
     turnId?: string,
   ) => Promise<SessionNotificationContext | undefined>;
-  readonly hasSettledAttemptResult?: (
-    specId: string | undefined,
-    attemptId: string,
-  ) => Promise<boolean>;
+  readonly readAttemptState?: (attemptId: string) => Promise<AttemptNotificationState | undefined>;
   readonly authz: NotificationAuthorizationDependencies;
   readonly worker: NotificationDeliveryWorker;
 }): EventHandler<SessionEvents['session.turn-ended']> {
@@ -30,19 +28,20 @@ export function onTurnEnded(deps: {
       return;
     }
 
-    const hasSettledResult =
-      event.attemptId && deps.hasSettledAttemptResult
-        ? await deps.hasSettledAttemptResult(event.specId, event.attemptId).catch(() => false)
-        : false;
+    const specId = event.specId ?? ctx.specId;
+    const attemptState =
+      event.attemptId && deps.readAttemptState
+        ? await deps.readAttemptState(event.attemptId).catch(() => undefined)
+        : undefined;
 
     const decision = classifyManualStepFinishedNotification({
       sessionId: event.sessionId,
       turnId: event.turnId,
       ...(event.attemptId ? { attemptId: event.attemptId } : {}),
-      ...(event.specId ? { specId: event.specId } : {}),
+      ...(specId ? { specId } : {}),
       outcome: event.outcome,
       ...(ctx.turn.execution?.origin ? { executionOrigin: ctx.turn.execution.origin } : {}),
-      hasSettledResult,
+      hasSettledResult: attemptState?.hasSettledResult === true,
     });
     if (!decision) {
       return;
@@ -50,7 +49,7 @@ export function onTurnEnded(deps: {
 
     const principals = resolveNotificationPrincipals(deps.authz, ctx.turn.execution?.initiator);
     for (const principal of principals) {
-      if (canPrincipalViewSession(deps.authz, principal, event.sessionId, event.specId)) {
+      if (canPrincipalViewSession(deps.authz, principal, event.sessionId, specId)) {
         deps.worker.enqueueAndDeliver(principal, decision);
       }
     }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { AppShell } from '@nevo/ui';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nextProvider } from 'react-i18next';
 
@@ -104,5 +104,99 @@ describe('NotificationsPage', () => {
     expect(screen.getByText('Powiadamiaj mnie, gdy')).toBeTruthy();
     expect(screen.getByText('Inne urządzenia')).toBeTruthy();
     expect(screen.getByText(/Web Push wymaga połączenia HTTPS/i)).toBeTruthy();
+  });
+
+  it('serializes rapid preference toggles without overwriting newer state', async () => {
+    const putBodies: Record<string, boolean>[] = [];
+    let resolveFirstPut!: (value: Response) => void;
+    let putCount = 0;
+
+    globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url === '/api/notifications/settings' && (!init?.method || init.method === 'GET')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              available: true,
+              vapidPublicKey: 'test-public-key',
+              preferences: {
+                agentAttention: true,
+                automationAttention: true,
+                manualStepFinished: true,
+                automationCompleted: true,
+              },
+              subscriptions: [],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+
+      if (url === '/api/notifications/settings' && init?.method === 'PUT') {
+        const rawBody = typeof init.body === 'string' ? init.body : '{}';
+        const body = JSON.parse(rawBody) as { preferences: Record<string, boolean> };
+        putBodies.push(body.preferences);
+        putCount++;
+        if (putCount === 1) {
+          return new Promise<Response>((resolve) => {
+            resolveFirstPut = resolve;
+          });
+        }
+
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              available: true,
+              vapidPublicKey: 'test-public-key',
+              preferences: body.preferences,
+              subscriptions: [],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+
+      return Promise.resolve(new Response('{}', { status: 404 }));
+    });
+
+    const i18n = createSpecFlowI18n('en');
+    render(
+      <I18nextProvider i18n={i18n}>
+        <AppShell navigation={null}>
+          <NotificationsPage />
+        </AppShell>
+      </I18nextProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Agent needs attention')).toBeTruthy();
+    });
+
+    const switches = screen.getAllByRole('switch');
+    fireEvent.click(switches[0]!);
+    fireEvent.click(switches[1]!);
+
+    await waitFor(() => {
+      expect(putBodies).toHaveLength(1);
+    });
+    expect(putBodies[0]).toMatchObject({ agentAttention: false, automationAttention: true });
+
+    resolveFirstPut(
+      new Response(
+        JSON.stringify({
+          available: true,
+          vapidPublicKey: 'test-public-key',
+          preferences: putBodies[0],
+          subscriptions: [],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    await waitFor(() => {
+      expect(putBodies).toHaveLength(2);
+    });
+    expect(putBodies[1]).toMatchObject({ agentAttention: false, automationAttention: false });
   });
 });

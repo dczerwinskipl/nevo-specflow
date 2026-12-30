@@ -7,7 +7,7 @@ import {
   onAutomationStandingChanged,
   type AutomationStandingSnapshot,
 } from './automation-standing-changed';
-import { onTurnAsks } from './turn-asks';
+import { onTurnAsks, type AttemptNotificationState } from './turn-asks';
 import { onTurnEnded } from './turn-ended';
 
 export function handleNotificationEvents(
@@ -17,11 +17,9 @@ export function handleNotificationEvents(
       sessionId: string,
       turnId?: string,
     ) => Promise<SessionNotificationContext | undefined>;
-    readonly hasOpenTaskChange?: (specId: string, attemptId: string) => Promise<boolean>;
-    readonly hasSettledAttemptResult?: (
-      specId: string | undefined,
+    readonly readAttemptState?: (
       attemptId: string,
-    ) => Promise<boolean>;
+    ) => Promise<AttemptNotificationState | undefined>;
     readonly readAutomation: (specId: string) => Promise<AutomationStandingSnapshot | undefined>;
     readonly authz: NotificationAuthorizationDependencies;
     readonly worker: NotificationDeliveryWorker;
@@ -32,7 +30,7 @@ export function handleNotificationEvents(
     'notifications',
     onTurnAsks({
       getSessionContext: deps.getSessionContext,
-      ...(deps.hasOpenTaskChange ? { hasOpenTaskChange: deps.hasOpenTaskChange } : {}),
+      ...(deps.readAttemptState ? { readAttemptState: deps.readAttemptState } : {}),
       authz: deps.authz,
       worker: deps.worker,
     }),
@@ -42,9 +40,7 @@ export function handleNotificationEvents(
     'notifications',
     onTurnEnded({
       getSessionContext: deps.getSessionContext,
-      ...(deps.hasSettledAttemptResult
-        ? { hasSettledAttemptResult: deps.hasSettledAttemptResult }
-        : {}),
+      ...(deps.readAttemptState ? { readAttemptState: deps.readAttemptState } : {}),
       authz: deps.authz,
       worker: deps.worker,
     }),

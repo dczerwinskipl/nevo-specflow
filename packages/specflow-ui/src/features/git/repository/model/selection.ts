@@ -1,0 +1,404 @@
+import type { ChangesStackParams } from '../../changes/changesStack';
+import type { ChangesIdentity } from '../../changes/identity/identity';
+import type { ChangesSource } from '../../changes/source';
+import type { BranchCommit } from '../../branch-update/api';
+import { TAKEN_BACK, type ListName, type Selection } from '../address';
+import { branchState } from './integration';
+import { isCommitList, isCompared, isFolded } from './lists';
+import { isWhole, openPullOf, type Commits, type RepositoryModel } from './model';
+import { baseOfCommits } from './ranges';
+
+/** Titles the viewer has no identity of its own for, in the reader's language. */
+export interface SelectionTexts {
+  readonly unpushed: string;
+  readonly origin: string;
+  /** A commit's author and time, as its row says them. */
+  readonly commitDetail: (commit: BranchCommit) => string;
+}
+
+/** What is read apart from the page's model, only when a selection asks for it. */
+export interface SelectionReads {
+  /** The first reads of the page that are not there yet. */
+  readonly unread: ReadonlySet<'files' | 'branch' | 'pulls' | 'comparison'>;
+  /** The chosen commit when no list of the page has it: `missing` when no commit of the branch has it. */
+  readonly commit?: BranchCommit | 'reading' | 'missing' | undefined;
+  /** Where a list longer than its first commits begins. */
+  readonly base?: { readonly sha: string } | 'reading' | 'missing' | undefined;
+  readonly texts: SelectionTexts;
+}
+
+/** What stands beside the page. */
+export type Shown =
+  | { readonly kind: 'loading' }
+  /** Nothing was changed yet. */
+  | { readonly kind: 'nothing' }
+  | { readonly kind: 'history' }
+  /** The commits of a pull request are not in this repository. */
+  | { readonly kind: 'pull-unreadable'; readonly url: string }
+  /** What the address asks for is not there any more. */
+  | { readonly kind: 'gone'; readonly what: 'commit' | 'file' | 'files' | 'pull' | 'changes' }
+  | { readonly kind: 'changes'; readonly params: ChangesStackParams };
+
+const LOADING: Shown = { kind: 'loading' };
+const gone = (what: Extract<Shown, { kind: 'gone' }>['what']): Shown => ({ kind: 'gone', what });
+
+const lists = (model: RepositoryModel) => [model.unpushed, model.origin, model.incoming];
+
+export const knownCommit = (
+  model: RepositoryModel,
+  sha: string | undefined,
+): BranchCommit | undefined =>
+  lists(model)
+    .flatMap(({ first }) => first)
+    .find((commit) => commit.sha === sha);
+
+/** The files of a list of files that the page itself knows; a pull request's are read with its range. */
+export function knownPaths(model: RepositoryModel, list: ListName): readonly string[] {
+  switch (list) {
+    case 'uncommitted':
+      return model.files.map(({ path }) => path);
+    case 'conflict':
+      return model.merge?.conflicts.map(({ path }) => path) ?? model.willConflict;
+    case 'outside':
+      return model.merge?.outside ?? [];
+    default:
+      return [];
+  }
+}
+
+export const commitsOf = (model: RepositoryModel, list: ListName): Commits | undefined =>
+  isCommitList(list) ? model[list] : undefined;
+
+/** What stands beside a list that was just opened: its first entry. */
+export function firstOfList(model: RepositoryModel, list: ListName): Selection {
+  if (isCompared(list)) {
+    const pull = list === 'pull' ? currentPull(model) : undefined;
+
+    return { show: list, ...(pull ? { item: String(pull.number) } : {}) };
+  }
+
+  const item = isCommitList(list) ? model[list].first[0]?.sha : knownPaths(model, list)[0];
+
+  return {
+    show: isCommitList(list) ? 'commit' : list,
+    ...(item === undefined ? {} : { item }),
+  };
+}
+
+const currentPull = (model: RepositoryModel) => openPullOf(model) ?? model.pulls[0];
+
+/** What needs a decision first; without anything of that kind, the pull request or the branch. */
+export function firstSelection(
+  model: RepositoryModel,
+  unread: SelectionReads['unread'],
+): Selection | 'loading' {
+  const { merge, files, origin, unpushed, willConflict, incoming } = model;
+  if (unread.has('files') || unread.has('branch')) {
+    return 'loading';
+  }
+
+  if (merge) {
+    const next =
+      merge.conflicts.find(({ state }) => state === 'markers') ??
+      merge.conflicts.find(({ state }) => state === 'choice') ??
+      merge.conflicts[0];
+
+    return next ? { show: 'conflict', item: next.path } : { show: 'history' };
+  }
+
+  if (files[0]) {
+    return { show: 'uncommitted', item: files[0].path };
+  }
+
+  if (origin.total > 0) {
+    return { show: 'origin' };
+  }
+
+  if (unpushed.total > 0) {
+    const only = unpushed.total === 1 ? unpushed.first[0] : undefined;
+
+    return only ? { show: 'commit', item: only.sha } : { show: 'unpushed' };
+  }
+
+  if (unread.has('comparison')) {
+    return 'loading';
+  }
+
+  if (willConflict[0]) {
+    return { show: 'conflict', item: willConflict[0] };
+  }
+
+  if (incoming.total > 0) {
+    return { show: 'incoming' };
+  }
+
+  if (unread.has('pulls')) {
+    return 'loading';
+  }
+
+  // Once everything was merged the branch has no difference of its own: what was merged has.
+  const state = model.comparison?.integration.state;
+  const pull = openPullOf(model) ?? (state === 'integrated' ? model.pulls[0] : undefined);
+
+  return pull ? { show: 'pull', item: String(pull.number) } : { show: 'branch' };
+}
+
+/** What the page stands on: the address, else what needs a decision first. */
+export function selectionOf(
+  asked: Selection,
+  model: RepositoryModel,
+  unread: SelectionReads['unread'],
+): Selection | 'loading' {
+  if (!asked.show) {
+    const first = asked.list ? firstOfList(model, asked.list) : firstSelection(model, unread);
+
+    return first === 'loading' ? first : { ...first, ...(asked.list ? { list: asked.list } : {}) };
+  }
+
+  const pull = asked.show === 'pull' && !asked.item ? currentPull(model) : undefined;
+
+  return pull ? { ...asked, item: String(pull.number) } : asked;
+}
+
+/** The long list that holds a selection of which the page shows only the beginning. */
+export function longListOf(
+  model: RepositoryModel,
+  { show, item }: Selection,
+): ListName | undefined {
+  if (show === 'commit') {
+    return (['unpushed', 'origin', 'incoming'] as const).find(
+      (list) => isFolded(model[list].total) && model[list].first.some(({ sha }) => sha === item),
+    );
+  }
+
+  return show === 'uncommitted' || show === 'conflict' || show === 'outside'
+    ? isFolded(knownPaths(model, show).length)
+      ? show
+      : undefined
+    : undefined;
+}
+
+const changes = (
+  source: ChangesSource,
+  identity: ChangesIdentity,
+  initialPath?: string,
+): Shown => ({
+  kind: 'changes',
+  params: { source, identity, ...(initialPath === undefined ? {} : { initialPath }) },
+});
+
+/** All commits of a list together: from where it begins to its newest one. */
+function together(
+  model: RepositoryModel,
+  commits: Commits,
+  readBase: SelectionReads['base'],
+  identity: ChangesIdentity,
+  one: ((path: string) => string[]) | undefined,
+  file: string | undefined,
+): Shown {
+  const head = commits.first[0]?.sha;
+  if (commits.total === 0 || head === undefined) {
+    return gone('changes');
+  }
+
+  if (!isWhole(commits) && typeof readBase !== 'object') {
+    return readBase === 'missing' ? gone('changes') : LOADING;
+  }
+
+  const base =
+    typeof readBase === 'object' && !isWhole(commits) ? readBase.sha : baseOfCommits(commits.first);
+
+  return base === undefined
+    ? gone('changes')
+    : range(model.specId, base, head, identity, one, file);
+}
+
+const range = (
+  specId: string,
+  base: string,
+  head: string,
+  identity: ChangesIdentity,
+  one: ((path: string) => string[]) | undefined,
+  file: string | undefined,
+  paths?: readonly string[],
+): Shown =>
+  one && file
+    ? changes({ kind: 'range', specId, base, head, paths: one(file) }, identity)
+    : changes({ kind: 'range', specId, base, head, ...(paths ? { paths } : {}) }, identity, file);
+
+/**
+ * The changes a selection stands for, from what is read. `isListed`: a list in full stands beside it
+ * and names the other files, so only the chosen one is shown.
+ */
+export function shownFor(
+  selection: Selection | 'loading',
+  model: RepositoryModel,
+  { unread, commit: readCommit, base, texts }: SelectionReads,
+  isListed: boolean,
+): Shown {
+  if (selection === 'loading') {
+    return LOADING;
+  }
+
+  const { show, item, file } = selection;
+  const { specId, target = '', head } = model;
+  const headRef = model.branch ?? '';
+  const one = isListed ? (path: string) => [path] : undefined;
+
+  switch (show) {
+    case 'history':
+      return { kind: 'history' };
+
+    case 'uncommitted': {
+      if (unread.has('files')) {
+        return LOADING;
+      }
+
+      if (model.files.length === 0) {
+        return gone('files');
+      }
+
+      if (item !== undefined && !model.files.some(({ path }) => path === item)) {
+        return gone('file');
+      }
+
+      const identity = { kind: 'worktree', view: 'uncommitted' } as const;
+
+      return item !== undefined && one
+        ? changes({ kind: 'worktree', specId, paths: one(item) }, identity)
+        : changes({ kind: 'worktree', specId }, identity, item);
+    }
+
+    case 'outside': {
+      const outside = model.merge?.outside ?? [];
+      const paths = item === undefined ? outside : outside.filter((path) => path === item);
+
+      return unread.has('branch')
+        ? LOADING
+        : paths.length === 0
+          ? gone(item === undefined ? 'files' : 'file')
+          : changes(
+              { kind: 'worktree', specId, paths },
+              { kind: 'worktree', view: 'outside-conflict' },
+            );
+    }
+
+    case 'conflict':
+      return conflict(model, item, unread);
+
+    case 'commit': {
+      if (item === undefined) {
+        return gone('commit');
+      }
+
+      const commit = knownCommit(model, item) ?? readCommit;
+
+      return commit === 'missing'
+        ? gone('commit')
+        : commit === undefined || commit === 'reading'
+          ? LOADING
+          : changes(
+              { kind: 'commit', specId, sha: commit.sha },
+              { kind: 'commit', title: commit.subject, detail: texts.commitDetail(commit) },
+              file,
+            );
+    }
+
+    case 'unpushed':
+    case 'origin':
+      return unread.has('branch')
+        ? LOADING
+        : together(model, model[show], base, { kind: 'commit', title: texts[show] }, one, file);
+
+    case 'incoming':
+      return unread.has('branch')
+        ? LOADING
+        : model.incoming.total === 0 || !model.mergeBase || !model.tip
+          ? gone('changes')
+          : range(
+              specId,
+              model.mergeBase,
+              model.tip,
+              {
+                kind: 'range',
+                direction: 'incoming',
+                headRef: model.targetRef ?? target,
+                integration: model.targetRef ?? target,
+              },
+              one,
+              file,
+            );
+
+    case 'pull': {
+      const pull = model.pulls.find(({ number }) => String(number) === item);
+      if (!pull) {
+        return unread.has('pulls') ? LOADING : gone('pull');
+      }
+
+      return pull.range
+        ? range(
+            specId,
+            pull.range.base,
+            pull.range.head,
+            { kind: 'pull-request', reference: pull.reference },
+            one,
+            file,
+          )
+        : { kind: 'pull-unreadable', url: pull.url };
+    }
+
+    case 'branch':
+    case undefined: {
+      const state = branchState(model, { isRead: !unread.has('comparison') });
+      if (unread.has('branch') || unread.has('comparison')) {
+        return LOADING;
+      }
+
+      const files = item === TAKEN_BACK ? state?.takenBack : (state?.changes ?? state?.whole);
+      const identity = {
+        kind: 'range',
+        direction: state?.whole ? 'branch' : 'against',
+        headRef,
+        integration: model.targetRef ?? target,
+      } as const;
+      if (!files || head === undefined) {
+        return state === undefined ? { kind: 'nothing' } : gone('changes');
+      }
+
+      return range(specId, files.base, head, identity, one, file, files.paths);
+    }
+  }
+}
+
+function conflict(
+  model: RepositoryModel,
+  item: string | undefined,
+  unread: SelectionReads['unread'],
+): Shown {
+  const { specId, merge, willConflict, head, tip } = model;
+  if (merge) {
+    const file = item === undefined ? undefined : merge.conflicts.find(({ path }) => path === item);
+
+    return file
+      ? changes(
+          { kind: 'worktree', specId, paths: [file.path] },
+          { kind: 'conflict', target: merge.target, state: file.state },
+        )
+      : item === undefined && merge.conflicts.length > 0
+        ? conflict(model, merge.conflicts[0]!.path, unread)
+        : gone('file');
+  }
+
+  if (unread.has('branch') || unread.has('comparison')) {
+    return LOADING;
+  }
+
+  const paths = item === undefined ? willConflict : willConflict.filter((path) => path === item);
+
+  return paths.length === 0 || !head || !tip
+    ? gone('file')
+    : changes(
+        { kind: 'conflict', specId, head, tip, paths },
+        { kind: 'conflict', target: model.targetRef ?? model.target ?? '', state: 'markers' },
+      );
+}

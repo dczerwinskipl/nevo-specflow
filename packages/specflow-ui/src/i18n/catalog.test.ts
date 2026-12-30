@@ -144,6 +144,11 @@ describe('message catalogues', () => {
       'git.changeRequests.one.merge-request',
       'git.changeRequests.mergeDialog.methods.merge.name',
       'git.changeRequests.mergeDialog.methods.merge.short',
+      'git.changes.conflictBase',
+      'git.page.commits_one',
+      'git.page.section.pull',
+      // "{{first}} {{second}}": two sentences after each other.
+      'git.page.sentences',
     ]);
     const identical = plKeys.filter(
       (key) =>

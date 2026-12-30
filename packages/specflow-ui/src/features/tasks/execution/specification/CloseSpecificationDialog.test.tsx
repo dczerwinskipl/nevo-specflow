@@ -361,6 +361,16 @@ describe('the integration branch on the remote', () => {
     expect(calls.at(-1)).toEqual({ name: 'pullIntegration', input: { branch: 'main' } });
   });
 
+  it('is not named by a Close through a pull request, which brings it up to date', async () => {
+    const dialog = renderDialog({
+      closePreview: () => Promise.resolve({ ...planned(), via: 'pull-request' }),
+      branchRemoteApi: fakeBranchRemoteApi(localMain(), {}),
+    });
+
+    expect(await within(dialog).findByRole('button', { name: 'Close specification' })).toBeTruthy();
+    expect(within(dialog).queryByText('Local main is out of date')).toBeNull();
+  });
+
   it('is named out of date although the Close is ready, and never holds it', async () => {
     const calls: { name: string; input?: unknown }[] = [];
     const closePreview = vi.fn(() =>

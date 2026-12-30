@@ -54,8 +54,8 @@ export interface RepositoryReads {
   readonly incoming: BranchCommitPage | undefined;
   /** The commits of the branch, where no other read has them: without a remote, and during a merge. */
   readonly own: BranchCommitPage | undefined;
-  /** The Specification is closed: its branch is only shown. */
-  readonly isClosed?: boolean;
+  /** The Specification is being closed, or is closed: its branch is only shown. */
+  readonly close?: 'going-on' | 'done' | undefined;
 }
 
 /**

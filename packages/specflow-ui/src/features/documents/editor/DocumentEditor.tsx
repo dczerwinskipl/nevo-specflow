@@ -12,6 +12,7 @@ import { DocumentFileView, DocumentImageView, documentHtml } from '../content/Do
 import { DocumentOrigin } from '../content/DocumentOrigin';
 import { refusalReason } from '../mutationErrors';
 import { useIsBeingClosed } from '../../tasks/read-model';
+import { useIsRefusedByClose } from './useIsRefusedByClose';
 import { AttemptCommitDocumentNote } from './AttemptCommitDocumentNote';
 import { MarkdownSourceEditor } from './MarkdownSourceEditor';
 import { operationRunningCode } from './useDocumentSave';
@@ -58,7 +59,8 @@ import { applyPreviewAnchor, readPreviewAnchor } from './previewScroll';
 function ReadOnlyLine({ session }: { session: DocumentEditorSession }) {
   const text = useMessage();
   const reason = session.readOnlyReason;
-  if (!reason) {
+  const isSaid = useIsRefusedByClose(session);
+  if (!reason || isSaid) {
     return null;
   }
 
@@ -85,6 +87,7 @@ function SaveRefusal({ session }: { session: DocumentEditorSession }) {
   const { t } = useTranslation();
   const text = useMessage();
   const isBeingClosed = useIsBeingClosed(session.specId);
+  const isClosed = useIsRefusedByClose(session);
   if (session.saveError === undefined) {
     return null;
   }
@@ -104,7 +107,10 @@ function SaveRefusal({ session }: { session: DocumentEditorSession }) {
   let title: string;
   let body: ReactNode = null;
   let actions: ReactNode = null;
-  switch (code) {
+  switch (isClosed ? 'SPEC_ARCHIVED' : code) {
+    case 'SPEC_ARCHIVED':
+      title = t('documents.save.closed');
+      break;
     case 'DOCUMENT_REVISION_CONFLICT':
       title = t('documents.conflict.title', { name });
       body = t('documents.conflict.body');
@@ -120,8 +126,7 @@ function SaveRefusal({ session }: { session: DocumentEditorSession }) {
       );
       break;
     case 'BRANCH_PROTECTED':
-    case 'GIT_POLICY_INVALID':
-    case 'SPEC_ARCHIVED': {
+    case 'GIT_POLICY_INVALID': {
       const reason = refusalReason(session.saveError, code);
       const remedy = reasonRemedy(reason);
       title = t('documents.save.refused', { reason: text(reasonFragment(reason)) });

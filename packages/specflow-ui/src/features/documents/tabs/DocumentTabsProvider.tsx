@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { isHttpClientError } from '@nevo/http-client';
 import { useOpenedItems, type OpenedItem } from '@nevo/ui';
@@ -19,6 +19,7 @@ import { documentGuidance, documentReadOnlyReason } from '../catalogue/documentT
 import { useDocumentCatalogue } from '../catalogue/useDocumentCatalogue';
 import { useApplicationCollection } from '../../../app/navigation/ApplicationLocation';
 import { useAppServices } from '../../../app/useAppServices';
+import { useIsBeingClosed, useIsClosed } from '../../tasks/read-model';
 import { useDocumentsApi } from '../useDocumentsApi';
 import { useDirtyDocuments, useDocumentDraftStore } from '../editor/DocumentDraftProvider';
 import { DocumentEditorProvider, useDocumentSaveOwner } from '../editor/DocumentEditorProvider';
@@ -131,7 +132,24 @@ export function DocumentTabsProvider({
     [documentId, query],
   );
   const document = query.data && documentId ? query.data : undefined;
-  const readOnlyReason = document ? documentReadOnlyReason(tree.data, document) : undefined;
+  const isClosed = useIsClosed(specId);
+  const isBeingClosed = useIsBeingClosed(specId);
+  const cache = useQueryClient();
+  // A Close goes on in the background: what may be done with the documents changes when it closes the
+  // Specification, and when its last parts are done.
+  const wasBeingClosed = useRef(isBeingClosed);
+  useEffect(() => {
+    if (wasBeingClosed.current) {
+      void cache.invalidateQueries({ queryKey: documentTreeKeys.tree(specId), exact: true });
+    }
+
+    wasBeingClosed.current = isBeingClosed;
+  }, [cache, specId, isClosed, isBeingClosed]);
+  const readOnlyReason = document
+    ? isClosed
+      ? 'archived'
+      : documentReadOnlyReason(tree.data, document)
+    : undefined;
   const catalogue = useDocumentCatalogue();
   // Memoised on what it reads, so the editor session is not rebuilt on every render.
   const archetype = tree.data?.archetype;

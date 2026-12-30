@@ -68,8 +68,11 @@ export interface OverviewPullRequestProps {
   readonly page?: 'repository';
   /** It is closed: its Overview in the archive. */
   readonly archived?: boolean;
-  /** What the Close dialog is answered with; `done`: the archive was merged at once. */
-  readonly close?: 'accepted' | 'done' | 'request-open' | 'missing';
+  /**
+   * What the Close dialog is answered with; `done`: the archive was merged at once;
+   * `unanswered`: not yet.
+   */
+  readonly close?: 'accepted' | 'done' | 'request-open' | 'missing' | 'unanswered';
   readonly locale?: AppLocale;
 }
 
@@ -259,6 +262,7 @@ function closesOf(
   const { operationId } = closings.worktree();
 
   return {
+    ...(close === 'unanswered' ? { close: unanswered } : {}),
     pendingClose: () =>
       Promise.resolve(
         closing
@@ -326,9 +330,12 @@ function requestsOf({ pullRequest, inMain, outcome, page }: OverviewPullRequestP
 
   const api = fakeChangeRequestsApi(pullRequest === 'no-host' ? undefined : pullRequest);
 
-  return pullRequest === 'merged-now'
-    ? // By the clock of these stories.
-      withNewest(api, { endedAt: beforeClosing(48) })
+  return pullRequest === 'merged-now' || pullRequest === 'merged-behind'
+    ? // By the clock of these stories, and as Git here has its commits.
+      withNewest(api, {
+        endedAt: beforeClosing(48),
+        ...(page ? { range: { base: BASE, head: REMOTE_HEAD } } : {}),
+      })
     : outcome === 'closed'
       ? withNewest(api, { state: 'closed', endedAt: beforeClosing(11) })
       : page && inMain

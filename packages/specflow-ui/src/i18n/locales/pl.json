@@ -1521,6 +1521,7 @@
       "refused": "Nie zapisano: {{reason}}",
       "busy": "Nie zapisano: trwa inna zmiana",
       "closing": "Nie zapisano: trwa zamykanie specyfikacji",
+      "closed": "Nie zapisano: specyfikacja jest zamknięta",
       "operationRunning": "Zmiana tego dokumentu w drzewie jeszcze trwa. Zapisz ponownie, gdy się zakończy.",
       "commitBlocked": "Nie zapisano: Git nie może teraz przyjąć commita",
       "missing": "Nie zapisano: brak pliku",
@@ -6542,7 +6543,8 @@
         "agent-unknown": "Nie wiadomo, czy agent skończył. {{will}}, gdy sprawdzisz to w sesji.",
         "agent-unknown-alone": "Nie wiadomo, czy agent skończył. Sprawdź to w sesji.",
         "specflow": "Trwa inna operacja SpecFlow. {{will}} po jej zakończeniu.",
-        "specflow-alone": "Trwa inna operacja SpecFlow."
+        "specflow-alone": "Trwa inna operacja SpecFlow.",
+        "closing": "Trwa zamykanie specyfikacji."
       },
       "will": {
         "commit": "Commit będzie możliwy",
@@ -6890,7 +6892,8 @@
         "pull": "Nie udało się sprawdzić pull requestów"
       },
       "upstreamUnread": "Nie udało się porównać brancha z {{remote}}.",
-      "nextStep": "Następny krok: <action>{{action}}</action>"
+      "nextStep": "Następny krok: <action>{{action}}</action>",
+      "openOverview": "Otwórz przegląd"
     }
   },
   "agentNotes": {

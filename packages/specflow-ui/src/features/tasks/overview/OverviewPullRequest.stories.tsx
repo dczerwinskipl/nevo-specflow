@@ -71,6 +71,16 @@ export const BranchInMain: Story = {
   ...visual,
   args: { pullRequest: 'running', inMain: true, page: 'repository' },
 };
+/** After the merge of the pull request `main` has a commit more, and the branch needs none of it. */
+export const BranchMerged: Story = {
+  ...visual,
+  args: { pullRequest: 'merged-behind', page: 'repository' },
+};
+/** The branch can only be read while its Specification is being closed. */
+export const BranchClosing: Story = {
+  ...visual,
+  args: { pullRequest: 'merged-behind', closing: 'ci-running', page: 'repository' },
+};
 /** The project has no pull requests: the Close merges the branch. */
 export const ClosingHere: Story = { args: { pullRequest: 'no-host', checkout: 'closes-here' } };
 /** The host cannot be reached: the result it gave before is not repeated as if it were current. */
@@ -175,6 +185,20 @@ export const CloseDialogClosesOpen: Story = {
   tags: ['contract', 'visual'],
   args: { pullRequest: 'running', inMain: true },
   play: opensClose,
+};
+/** Confirmed, and SpecFlow has not answered yet. */
+export const CloseDialogStarting: Story = {
+  ...visual,
+  tags: ['contract', 'visual'],
+  args: { pullRequest: 'merged-now', close: 'unanswered' },
+  play: async (context) => {
+    await confirmsClose(context);
+    await expect(
+      await screen.findByRole('dialog', {
+        name: /^(Closing the specification|Zamykanie specyfikacji)$/i,
+      }),
+    ).toBeVisible();
+  },
 };
 /** Confirmed: the same progress as in Now, and nothing more to do in the dialog. */
 export const CloseDialogAccepted: Story = {

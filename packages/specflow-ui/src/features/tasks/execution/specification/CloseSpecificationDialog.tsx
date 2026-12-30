@@ -18,6 +18,7 @@ import type {
   CloseMerge,
   CloseResult,
   RepositoryBlocker,
+  SpecificationClosing,
 } from '@nevo/specflow-contracts/specs';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
@@ -450,7 +451,19 @@ function OpenCloseDialog({
     action();
   };
 
-  const title = titleOf(t, outcome, { archived, onlyWorktree: removesOnly });
+  const isThroughRequest = preview.data?.via === 'pull-request';
+  // The answer takes a while: until then the dialog says already what goes on.
+  const starting: SpecificationClosing | undefined =
+    outcome.kind === 'closing' && isThroughRequest && close.variables
+      ? {
+          operationId: close.variables.plan.operationId,
+          step: 'request',
+          startedAt: new Date(close.submittedAt).toISOString(),
+        }
+      : undefined;
+  const title = starting
+    ? t('git.next.closing.title')
+    : titleOf(t, outcome, { archived, onlyWorktree: removesOnly });
 
   const leave = () => onOpenChange(false);
   const footerOf = (action: ReactNode) => (
@@ -895,26 +908,35 @@ function OpenCloseDialog({
 
       case 'ready':
       case 'closing': {
+        if (starting) {
+          return {
+            status: <GoingOn specId={specId} closing={starting} />,
+            // Dismissed now, the dialog could not say that the Close was refused.
+            footer: <DialogDismiss disabled>{t('workflowExecution.exit.dismiss')}</DialogDismiss>,
+          };
+        }
+
         const closing = outcome.kind === 'closing';
         // Then the worktree is what the status is about, and has no row of its own.
         const removes = removesOnly && !choice.keeps && files?.keepOnly === undefined;
-        const pull = removesOnly ? undefined : integration.pullOf(targetOf(outcome.merge));
+        // A Close through a pull request brings the local branch up to date itself.
+        const pull =
+          removesOnly || isThroughRequest ? undefined : integration.pullOf(targetOf(outcome.merge));
 
         return {
-          status:
-            preview.data?.via === 'pull-request' ? (
-              <ThroughRequestStatus
-                specId={specId}
-                branch={targetOf(outcome.merge) || (integrationBranch ?? '')}
-                merged={preview.data.mergedRequest?.reference}
-              />
-            ) : (
-              readyStatus(t, {
-                merge: outcome.merge,
-                archives: !merging,
-                removes: removes ? files : undefined,
-              })
-            ),
+          status: isThroughRequest ? (
+            <ThroughRequestStatus
+              specId={specId}
+              branch={targetOf(outcome.merge) || (integrationBranch ?? '')}
+              merged={preview.data?.mergedRequest?.reference}
+            />
+          ) : (
+            readyStatus(t, {
+              merge: outcome.merge,
+              archives: !merging,
+              removes: removes ? files : undefined,
+            })
+          ),
           body: (
             <>
               {/* The discarded work is named by the preview: Close is offered only once it was read. */}
@@ -979,6 +1001,7 @@ function OpenCloseDialog({
   // Only beside what was read from the integration branch.
   const aboutIntegration =
     setAsideWork.length === 0 &&
+    starting === undefined &&
     (outcome.kind === 'ready' ||
       outcome.kind === 'closing' ||
       (outcome.kind === 'blocked' && outcome.repository.length > 0));

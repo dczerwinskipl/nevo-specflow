@@ -386,7 +386,7 @@ describe('save failure and retry', () => {
     expect(t.save).toHaveBeenCalledTimes(2);
   });
 
-  it('says that a Close goes on, and offers another try once it is cancelled', async () => {
+  it('says how a Close goes on, and offers another try only once it is cancelled', async () => {
     stubLayoutApis();
     const t = setup({ showsEditor: true });
     const workspace = specificationKeys.detail(SPEC);
@@ -416,6 +416,16 @@ describe('save failure and retry', () => {
     expect(refusal.textContent).toBe('Not saved: the specification is being closed');
     expect(t.draftOf('a')?.content).toBe('A1');
     expect(t.save).toHaveBeenCalledOnce();
+
+    // Closed, and its last parts go on; then only closed.
+    for (const closed of [
+      { closing: { step: 'worktree', closedAt: '2026-12-30T15:00:00.000Z' } },
+      { closedAt: '2026-12-30T15:00:00.000Z' },
+    ]) {
+      await inWorkspace(closed);
+      expect(screen.getByRole('alert').textContent).toBe('Not saved: the specification is closed');
+      expect(t.draftOf('a')?.content).toBe('A1');
+    }
 
     await inWorkspace({});
     await t.settle(() => {

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { ApiError } from '../../../api';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { fakeChangeRequestsApi } from '../../git/change-requests/changeRequests.stories-support';
-import type { ClosingScenario } from '../../git/next-action/closing.stories-support';
+import { refusedAs, type ClosingScenario } from '../../git/next-action/closing.stories-support';
 import type { ChangeRequestsApi } from '../../git/read-model';
 import { HOOK_REFUSAL, remoteRefusal } from '../../git/remote/remote.stories-support';
 import { CLOSING_REFRESH_MS } from '../../specs/read-model';
@@ -429,6 +429,35 @@ describe('the same next action on the Branch page', () => {
     await waitFor(() => expect(next()[1]).toBe('*Close specification'));
   });
 
+  it('is the Close after the merge, and not an update of the branch', async () => {
+    const merged = { pullRequest: 'merged-behind' } as const;
+    showBranch(merged, 'working');
+    expect(await screen.findByRole('button', { name: 'Update branch' })).toBeTruthy();
+    cleanup();
+
+    showBranch(merged, 'closing');
+    const step = await screen.findByRole('button', { name: 'Next step: Close specification' });
+    expect(step.closest('[data-repository-section="state"]')!.textContent).toMatch(/in main/);
+    expect(screen.queryByRole('button', { name: 'Update branch' })).toBeNull();
+    expect(screen.queryByText(/new commit/)).toBeNull();
+    fireEvent.click(step);
+    await waitFor(() => expect(next()[1]).toBe('*Close specification'));
+  });
+
+  it('is only to look at the Close while it goes on', async () => {
+    showBranch({ pullRequest: 'merged-behind', closing: 'ci-running' }, 'closing');
+
+    const overview = await screen.findByRole('button', { name: 'Open Overview' });
+    expect(overview.closest('[data-page-cause]')!.textContent).toBe(
+      'The specification is being closed. Open Overview',
+    );
+    expect(screen.queryByRole('button', { name: /^(Update branch|Next step)/ })).toBeNull();
+    // What the pull request brought can still be read.
+    expect(await screen.findByRole('button', { name: /^#82/ })).toBeTruthy();
+    fireEvent.click(overview);
+    await waitFor(() => expect(next()[0]).toContain('waiting for CI'));
+  });
+
   it('says that the open pull request brings nothing where its changes would be', async () => {
     const props = { phase: 'closing', pullRequest: 'running', inMain: true } as const;
     show(props, {}, `/specs/${SPEC}/repository?show=pull&item=82`);
@@ -482,6 +511,29 @@ describe('a Close through a pull request, on the Overview', () => {
     );
     expect(within(dialog).getByRole('button', { name: 'Dismiss' })).toBeTruthy();
     expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('shows the parts of the Close from the confirmation on, and what refused it', async () => {
+    const props = { phase: 'closing', pullRequest: 'merged-now' } as const;
+    let refuse: (reason: unknown) => void = () => undefined;
+    const close = () => new Promise<never>((_resolve, reject) => (refuse = reject));
+    show(props, { closes: { ...overviewPullRequestSource(props).closes, close } });
+    const dialog = await openDialog();
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Closing the specification' })).toBe(dialog);
+    expect(within(dialog).getByRole('img', { name: /^Step 1 of 5/ })).toBeTruthy();
+    expect(said(dialog)).toContain('PR with the archive');
+    expect(said(dialog)).not.toContain('PR #82 is merged');
+    const dismiss = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Dismiss' });
+    expect(dismiss.disabled).toBe(true);
+    // A refusal would have nowhere to be said.
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBe(dialog);
+
+    act(() => refuse(refusedAs({ reason: 'host-silent', branch: 'main' })));
+    expect(await screen.findByRole('dialog', { name: 'Close specification' })).toBe(dialog);
+    expect(within(dialog).queryByRole('img', { name: /^Step/ })).toBeNull();
   });
 
   it('closes the open pull request of work that is in main, and says so before', async () => {

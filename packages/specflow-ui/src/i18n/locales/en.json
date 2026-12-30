@@ -1521,6 +1521,7 @@
       "refused": "Not saved: {{reason}}",
       "busy": "Not saved: another change is in progress",
       "closing": "Not saved: the specification is being closed",
+      "closed": "Not saved: the specification is closed",
       "operationRunning": "A change to this document in the tree is still running. Save again when it has finished.",
       "commitBlocked": "Not saved: Git cannot take a commit right now",
       "missing": "Not saved: the file is missing",
@@ -6542,7 +6543,8 @@
         "agent-unknown": "It is not known whether the agent finished. {{will}} after you check it in the session.",
         "agent-unknown-alone": "It is not known whether the agent finished. Check it in the session.",
         "specflow": "Another SpecFlow operation is running. {{will}} when it ends.",
-        "specflow-alone": "Another SpecFlow operation is running."
+        "specflow-alone": "Another SpecFlow operation is running.",
+        "closing": "The specification is being closed."
       },
       "will": {
         "commit": "You can commit",
@@ -6890,7 +6892,8 @@
         "pull": "Couldn't check the pull requests"
       },
       "upstreamUnread": "Couldn't compare the branch with {{remote}}.",
-      "nextStep": "Next step: <action>{{action}}</action>"
+      "nextStep": "Next step: <action>{{action}}</action>",
+      "openOverview": "Open Overview"
     }
   },
   "agentNotes": {

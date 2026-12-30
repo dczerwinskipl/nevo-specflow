@@ -691,16 +691,18 @@ The outcomes:
 - **Ready, through a pull request:** the status is "PR #82 is merged", or "All of the work is already in main"
   when it got there another way. Its line says that the archive goes into the integration branch through a pull
   request of its own, which SpecFlow merges when CI and the rules of the repository allow it; for a host that
-  SpecFlow cannot ask, that a person merges it. The rows are the same. When a pull request of the branch is still
+  SpecFlow cannot ask, that a person merges it. The rows are the same, without the one of the
+  local integration branch, which SpecFlow brings up to date itself. When a pull request of the branch is still
   open, the first one is "PR #82 will be closed" with **Open PR**.
 - **It goes on** (through a pull request): the title is "Closing the specification", and the content is what
   [Now shows](specification-overview.md#a-close-that-goes-on), with its button when somebody has to act. **Dismiss**
-  leaves it: SpecFlow goes on.
+  leaves it: SpecFlow goes on. The dialog shows it from the confirmation, at the first part, with Dismiss off
+  until the Runtime accepts the Close; a refusal is shown as below.
 - **It is closed** (through a pull request, while the dialog is open): the title is "The Specification is closed"
   and the status "The archive is in main". When the pull request of the work did not close, a row says so, with
   **Open PR**: "PR #82 stays open: it has new commits" with the warning icon, or "PR #82 is not confirmed as
   closed".
-- **Closing:** the ready content stays, read-only; the button reads **Closing…**, or **Removing…** when it only
+- **Closing** (into the local branch): the ready content stays, read-only; the button reads **Closing…**, or **Removing…** when it only
   removes the worktree (`aria-busy`), and Cancel is off. Neither Escape nor the close button closes the dialog while a request runs. The answer shows at
   once, without waiting for the lists to be read again. A completed Close opens the archive list.
 - **Not closed** ("Not merged" for a refused merge, "The worktree was not removed" when the branch is

@@ -221,6 +221,9 @@ outside SpecFlow, another operation of SpecFlow, an agent whose outcome is not k
 only view. While a merge or an update has its own part of the page, that line is not there, and the row says
 what it waits for: "You can push after the merge." A read that is on its way holds the button without a text.
 
+While the Specification is being closed the line is "The specification is being closed." with **Open Overview**,
+and the page offers no action but Fetch: its changes can still be read.
+
 The Engine and the Runtime decide what can start and check it again when it does; the page only says it.
 
 ## After an operation
@@ -364,7 +367,10 @@ It is [the next action](specification-overview.md#actions-of-finished-work) of t
   why. When the host knows of commits in `main` that the last fetch did not bring, the link says Fetch.
 - "Next step: Close specification" leads to the Overview, where the button is. It is named only once the
   workflow has ended. SpecFlow does not ask for another merge then: the Close
-  [closes the pull request](specification-overview.md#a-closed-specification).
+  [closes the pull request](specification-overview.md#a-closed-specification). Without an open pull request
+  the link stands at the end of [Branch status](#branch-status).
+- The row of new commits in `main` is not shown when the next step is to close the Specification, nor once it
+  is being closed: the branch does not need them.
 - What only the host can say does not count while it answers about another commit.
 - **Merge…** opens the same confirmation as on the [CI/CD page](specification-ci.md). When the host allows the
   merge although something else comes first, it is a text action beside **Open CI/CD**: what the pull request

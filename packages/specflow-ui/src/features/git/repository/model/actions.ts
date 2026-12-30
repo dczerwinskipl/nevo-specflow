@@ -12,10 +12,14 @@ import { openPullOf, type RepositoryModel, type RepositoryReads } from './model'
 export const ACTIONS = ['commit', 'push', 'pull', 'update', 'create'] as const;
 export type ActionId = (typeof ACTIONS)[number];
 
-/** Where the thing is that a reason names; `compare`: the comparison that failed, once again. */
+/**
+ * Where the thing is that a reason names; `overview`: how far the Close got; `compare`: the comparison
+ * that failed, once again.
+ */
 export type WayOut =
   | { readonly kind: 'session'; readonly sessionId: string }
   | { readonly kind: 'documents' }
+  | { readonly kind: 'overview' }
   | { readonly kind: 'compare' };
 
 export type ActionState =
@@ -30,7 +34,7 @@ export type ActionState =
   | { readonly kind: 'running'; readonly label: Message };
 
 export interface PageCause {
-  readonly kind: PageCauseKind;
+  readonly kind: PageCauseKind | 'closing';
   readonly text: Message;
   readonly wayOut?: WayOut | undefined;
 }
@@ -111,8 +115,8 @@ function pageHold(blocker: Pick<BranchUpdateBlocker, 'kind' | 'holder'>): Hold |
 
 /** The actions this state shows, in the order of the page's sections. */
 export function shownActions(model: RepositoryModel, reads: RepositoryReads): readonly ActionId[] {
-  const { requests, isClosed } = reads;
-  if (isClosed) {
+  const { requests, close } = reads;
+  if (close) {
     return [];
   }
 
@@ -400,6 +404,18 @@ export function pageActions(
   /** What holds a merge with the branch of the same name on the remote. */
   upstream: Upstream = { preview: undefined, isFailed: false },
 ): PageActions {
+  // It holds the checkout as an operation does, but nothing goes on from here after it.
+  if (reads.close === 'going-on') {
+    return {
+      cause: {
+        kind: 'closing',
+        text: message('git.page.cause.closing'),
+        wayOut: { kind: 'overview' },
+      },
+      states: {},
+    };
+  }
+
   const shown = shownActions(model, reads);
   if (isReadOnly(reads)) {
     return {

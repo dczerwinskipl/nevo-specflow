@@ -40,7 +40,8 @@ import { workflowRefusalKey, type WorkflowRefusal } from '../refusal';
  *   merged: why, and the next action of the screen;
  * - `going-on`: the archive is on its way through a pull request, and SpecFlow goes on by itself. With
  *   `closing.closedAt` the Specification is closed already;
- * - `closing`: the confirmed Close runs (the planned facts stay on screen, read-only);
+ * - `closing`: the confirmed Close runs: the planned facts stay on screen, read-only, or with a pull
+ *   request the parts of the Close, at the first one;
  * - `ready`: the preview planned the Close and what it merges; the confirm sends it. The files of the
  *   worktree may have changed since they were shown (`filesChanged`).
  *

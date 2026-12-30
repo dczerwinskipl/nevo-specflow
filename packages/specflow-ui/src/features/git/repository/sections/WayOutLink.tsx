@@ -25,6 +25,8 @@ export function WayOutLink({
           {t('git.branchUpdate.openDocuments')}
         </TextAction>
       );
+    case 'overview':
+      return <TextAction onClick={links.onOpenOverview}>{t('git.page.openOverview')}</TextAction>;
     case 'compare':
       return <TextAction onClick={upstream.onRefresh}>{t('common.refresh')}</TextAction>;
     case undefined:

@@ -24,7 +24,7 @@ import type { BranchPageState } from '../page/useRepositoryPage';
 import { entryOf, type PageNavigation } from './navigation';
 import { allInText, knownLeftOut, NextStepLink, stepOf } from './NextStep';
 import { Row } from './Row';
-import { Note, Section } from './Section';
+import { LINKS, Note, Section } from './Section';
 
 interface Props {
   readonly page: BranchPageState;
@@ -39,9 +39,6 @@ export interface PullRequestProps extends Props {
 }
 
 const LINE = 'flex min-w-0 items-start gap-2 text-body-sm pointer-coarse:text-body-md';
-/** Text actions under the lines, in line with their text; on touch each has its 44 px. */
-const LINKS =
-  'flex min-h-6 flex-wrap items-center gap-x-4 text-body-sm empty:hidden pointer-coarse:min-h-11 pointer-coarse:text-body-md';
 
 const ICONS = {
   ready: { name: 'circle-check', className: 'text-status-success' },

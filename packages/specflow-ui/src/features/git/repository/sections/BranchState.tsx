@@ -15,10 +15,10 @@ import type { OpenRows } from '../page/useOpenRows';
 import type { BranchPageState } from '../page/useRepositoryPage';
 import { CommitsInPlace, FilesInPlace } from './InPlace';
 import type { PageNavigation } from './navigation';
-import { allInText } from './NextStep';
+import { allInText, NextStepLink, stepOf } from './NextStep';
 import { FileRow, Said } from './Row';
-import { Note, Section, type SectionAction } from './Section';
-import { PlainRow, StateRow } from './StateRow';
+import { LINKS, Note, Section, type SectionAction } from './Section';
+import { PlainRow, StateRow, UNDER_NAME } from './StateRow';
 import { WayOutLink } from './WayOutLink';
 
 export interface BranchPart {
@@ -338,13 +338,17 @@ export function BranchState({
   readonly saysNothingYet: boolean;
 }) {
   const { t } = useTranslation();
-  const { model, actions, after } = part.page;
+  const { model, actions, after, reads } = part.page;
+  const isCloseNext = stepOf(part.page) === 'close';
   const names = stateRows(model, {
     outdated: after.outdated,
     isPushShown: actions.states.push !== undefined,
+    isUpdated: !isCloseNext && reads.close === undefined,
   });
   const order = orderOf(part.page, saysNothingYet);
-  if (names.length === 0 && order.lines.length === 0) {
+  // Of an open pull request its own section names it.
+  const hasNextStep = isCloseNext && openPullOf(model) === undefined;
+  if (names.length === 0 && order.lines.length === 0 && !hasNextStep) {
     return null;
   }
 
@@ -362,6 +366,11 @@ export function BranchState({
             {order.takenBack ? (
               <InOrderLine state={{ mark: 'check', lines: [order.takenBack] }} />
             ) : null}
+          </div>
+        ) : null}
+        {hasNextStep ? (
+          <div className={cn(LINKS, UNDER_NAME, '-mt-2 pointer-coarse:-mb-2')}>
+            <NextStepLink page={part.page} step="close" />
           </div>
         ) : null}
       </div>

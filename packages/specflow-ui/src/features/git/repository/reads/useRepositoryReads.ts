@@ -175,7 +175,7 @@ export function useRepositoryReads(specId: string): PageReads {
     arePullsRead: !arePullsFailed,
     incoming: incoming.data,
     own: own.data?.pages[0],
-    isClosed: (closedAt ?? closing?.closedAt) !== undefined,
+    close: (closedAt ?? closing?.closedAt) ? 'done' : closing && 'going-on',
   };
 
   return {

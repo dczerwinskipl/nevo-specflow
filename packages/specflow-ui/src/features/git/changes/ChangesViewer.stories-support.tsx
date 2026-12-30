@@ -223,7 +223,11 @@ export function storyCommitChangesApi(
       throw new Error(`No story commit ${sha}`);
     }
 
-    return manifestOf(commit);
+    const answer = manifestOf(commit);
+    // The benchmark's first view starts here.
+    performance.mark('changes-manifest');
+
+    return answer;
   };
 
   const patches = async (sha: string, request: CommitPatchesRequest) => {

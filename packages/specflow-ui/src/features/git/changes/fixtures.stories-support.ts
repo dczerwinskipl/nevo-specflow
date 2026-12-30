@@ -525,23 +525,32 @@ function largeCommit(): CommitFixture {
 }
 
 /* ------------------------------------------------------------------------------------------------
- * 3b. A 5 040-file commit: the 140 files under 36 roots. The benchmark's commit
- * (tools/benchmarks/changes-viewer), built on its first lookup only.
+ * 3b. The benchmark's commits (tools/benchmarks/changes-viewer): the 140 files under several roots,
+ * 1 200 of them (a large branch) or all 5 040 under 36. Each is built on its first lookup only.
  * ---------------------------------------------------------------------------------------------- */
 
+export const MANY_SHA = '1200c0de1a2b3c4d5e6f708192a3b4c5d6e7f809';
 export const HUGE_SHA = '5040c0de1a2b3c4d5e6f708192a3b4c5d6e7f809';
-const HUGE_ROOTS = 36;
+const MANY_FILES = 1200;
+const HUGE_FILES = 5040;
 
-function hugeCommit(): CommitFixture {
+function repeatedCommit(sha: string, count: number): CommitFixture {
   const patches: Record<string, string> = {};
   const files: ChangedFile[] = [];
-  for (let root = 1; root <= HUGE_ROOTS; root += 1) {
+  for (let root = 1; files.length < count; root += 1) {
     largeCommitFiles(`services/service-${String(root).padStart(2, '0')}/`, patches, files);
   }
 
-  return { sha: HUGE_SHA, stepTitle: 'Implementation', attempt: 4, files, patches };
+  return {
+    sha,
+    stepTitle: 'Implementation',
+    attempt: 4,
+    files: files.slice(0, count),
+    patches,
+  };
 }
 
+let many: CommitFixture | undefined;
 let huge: CommitFixture | undefined;
 
 /* ------------------------------------------------------------------------------------------------
@@ -932,9 +941,15 @@ for (const commit of [
 /** A commit by its full or abbreviated sha. */
 export function commitFixture(sha: string): CommitFixture | undefined {
   if (sha.length >= 7 && HUGE_SHA.startsWith(sha)) {
-    huge ??= hugeCommit();
+    huge ??= repeatedCommit(HUGE_SHA, HUGE_FILES);
 
     return huge;
+  }
+
+  if (sha.length >= 7 && MANY_SHA.startsWith(sha)) {
+    many ??= repeatedCommit(MANY_SHA, MANY_FILES);
+
+    return many;
   }
 
   return Object.values(commits).find((commit) => commit.sha.startsWith(sha));

@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
+import { Icon } from '@nevo/ui';
 import { DisclosureToggle, TextAction } from '../actions';
 
 /** The rows under the status; on touch as far apart as their targets are tall. */
@@ -24,12 +25,13 @@ export interface RowAction {
 }
 
 /**
- * One line of a dialog under its status, without an icon: a short name, and at the right edge
+ * One line of a dialog under its status, without an icon (but `attention`): a short name, and at the right edge
  * one action or the disclosure of what is behind it (`show`). A row with both opens at its name.
  */
 export function Row({
   name,
   quiet = false,
+  attention = false,
   show,
   action,
   outcome,
@@ -38,6 +40,8 @@ export function Row({
   readonly name: string;
   /** A plain fact among others, in their size and colour. */
   readonly quiet?: boolean;
+  /** Something to notice before the dialog goes on, with nothing to decide. Not with an `action`. */
+  readonly attention?: boolean;
   /** What the disclosure of `children` is called when it is all the row offers. */
   readonly show?: string;
   readonly action?: RowAction | undefined;
@@ -66,8 +70,19 @@ export function Row({
             {name}
           </DisclosureToggle>
         ) : (
-          <span id={nameId} className="min-w-0 [overflow-wrap:anywhere]">
-            {name}
+          <span className="flex min-w-0 gap-2 [overflow-wrap:anywhere]">
+            {attention ? (
+              <Icon
+                name="triangle-alert"
+                size="sm"
+                aria-hidden="true"
+                className="h-[1lh] shrink-0 text-status-attention"
+              />
+            ) : null}
+            {/* The control at the end stands on the line of the text, not of the icon. */}
+            <span id={nameId} className="min-w-0 self-baseline">
+              {name}
+            </span>
           </span>
         )}
         {action ? (

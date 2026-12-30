@@ -724,6 +724,8 @@ export function fakeBranchUpdateApi(
     };
     /** An update merges without a conflict. */
     readonly merges?: boolean;
+    /** An update never answers and is at this stage of its journal; `undefined`: it still checks. */
+    readonly runsAt?: { readonly stage: BranchUpdateOperation['stage'] | undefined };
     /** The branch's own commits (`main..HEAD`), when not the default fixture. */
     readonly commits?: readonly BranchCommit[];
   } = {},
@@ -816,12 +818,21 @@ export function fakeBranchUpdateApi(
       ),
     stage: (_specId, operationId) =>
       Promise.resolve(
-        status.kind === 'operation' && status.operation.operationId === operationId
-          ? { operationId, stage: status.operation.stage, running: false }
-          : { operationId, running: false },
+        options.runsAt
+          ? {
+              operationId,
+              running: true,
+              ...(options.runsAt.stage === undefined ? {} : { stage: options.runsAt.stage }),
+            }
+          : status.kind === 'operation' && status.operation.operationId === operationId
+            ? { operationId, stage: status.operation.stage, running: false }
+            : { operationId, running: false },
       ),
     update: async (_specId, input) => {
       record('update', input);
+      if (options.runsAt) {
+        return new Promise<never>(() => undefined);
+      }
 
       const operation = operationOf({
         operationId: input.operationId,
@@ -1175,8 +1186,11 @@ export function BranchUpdateFixture({
   locale = 'en',
   historyOpen = false,
   later,
+  runsAt,
 }: {
   readonly scenario: BranchUpdateScenario;
+  /** Update branch runs and stays at this stage. */
+  readonly runsAt?: { readonly stage: BranchUpdateOperation['stage'] | undefined };
   /** What the window finds when it gets the focus back: a new preview, also of the same scenario. */
   readonly later?: BranchUpdateScenario;
   readonly locale?: 'en' | 'pl';
@@ -1204,6 +1218,7 @@ export function BranchUpdateFixture({
       fakeBranchUpdateApi(branchUpdateScenarios[scenario](), {
         ...(scenario === 'long-names' ? { commits: LONG_COMMITS } : {}),
         control,
+        ...(runsAt ? { runsAt } : {}),
       }),
       scenario === 'agent-limit'
         ? limitStoppedSession(LIMIT_RESETS_AT)

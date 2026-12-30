@@ -1,6 +1,7 @@
 import type {
   ChangeRequest,
   ChangeRequestCheck,
+  ChangeRequestCreationStage,
   ChangeRequestDetails,
   ChangeRequestHeadline,
   ChangeRequestOverview,
@@ -696,12 +697,14 @@ export function fakeChangeRequestsApi(
       form: () => Promise.resolve(UNAVAILABLE),
       squashMessage: () => Promise.resolve(UNAVAILABLE),
       create: unused,
+      creationStage: unused,
       markReady: unused,
       merge: unused,
     };
   }
 
   let told: Scenario = changeRequestScenarios[scenario];
+  let created = false;
   /** The reads change with the answer, not with the request. */
   const written = async <T>(answer: Promise<T> | undefined): Promise<T> => {
     try {
@@ -752,8 +755,18 @@ export function fakeChangeRequestsApi(
       return answer;
     },
     current: () => Promise.resolve({ ...answers(told).read, specifications: [...listed] }),
-    form: () => (writes.form ? writes.form() : Promise.resolve(formOf(told))),
-    create: (_specId, input) => written(writes.create?.(input)),
+    form: () =>
+      (created && writes.formAfter ? writes.formAfter : writes.form)?.() ??
+      Promise.resolve(formOf(told)),
+    create: async (_specId, input) => {
+      try {
+        return await written(writes.create?.(input));
+      } finally {
+        created = true;
+      }
+    },
+    creationStage: (_specId, operationId) =>
+      Promise.resolve({ operationId, stage: writes.stage?.() ?? 'unknown' }),
     markReady: () => written(writes.ready?.()),
     merge: (_specId, _number, input) => written(writes.merge?.(input)),
   };
@@ -767,6 +780,10 @@ export interface ChangeRequestWrites {
   /** Holds the read of the pull request after the push. */
   readonly readPushed?: () => Promise<void>;
   readonly form?: () => ReturnType<ChangeRequestsApi['form']>;
+  /** The form once the request to create one was answered: the push may have been done. */
+  readonly formAfter?: () => ReturnType<ChangeRequestsApi['form']>;
+  /** What the Runtime says the creation does; absent: it does not know. */
+  readonly stage?: () => ChangeRequestCreationStage;
   readonly create?: (input: CreateChangeRequestRequest) => ReturnType<ChangeRequestsApi['create']>;
   readonly ready?: () => ReturnType<ChangeRequestsApi['markReady']>;
   readonly merge?: (input: MergeChangeRequestRequest) => ReturnType<ChangeRequestsApi['merge']>;
@@ -826,6 +843,38 @@ Calendar and reservations
 
 ## Verification
 
+`;
+
+const PICTURE = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="240" viewBox="0 0 640 240"><rect width="640" height="240" fill="#e8ebef"/><g fill="#c3cad3"><rect x="24" y="24" width="592" height="28"/><rect x="24" y="64" width="110" height="152"/><rect x="144" y="64" width="110" height="60"/><rect x="264" y="64" width="110" height="120"/><rect x="384" y="64" width="110" height="40"/><rect x="504" y="64" width="112" height="152"/></g></svg>',
+)}`;
+
+/** What a description can bring: a table, code, a long address, a picture. */
+export const LONG_DESCRIPTION = `${DESCRIPTION}- [x] Unit tests of the hours
+- [ ] Checked on a phone
+
+## Hours of the rooms
+
+| Room | Open from | Open to | Longest reservation | Who may reserve |
+| --- | --- | --- | --- | --- |
+| Reception desk | 07:00 | 21:00 | 4 h | everyone |
+| Conference room on the second floor | 08:00 | 18:00 | 8 h | employees |
+
+\`\`\`ts
+export const nextFreeHour = (day: Day, room: Room): Hour | undefined => day.hours.find((hour) => !isTaken(hour, room));
+\`\`\`
+
+Design: https://design.example.com/files/9f8e7d6c5b4a/booking-calendar?node-id=1204-8873&view=week&theme=light&locale=pl-PL
+
+![Week view of the calendar](${PICTURE})
+
+> The hours of a day with a time change come from the server.
+
+1. Open the calendar
+2. Choose a day
+   - with the arrows
+   - or in the small calendar
+3. Choose an hour
 `;
 
 /** The form of a scenario: only where one can be created. */

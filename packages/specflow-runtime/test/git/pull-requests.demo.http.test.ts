@@ -100,6 +100,11 @@ describe('the pull requests of the demo', () => {
       operationId,
       running: false,
     });
+    // Nothing is created in the demo, so no creation runs.
+    expect(await read(`/api/specs/admission/change-requests/new/${operationId}/stage`)).toEqual({
+      operationId,
+      stage: 'unknown',
+    });
     const commits = await read('/api/specs/admission/branch/commits?range=branch');
     expect(Value.Check(BranchCommitPageSchema, commits)).toBe(true);
     // The demo has no files behind a commit or a comparison.

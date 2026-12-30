@@ -1,4 +1,5 @@
 import type {
+  ChangeRequestCreationProgress,
   ChangeRequestDetails,
   ChangeRequestOverview,
   CreateChangeRequestRequest,
@@ -24,6 +25,12 @@ export interface ChangeRequestsApi {
   form(specId: string, signal?: AbortSignal): Promise<NewChangeRequest>;
   /** Pushes the branch when the request allows it, and creates one. Safe to repeat. */
   create(specId: string, input: CreateChangeRequestRequest): Promise<CreateChangeRequestResult>;
+  /** What the creation `operationId` does now; `unknown` for one the Runtime does not run. */
+  creationStage(
+    specId: string,
+    operationId: string,
+    signal?: AbortSignal,
+  ): Promise<ChangeRequestCreationProgress>;
   /** The text of the commit that a squash of one would make. */
   squashMessage(specId: string, number: number, signal?: AbortSignal): Promise<SquashMessage>;
   /** Ends a draft. */
@@ -59,6 +66,8 @@ export function createRuntimeChangeRequestsApi(transport: ApiTransport): ChangeR
         operation: 'git.change-requests.create',
         timeoutMs: CREATE_TIMEOUT_MS,
       }),
+    creationStage: (specId, operationId, signal) =>
+      transport.get(`${path(specId)}/new/${encodeURIComponent(operationId)}/stage`, { signal }),
     markReady: (specId, number) =>
       transport.post(`${path(specId)}/${number}/ready`, undefined, {
         operation: 'git.change-requests.ready',

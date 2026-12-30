@@ -108,6 +108,7 @@ export function overviewPullRequestSource({
             form: () => unanswered,
             squashMessage: () => unanswered,
             create: () => unanswered,
+            creationStage: () => unanswered,
             markReady: () => unanswered,
             merge: () => unanswered,
           }

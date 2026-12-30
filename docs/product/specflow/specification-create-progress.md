@@ -63,19 +63,19 @@ From top to bottom:
 
 1. **Status header.** A static status tile (`OperationStatusTile` with `animated={false}`: a
    specification icon while it runs, a check, alert or info icon afterwards; it never spins, because
-   the active step of the checklist carries the page's **only spinner**) next to ONE heading
+   the running step carries the page's **only spinner**) next to ONE heading
    that carries the state and the typed name: **Creating \<name\>**, then **Specification
    created: \<name\>**, **Specification was not created: \<name\>** and **Result not confirmed
    yet: \<name\>** (the name is an interpolated value of the localised heading, never a separate
    line). A long name wraps (clamped to three lines, no sideways scroll at 320 px) and the full name
    stays in the tooltip. Without a known name (a direct link) the heading has no name. Focus moves
-   to the heading on arrival. Under the heading one live status line says what is happening now: **the name of the running
-   step** (for example _Preparing the workspace_), never a generic line next to a concrete step.
-   Only while no step is known does the generic line stay (_Sending the request…_, _Reading the
+   to the heading on arrival. While a step runs, the line under the bar names it (for example _Preparing the workspace_) and
+   there is no line under the heading: the step is announced and shown once.
+   While no step is known a generic line stands under the heading (_Sending the request…_, _Reading the
    operation…_, _Preparing the specification._); after a while it reads _Still working — this can
    take a minute._, and when the request was refused before anything was done it says what was
    **not** created.
-2. **Steps** (next section): each with a title and one line, in user language.
+2. **Progress** (next section): the bar with the current step, and every step on request.
 3. **Configuration** (a heading and a compact description list in the words of the form's
    workspace summary): _Where_ (in a new workspace; added to workspace NAME with its branch; added
    to the current folder with its branch), and for a new workspace _Branch name_, _Start from_ and
@@ -177,10 +177,12 @@ The operations panel consumes `OperationListResponse` from
 
 ## Live progress while creating
 
-Creating a workspace can take from a few seconds to minutes, so the progress page shows a calm
-checklist of named steps: the running step has the page's only spinner and is emphasised,
-finished steps a check, steps that follow stay muted (grey title, **no description line**, no
-repeated "waiting" text). A running or finished step has one line that depends on its state. The steps are the public vocabulary of the operation, not Git or journal
+Creating a workspace can take from a few seconds to minutes, so the progress page shows a bar with one
+segment per step (done green, running blue, the rest grey) and one line that names the running step,
+with the page's only spinner. **Show** beside it, closed at first, opens the list of steps: the running
+one is emphasised, finished steps have a check, steps that follow stay muted (grey title, **no
+description line**, no repeated "waiting" text). A running or finished step has one line that depends
+on its state. An agent that did not start leaves its segment grey, with "The agent did not start". The steps are the public vocabulary of the operation, not Git or journal
 internals:
 
 | Step                       | Title (en)                      | Running                                    | Done                             | Shown when                                  |
@@ -195,7 +197,7 @@ These five ids are exactly the public step vocabulary of the `specification-crea
 (`SPECIFICATION_CREATE_STEPS` in `@nevo/specflow-contracts/operations`, mapped from the Engine's
 journal in `step-mapping.ts`); the page adds none of its own and never draws a step the Runtime did
 not report. The Runtime omits `preparing-workspace` for an existing or current workspace and
-`committing-specification` when Git is off, so those rows never appear.
+`committing-specification` when Git is off, so those steps never appear.
 
 A step that does not apply (a skipped step: the workspace step for the current or an existing
 workspace) is not drawn. A step id this build does not know (a newer Runtime) is drawn generically
@@ -205,11 +207,12 @@ catalogue keys (`create.progress.steps.<id>.title|running|done`). `committing-sp
 listed by the Runtime only for a Git-enabled project; a finished Create redraws it only when the
 form's facts say the Engine commits.
 
-The checklist reflects only what the stream or inspection reported. **No steps are simulated and
+The progress reflects only what the stream or inspection reported. **No steps are simulated and
 there are no percentages**: until the first snapshot, or when no live stream is available, the page
 shows ONE neutral running row, **Creating specification**, with a calm line (when the stream is
-unavailable: the live steps are unavailable and the operation is being checked). The checklist is
-read by assistive technology through a polite live region and each row also says its state in text.
+unavailable: the live steps are unavailable and the operation is being checked). The name of
+the bar carries the step ("Step 2 of 4: Preparing the workspace"), the page announces each step once, and
+each row of the list also says its state in text.
 
 Progress is best effort. If the live stream cannot be opened, drops or is unsupported, nothing is
 shown or announced beyond that neutral row and the page carries on with its own monitoring: the

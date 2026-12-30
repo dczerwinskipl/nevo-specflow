@@ -8,7 +8,11 @@ import {
   NARROW_VIEWPORT,
   WIDE_VIEWPORT,
 } from '../../managedSession.storyHelpers.stories-support';
-import { scrollOwnerSettled } from '../../managedSession.scrollPosition.stories-support';
+import { FOLLOW_THRESHOLD_PX } from '../../conversation/scrollPosition';
+import {
+  distanceFromBottom,
+  scrollOwnerSettled,
+} from '../../managedSession.scrollPosition.stories-support';
 import {
   answeringSessionApi,
   htmlFixtures,
@@ -279,6 +283,16 @@ export const GrowsAwayFromTheReader: Story = {
 
 export const TallProposalPhone: Story = {
   ...phone,
+  // The cut is a share of the window at the first height, so the window has its size from the start:
+  // cut for a lower one, the proposal leaves nothing to scroll here.
+  parameters: {
+    viewport: {
+      options: {
+        phone390: { name: '390 px', styles: { width: '390px', height: '844px' }, type: 'mobile' },
+      },
+    },
+  },
+  globals: { viewport: { value: 'phone390', isRotated: false } },
   args: tall,
   play: async ({ canvasElement }) => {
     await settleViewport(390, 844);
@@ -287,6 +301,11 @@ export const TallProposalPhone: Story = {
     // The arrow to the end takes a press only on itself: "Show all" may stand level with it.
     const scroller = scrollerOf(canvasElement);
     await scrollOwnerSettled(scroller);
+    // There is no arrow this close to the end, and none where the end is not followed yet.
+    await waitFor(async () => {
+      await expect(scroller.scrollTop).toBeGreaterThan(FOLLOW_THRESHOLD_PX);
+      await expect(distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
+    });
     void fireEvent.wheel(scroller, { deltaY: -100 });
     scroller.scrollTop = 0;
     const arrow = await waitFor(() => {

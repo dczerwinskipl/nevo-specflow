@@ -151,8 +151,9 @@ export function CreateOperationPage({
       onOpen(created);
     }
   });
-  // The step that runs now: the subtitle names it instead of a generic line.
-  const runningStep = working ? createRunningStepTitle(progress.steps, firstStepTitle) : undefined;
+  // The stream has nothing to say after a Runtime restart; the record still lists every step.
+  const steps = progress.steps.length > 0 ? progress.steps : (record?.steps ?? []);
+  const runningStep = working ? createRunningStepTitle(steps, firstStepTitle) : undefined;
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -242,6 +243,8 @@ export function CreateOperationPage({
     },
   });
   const statusText = status ? text(status) : undefined;
+  // The line under the bar names the running step: it is announced, not said twice on the page.
+  const isStepNamed = runningStep !== undefined && status === runningStep;
   useEffect(() => {
     if (statusText) {
       announce(statusText);
@@ -263,8 +266,8 @@ export function CreateOperationPage({
       <div className="grid gap-6">
         <FlowParentBack view="new-specification" />
         <div className="grid gap-8">
-          <header className="flex min-w-0 items-start gap-4">
-            {/* Static while running: the active step of the checklist carries the page's only spinner. */}
+          <header className={`flex min-w-0 gap-4 ${isStepNamed ? 'items-center' : 'items-start'}`}>
+            {/* Static while running: the running step carries the spinner. */}
             <OperationStatusTile
               tone={created?.uncommitted || agentNotStarted ? 'attention' : toneOf[view]}
               animated={false}
@@ -279,22 +282,24 @@ export function CreateOperationPage({
               >
                 {headingText}
               </Typography>
-              <Typography as="p" variant="body-md" className="min-h-6 text-content-secondary">
-                {statusText}
-              </Typography>
+              {isStepNamed ? null : (
+                <Typography as="p" variant="body-md" className="min-h-6 text-content-secondary">
+                  {statusText}
+                </Typography>
+              )}
             </div>
           </header>
 
           {(working || created) && (
             <div>
               <CreateOperationProgress
-                progress={progress}
+                steps={steps}
+                lost={progress.lost}
                 reportedFailure={reportedFailure}
                 target={target}
                 working={working}
                 completed={Boolean(created)}
                 commits={(record?.commits ?? settings?.commit === true) && !created?.uncommitted}
-                recordedSteps={record?.steps}
                 newWorkspace={newWorkspace}
                 monitoring={flags.monitoring}
                 firstStep={

@@ -235,13 +235,13 @@ describe('CreateOperationPage', () => {
         { id: 'registering', status: 'pending' },
       ],
     });
-    // The subtitle names the running step too (no generic line next to a concrete step).
-    const running = (await screen.findAllByText('Preparing the workspace')).find((node) =>
-      node.closest('li'),
+    const progress = within(
+      await screen.findByRole('group', { name: 'Specification creation progress' }),
     );
-    expect(running?.closest('li')?.getAttribute('aria-current')).toBe('step');
-    expect(screen.getByRole('group', { name: 'Specification creation progress' })).toBeTruthy();
-    // ONE polite announcer reads each status change once (the subtitle and checklist are not live).
+    expect(
+      await progress.findByRole('img', { name: 'Step 2 of 4: Preparing the workspace' }),
+    ).toBeTruthy();
+    // ONE polite announcer reads each status change once (the subtitle and the bar are not live).
     await waitFor(() =>
       expect(screen.getByRole('status').textContent).toBe('Preparing the workspace'),
     );
@@ -428,20 +428,25 @@ describe('CreateOperationPage', () => {
         { id: 'registering', status: 'pending' },
       ],
     });
-    expect(await screen.findByText('Creating the working environment')).toBeTruthy();
-    expect(screen.getByText('Name and branch reserved')).toBeTruthy();
-    // Pending steps are only muted titles: no repeated "waiting" line.
-    expect(screen.queryByText('Waiting for previous step')).toBeNull();
-    // The subtitle names the running step instead of a generic line.
+    // The bar names the running step, so the subtitle gives way to it: neither it nor a generic line.
+    expect(
+      await screen.findByRole('img', { name: 'Step 2 of 4: Preparing the workspace' }),
+    ).toBeTruthy();
     expect(
       screen.queryByText('Preparing a new workspace and the specification.', {
         selector: 'p:not(.sr-only)',
       }),
     ).toBeNull();
-    // Subtitle, checklist step and the announcer (the only live region).
-    await waitFor(() => expect(screen.getAllByText('Preparing the workspace')).toHaveLength(3));
+    // The line and the announcer (the only live region).
+    await waitFor(() => expect(screen.getAllByText('Preparing the workspace')).toHaveLength(2));
     // One spinner: the header mark is static while the active step turns.
     expect(document.querySelectorAll('.animate-spin')).toHaveLength(1);
+    // The whole list, with what each step did, is one press away.
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    expect(screen.getAllByRole('listitem')).toHaveLength(4);
+    expect(screen.getByText('Creating the working environment')).toBeTruthy();
+    expect(screen.getByText('Name and branch reserved')).toBeTruthy();
     expect(screen.queryByText(/uncommitted/)).toBeNull();
   });
 
@@ -470,6 +475,8 @@ describe('CreateOperationPage', () => {
     // The completion page is the durable confirmation; a toast would repeat its heading. The only
     // plain "Specification created" is the top bar naming the finished page.
     expect(screen.getAllByText('Specification created')).toHaveLength(1);
+    expect(screen.getByRole('img', { name: 'Done, 4 of 4' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
     const items = within(
       screen.getByRole('group', { name: 'Specification creation progress' }),
     ).getAllByRole('listitem');
@@ -524,6 +531,7 @@ describe('CreateOperationPage', () => {
         selector: 'p:not(.sr-only)',
       }),
     ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
     const steps = within(
       screen.getByRole('group', { name: 'Specification creation progress' }),
     ).getAllByRole('listitem');

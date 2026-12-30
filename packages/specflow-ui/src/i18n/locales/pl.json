@@ -457,8 +457,14 @@
         "pending": "oczekuje",
         "running": "w toku",
         "done": "gotowe",
+        "failed": "nie powiodło się",
         "notDone": "nie wykonano"
-      }
+      },
+      "at": "Krok {{step}} z {{count}}: {{title}}",
+      "finished": "Gotowe",
+      "allDone": "Gotowe, {{count}} z {{count}}",
+      "show": "Pokaż",
+      "hide": "Ukryj"
     },
     "panel": {
       "title": "Operacje w tle",
@@ -1043,7 +1049,8 @@
           "done": "Agent wystartował",
           "titleNamed": "Uruchamianie agenta: {{step}}",
           "pending": "Gdy specyfikacja będzie gotowa",
-          "notStarted": "Agent nie zaczął kroku {{step}}"
+          "notStarted": "Agent nie zaczął kroku {{step}}",
+          "notStartedShort": "Agent nie wystartował"
         }
       },
       "neutral": {
@@ -2941,7 +2948,7 @@
       "progress": {
         "label": "Co robi uruchamianie",
         "checking": "Sprawdzanie agenta i checkoutu",
-        "recording": "Zapisywanie stanu przepływu i rejestrowanie próby",
+        "recording": "Zapisywanie próby",
         "opening-session": "Otwieranie nowej sesji",
         "preparing-session": "Przygotowywanie istniejącej sesji",
         "starting-agent": "Uruchamianie agenta"
@@ -5496,12 +5503,18 @@
           "pull-request": "Utwórz pull request",
           "merge-request": "Utwórz merge request"
         },
-        "into": "Do brancha {{base}}",
+        "fromInto": "{{branch}} → {{base}}",
         "title": "Tytuł",
         "titleMissing": "Wpisz tytuł.",
         "description": "Opis",
-        "edit": "Edytuj",
+        "editDescription": "Edytuj opis",
+        "noDescription": "Brak opisu",
         "draft": "Utwórz jako draft",
+        "willBeDraft": "Powstanie jako draft",
+        "withoutDraft": {
+          "pull-request": "Utwórz PR bez draftu",
+          "merge-request": "Utwórz MR bez draftu"
+        },
         "sends": {
           "new-branch_one": "Push wyśle nowy branch, {{count}} commit",
           "new-branch_few": "Push wyśle nowy branch, {{count}} commity",
@@ -5513,26 +5526,56 @@
           "commits_other": "Push wyśle {{count}} commitów"
         },
         "uncommitted": {
-          "pull-request_one": "{{count}} plik bez commita nie wejdzie do pull requestu",
-          "pull-request_few": "{{count}} pliki bez commita nie wejdą do pull requestu",
-          "pull-request_many": "{{count}} plików bez commita nie wejdzie do pull requestu",
-          "pull-request_other": "{{count}} plików bez commita nie wejdzie do pull requestu",
-          "merge-request_one": "{{count}} plik bez commita nie wejdzie do merge requestu",
-          "merge-request_few": "{{count}} pliki bez commita nie wejdą do merge requestu",
-          "merge-request_many": "{{count}} plików bez commita nie wejdzie do merge requestu",
-          "merge-request_other": "{{count}} plików bez commita nie wejdzie do merge requestu"
+          "pull-request_one": "Poza PR: {{count}} plik bez commita",
+          "pull-request_few": "Poza PR: {{count}} pliki bez commita",
+          "pull-request_many": "Poza PR: {{count}} plików bez commita",
+          "pull-request_other": "Poza PR: {{count}} plików bez commita",
+          "merge-request_one": "Poza MR: {{count}} plik bez commita",
+          "merge-request_few": "Poza MR: {{count}} pliki bez commita",
+          "merge-request_many": "Poza MR: {{count}} plików bez commita",
+          "merge-request_other": "Poza MR: {{count}} plików bez commita"
         },
         "uncommittedMany": {
-          "pull-request": "Pliki bez commita nie wejdą do pull requestu",
-          "merge-request": "Pliki bez commita nie wejdą do merge requestu"
+          "pull-request": "Poza PR: pliki bez commita",
+          "merge-request": "Poza MR: pliki bez commita"
         },
-        "create": "Utwórz",
-        "pushAndCreate": "Push i utwórz",
-        "creating": "Tworzenie…",
+        "create": {
+          "pull-request": "Utwórz PR",
+          "merge-request": "Utwórz MR"
+        },
+        "pushAndCreate": {
+          "pull-request": "Push i utwórz PR",
+          "merge-request": "Push i utwórz MR"
+        },
+        "creating": {
+          "pull-request": "Tworzenie PR…",
+          "merge-request": "Tworzenie MR…"
+        },
+        "pushingAndCreating": {
+          "pull-request": "Push i tworzenie PR…",
+          "merge-request": "Push i tworzenie MR…"
+        },
+        "progress": {
+          "label": {
+            "pull-request": "Postęp tworzenia pull requestu",
+            "merge-request": "Postęp tworzenia merge requestu"
+          },
+          "checking": "Sprawdzanie brancha",
+          "pushing": "Push na {{remote}}",
+          "creating": {
+            "pull-request": "Tworzenie pull requestu",
+            "merge-request": "Tworzenie merge requestu"
+          }
+        },
         "pushed": "Push się udał.",
+        "notPushed": "Push się nie udał",
         "notCreated": {
           "pull-request": "Pull request nie powstał",
           "merge-request": "Merge request nie powstał"
+        },
+        "created": {
+          "pull-request": "Pull request utworzony",
+          "merge-request": "Merge request utworzony"
         },
         "notFound": {
           "pull-request": "Nie ma jeszcze pull requestu",
@@ -5542,6 +5585,11 @@
           "pull-request": "Pull request już istnieje",
           "merge-request": "Merge request już istnieje"
         },
+        "otherOpen": {
+          "pull-request": "Ten branch ma już otwarty pull request",
+          "merge-request": "Ten branch ma już otwarty merge request"
+        },
+        "otherInto": "{{reference}} prowadzi do brancha {{base}}.",
         "open": "Otwórz {{reference}}",
         "unknown": {
           "pull-request": "Nie wiadomo, czy pull request powstał",
@@ -5842,19 +5890,13 @@
       "progress": {
         "label": "Postęp aktualizacji brancha",
         "checking": {
-          "title": "Sprawdzanie brancha",
-          "running": "Porównujemy branch z {{integration}} jeszcze raz",
-          "done": "Nic się nie zmieniło od podglądu"
+          "title": "Sprawdzanie brancha"
         },
         "merging": {
-          "title": "Merge {{integration}}",
-          "running": "Mergujemy {{integration}} do brancha",
-          "done": "Zmergowano bez konfliktów"
+          "title": "Merge {{integration}}"
         },
         "committing": {
-          "title": "Tworzenie merge commita",
-          "running": "Tworzymy merge commit",
-          "done": "Merge commit utworzony"
+          "title": "Tworzenie merge commita"
         }
       },
       "blocker": {
@@ -6972,11 +7014,12 @@
       "successorBlocked": "Następny agent nie może teraz wystartować (przyczyna poniżej). Nadal możesz teraz zakończyć próbę {{attempt}}: żaden agent nie wystartuje, a krok będzie czekał gotowy do kontynuacji.",
       "progressLabel": "Zmiana agenta",
       "progress": {
-        "securing": "Kończenie próby {{attempt}} i commit jej pracy w toku",
+        "securing": "Commit pracy z próby {{attempt}}",
         "securingNone": "Kończenie próby {{attempt}}",
         "starting": "Uruchamianie: {{agent}} w nowej sesji",
-        "securingDiscard": "Kończenie próby {{attempt}} i porzucanie jej pracy",
-        "securingSetAside": "Kończenie próby {{attempt}} i stash jej pracy"
+        "startingShort": "Uruchamianie: {{agent}}",
+        "securingDiscard": "Porzucanie pracy z próby {{attempt}}",
+        "securingSetAside": "Stash pracy z próby {{attempt}}"
       },
       "cancelLocked": "Anulowanie czeka, aż próba {{attempt}} się zakończy: commit jej pracy zostanie dokończony. Jeśli następny agent potem nie wystartuje, praca pozostaje zacommitowana, a krok czeka gotowy do kontynuacji.",
       "workChangedTitle": "Części plików próby {{attempt}} nie można zacommitować jako jej pracy.",

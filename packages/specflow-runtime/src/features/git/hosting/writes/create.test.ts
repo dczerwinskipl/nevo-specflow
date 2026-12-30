@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import type { HostedChangeRequest } from '../port';
 import type { HostedBranch, HostingRead } from '../reads';
 import type { ChangeRequestHost, ChangeRequestSource } from '../source';
-import { createChangeRequest } from './create';
+import { createChangeRequest, RefusedAfterPushError } from './create';
 
 const input = {
   branch: 'feature/a',
@@ -53,7 +53,14 @@ function setUp(
   const send = vi.fn<ChangeRequestHost['create']>(
     sent ?? (() => Promise.resolve({ ok: true, value: { outcome: 'done', value: shown(7) } })),
   );
-  const publish = vi.fn<ChangeRequestSource['publish']>(() => Promise.resolve({ pushed }));
+  const publish = vi.fn<ChangeRequestSource['publish']>((_publication, onPush) => {
+    if (pushed) {
+      onPush?.();
+    }
+
+    return Promise.resolve({ pushed });
+  });
+  const enter = vi.fn<Parameters<typeof createChangeRequest>[4]>();
   const creatable = vi.fn<ChangeRequestSource['creatable']>(() => Promise.resolve('available'));
   const fetch = vi.fn<ChangeRequestSource['fetch']>(() => Promise.resolve(undefined));
   const create = () =>
@@ -66,10 +73,11 @@ function setUp(
       } as unknown as ChangeRequestHost,
       'spec',
       input,
+      enter,
       1,
     );
 
-  return { create, look, send, publish, fetch, creatable };
+  return { create, look, send, publish, fetch, creatable, stages: () => enter.mock.calls.flat() };
 }
 
 const lost: ChangeRequestHost['create'] = () =>
@@ -80,16 +88,19 @@ it('pushes what the user saw and creates one', async () => {
 
   expect(await create()).toEqual({ result: 'created', pushed: true, changeRequest: shown(7) });
   expect(look).toHaveBeenCalledWith('feature/a', { fresh: true });
-  expect(publish).toHaveBeenCalledExactlyOnceWith({
-    specId: 'spec',
-    branch: 'feature/a',
-    head: input.head,
-    base: 'main',
-    push: 'commits',
-    merged: [
-      { reference: '#3', headCommit: 'c'.repeat(40), mergeCommit: 'd'.repeat(40), base: 'main' },
-    ],
-  });
+  expect(publish).toHaveBeenCalledExactlyOnceWith(
+    {
+      specId: 'spec',
+      branch: 'feature/a',
+      head: input.head,
+      base: 'main',
+      push: 'commits',
+      merged: [
+        { reference: '#3', headCommit: 'c'.repeat(40), mergeCommit: 'd'.repeat(40), base: 'main' },
+      ],
+    },
+    expect.any(Function),
+  );
   expect(send).toHaveBeenCalledExactlyOnceWith({
     branch: 'feature/a',
     base: 'main',
@@ -128,6 +139,49 @@ it('creates none beside an open one, also one that came during the push or that 
     result: 'exists',
     pushed: false,
   });
+});
+
+it('names each stage it comes to, the push only when there is one', async () => {
+  const withPush = setUp([has()], { pushed: true });
+  await withPush.create();
+  expect(withPush.stages()).toEqual(['pushing', 'creating']);
+
+  const without = setUp([has()]);
+  await without.create();
+  expect(without.stages()).toEqual(['creating']);
+
+  const open = setUp([has(change(3))]);
+  await open.create();
+  expect(open.stages()).toEqual([]);
+});
+
+it('takes only an open one into the same base for the one that is there', async () => {
+  const others = [
+    { ...change(9), base: 'release/1' },
+    change(8, 'closed'),
+    change(6, 'merged'),
+  ] as const;
+  // The host allows one for each base.
+  const { create, send } = setUp([has(...others)], { pushed: true });
+  expect(await create()).toMatchObject({ result: 'created', changeRequest: shown(7) });
+  expect(send).toHaveBeenCalledOnce();
+
+  // It says itself that there is one: not which, and the look after it must not name another.
+  const exists: ChangeRequestHost['create'] = () =>
+    Promise.resolve({ ok: true, value: { outcome: 'done', value: 'exists' } });
+  expect(await setUp([has(...others)], { sent: exists }).create()).toEqual({
+    result: 'exists',
+    pushed: false,
+  });
+  expect(
+    await setUp([has(...others), has(...others, change(5))], { sent: exists }).create(),
+  ).toMatchObject({ result: 'exists', changeRequest: shown(5) });
+
+  // Nor after a lost answer, also when they came during the push.
+  const during = setUp([has(), has(...others), has(...others)], { pushed: true, sent: lost });
+  expect(await during.create()).toEqual({ result: 'unknown', pushed: true });
+  const later = setUp([has(), has({ ...change(9), base: 'release/1' })], { sent: lost });
+  expect(await later.create()).toEqual({ result: 'unknown', pushed: false });
 });
 
 it('sends nothing after a look that failed, and says what a push has sent already', async () => {
@@ -204,13 +258,15 @@ it('creates none after its push when the host has a commit that nobody was shown
   const other = at('f'.repeat(40));
   for (const before of [old, at()]) {
     const stale = setUp([before, other], { pushed: true });
-    await expect(stale.create()).rejects.toMatchObject({ code: 'CHANGE_REQUEST_STALE' });
+    const refused = stale.create();
+    await expect(refused).rejects.toThrow(RefusedAfterPushError);
+    await expect(refused).rejects.toMatchObject({ cause: { code: 'CHANGE_REQUEST_STALE' } });
     expect(stale.fetch).toHaveBeenCalledOnce();
     expect(stale.send).not.toHaveBeenCalled();
 
     const behind = setUp([before, other], { pushed: true });
     behind.creatable.mockResolvedValue('pull-first');
-    await expect(behind.create()).rejects.toMatchObject({ reason: 'pull-first' });
+    await expect(behind.create()).rejects.toMatchObject({ cause: { reason: 'pull-first' } });
     expect(behind.send).not.toHaveBeenCalled();
 
     // The host can need a moment to report what was pushed.

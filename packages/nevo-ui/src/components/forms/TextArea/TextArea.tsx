@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  useEffect,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
@@ -106,6 +107,29 @@ function createTextArea(presentation: 'control' | 'embedded') {
     };
 
     useLayoutEffect(resizeToContent, [autoGrow, maxRows, minRows, value]);
+
+    // Another width breaks the lines elsewhere, such as when a phone is turned.
+    const resize = useRef(resizeToContent);
+    useLayoutEffect(() => {
+      resize.current = resizeToContent;
+    });
+    useEffect(() => {
+      const node = localRef.current;
+      if (!autoGrow || !node || typeof ResizeObserver === 'undefined') {
+        return undefined;
+      }
+
+      let width = node.offsetWidth;
+      const observer = new ResizeObserver(() => {
+        if (node.offsetWidth !== width) {
+          width = node.offsetWidth;
+          resize.current();
+        }
+      });
+      observer.observe(node);
+
+      return () => observer.disconnect();
+    }, [autoGrow]);
 
     const handleInput = (event: ReactInputEvent<HTMLTextAreaElement>) => {
       resizeToContent();

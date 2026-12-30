@@ -138,6 +138,12 @@ describe('Create running step title', () => {
     ]);
     expect(running && t(running)).toBe('Preparing the workspace');
     expect(createRunningStepTitle([])).toBeUndefined();
-    expect(createRunningStepTitle([{ id: 'reserving', status: 'pending' }])).toBeUndefined();
+    // Between two steps the Create is at the next one.
+    expect(
+      createRunningStepTitle([
+        { id: 'reserving', status: 'done' },
+        { id: 'registering', status: 'pending' },
+      ])?.key,
+    ).toBe('create.progress.steps.registering.title');
   });
 });

@@ -14,7 +14,6 @@ import {
   DialogTitle,
   InlineNote,
   SegmentedControl,
-  Spinner,
   Typography,
 } from '@nevo/ui';
 import type {
@@ -1130,7 +1129,10 @@ export function AgentStartDialog({
                   label: message('switchAgent.dialog.progress.starting', {
                     agent: chosenProvider?.title ?? choice.providerId,
                   }),
-                  status: 'pending' as const,
+                  short: message('switchAgent.dialog.progress.startingShort', {
+                    agent: chosenProvider?.title ?? choice.providerId,
+                  }),
+                  status: interrupt.isPending ? ('pending' as const) : ('running' as const),
                 },
               ]),
         ]
@@ -1330,17 +1332,18 @@ export function AgentStartDialog({
             ) : startStages.length > 0 ? (
               <OperationProgress steps={startStages} label={agentStartProgressLabel} />
             ) : launching ? (
-              <div
-                role="status"
-                className="flex items-center gap-2 text-body-sm text-content-secondary"
-                data-launch-progress-fallback=""
-              >
-                <Spinner size="sm" />
-                <span>
-                  {reusingSession
-                    ? t('workflowExecution.agent.progress.preparing-session')
-                    : t('workflowExecution.agent.progress.opening-session')}
-                </span>
+              <div role="status" data-launch-progress-fallback="">
+                <OperationProgress
+                  steps={[]}
+                  label={agentStartProgressLabel}
+                  neutral={{
+                    label: message(
+                      reusingSession
+                        ? 'workflowExecution.agent.progress.preparing-session'
+                        : 'workflowExecution.agent.progress.opening-session',
+                    ),
+                  }}
+                />
               </div>
             ) : null}
             {switchHold && !launching ? null : switchFrom &&

@@ -1,5 +1,6 @@
 import type {
   BranchRemoteErrorBody,
+  ChangeRequestCreationStage,
   CreateChangeRequestResult,
   MergeChangeRequestResult,
   ReadyChangeRequestResult,
@@ -8,6 +9,7 @@ import { ApiError, type ApiErrorKind } from '../../../api';
 import { HOOK_REFUSAL, remoteRefusal } from '../remote/remote.stories-support';
 import {
   LONG_COMMIT_BODY,
+  LONG_DESCRIPTION,
   PUSHED,
   changeRequestScenarios,
   github,
@@ -21,6 +23,14 @@ import {
  * What the Runtime answers to a request that changes something on the host (ADR 0048), and which
  * scenario its reads tell after it.
  */
+
+/** 250 characters. */
+export const LONG_TITLE =
+  `${'feat(booking): reservation form with an availability check, a waiting list, reminders in the time zone of the guest, a summary for the reception desk and one calendar for all the rooms of the building, '.padEnd(200)}also with the rooms that are closed for a renovation now`.slice(
+    0,
+    250,
+  );
+const LONG_BRANCH = 'feature/nevo-128-reservation-form-with-an-availability-check-and-reminders';
 
 const pending = () => new Promise<never>(() => undefined);
 const rejects = (error: unknown) => () => Promise.reject(error as Error);
@@ -60,6 +70,20 @@ const refuses = (
   then?: ChangeRequestScenario,
 ) => merges({ result: 'not-merged', reason, ...more }, then);
 
+/** Refused at `stage`, which the page has read by then. */
+const pushFails = (
+  stage: ChangeRequestCreationStage,
+  failure: NonNullable<BranchRemoteErrorBody['failure']>,
+): ChangeRequestWrites => ({
+  create: async () => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    throw refusal('PUSH_FAILED', { failure });
+  },
+  form: () => Promise.resolve(newPullRequest({ kind: 'commits', commits: 5 })),
+  stage: () => stage,
+});
+
 const [reviewed] = changeRequestScenarios.review.changeRequests;
 
 const REFERENCE = {
@@ -72,11 +96,33 @@ const REFERENCE = {
 const creates = (
   answer: CreateChangeRequestResult,
   then?: ChangeRequestScenario,
-): ChangeRequestWrites => ({
+): ChangeRequestWrites & Required<Pick<ChangeRequestWrites, 'create'>> => ({
   create: () => Promise.resolve(answer),
   ...(then ? { then } : {}),
 });
 const withPush = () => Promise.resolve(newPullRequest({ kind: 'commits', commits: 5 }));
+const withoutPush = () => Promise.resolve(newPullRequest());
+/** Creates one with a push first, and never answers. */
+const createsAt = (
+  stage: ChangeRequestCreationStage,
+  description?: string,
+): ChangeRequestWrites => ({
+  form: () => withDescription(description, { kind: 'commits', commits: 5 }),
+  create: pending,
+  stage: () => stage,
+});
+const withDescription = (
+  description: string | undefined,
+  push?: Parameters<typeof newPullRequest>[0],
+) => {
+  const answer = newPullRequest(push);
+
+  return Promise.resolve({
+    ...answer,
+    form: { ...answer.form!, ...(description === undefined ? {} : { description }) },
+  });
+};
+
 const notCreated = (
   reason: Extract<CreateChangeRequestResult, { result: 'not-created' }>['reason'],
   pushed = true,
@@ -162,25 +208,77 @@ export const changeRequestAnswers = {
   'merge-not-found': { merge: rejects(refusedAs('not-found')) },
   'merge-not-sent': { merge: rejects(refusedAs('server')) },
 
+  /** Without a push it has one step. */
   creating: { create: pending },
+  'creating-check': createsAt('checking'),
+  'creating-push': createsAt('pushing'),
+  'creating-create': createsAt('creating'),
+  /** The Runtime tells no step. */
+  'creating-unknown': createsAt('unknown'),
+  'creating-long': createsAt('pushing', LONG_DESCRIPTION),
+  'creating-empty': createsAt('pushing', ''),
   created: creates({ result: 'created', pushed: true, changeRequest: REFERENCE }, 'created-now'),
   'create-exists': creates({ result: 'exists', pushed: true, changeRequest: REFERENCE }, 'running'),
-  'create-no-drafts': notCreated('drafts-not-supported'),
+  'create-no-drafts': {
+    ...notCreated('drafts-not-supported'),
+    form: withPush,
+    formAfter: withoutPush,
+  },
   'create-nothing-new': notCreated('nothing-new', false),
   'create-no-base': notCreated('base-not-found', false),
   'create-no-branch': {
     ...notCreated('branch-not-found', false),
     form: () => Promise.resolve(newPullRequest({ kind: 'new-branch', commits: 5 })),
   },
-  'create-refused': notCreated('refused'),
+  'create-refused': { ...notCreated('refused'), form: withPush, formAfter: withoutPush },
+  /** Somebody committed after the push: the form, read again, has that commit. */
+  'create-refused-moved-on': {
+    ...notCreated('refused'),
+    form: withPush,
+    formAfter: () => {
+      const answer = newPullRequest();
+
+      return Promise.resolve({ ...answer, form: { ...answer.form!, head: 'b2'.repeat(20) } });
+    },
+  },
+  /** Refused before the push the form had. */
+  'create-refused-early': {
+    create: async () => {
+      // The page has read the stage by then.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      return { result: 'not-created', pushed: false, reason: 'base-not-found' };
+    },
+    form: withPush,
+    stage: () => 'checking',
+  },
   'create-moved': creates({
     result: 'not-created',
     pushed: false,
     reason: 'host-failure',
     failure: { kind: 'moved' },
   }),
-  'create-unknown': creates({ result: 'unknown', pushed: true }),
+  'create-unknown': { ...creates({ result: 'unknown', pushed: true }), form: withPush },
   'create-lost': { create: rejects(lostAnswer()) },
+  /** It was created, or only the push was done. */
+  'create-lost-created': { create: rejects(lostAnswer()), form: withPush, then: 'created-now' },
+  'create-lost-pushed': {
+    create: rejects(lostAnswer()),
+    form: withPush,
+    formAfter: withoutPush,
+  },
+  'form-long-title': {
+    form: () => {
+      const answer = newPullRequest({ kind: 'commits', commits: 5 });
+
+      return Promise.resolve({
+        ...answer,
+        form: { ...answer.form!, title: LONG_TITLE, branch: LONG_BRANCH },
+      });
+    },
+    create: pending,
+    stage: () => 'pushing',
+  },
   'create-busy': { create: rejects(refusal('CHANGE_REQUEST_BUSY')) },
   'create-stale': {
     create: rejects(refusal('CHANGE_REQUEST_STALE')),
@@ -203,8 +301,46 @@ export const changeRequestAnswers = {
     create: rejects(refusal('PUSH_CONFIRMATION_REQUIRED')),
     form: withPush,
   },
-  'create-push-failed': {
-    create: rejects(refusal('PUSH_FAILED', { failure: { kind: 'auth', detail: 'fatal: no' } })),
+  'create-push-failed': pushFails('pushing', {
+    kind: 'auth',
+    detail: "fatal: Authentication failed for 'https://github.com/nevo/app.git/'",
+  }),
+  /** The push may have arrived. */
+  'create-push-timeout': pushFails('pushing', { kind: 'timeout' }),
+  /** The fetch before the push. */
+  'create-fetch-before-push-failed': pushFails('checking', { kind: 'auth' }),
+  /** The remote could not be read for a branch without a push. */
+  'create-fetch-failed': {
+    create: rejects(refusal('PUSH_FAILED', { failure: { kind: 'auth' } })),
+  },
+  /** Pushed; then somebody else pushed too, and the remote could not be fetched. */
+  'create-fetch-after-push-failed': {
+    create: rejects(
+      refusal('PUSH_FAILED', {
+        pushed: true,
+        failure: { kind: 'unreachable', detail: 'fatal: Could not resolve host: github.com' },
+      }),
+    ),
+    form: withPush,
+    formAfter: withoutPush,
+  },
+  /** Pushed; then somebody else pushed too: there is no form any more. */
+  'create-pull-first-after-push': {
+    create: rejects(refusal('CHANGE_REQUEST_UNAVAILABLE', { reason: 'pull-first', pushed: true })),
+    form: withPush,
+    formAfter: () =>
+      Promise.resolve({ status: 'available', provider: github, create: 'pull-first' }),
+  },
+  /** Somebody opened #82 into `main` meanwhile, and `release` was asked for: nothing new is offered. */
+  'create-other-open': {
+    create: rejects(refusal('CHANGE_REQUEST_STALE')),
+    form: () => {
+      const answer = newPullRequest();
+
+      return Promise.resolve({ ...answer, form: { ...answer.form!, base: 'release' } });
+    },
+    formAfter: () => Promise.resolve({ status: 'available', provider: github }),
+    then: 'created-now',
   },
   'create-push-rejected': { create: rejects(refusal('PUSH_REJECTED')), form: withPush },
   // Nothing was sent, so the form still has the push.
@@ -213,6 +349,8 @@ export const changeRequestAnswers = {
   'form-new-branch': {
     form: () => Promise.resolve(newPullRequest({ kind: 'new-branch', commits: 5 })),
   },
+  'form-long': { form: () => withDescription(LONG_DESCRIPTION) },
+  'form-empty': { form: () => withDescription('') },
   'form-unread': { form: rejects(refusedAs('server')) },
   'form-loading': { form: pending },
 

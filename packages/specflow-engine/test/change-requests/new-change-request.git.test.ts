@@ -241,7 +241,10 @@ it('pushes the branch as the user saw it, once, and proposes texts from what is 
   const publish = (
     fields: Partial<ChangeRequestPublication> = {},
     merged: readonly MergedChange[] = [],
-  ) => publishChangeRequestBranch(engine, { specId, ...seen, merged, ...fields });
+  ) => publishChangeRequestBranch(engine, { specId, ...seen, merged, ...fields }, onPush);
+  // What the remote had when the push started.
+  const pushes: string[] = [];
+  const onPush = () => void pushes.push(onRemote());
   const onRemote = () =>
     git(origin, 'for-each-ref', '--format=%(objectname)', 'refs/heads/' + branch);
   await expect(publish({ head: 'a'.repeat(40), push: 'new-branch' })).rejects.toMatchObject({
@@ -256,11 +259,12 @@ it('pushes the branch as the user saw it, once, and proposes texts from what is 
     });
   }
 
-  expect(onRemote()).toBe('');
+  expect([onRemote(), pushes]).toEqual(['', []]);
 
   expect(await publish({ push: 'new-branch' })).toEqual({ pushed: true });
-  expect(onRemote()).toBe(head);
+  expect([onRemote(), pushes]).toEqual([head, ['']]);
   expect(await publish({ push: 'new-branch' })).toEqual({ pushed: false });
+  expect(pushes).toHaveLength(1);
   expect(await readChangeRequestDraft(engine, specId, [])).not.toHaveProperty('push');
 
   // Somebody else's commit on the branch has to be pulled before the host may show it.

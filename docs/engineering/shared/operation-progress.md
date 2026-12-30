@@ -10,7 +10,7 @@ read_when:
   - listing the running operations of a feature (the operations panel)
 summary: >
   How the generic operation progress mechanism is layered (contracts registry, Runtime
-  broadcaster and route helper, UI port, hook and checklist), the operation list and its panel
+  broadcaster and route helper, UI port, hook and progress bar), the operation list and its panel
   above a feature's list, and a recipe to add progress to another operation: one feature route plus
   an adapter.
 related:
@@ -32,8 +32,8 @@ stream must never fail or block the operation.
 | Contracts  | `specflow-contracts/src/operations/`                               | event envelope, registry of kinds, step ids and typed result per kind                                                                                            |
 | Engine     | the operation itself                                               | its own stages; exposes a read-only observer, never HTTP                                                                                                         |
 | Runtime    | `specflow-runtime/src/features/operations/` and the kind's feature | shared: registry keyed by (kind, operationId) and `registerOperationEventsRoute`; feature: the route, its authorization, the adapter from stages to public steps |
-| UI shared  | `specflow-ui/src/shared/operations/`                               | port (`OperationsApi.watchProgress(streamUrl)`), pure reducer, `useOperationProgress`, `OperationProgress` checklist; no operation kind and no route             |
-| UI feature | the operation's feature                                            | the stream URL (next to its inspection URL in its API port), copy of the steps (typed `Message`s), where the checklist is drawn                                  |
+| UI shared  | `specflow-ui/src/shared/operations/`                               | port (`OperationsApi.watchProgress(streamUrl)`), pure reducer, `useOperationProgress`, `OperationProgress` bar; no operation kind and no route                   |
+| UI feature | the operation's feature                                            | the stream URL (next to its inspection URL in its API port), copy of the steps (typed `Message`s), where the bar is drawn                                        |
 
 ## Recipe
 
@@ -47,14 +47,14 @@ stream must never fail or block the operation.
 3. **Runtime adapter and route.** In the kind's feature write one adapter that maps observations to
    `OperationProgressReporter` calls (`step`, `complete`, `fail`, `recoveryRequired`). Create is
    `features/specs/create/progress.ts`. Start it where the operation starts (it needs the
-   `operationId` and the checklist of this run), `complete` with the same payload as the HTTP
+   `operationId` and the steps of this run), `complete` with the same payload as the HTTP
    result, and `fail` in the catch with the typed code (`undefined` becomes `INTERNAL_ERROR`).
 4. **Route.** Next to the operation's inspection endpoint call
    `registerOperationEventsRoute(app, {path, kind, authorize, registry})` (Create:
    `GET /api/specs/create/operations/:operationId/events` in `features/specs/create/endpoint.ts`).
    `authorize` is the same capability check as the inspection endpoint, so the route reveals
    nothing before it passes. There is no global operations route and no `kind` query parameter.
-5. **UI feature.** Add the step copy (a title and, per state, one line) to the feature's i18n namespace
+5. **UI feature.** Add the step copy (a title; a line per state only with `list`) to the feature's i18n namespace
    (pl and en), map it with `satisfies Record<StepId, StepCopy>` so a new step cannot ship
    unlabelled (a step id the build does not know is drawn generically, never dropped), and render
    `<OperationProgress>` while the operation is running, with the hook
@@ -62,19 +62,26 @@ stream must never fail or block the operation.
    own API port (`operationEventsUrl(operationId)`). Keep progress out of the operation's
    reducer: it is display state. Pass `neutral` (ONE honest running row) for the time before any step is known or
    when there is no live stream; never simulate steps or percentages.
+   `OperationProgress` draws one segment per step and one line that names the current one (`short` when the
+   title does not fit into a dialog at 320 px, where the line cuts it; an operation with one step has only the line). Its height does not change
+   from step to step. `list` adds the steps with their lines behind a closed **Show**: use it for an operation that can take
+   minutes, as Create does. When the operation stops, give the step `failed` and pass the reason with the way
+   on as `children`: it takes the place of the line. The group is not a live region: the owner announces
+   the start, each new step and the outcome once each, with `useAnnouncer` in a region that is mounted before the
+   operation starts (Create pull request: `CreatePullRequestDialog.tsx`).
    Give an operation that takes seconds to minutes its own page (a route carrying the
    `operationId`, Create: `/specs/new/creating/$operationId`) rather than a panel under the form
    that started it: the form only stores the request and navigates; the page owns sending,
    watching and the outcome, and works from the id alone after a reload or a direct link.
 6. **Tests.** Contract schema test; adapter test (stage to step, no leaked text); an HTTP test of
-   the stream with the real operation; hook and component tests (events to checklist, fallback
+   the stream with the real operation; hook and component tests (events to steps, fallback
    when the stream fails, abort on unmount); a story at 320 px.
 
 ## Rules
 
 - Subscribe with the client-generated `operationId`; the Runtime waits for an operation that has
   not been reserved yet (see the API reference).
-- On any stream failure show no checklist and carry on with the operation's own monitoring.
+- On any stream failure show no steps and carry on with the operation's own monitoring.
   The hook reports `lost` when the stream failed, dropped or ended without a terminal event, so the
   owner can switch its polling from a slow safety net to its regular backoff; a terminal event is a
   reason to read the inspection at once, never the outcome itself (Create:

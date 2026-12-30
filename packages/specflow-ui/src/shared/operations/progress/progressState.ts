@@ -61,3 +61,13 @@ export function operationProgressReducer(
 export const visibleProgressSteps = (
   steps: readonly OperationStepView[],
 ): readonly OperationStepView[] => steps.filter((step) => step.status !== 'skipped');
+
+/**
+ * The step an operation is at: the one that runs, that failed or was left out; between two steps the
+ * next one. `undefined`: every step is done.
+ */
+export const currentStep = <T extends { readonly status: string }>(
+  steps: readonly T[],
+): T | undefined =>
+  steps.find(({ status }) => !['done', 'skipped', 'pending'].includes(status)) ??
+  steps.find(({ status }) => status === 'pending');

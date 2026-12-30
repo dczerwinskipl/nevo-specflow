@@ -1,3 +1,5 @@
+import type { AddressInfo } from 'node:net';
+
 import { BranchUpdateError, type SpecFlowEngine } from '@nevo/specflow-engine';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -18,7 +20,9 @@ const DEVELOPER = ['spec.push-branch', 'repository.view'];
 const HEAD = 'a'.repeat(40);
 const provider = { id: 'github', name: 'GitHub', term: 'pull-request' } as const;
 const readAt = '2026-12-26T18:00:00.000Z';
+const OPERATION = '00000000-0000-4000-8000-00000000000a';
 const body = {
+  operationId: OPERATION,
   branch: 'feature/a',
   head: HEAD,
   base: 'main',
@@ -27,7 +31,14 @@ const body = {
   draft: false,
 };
 const decision = { headCommit: HEAD, base: 'main', via: 'merge', method: 'rebase' };
-const open = { number: 7, state: 'open', reference: '#7' } as HostedChangeRequest;
+const open = {
+  number: 7,
+  state: 'open',
+  reference: '#7',
+  title: 'feat: a page',
+  url: 'https://github.com/team/app/pull/7',
+  base: 'main',
+} as HostedChangeRequest;
 
 afterEach(() => {
   vi.resetAllMocks();
@@ -81,11 +92,16 @@ function setUp(granted: readonly string[] = DEVELOPER) {
     fetchHeads: vi.fn<ChangeRequestSource['fetchHeads']>(),
   };
   const engine = { context: { project: { projectId: PROJECT } } } as unknown as SpecFlowEngine;
-  const app = gitAppFor(granted, { engine, changeRequests: source });
+  const foreign = new Set([FOREIGN]);
+  const app = gitAppFor(granted, { engine, changeRequests: source }, foreign);
 
   return {
+    app,
     host,
     source,
+    foreign,
+    stage: (specId = SPEC, operationId = OPERATION) =>
+      app.inject(`/api/specs/${specId}/change-requests/new/${operationId}/stage`),
     form: () => app.inject(`${ROUTE}/new`),
     create: (payload: object = body) => app.inject({ method: 'POST', url: ROUTE, payload }),
     merge: (payload: object = decision) =>
@@ -97,9 +113,9 @@ function setUp(granted: readonly string[] = DEVELOPER) {
 it.each([[['repository.view']], [['spec.push-branch']]])(
   'are not for a caller with only %j',
   async (granted) => {
-    const { source, form, create, ready } = setUp(granted);
+    const { source, form, create, ready, stage } = setUp(granted);
 
-    for (const response of [await form(), await create(), await ready()]) {
+    for (const response of [await form(), await create(), await ready(), await stage()]) {
       expect(response.statusCode).toBe(403);
     }
 
@@ -184,6 +200,8 @@ describe('creating', () => {
     { title: 'x'.repeat(257) },
     { head: 'main' },
     { bypass: true },
+    { operationId: 'one' },
+    { operationId: undefined },
   ])('refuses the request with %j', async (fields) => {
     const { source, create } = setUp();
 
@@ -213,6 +231,186 @@ describe('creating', () => {
       'BRANCH_UPDATE_UNAVAILABLE',
     ]);
     expect(host.create).not.toHaveBeenCalled();
+  });
+
+  it('says with each refusal after the push that commits were pushed', async () => {
+    const { host, source, create } = setUp();
+    const at = (head: string) => ({ value: { changes: [], fork: false, head }, readAt });
+    const theirs = 'f'.repeat(40);
+    const failure = { kind: 'unreachable', detail: '' } as const;
+    const refuseAfter = async (pushed: boolean) => {
+      // Somebody pushed: just after this push, or since the last fetch.
+      host.ofBranch.mockResolvedValueOnce(at(pushed ? HEAD : theirs));
+      host.ofBranch.mockResolvedValueOnce(at(theirs));
+      source.publish.mockResolvedValueOnce({ pushed });
+      const response = await create();
+      host.ofBranch.mockReset();
+      const { code, reason, ...body } = response.json<Record<string, unknown>>();
+
+      return { status: response.statusCode, code, reason, pushed: body.pushed };
+    };
+
+    const refusals = async (pushed: boolean) => {
+      const answers: unknown[] = [];
+      source.fetch.mockResolvedValueOnce(failure);
+      answers.push(await refuseAfter(pushed));
+      source.creatable.mockResolvedValueOnce('pull-first');
+      answers.push(await refuseAfter(pushed));
+      source.creatable.mockResolvedValueOnce('available');
+      answers.push(await refuseAfter(pushed));
+      source.creatable.mockRejectedValueOnce(
+        new BranchUpdateError('BRANCH_UPDATE_UNAVAILABLE', 'No checkout.'),
+      );
+      answers.push(await refuseAfter(pushed));
+
+      return answers;
+    };
+
+    const expected = (pushed?: true) => [
+      { status: 503, code: 'PUSH_FAILED', reason: undefined, pushed },
+      { status: 409, code: 'CHANGE_REQUEST_UNAVAILABLE', reason: 'pull-first', pushed },
+      { status: 409, code: 'CHANGE_REQUEST_STALE', reason: undefined, pushed },
+      { status: 422, code: 'BRANCH_UPDATE_UNAVAILABLE', reason: undefined, pushed },
+    ];
+    expect(await refusals(true)).toEqual(expected(true));
+    expect(await refusals(false)).toEqual(expected());
+    expect(host.create).not.toHaveBeenCalled();
+  });
+});
+
+it('goes on without its client, and no other request pushes or creates meanwhile', async () => {
+  const { app, host, source, create, stage } = setUp();
+  const push = Promise.withResolvers<{ readonly pushed: boolean }>();
+  source.publish.mockReturnValueOnce(push.promise);
+  host.create.mockResolvedValueOnce({ ok: true, value: { outcome: 'done', value: open } });
+  try {
+    await app.listen({ host: '127.0.0.1', port: 0 });
+    const { port } = app.server.address() as AddressInfo;
+    const gone = new Promise<void>((resolve) => {
+      app.server.once('connection', (socket) => socket.once('close', () => resolve()));
+    });
+    const client = new AbortController();
+    const left = fetch(`http://127.0.0.1:${String(port)}${ROUTE}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: client.signal,
+    }).catch((error: unknown) => (error as Error).name);
+    await vi.waitFor(() => {
+      expect(source.publish).toHaveBeenCalledOnce();
+    });
+    client.abort();
+    expect(await left).toBe('AbortError');
+    await gone;
+
+    // The same request again, and one of another window.
+    for (const operationId of [OPERATION, '00000000-0000-4000-8000-00000000000b']) {
+      const second = await create({ ...body, operationId });
+      expect([second.statusCode, second.json<{ code: string }>().code]).toEqual([
+        409,
+        'CHANGE_REQUEST_BUSY',
+      ]);
+    }
+
+    expect((await stage()).json()).toMatchObject({ stage: 'checking' });
+    push.resolve({ pushed: true });
+    await vi.waitFor(async () => {
+      expect((await stage()).json()).toMatchObject({ stage: 'unknown' });
+    });
+    expect(source.publish).toHaveBeenCalledOnce();
+    expect(host.create).toHaveBeenCalledOnce();
+
+    // Whoever asks after it gets the one that was created.
+    host.ofBranch.mockResolvedValue({ value: { changes: [open], fork: false }, readAt });
+    expect((await create()).json()).toMatchObject({
+      result: 'exists',
+      changeRequest: { number: 7 },
+    });
+    expect(host.create).toHaveBeenCalledOnce();
+  } finally {
+    await app.close();
+  }
+});
+
+describe('the stage of a creation', () => {
+  const OTHER = '00000000-0000-4000-8000-000000000003';
+
+  /** A creation that waits in its push, or before it, until it is let go. */
+  const start = (setup: ReturnType<typeof setUp>) => {
+    const push = Promise.withResolvers<void>();
+    const end = Promise.withResolvers<{ readonly pushed: boolean }>();
+    setup.source.publish.mockImplementationOnce(async (_publication, onPush) => {
+      await push.promise;
+      onPush?.();
+
+      return end.promise;
+    });
+    const answer = setup.create();
+
+    return { answer: answer.then((response) => response), push, end };
+  };
+
+  const isAt = (setup: ReturnType<typeof setUp>, stage: string) =>
+    vi.waitFor(async () => {
+      expect((await setup.stage()).json()).toEqual({ operationId: OPERATION, stage });
+    });
+
+  it('follows the creation and is unknown before and after it', async () => {
+    const setup = setUp();
+    const sent = Promise.withResolvers<Awaited<ReturnType<ChangeRequestHost['create']>>>();
+    setup.host.create.mockReturnValueOnce(sent.promise);
+    const before = await setup.stage();
+    expect([before.statusCode, before.headers['cache-control']]).toEqual([200, 'no-store']);
+    expect(before.json()).toEqual({ operationId: OPERATION, stage: 'unknown' });
+    expect(setup.source.host).not.toHaveBeenCalled();
+
+    const { answer, push, end } = start(setup);
+    await isAt(setup, 'checking');
+    push.resolve();
+    await isAt(setup, 'pushing');
+
+    // The same request again is refused and takes nothing away from the first one.
+    expect((await setup.create()).json()).toMatchObject({ code: 'CHANGE_REQUEST_BUSY' });
+    await isAt(setup, 'pushing');
+
+    end.resolve({ pushed: true });
+    await isAt(setup, 'creating');
+    // The host was asked by the creation and by the refused one, never for a stage.
+    expect(setup.source.host).toHaveBeenCalledTimes(2);
+    sent.resolve({ ok: false, failure: { kind: 'forbidden' } });
+    expect((await answer).json()).toMatchObject({ result: 'not-created' });
+    await isAt(setup, 'unknown');
+  });
+
+  it('is unknown after a refusal, also of a host that cannot be read', async () => {
+    const setup = setUp();
+    const { answer, push, end } = start(setup);
+    push.resolve();
+    await isAt(setup, 'pushing');
+    end.reject(new BranchUpdateError('BRANCH_UPDATE_UNAVAILABLE', 'No checkout.'));
+    expect((await answer).statusCode).toBe(422);
+    await isAt(setup, 'unknown');
+
+    setup.source.host.mockRejectedValueOnce(new Error('no repository'));
+    expect((await setup.create()).statusCode).toBe(500);
+    await isAt(setup, 'unknown');
+  });
+
+  it('is only of its Specification, for who may create in the whole checkout', async () => {
+    const setup = setUp();
+    occupants.mockResolvedValue([{ specId: SPEC }, { specId: OTHER }]);
+    const { answer, push, end } = start(setup);
+    await isAt(setup, 'checking');
+    expect((await setup.stage(OTHER)).json()).toEqual({ operationId: OPERATION, stage: 'unknown' });
+    expect((await setup.stage(FOREIGN)).statusCode).toBe(403);
+    expect((await setup.stage(SPEC, 'one')).statusCode).toBe(400);
+
+    setup.foreign.add(OTHER);
+    expect((await setup.stage()).statusCode).toBe(403);
+
+    push.resolve();
+    end.reject(new BranchUpdateError('BRANCH_UPDATE_UNAVAILABLE', 'No checkout.'));
+    await answer;
   });
 });
 

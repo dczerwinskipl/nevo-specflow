@@ -71,3 +71,15 @@ describe.each([
     expect(await push()).toEqual({ pushed: true });
   });
 });
+
+it('tells when the push for a new change request starts', async () => {
+  vi.mocked(publishChangeRequestBranch).mockImplementation((_engine, _publication, onPush) => {
+    onPush?.();
+
+    return Promise.resolve({ pushed: true });
+  });
+  const onPush = vi.fn();
+
+  await source.publish({ ...seen, base: 'main', push: 'commits' }, onPush);
+  expect(onPush).toHaveBeenCalledOnce();
+});

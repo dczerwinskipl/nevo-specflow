@@ -53,14 +53,15 @@ text that is no id 400 `SPEC_VALIDATION_ERROR`.
 
 These are for writing to the host. They are for the user: agents have no way to them.
 
-| Route                                                     | What it does                              | Operation                                      |
-| --------------------------------------------------------- | ----------------------------------------- | ---------------------------------------------- |
-| `GET /api/specs/{specId}/change-requests/new`             | Reads what the form to create starts with | `getSpecsBySpecIdChangeRequestsNew`            |
-| `POST /api/specs/{specId}/change-requests`                | [Creates one](#creating), with a push     | `postSpecsBySpecIdChangeRequests`              |
-| `POST /api/specs/{specId}/change-requests/{number}/ready` | [Ends a draft](#ready-for-review)         | `postSpecsBySpecIdChangeRequestsByNumberReady` |
-| `POST /api/specs/{specId}/change-requests/{number}/merge` | [Merges it](#merging)                     | `postSpecsBySpecIdChangeRequestsByNumberMerge` |
+| Route                                                             | What it does                                                        | Operation                                             |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------- |
+| `GET /api/specs/{specId}/change-requests/new`                     | Reads what the form to create starts with                           | `getSpecsBySpecIdChangeRequestsNew`                   |
+| `POST /api/specs/{specId}/change-requests`                        | [Creates one](#creating), with a push                               | `postSpecsBySpecIdChangeRequests`                     |
+| `GET /api/specs/{specId}/change-requests/new/{operationId}/stage` | Reads [the stage](#the-stage-of-a-creation) of a creation that runs | `getSpecsBySpecIdChangeRequestsNewByOperationIdStage` |
+| `POST /api/specs/{specId}/change-requests/{number}/ready`         | [Ends a draft](#ready-for-review)                                   | `postSpecsBySpecIdChangeRequestsByNumberReady`        |
+| `POST /api/specs/{specId}/change-requests/{number}/merge`         | [Merges it](#merging)                                               | `postSpecsBySpecIdChangeRequestsByNumberMerge`        |
 
-The first three need `spec.push-branch` and the last one `spec.merge-change-request`, each on every
+All but the last one need `spec.push-branch` and the last one `spec.merge-change-request`, each on every
 Specification of the checkout, and all need `repository.view`. `can` in the list of a Specification
 says which of the two the caller has (`push`, `merge`).
 
@@ -205,9 +206,10 @@ It answers for any pull request of the branch, also where a squash is not allowe
 somebody added there, nobody can tell whether there is new work, and it is `update-first` too. Opening
 Update branch fetches that commit.
 
-`create` is absent when a pull request is open, while the branch is rebased, when a push could not send it
-(a protected branch), when the repository is a fork, for a caller without `spec.push-branch`, and when
-the host could not be read. It is worked out from the last fetch.
+`create` is absent when any pull request of the branch is open, whatever its base is, so neither the list
+nor the form offers a new one then. It is absent too while the branch is rebased, when a push could not
+send it (a protected branch), when the repository is a fork, for a caller without `spec.push-branch`, and
+when the host could not be read. It is worked out from the last fetch.
 
 `behind` beside it counts the commits of the `integration` branch that the branch does not have, which
 is what Update branch brings. It comes from Git as of the last fetch, so it is there also when the host
@@ -241,8 +243,8 @@ request, with `feat: ` where most of the last 20 titles on the integration branc
 host would take no new pull request at the address of the remote. Both are for the user to change. They have
 nothing from Sessions, no names of people and no paths of the computer.
 
-The request to create repeats `branch`, `head` and `base`, and has the `title`, the `description` and
-`draft`. `push` is the `kind` the user saw. Without it nothing is pushed. The commit is compared with the
+The request to create repeats `branch`, `head` and `base`, and has the `title`, the `description`,
+`draft` and an `operationId`, a new UUID for each attempt. `push` is the `kind` the user saw. Without it nothing is pushed. The commit is compared with the
 one the host has just before. After a push it is compared again: the host may then still name the commit
 from before the push, and any other than these two is refused. GitHub takes no commit here, so a commit
 pushed after that is in the pull request.
@@ -250,17 +252,21 @@ pushed after that is in the pull request.
 | `result`      | Meaning                                                                                                                                                 |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `created`     | `changeRequest` has its `number`, `reference`, `title` and `url`                                                                                        |
-| `exists`      | One of the branch is open already, and none was created. `changeRequest` when it could be read                                                          |
+| `exists`      | One of the branch into `base` is open already, and none was created. `changeRequest` when it could be read                                              |
 | `not-created` | For the `reason`: `host-failure` (with `failure`), `drafts-not-supported`, `nothing-new`, `base-not-found`, `branch-not-found`, `not-open` or `refused` |
 | `unknown`     | The host was asked and did not answer, so it can exist                                                                                                  |
 
 `pushed` says whether commits were sent. They stay on the remote whatever the result is. SpecFlow
 repeats no step, and the same request can be sent again after every result: an open pull request is
-found first, and the host refuses a second one of a branch. After `branch-not-found` SpecFlow fetches, so
-the next form offers to push the branch again.
+found first, and the host refuses a second one of a branch into the same base. One into another base does
+not count here: none is offered beside it ([above](#when-a-new-one-makes-sense)), but one that was opened
+after the form was read does not stop the request. After `branch-not-found` SpecFlow fetches, so the next
+form offers to push the branch again.
 
-A refusal is a 409 unless the table says otherwise, and then no pull request was asked for. Commits
-pushed before it stay on the remote:
+A refusal is a 409 unless the table says otherwise, and then no pull request was asked for. With
+`pushed: true` in the error the push went through before it, whatever the `code` is, also `PUSH_FAILED`:
+the commits stay on the remote, and the same request does not push them again. Without it nothing was sent,
+or after `PUSH_FAILED` it is not known.
 
 | `code`                       | Meaning                                                                                                                                                                                                                                         |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -268,7 +274,27 @@ pushed before it stay on the remote:
 | `CHANGE_REQUEST_UNAVAILABLE` | None makes sense now. `reason` is a state of `create`, `fork` or why there is no host. It is `pull-first` also when new commits of the host's branch are found only now; SpecFlow has fetched them. Without it a push could not send the branch |
 | `CHANGE_REQUEST_BUSY`        | Another request creates one of the branch                                                                                                                                                                                                       |
 | `PUSH_CONFIRMATION_REQUIRED` | It needs a push that `push` does not allow                                                                                                                                                                                                      |
-| `PUSH_…`                     | The push failed, as in a push of the branch. 503 `PUSH_FAILED` also when the host has another commit and the remote cannot be fetched                                                                                                           |
+| `PUSH_…`                     | The push failed, as in a push of the branch. 503 `PUSH_FAILED` also when the host has another commit and the remote cannot be fetched, then with `pushed: true` if that was after the push                                                      |
+
+### The stage of a creation
+
+A creation can take minutes. `GET …/new/{operationId}/stage` says what it does now:
+
+```json
+{ "operationId": "7b0d…", "stage": "pushing" }
+```
+
+| `stage`    | Meaning                                                                                                                                            |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checking` | Reads the branch, here and on the host                                                                                                             |
+| `pushing`  | Fetches the remote and sends the commits. Only when commits have to be sent; when the fetch shows that the remote has them by now, nothing is sent |
+| `creating` | Looks at the host once more after a push and creates the pull request                                                                              |
+| `unknown`  | The Runtime runs no creation of the Specification with this id: it has not come yet, ended, or was restarted                                       |
+
+`unknown` is no failure, and a stage never says how a creation ended: its own answer does. The access is
+that of creating, also on every Specification of the checkout. The stage is kept in memory while the
+request runs, so reading it starts no Git process and asks no host. Read it every half second at most,
+and only while the request is in flight.
 
 ## Ready for review
 

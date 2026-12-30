@@ -69,6 +69,10 @@ describe('read endpoints never spawn Git (HTTP regression guard)', () => {
       'branch update stage',
       (specId: string) => `/api/specs/${specId}/branch-update/${randomUUID()}/stage`,
     ],
+    [
+      'stage of the creation of a pull request',
+      (specId: string) => `/api/specs/${specId}/change-requests/new/${randomUUID()}/stage`,
+    ],
     ['workflow findings', (specId: string) => `/api/specs/${specId}/workflow/findings`],
     ['workflow actions', (specId: string) => `/api/specs/${specId}/workflow/actions`],
   ])(

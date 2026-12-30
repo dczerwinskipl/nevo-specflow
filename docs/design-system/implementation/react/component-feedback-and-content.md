@@ -119,6 +119,16 @@ declared position (after a return to an earlier step the current segment moves b
   names the position ("Step 4 of 7: Break the solution down"). A visible label beside it ("Step 4 of
   7 · next: Review the breakdown", `body-sm` secondary) is `aria-hidden` so it is not read twice.
 
+## Progress of an operation
+
+`ProgressDistribution` with one part per step (`count: 1`) is the bar of a running operation: `success`
+for a finished step, `info` for the running one, `track` for those that follow, `danger` for the one
+that failed and `muted` for one that was not done. One line of `body-md` under it, 8 px below, names the
+current step with a small spinner; the bar's `aria-label` carries the same ("Step 2 of 3: Pushing to
+origin"), so the line is `aria-hidden`. An operation with one step has no bar, as it would look finished
+from the start. In SpecFlow use `OperationProgress`
+([operation progress](../../../engineering/shared/operation-progress.md)), not the bar itself.
+
 ## Accent block bleed
 
 `AccentBlock` is a card inside the page's padding by default. `bleed` makes it a **flush band**: it

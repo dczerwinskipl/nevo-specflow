@@ -36,7 +36,7 @@ describe('Update branch progress', () => {
     expect(updateStepOf('conflicts')).toBe('merging');
   });
 
-  it('names a pending step by its title only', () => {
+  it('names a step by its title', () => {
     const [, merging] = branchUpdateProgressSteps(undefined, 'main');
     expect(merging).toEqual({
       id: 'merging',

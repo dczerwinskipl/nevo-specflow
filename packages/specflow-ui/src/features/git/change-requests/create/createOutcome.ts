@@ -7,6 +7,7 @@ import {
 } from '@nevo/specflow-contracts/specs';
 import { isApiError } from '../../../../api';
 import { message, type Message } from '../../../../i18n/message';
+import type { KnownCreationStage } from '../../read-model';
 import { branchRemoteRefusal, pushNotice } from '../../remote/outcomes';
 import { hostRefusalText } from '../hostFailure';
 
@@ -19,13 +20,16 @@ export interface CreateNote {
   /** What Git printed. */
   readonly printed?: string | undefined;
   readonly signIn?: ReturnType<typeof hostRefusalText>['signIn'];
+  /** The step it stopped at, where the request had more than one. */
+  readonly failedAt?: KnownCreationStage | undefined;
   /** It is about the form, which has changed: it says nothing where there is none any more. */
   readonly ofForm?: boolean;
 }
 
 /** What came of a request to create one. `created` is not here: the new one stands in the list. */
 export type CreateOutcome =
-  | { readonly kind: 'note'; readonly note: CreateNote; readonly retry: boolean }
+  /** `pushed`: the push is done, only the rest is left. */
+  | { readonly kind: 'note'; readonly note: CreateNote; readonly pushed?: boolean }
   | {
       readonly kind: 'exists';
       readonly pushed: boolean;
@@ -67,7 +71,14 @@ function refusalOf(
 
 export function outcomeOfAnswer(
   answer: Exclude<CreateChangeRequestResult, { result: 'created' }>,
-  sent: { readonly branch: string; readonly base: string },
+  sent: {
+    readonly branch: string;
+    readonly base: string;
+    /** The push the request allowed. */
+    readonly push?: string | undefined;
+    /** What the Runtime last said it does. */
+    readonly stage: KnownCreationStage | undefined;
+  },
   provider: HostingProvider,
   now: number,
   locale: string,
@@ -83,11 +94,13 @@ export function outcomeOfAnswer(
 
       return {
         kind: 'note',
-        retry: true,
+        pushed,
         note: {
           title: notCreated(provider),
           details: [...(pushed ? [PUSHED] : []), text],
           ...(signIn ? { signIn } : {}),
+          // Where it stopped is said only when the answer or the Runtime told it.
+          ...(sent.push ? { failedAt: pushed ? 'creating' : sent.stage } : {}),
         },
       };
     }
@@ -107,25 +120,53 @@ export function outcomeOfError(
   provider: HostingProvider,
   remote: string,
   now: number,
+  /** Of a request with a push before it: what the Runtime last said it does. */
+  sent: { readonly stage: KnownCreationStage | undefined } | undefined,
 ): CreateOutcome {
-  const note = (
-    title: Message,
+  const body = branchRemoteRefusal(error);
+  const code = body?.code;
+  // Whatever stopped it then, the push did not fail, and only the rest is left.
+  const pushed = body?.pushed === true;
+  const done = pushed ? [PUSHED] : [];
+  const afterPush = pushed ? { failedAt: 'creating' as const } : {};
+  // Also when the stage says so alone: the bar does not go back.
+  const isPushing = sent !== undefined && !pushed && sent.stage !== 'creating';
+  const note = (title: Message, details: CreateNote['details']): CreateOutcome => ({
+    kind: 'note',
+    pushed,
+    note: { title, details: [...done, ...details], ...afterPush },
+  });
+  const notPushed = (
     details: CreateNote['details'],
     printed?: string,
+    isCertain = true,
   ): CreateOutcome => ({
     kind: 'note',
-    retry: true,
-    note: { title, details, ...(printed === undefined ? {} : { printed }) },
+    pushed,
+    note: {
+      title:
+        isPushing && isCertain
+          ? message('git.changeRequests.create.notPushed')
+          : notCreated(provider),
+      details: [...done, ...details],
+      ...(printed === undefined ? {} : { printed }),
+      ...(sent && !pushed
+        ? { failedAt: isPushing && isCertain ? 'pushing' : sent.stage }
+        : afterPush),
+    },
   });
   // The form was read again: what it shows now is what is asked for.
   const checkForm = (title: Message): CreateOutcome => ({
     kind: 'note',
-    retry: false,
-    note: { title, details: [message('git.changeRequests.create.checkForm')], ofForm: true },
+    pushed,
+    note: {
+      title,
+      details: [...done, message('git.changeRequests.create.checkForm')],
+      ofForm: true,
+      ...afterPush,
+    },
   });
 
-  const body = branchRemoteRefusal(error);
-  const code = body?.code;
   switch (code) {
     case 'CHANGE_REQUEST_BUSY':
       return { kind: 'busy', at: now };
@@ -137,18 +178,19 @@ export function outcomeOfError(
       return note(notCreated(provider), [unavailableText(reasonIn(body), provider, remote)]);
   }
 
-  // The push failed, or the fetch before it: the answer does not say which.
   if (body?.code === 'PUSH_FAILED') {
     const printed = body.failure?.detail ?? body.detail;
+    // A push whose connection broke may have arrived, and before the push only a fetch can fail.
+    const isCertain = sent?.stage === 'pushing' && body.failure?.kind === 'auth';
 
-    return note(
-      notCreated(provider),
+    return notPushed(
       [
         message(`git.changeRequests.create.push.failed.${body.failure?.kind ?? 'other'}`, {
           remote,
         }),
       ],
       printed,
+      isCertain,
     );
   }
 
@@ -156,19 +198,19 @@ export function outcomeOfError(
     const said = pushNotice(error, remote);
     const own = PUSH_REFUSALS[code as keyof typeof PUSH_REFUSALS];
 
-    return note(
-      notCreated(provider),
+    return notPushed(
       [said?.text ?? message(`git.changeRequests.create.push.${own}`, { remote })],
       said?.detail,
     );
   }
 
-  if (!isApiError(error) || error.outcome === 'unknown') {
+  // After a push nothing was asked of the host, whatever the error is called.
+  if (!pushed && (!isApiError(error) || error.outcome === 'unknown')) {
     return { kind: 'unknown', pushed: false, silent: 'specflow', at: now };
   }
 
   return note(notCreated(provider), [
-    error.kind === 'forbidden'
+    isApiError(error) && error.kind === 'forbidden'
       ? message('git.remote.pushForbidden')
       : message('git.changeRequests.create.notSent'),
   ]);

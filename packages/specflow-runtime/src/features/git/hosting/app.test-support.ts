@@ -17,10 +17,17 @@ interface Check {
   readonly scope: Readonly<Record<string, string>>;
 }
 
-/** The Git routes for a caller who holds `granted`, each repository capability only at the project. */
-export function gitAppFor(granted: readonly string[], options: GitFeatureOptions) {
+/**
+ * The Git routes for a caller who holds `granted`, each repository capability only at the project, and
+ * nothing on the Specifications of `foreign`.
+ */
+export function gitAppFor(
+  granted: readonly string[],
+  options: GitFeatureOptions,
+  foreign: ReadonlySet<string> = new Set([FOREIGN]),
+) {
   const holds = ({ capability, scope }: Check) =>
-    scope.specId !== FOREIGN &&
+    !foreign.has(scope.specId ?? '') &&
     granted.includes(capability) &&
     (!capability.startsWith('repository.') ||
       JSON.stringify(scope) === JSON.stringify({ projectId: PROJECT }));

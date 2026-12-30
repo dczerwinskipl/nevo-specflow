@@ -457,8 +457,14 @@
         "pending": "waiting",
         "running": "in progress",
         "done": "done",
+        "failed": "failed",
         "notDone": "not done"
-      }
+      },
+      "at": "Step {{step}} of {{count}}: {{title}}",
+      "finished": "Done",
+      "allDone": "Done, {{count}} of {{count}}",
+      "show": "Show",
+      "hide": "Hide"
     },
     "panel": {
       "title": "Background operations",
@@ -1043,7 +1049,8 @@
           "done": "Agent started",
           "titleNamed": "Starting the agent on {{step}}",
           "pending": "After the specification is ready",
-          "notStarted": "The agent did not start {{step}}"
+          "notStarted": "The agent did not start {{step}}",
+          "notStartedShort": "The agent did not start"
         }
       },
       "neutral": {
@@ -2940,8 +2947,8 @@
       "submittingContinue": "Continuing session…",
       "progress": {
         "label": "What the start is doing",
-        "checking": "Checking the agent and the checkout",
-        "recording": "Saving the workflow state and recording the attempt",
+        "checking": "Checking agent and checkout",
+        "recording": "Recording the attempt",
         "opening-session": "Opening a new session",
         "preparing-session": "Preparing the existing session",
         "starting-agent": "Starting the agent"
@@ -5496,12 +5503,18 @@
           "pull-request": "Create pull request",
           "merge-request": "Create merge request"
         },
-        "into": "Into {{base}}",
+        "fromInto": "{{branch}} → {{base}}",
         "title": "Title",
         "titleMissing": "Enter a title.",
         "description": "Description",
-        "edit": "Edit",
+        "editDescription": "Edit the description",
+        "noDescription": "No description",
         "draft": "Create as draft",
+        "willBeDraft": "It will be a draft",
+        "withoutDraft": {
+          "pull-request": "Create PR without draft",
+          "merge-request": "Create MR without draft"
+        },
         "sends": {
           "new-branch_one": "The push sends a new branch, {{count}} commit",
           "new-branch_few": "The push sends a new branch, {{count}} commits",
@@ -5513,26 +5526,56 @@
           "commits_other": "The push sends {{count}} commits"
         },
         "uncommitted": {
-          "pull-request_one": "{{count}} uncommitted file will not be in the pull request",
-          "pull-request_few": "{{count}} uncommitted files will not be in the pull request",
-          "pull-request_many": "{{count}} uncommitted files will not be in the pull request",
-          "pull-request_other": "{{count}} uncommitted files will not be in the pull request",
-          "merge-request_one": "{{count}} uncommitted file will not be in the merge request",
-          "merge-request_few": "{{count}} uncommitted files will not be in the merge request",
-          "merge-request_many": "{{count}} uncommitted files will not be in the merge request",
-          "merge-request_other": "{{count}} uncommitted files will not be in the merge request"
+          "pull-request_one": "Not in the PR: {{count}} uncommitted file",
+          "pull-request_few": "Not in the PR: {{count}} uncommitted files",
+          "pull-request_many": "Not in the PR: {{count}} uncommitted files",
+          "pull-request_other": "Not in the PR: {{count}} uncommitted files",
+          "merge-request_one": "Not in the MR: {{count}} uncommitted file",
+          "merge-request_few": "Not in the MR: {{count}} uncommitted files",
+          "merge-request_many": "Not in the MR: {{count}} uncommitted files",
+          "merge-request_other": "Not in the MR: {{count}} uncommitted files"
         },
         "uncommittedMany": {
-          "pull-request": "Uncommitted files will not be in the pull request",
-          "merge-request": "Uncommitted files will not be in the merge request"
+          "pull-request": "Not in the PR: uncommitted files",
+          "merge-request": "Not in the MR: uncommitted files"
         },
-        "create": "Create",
-        "pushAndCreate": "Push and create",
-        "creating": "Creating…",
+        "create": {
+          "pull-request": "Create PR",
+          "merge-request": "Create MR"
+        },
+        "pushAndCreate": {
+          "pull-request": "Push and create PR",
+          "merge-request": "Push and create MR"
+        },
+        "creating": {
+          "pull-request": "Creating PR…",
+          "merge-request": "Creating MR…"
+        },
+        "pushingAndCreating": {
+          "pull-request": "Pushing and creating PR…",
+          "merge-request": "Pushing and creating MR…"
+        },
+        "progress": {
+          "label": {
+            "pull-request": "Pull request creation progress",
+            "merge-request": "Merge request creation progress"
+          },
+          "checking": "Checking the branch",
+          "pushing": "Pushing to {{remote}}",
+          "creating": {
+            "pull-request": "Creating the pull request",
+            "merge-request": "Creating the merge request"
+          }
+        },
         "pushed": "The push succeeded.",
+        "notPushed": "The push failed",
         "notCreated": {
           "pull-request": "Pull request not created",
           "merge-request": "Merge request not created"
+        },
+        "created": {
+          "pull-request": "Pull request created",
+          "merge-request": "Merge request created"
         },
         "notFound": {
           "pull-request": "There is no pull request yet",
@@ -5542,6 +5585,11 @@
           "pull-request": "The pull request already exists",
           "merge-request": "The merge request already exists"
         },
+        "otherOpen": {
+          "pull-request": "This branch already has an open pull request",
+          "merge-request": "This branch already has an open merge request"
+        },
+        "otherInto": "{{reference}} goes into {{base}}.",
         "open": "Open {{reference}}",
         "unknown": {
           "pull-request": "It is not known whether the pull request was created",
@@ -5842,19 +5890,13 @@
       "progress": {
         "label": "Branch update progress",
         "checking": {
-          "title": "Checking the branch",
-          "running": "Comparing the branch with {{integration}} again",
-          "done": "Nothing changed since the preview"
+          "title": "Checking the branch"
         },
         "merging": {
-          "title": "Merging {{integration}}",
-          "running": "Git is merging {{integration}} into the branch",
-          "done": "Merged without conflicts"
+          "title": "Merging {{integration}}"
         },
         "committing": {
-          "title": "Committing the merge",
-          "running": "Creating the merge commit",
-          "done": "Merge commit created"
+          "title": "Committing the merge"
         }
       },
       "blocker": {
@@ -6972,11 +7014,12 @@
       "successorBlocked": "The next agent cannot start now (the reason is below). You can still end attempt {{attempt}} now: no agent starts, and the step waits, ready to continue.",
       "progressLabel": "Switching agent",
       "progress": {
-        "securing": "Ending attempt {{attempt}} and committing its work in progress",
+        "securing": "Committing the work of attempt {{attempt}}",
         "securingNone": "Ending attempt {{attempt}}",
         "starting": "Starting {{agent}} in a new session",
-        "securingDiscard": "Ending attempt {{attempt}} and discarding its work",
-        "securingSetAside": "Ending attempt {{attempt}} and stashing its work"
+        "startingShort": "Starting {{agent}}",
+        "securingDiscard": "Discarding the work of attempt {{attempt}}",
+        "securingSetAside": "Stashing the work of attempt {{attempt}}"
       },
       "cancelLocked": "Cancel waits while attempt {{attempt}} ends: its work is committed to the end. If the next agent then does not start, the work stays committed and the step waits, ready to continue.",
       "workChangedTitle": "Some files of attempt {{attempt}} cannot be committed as its work.",

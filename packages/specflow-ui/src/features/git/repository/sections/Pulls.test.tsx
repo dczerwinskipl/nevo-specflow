@@ -22,7 +22,7 @@ const rows = async () => {
 };
 
 const fact = (name: 'state' | 'left-out') =>
-  section()!.querySelector(`[data-pull-fact="${name}"]`)?.textContent;
+  section()!.querySelector(`[data-pull-fact="${name}"]`)?.textContent.replaceAll('\u00a0', ' ');
 
 describe('pull requests of the Repository page', () => {
   it('lists the open one first, and leads to its checks', async () => {
@@ -32,7 +32,7 @@ describe('pull requests of the Repository page', () => {
     expect(await rows()).toEqual([
       '#82 feat(booking): reservation form with an availability check',
       '#80 feat(booking): calendar with a day and a week viewMerged yesterday',
-      expect.stringMatching(/^#79 .*Merged Jan 22$/),
+      expect.stringMatching(/^#79 .*Merged January 22$/),
     ]);
     expect(screen.getByRole('heading', { name: 'Pull requests' })).toBeTruthy();
     expect(fact('state')).toBe('CI running');
@@ -56,7 +56,7 @@ describe('pull requests of the Repository page', () => {
   });
 
   it.each([
-    ['closed', /Closed today$/],
+    ['closed', /Closed today at .*, not merged$/],
     ['other-base', /Merged into release\/1\.4$/],
   ] as const)('says how an earlier one ended: %s', async (scenario, text) => {
     show({ scenario });

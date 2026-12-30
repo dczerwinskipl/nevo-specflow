@@ -409,7 +409,7 @@ export function shownFor(
         kind: 'range',
         direction: state?.whole ? 'branch' : 'against',
         headRef,
-        integration: model.targetRef ?? target,
+        integration: target,
       } as const;
       if (!files || head === undefined) {
         return state === undefined ? { kind: 'nothing' } : gone('changes');
@@ -485,6 +485,6 @@ function conflict(
     ? gone('conflict')
     : changes(
         { kind: 'conflict', specId, head, tip, paths },
-        { kind: 'conflict', target: model.targetRef ?? model.target ?? '', state: 'markers' },
+        { kind: 'conflict', target: model.target ?? '', state: 'markers' },
       );
 }

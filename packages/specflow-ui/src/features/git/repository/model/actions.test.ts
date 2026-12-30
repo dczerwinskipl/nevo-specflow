@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BranchUpdateBlocker } from '@nevo/specflow-contracts/specs';
 import { createSpecFlowI18n } from '../../../../i18n';
-import { translateMessage } from '../../../../i18n/message';
+import { translateMessage, type Message } from '../../../../i18n/message';
 import {
   HEAD,
   PAGE_BRANCH,
@@ -19,6 +19,7 @@ import { pageActions, type ActionId, type PageProgress, type Upstream } from './
 import { modelOf, type RepositoryReads } from './model';
 
 const pl = createSpecFlowI18n('pl');
+const say = (text: Message) => translateMessage(pl.t, text, 'pl').replaceAll('\u00a0', ' ');
 
 /** A merge with the branch of the same name on the remote. */
 const upstreamOf = (blockers: BranchUpdateBlocker[] = [], mergedUnknown = false) =>
@@ -46,13 +47,11 @@ function decided(
   const { cause, states } = actionsOf(overrides, progress, upstream);
 
   return {
-    cause: cause && translateMessage(pl.t, cause.text, 'pl'),
+    cause: cause && say(cause.text),
     ...Object.fromEntries(
       Object.entries(states).map(([id, state]) => [
         id,
-        state.kind === 'held' && state.reason
-          ? translateMessage(pl.t, state.reason, 'pl')
-          : state.kind,
+        state.kind === 'held' && state.reason ? say(state.reason) : state.kind,
       ]),
     ),
   } as { cause: string | undefined } & Partial<Record<ActionId, string>>;

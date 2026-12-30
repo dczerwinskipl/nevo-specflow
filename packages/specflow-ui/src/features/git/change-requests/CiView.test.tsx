@@ -168,7 +168,7 @@ describe('CI/CD page', () => {
     ['pull-first', 'The branch on origin has new commitsOpen repository'],
     ['next-available', 'The branch has new changesCreate pull request'],
   ])('says what is next after a merge: %s', async (scenario, text) => {
-    await open({ scenario }, 'Merged today');
+    await open({ scenario }, /^Merged today at /);
     await waitFor(() =>
       expect(document.querySelector('[data-next-after-merge]')?.textContent).toBe(text),
     );
@@ -285,7 +285,7 @@ describe('CI/CD page', () => {
     expect(screen.getByText('Checking whether #82 is merged…')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Merge' })).toBeNull();
     answer.resolve(undefined);
-    expect(await screen.findByText('Merged today')).toBeTruthy();
+    expect(await screen.findByText(/^Merged today at /)).toBeTruthy();
     expect(screen.queryByText(/^Checking/)).toBeNull();
   });
 

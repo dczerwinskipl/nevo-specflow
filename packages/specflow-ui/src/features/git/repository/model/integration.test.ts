@@ -16,7 +16,8 @@ import { branchState, laterChanges } from './integration';
 import { modelOf, type RepositoryReads } from './model';
 
 const pl = createSpecFlowI18n('pl');
-const say = (text: Message | undefined) => text && translateMessage(pl.t, text, 'pl');
+const say = (text: Message | undefined) =>
+  text && translateMessage(pl.t, text, 'pl').replaceAll('\u00a0', ' ');
 const merged = pullOf({ state: 'merged', headline: undefined });
 
 function stateOf(
@@ -53,7 +54,7 @@ describe('the branch against the integration branch', () => {
 
     expect(stateOf({}, local)).toMatchObject({
       history: '7 commitów w historii brancha',
-      changes: 'Niezintegrowane zmiany: 2 pliki',
+      changes: '2 pliki ze zmianami, których nie ma w main',
     });
   });
 
@@ -67,7 +68,7 @@ describe('the branch against the integration branch', () => {
     );
 
     expect(state).toMatchObject({
-      history: '149 commitów, 149 z nich weszło przez #80',
+      history: '149 commitów, wszystkie weszły przez #80',
       said: 'Wszystkie zmiany są w main',
       changes: undefined,
     });
@@ -82,9 +83,9 @@ describe('the branch against the integration branch', () => {
 
     expect(state).toMatchObject({
       history: '149 commitów, 148 z nich weszło przez #80',
-      changes: 'Niezintegrowane zmiany: 3 pliki',
+      changes: '3 pliki ze zmianami, których nie ma w main',
     });
-    expect(JSON.stringify(state)).not.toMatch(/których nie ma|w tych commitach/u);
+    expect(JSON.stringify(state)).not.toMatch(/w tych commitach/u);
   });
 
   it('shows work taken back after the merge apart, from its own base', () => {
@@ -146,6 +147,15 @@ describe('the branch against the integration branch', () => {
       takenBack: undefined,
       whole: BASE,
     });
+  });
+
+  it('names what is missing: GitHub, or a remote at all', () => {
+    const unread = { integration: { state: 'unknown', reason: 'host-unread' } } as const;
+    const said = (reason: 'unknown-host' | 'no-remote') =>
+      stateOf(unread, { requests: { status: 'unavailable', reason } })?.said;
+
+    expect(said('unknown-host')).toBe('Bez GitHuba nie wiadomo, co jest już w main.');
+    expect(said('no-remote')).toBe('Nie wiadomo, które zmiany są już w main.');
   });
 
   it('says the same when the comparison could not be read, and nothing until it is', () => {

@@ -429,7 +429,7 @@ export function BranchUpdatePreviewDialog({
       title={t('git.branchUpdate.willConflict', { count: known })}
       data-branch-update-will-conflict=""
     >
-      {t('git.branchUpdate.willStop')}
+      {t('git.branchUpdate.willStop', { count: known })}
     </InlineNote>
   ) : undefined;
   const shared = consequences.filter(({ kind }) => kind === 'shared-checkout');

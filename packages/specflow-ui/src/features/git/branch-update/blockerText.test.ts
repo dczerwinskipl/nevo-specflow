@@ -19,7 +19,8 @@ const say = (one: BranchUpdateBlocker, mergedUnknown = false) =>
     ...(mergedUnknown ? { mergedUnknown: true } : {}),
   })
     ?.map((one) => translateMessage(t, one))
-    .join(' ');
+    .join(' ')
+    .replaceAll('\u00a0', ' ');
 
 describe('what holds an update', () => {
   // The checkout's own state names the Git operation.

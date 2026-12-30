@@ -14,7 +14,8 @@ export interface BranchFiles {
  * commits outside the history of the integration branch, and which files it does not have by content.
  */
 export interface BranchState {
-  readonly history: Message;
+  /** Absent when the integration branch has every commit. */
+  readonly history?: Message | undefined;
   /** All of it is there, or nothing is known about it: a sentence, not a row. */
   readonly said?: { readonly kind: 'integrated' | 'unknown'; readonly text: Message } | undefined;
   /** The row with the files a merge would still bring. */
@@ -28,7 +29,6 @@ export interface BranchState {
   readonly whole?: { readonly base: string; readonly paths?: undefined } | undefined;
 }
 
-const filesOf = (count: number) => message('git.page.files', { count });
 const commitsOf = (count: number) => message('git.page.commits', { count });
 
 function historyOf(
@@ -36,8 +36,20 @@ function historyOf(
   { merged }: Pick<BranchComparison['commits'], 'merged'>,
   target: string,
   isPlain: boolean,
-): Message {
+): Message | undefined {
+  if (total === 0) {
+    return undefined;
+  }
+
   const brought = merged.reduce((sum, { count }) => sum + count, 0);
+  if (brought > 0 && brought >= total) {
+    return message('git.page.branch.historyAllMerged', {
+      commits: commitsOf(total),
+      count: total,
+      references: merged.map(({ reference }) => reference),
+    });
+  }
+
   if (brought > 0) {
     return message('git.page.branch.historyMerged', {
       commits: commitsOf(total),
@@ -70,7 +82,7 @@ export function branchState(
 
     return {
       history,
-      said: { kind: 'unknown', text: unknownText(target, 'failed') },
+      said: { kind: 'unknown', text: unknownText(model, 'failed') },
       ...(mergeBase ? { whole: { base: mergeBase } } : {}),
     };
   }
@@ -100,7 +112,7 @@ export function branchState(
     case 'unknown':
       return {
         history,
-        said: { kind: 'unknown', text: unknownText(target, integration.reason) },
+        said: { kind: 'unknown', text: unknownText(model, integration.reason) },
         ...(mergeBase ? { whole: { base: mergeBase } } : {}),
       };
     case 'changes': {
@@ -119,7 +131,7 @@ export function branchState(
                 total,
                 label: isPlain
                   ? message('git.page.branch.changedFiles', { count: total })
-                  : message('git.page.branch.notIntegrated', { files: filesOf(total) }),
+                  : message('git.page.branch.notIntegrated', { count: total, target }),
               },
             }
           : {}),
@@ -150,11 +162,18 @@ export function branchState(
 
 type UnknownReason = Extract<BranchComparison['integration'], { state: 'unknown' }>['reason'];
 
-const unknownText = (target: string, reason: UnknownReason) =>
-  message('git.page.branch.unknown', {
-    target,
-    reason: message(`git.page.branch.unknownReason.${reason}`, { target }),
-  });
+function unknownText({ target = '', pullHost }: RepositoryModel, reason: UnknownReason): Message {
+  if (reason === 'host-unread' && pullHost === 'none') {
+    return message('git.page.branch.unknownAlone', { target });
+  }
+
+  return reason === 'host-unread' && pullHost === 'other'
+    ? message('git.page.branch.unknownWithoutHost', { target })
+    : message('git.page.branch.unknown', {
+        target,
+        reason: message(`git.page.branch.unknownReason.${reason}`, { target }),
+      });
+}
 
 /** Merged work that the integration branch changed later: a fact for the details, never a warning. */
 export const laterChanges = ({ comparison, target }: RepositoryModel): readonly Message[] =>

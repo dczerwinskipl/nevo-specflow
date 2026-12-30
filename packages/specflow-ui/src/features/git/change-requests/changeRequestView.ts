@@ -62,16 +62,17 @@ export function moment(iso: string, now: number, locale: string): string {
   ).format(at);
 }
 
+/** "today at 22:10", "yesterday", "December 11": how long ago one ended. */
 function dayOf(iso: string, now: number, locale: string): Message | string {
   const at = new Date(iso);
   const yesterday = new Date(now);
   yesterday.setDate(yesterday.getDate() - 1);
 
   return sameDay(at, new Date(now))
-    ? message('git.changeRequests.day.today')
+    ? message('git.changeRequests.day.today', { time: moment(iso, now, locale) })
     : sameDay(at, yesterday)
       ? message('git.changeRequests.day.yesterday')
-      : new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(at);
+      : new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric' }).format(at);
 }
 
 /** How one that is not open ended; a merge into another branch than the Specification's names it. */
@@ -84,7 +85,9 @@ export function endedText(
   const day = endedAt === undefined ? '' : dayOf(endedAt, now, locale);
 
   return state === 'closed'
-    ? message('git.changeRequests.closed', { day })
+    ? endedAt === undefined
+      ? message('git.changeRequests.closedUndated')
+      : message('git.changeRequests.closed', { day })
     : integration !== undefined && base !== integration
       ? message('git.changeRequests.mergedInto', { branch: base })
       : message('git.changeRequests.merged', { day });

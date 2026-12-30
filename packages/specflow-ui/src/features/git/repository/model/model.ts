@@ -104,6 +104,8 @@ export interface RepositoryModel {
   /** Whether somebody could say what of the branch was merged; without it `pulls` is empty. */
   readonly arePullsKnown: boolean;
   readonly arePullsRead: boolean;
+  /** Where SpecFlow asks for no pull requests: `none`, there is no remote; `other`, not GitHub. */
+  readonly pullHost: 'none' | 'other' | undefined;
 }
 
 /** An update that stopped on conflicts. */
@@ -234,6 +236,14 @@ export function modelOf(reads: RepositoryReads): RepositoryModel {
     pulls: requests?.status === 'available' ? requests.changeRequests : [],
     arePullsKnown: requests?.status === 'available',
     arePullsRead: reads.arePullsRead,
+    pullHost:
+      requests?.status !== 'unavailable'
+        ? undefined
+        : requests.reason === 'no-remote'
+          ? 'none'
+          : requests.reason === 'unknown-host' || requests.reason === 'unsupported'
+            ? 'other'
+            : undefined,
   };
 }
 

@@ -37,12 +37,15 @@ export function Branch({
           <Skeleton className="h-4 w-48" />
         </div>
       ) : (
-        <div>
-          <LabelRow
-            icon={productIcons.commit}
-            label={say(state.history)}
-            {...entryOf(navigation, { show: 'history' })}
-          />
+        // The rows are as high as a finger; the text of the first stands near its heading.
+        <div className="pointer-coarse:-mt-2">
+          {state.history ? (
+            <LabelRow
+              icon={productIcons.commit}
+              label={say(state.history)}
+              {...entryOf(navigation, { show: 'history' })}
+            />
+          ) : null}
           {state.changes ? (
             <LabelRow
               icon={productIcons.changes}

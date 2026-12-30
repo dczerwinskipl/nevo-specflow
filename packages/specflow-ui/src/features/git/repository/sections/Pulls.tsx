@@ -121,7 +121,7 @@ function Facts({
       {state ? <StateFact state={state} pull={pull} /> : null}
       {isBlocked ? left : null}
       {/* A link that leaves the page, so with a chevron and blue. */}
-      <div className="ml-5.5 flex min-h-5 items-center text-body-sm pointer-coarse:min-h-11 pointer-coarse:text-body-md">
+      <div className="ml-5.5 flex min-h-5 items-center text-body-sm pointer-coarse:-mt-3 pointer-coarse:-mb-2 pointer-coarse:min-h-11 pointer-coarse:text-body-md">
         <TextAction chevron="navigate" onClick={onOpenCi}>
           {t('git.page.action.ci')}
         </TextAction>

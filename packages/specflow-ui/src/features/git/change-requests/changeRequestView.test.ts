@@ -1,7 +1,7 @@
 import type { HostingFailure } from '@nevo/specflow-contracts/specs';
 import { describe, expect, it } from 'vitest';
 import { changeRequest, github } from './changeRequests.stories-support';
-import { duration, endedText } from './changeRequestView';
+import { duration, endedText, moment } from './changeRequestView';
 import { placeOf } from './failureNote';
 import { hostFailureNotice } from './hostFailure';
 
@@ -19,14 +19,19 @@ describe('how a pull request ended', () => {
     endedText(changeRequest(1, 'One', overrides), integration, now, 'en');
 
   it('names the day, and another branch than the Specification merges into', () => {
-    expect(ended({ state: 'merged', endedAt: at(22) }).values).toEqual({ day: 'Dec 22' });
+    expect(ended({ state: 'merged', endedAt: at(22) }).values).toEqual({ day: 'December 22' });
     expect(ended({ state: 'merged', endedAt: at(26) }).values?.day).toMatchObject({
       key: 'git.changeRequests.day.yesterday',
     });
     expect(ended({ state: 'closed', base: 'other', endedAt: at(27) })).toMatchObject({
       key: 'git.changeRequests.closed',
-      values: { day: { key: 'git.changeRequests.day.today' } },
+      values: {
+        day: { key: 'git.changeRequests.day.today', values: { time: moment(at(27), now, 'en') } },
+      },
     });
+    expect(ended({ state: 'closed', endedAt: undefined }).key).toBe(
+      'git.changeRequests.closedUndated',
+    );
     expect(ended({ state: 'merged', base: 'release/1.4', endedAt: at(27) })).toMatchObject({
       key: 'git.changeRequests.mergedInto',
       values: { branch: 'release/1.4' },

@@ -69,18 +69,19 @@ export function Details({
   const { t } = useTranslation();
   const say = useMessage();
   const target = model.target ?? checkout?.integrationBranch?.branch;
+  const { targetRef } = model;
   const own = checkout?.createdBranch;
   const { name = '', host } = remote?.state.remote ?? {};
   const later = laterChanges(model);
 
   return (
     <div className="border-t border-divider-section pt-3 pb-4" data-repository-details="">
-      <Collapsible className="-ml-2">
+      <Collapsible className="-ml-2.5">
         <Collapsible.Trigger className="text-body-sm pointer-coarse:min-h-11 pointer-coarse:text-body-md">
           {t('git.page.details.title')}
         </Collapsible.Trigger>
         <Collapsible.Content>
-          <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 py-2 pl-2 text-body-sm pointer-coarse:text-body-md">
+          <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 py-2 text-body-sm pointer-coarse:text-body-md">
             {repositoryName ? (
               <Fact label={t('git.page.details.repository')}>{repositoryName}</Fact>
             ) : null}
@@ -99,6 +100,13 @@ export function Details({
             <Fact label={t('git.page.details.target')}>
               {target ?? t('git.page.details.targetNotSet')}
             </Fact>
+            {targetRef ? (
+              <Fact label={t('git.page.details.compared')}>
+                {targetRef === target
+                  ? t('git.page.details.comparedLocal', { branch: target })
+                  : targetRef}
+              </Fact>
+            ) : null}
             {/* Named only where it is not the branch the checkout is on. */}
             {own !== undefined && own !== model.branch ? (
               <Fact label={t('git.page.details.specificationBranch')}>{own}</Fact>
@@ -106,19 +114,19 @@ export function Details({
             {remote?.local ? <Local local={remote.local} remote={name} /> : null}
           </dl>
           {remote?.local?.notice ? (
-            <div className="pb-2 pl-2">
+            <div className="pb-2">
               <GitNotice {...remote.local.notice} />
             </div>
           ) : null}
           {later.length > 0 ? (
-            <ul className="m-0 grid list-none gap-1 p-0 pb-2 pl-2 text-body-sm text-content-secondary pointer-coarse:text-body-md">
+            <ul className="m-0 grid list-none gap-1 p-0 pb-2 text-body-sm text-content-secondary pointer-coarse:text-body-md">
               {later.map((line, index) => (
                 <li key={index}>{say(line)}</li>
               ))}
             </ul>
           ) : null}
           {update.onStartPoint ? (
-            <div className="grid gap-0.5 pb-1 pl-2 text-body-sm pointer-coarse:text-body-md">
+            <div className="grid gap-0.5 pb-1 text-body-sm pointer-coarse:text-body-md">
               <span className="flex min-h-5 items-center pointer-coarse:min-h-11">
                 <TextAction onClick={update.onStartPoint}>
                   {t('git.page.details.startPoint')}

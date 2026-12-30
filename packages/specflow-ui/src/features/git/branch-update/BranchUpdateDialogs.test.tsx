@@ -69,7 +69,7 @@ describe('one status with an icon in Update branch', () => {
       ] as unknown as BranchUpdatePreview['consequences'],
     });
     const dialog = screen.getByRole('dialog');
-    const at = (text: RegExp) => dialog.textContent.search(text);
+    const at = (text: RegExp) => dialog.textContent.replaceAll('\u00a0', ' ').search(text);
     expect(at(/Updates Project Home/)).toBeLessThan(at(/5 new commits in main/));
     expect(at(/5 new commits in main/)).toBeLessThan(at(/Also updates 1 other specification/));
 
@@ -92,6 +92,9 @@ describe('one status with an icon in Update branch', () => {
     expect(statusIcons({ consequences: [] }, false, 2)).toHaveLength(1);
     expect(screen.getByText('Conflict in 2 files')).toBeTruthy();
     expect(screen.getByText(/The merge stops at these files/)).toBeTruthy();
+    cleanup();
+    statusIcons({ consequences: [] }, false, 1);
+    expect(screen.getByText(/The merge stops at this file/)).toBeTruthy();
     expect(screen.queryByText(/no conflicts/)).toBeNull();
     expect(screen.queryByText(/If the merge stops on a conflict/)).toBeNull();
   });
@@ -154,8 +157,8 @@ describe('one status with an icon in Update branch', () => {
 
       const list = screen.queryByRole('region', { name: 'Changes from #82' });
       expect(list !== null).toBe(total !== undefined);
-      expect(screen.queryByText(/^\d+ files$/)?.textContent).toBe(total);
-      expect(list?.textContent.includes('260 files')).not.toBe(true);
+      expect(screen.queryByText(/^\d+ files$/)?.textContent.replaceAll('\u00a0', ' ')).toBe(total);
+      expect(list?.textContent.includes('260\u00a0files')).not.toBe(true);
     },
   );
 

@@ -31,7 +31,8 @@ function factsOf(
     locale: 'pl',
     ...context,
   });
-  const say = (text: Parameters<typeof translateMessage>[1]) => translateMessage(pl.t, text, 'pl');
+  const say = (text: Parameters<typeof translateMessage>[1]) =>
+    translateMessage(pl.t, text, 'pl').replaceAll('\u00a0', ' ');
 
   return {
     isBlocked: facts.isBlocked,

@@ -8257,7 +8257,7 @@
       "agentAttentionDescription": "Pytania, uprawnienia i decyzje",
       "automationAttention": "Automatyzacja wymaga interwencji",
       "automationAttentionDescription": "Problemy uniemożliwiające dalszą pracę",
-      "manualStepFinished": "Krok ręczny się zakończył",
+      "manualStepFinished": "Ręcznie uruchomiony krok się zakończył",
       "manualStepFinishedDescription": "Wynik agenta jest gotowy",
       "automationCompleted": "Automatyzacja zakończyła pracę",
       "automationCompletedDescription": "Wybrany zakres pracy ukończono"

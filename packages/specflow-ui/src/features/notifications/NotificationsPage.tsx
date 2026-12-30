@@ -267,7 +267,7 @@ export function NotificationsPage() {
       );
     }
 
-    return <Badge tone="neutral">{t('notifications.status.disabled')}</Badge>;
+    return null;
   })();
 
   const diagnosticNote = (() => {
@@ -370,7 +370,6 @@ export function NotificationsPage() {
                         <Button
                           variant="secondary"
                           size="sm"
-                          className="flex-1"
                           disabled={busy}
                           onClick={() => void handleSendTest()}
                         >
@@ -389,7 +388,6 @@ export function NotificationsPage() {
                       <Button
                         variant="primary"
                         size="sm"
-                        className="w-full"
                         disabled={busy}
                         onClick={() => void handleEnable()}
                       >
@@ -429,7 +427,7 @@ export function NotificationsPage() {
                           {device.label}
                         </Typography>
                         <Typography as="div" variant="body-sm" className="text-content-secondary">
-                          {t('notifications.status.enabled')}
+                          {t('notifications.deviceEnabled')}
                         </Typography>
                       </div>
                     </div>

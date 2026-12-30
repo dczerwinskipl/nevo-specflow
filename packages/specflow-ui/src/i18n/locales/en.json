@@ -8257,7 +8257,7 @@
       "agentAttentionDescription": "Questions, permissions, and decisions",
       "automationAttention": "Automation needs intervention",
       "automationAttentionDescription": "Issues blocking further progress",
-      "manualStepFinished": "Manual step finished",
+      "manualStepFinished": "Manually started step finished",
       "manualStepFinishedDescription": "Agent result is ready",
       "automationCompleted": "Automation completed",
       "automationCompletedDescription": "Selected work finished"

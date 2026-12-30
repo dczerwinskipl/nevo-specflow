@@ -24,6 +24,8 @@ import { statusForDocumentError } from '../../documents';
 import { contractRef } from '../../../server/shared-contracts';
 import { toWire } from '../../workflow/wire';
 import type { ViewableSessions } from '../../sessions';
+import type { Closings } from '../closing/closings';
+import { obstacleOf } from '../closing/shown';
 import { sessionTurnBlocker, viewableBlockers, WorkspaceBusyError } from './release-workspace';
 
 export const errors = {
@@ -157,23 +159,49 @@ function publicRefusal({ detail, ...refusal }: CloseRefusal, log: FastifyBaseLog
   return toWire(refusal) as Omit<CloseError, 'error'>;
 }
 
-export function closeResult(result: PublicCloseOperation, log: FastifyBaseLogger): CloseResult {
-  const { refusal, ...operation } = result;
-  if (!refusal) {
-    return toWire(operation);
-  }
+export interface CloseResultOptions {
+  readonly closings?: Closings | undefined;
+  /** The request sent another decision about the files of the worktree for a started Close. */
+  readonly filesSent?: boolean;
+}
 
-  const { code, reason, message, repository } = publicRefusal(refusal, log);
+export function closeResult(
+  { refusal, closing, ...operation }: PublicCloseOperation,
+  { log, authz }: Pick<FastifyRequest, 'log' | 'authz'>,
+  { closings, filesSent = false }: CloseResultOptions = {},
+): CloseResult {
+  const refused = refusal && publicRefusal(refusal, log);
+  const obstacle = closing && obstacleOf(closing);
 
   return {
     ...toWire(operation),
-    refusal: { code, reason, message, ...(repository ? { repository } : {}) },
+    ...(refused
+      ? {
+          refusal: {
+            code: refused.code,
+            reason: refused.reason,
+            message: refused.message,
+            ...(refused.repository ? { repository: refused.repository } : {}),
+          },
+        }
+      : {}),
+    ...(closing && closings ? { closing: closings.show(closing, authz) } : {}),
+    ...(obstacle ? { obstacle } : {}),
+    ...(closing && closing.step !== 'worktree' && filesSent ? { filesNotUsed: true as const } : {}),
   };
 }
 
-/** The Close has done what it is for; the removal of its worktree may still be pending. */
-export function isClosed(status: PublicCloseStatus): boolean {
-  return status === 'completed' || status === 'cleanup-pending';
+/**
+ * The Specification is closed, although the local integration branch or the worktree may still be to
+ * finish; or its Close was cancelled and is over.
+ */
+export function isSettled(status: PublicCloseStatus): boolean {
+  return (
+    status === 'completed' ||
+    status === 'cleanup-pending' ||
+    status === 'main-pending' ||
+    status === 'cancelled'
+  );
 }
 
 /** A new Engine code has to be added here. */

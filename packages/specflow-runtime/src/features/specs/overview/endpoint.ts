@@ -1,4 +1,5 @@
 import { Type } from 'typebox';
+import type { PublicClosing } from '@nevo/specflow-engine';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import type { FastifyPluginCallback } from 'fastify';
 import {
@@ -15,6 +16,7 @@ import {
 } from '@nevo/specflow-contracts/specs/overview';
 
 import { requireCapabilityInAnyScope } from '../../auth';
+import type { Closings } from '../closing/closings';
 import type { ProjectIdSource } from '../scope';
 import type { SpecsOverviewRepository } from './repository/read-repository';
 import { isSpecsSourceError, SpecsReadError, type SpecsReadErrorCode } from '../read/error';
@@ -30,6 +32,8 @@ export interface SpecsOverviewEndpointOptions {
   readonly projectId?: ProjectIdSource;
   /** The rest of each Overview's Requires attention, for the list rows (project mode). */
   readonly rowAttention?: OverviewRowAttentionSources;
+  /** How a closing of a row is shown to the caller. */
+  readonly closings?: Closings;
 }
 
 export const specsOverviewEndpoint: FastifyPluginCallback<SpecsOverviewEndpointOptions> = (
@@ -48,7 +52,7 @@ export const specsOverviewEndpoint: FastifyPluginCallback<SpecsOverviewEndpointO
         tags: ['Specifications'],
         summary: 'Read the Specifications overview',
         description:
-          'Reads the Current or Archive Specifications collection. Omitted collection selects Current; unknown values or extra query keys are rejected. Requires spec.view in at least one scope before accessing the repository, then filters each row using the server-derived Specification scope; no visible rows is a valid 200 response. Classification and sections are Runtime-owned; clients must not derive a new classification from signals. Current and Archive are independent projections, and the separate operations list is never embedded in this response. An invalid project Git policy does not by itself block the read. Cache-Control: no-store.',
+          'Reads the Current or Archive Specifications collection. Omitted collection selects Current; unknown values or extra query keys are rejected. Requires spec.view in at least one scope before accessing the repository, then filters each row using the server-derived Specification scope; no visible rows is a valid 200 response. Classification and sections are Runtime-owned; clients must not derive a new classification from signals. A Specification that is being closed through a pull request has closing; from its closedAt on it is in Archive. Current and Archive are independent projections, and the separate operations list is never embedded in this response. An invalid project Git policy does not by itself block the read. Cache-Control: no-store.',
         querystring: SpecsOverviewQuerySchema,
         response: {
           200: SpecsOverviewSchema,
@@ -67,12 +71,17 @@ export const specsOverviewEndpoint: FastifyPluginCallback<SpecsOverviewEndpointO
         return reply.code(503).send({ error: 'specification_source_unavailable' });
       }
 
+      const { closings } = options;
+      const shown = closings
+        ? { showClosing: (closing: PublicClosing) => closings.show(closing, request.authz) }
+        : {};
       try {
         return await (request.query.collection === 'archive'
           ? getArchiveOverview({
               authorization: request.authz,
               repository: options.repository,
               projectId: options.projectId?.(),
+              ...shown,
             })
           : getCurrentOverview({
               authorization: request.authz,
@@ -81,6 +90,7 @@ export const specsOverviewEndpoint: FastifyPluginCallback<SpecsOverviewEndpointO
               projectId: options.projectId?.(),
               ...(options.rowAttention ? { rowAttention: options.rowAttention } : {}),
               log: request.log,
+              ...shown,
             }));
       } catch (error) {
         const code = readErrorCode(error);

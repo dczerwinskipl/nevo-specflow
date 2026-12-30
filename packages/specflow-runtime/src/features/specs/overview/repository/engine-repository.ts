@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   readCanonicalSpecSources,
   type CanonicalSpecSource,
+  type PublicClosing,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 
@@ -70,8 +71,11 @@ export function workflowAttentionSignal(
 export function createEngineSpecsOverviewRepository(
   engine: SpecFlowEngine,
   execution?: OverviewExecution,
+  closings?: () => Promise<ReadonlyMap<string, PublicClosing>>,
 ): SpecsOverviewRepository {
   async function read(isVisibleSpec?: (specId: string) => boolean) {
+    // First: one that is over by the time the sources are read is in the archive there.
+    const closing = await closings?.();
     const discovered = await readCanonicalSpecSources(engine, isVisibleSpec);
     // The existing Overview DTO cannot represent unavailable canonical rows.
     // Fail closed with typed 503 instead of silently losing a bound Spec.
@@ -97,7 +101,9 @@ export function createEngineSpecsOverviewRepository(
     );
     const executions: ReadonlyMap<string, OverviewExecutionRead> =
       (await execution?.(available.map((item) => item.specId))) ?? new Map();
-    const projected = available.map((item) => project(item, executions.get(item.specId)));
+    const projected = available.map((item) =>
+      project(item, executions.get(item.specId), closing?.get(item.specId)),
+    );
     const revision = createHash('sha256').update(JSON.stringify(projected)).digest('hex');
 
     return { revision, items: projected };
@@ -130,6 +136,7 @@ export function createEngineSpecsOverviewRepository(
 function project(
   item: Extract<CanonicalSpecSource, { status: 'available' }>,
   read: OverviewExecutionRead | undefined,
+  closing: PublicClosing | undefined,
 ) {
   const spec = item.specification;
   const execution = read?.kind === 'read' ? read : null;
@@ -143,6 +150,7 @@ function project(
     ...(spec.key !== undefined ? { key: spec.key } : {}),
     updatedAt: item.sourceUpdatedAt,
     progress: execution?.progress ?? null,
+    ...(closing ? { closing } : {}),
   };
   const current: CurrentSpecRecord = {
     ...common,
@@ -158,10 +166,14 @@ function project(
     signals: execution ? (attention ? [attention] : []) : null,
     currentExecutions: [],
   };
-  const archive: ArchivedSpecRecord = common;
+  const archive: ArchivedSpecRecord = {
+    ...common,
+    ...(closing?.closedAt !== undefined ? { archivedAt: closing.closedAt } : {}),
+  };
 
   return {
-    location: spec.location,
+    // The archive is in the integration branch, although the worktree still has the files as active.
+    location: closing?.closedAt !== undefined ? 'archive' : spec.location,
     current,
     archive,
     // Canonical metadata changes must change revision even if DTO projection

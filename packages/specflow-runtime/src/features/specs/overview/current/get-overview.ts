@@ -7,6 +7,7 @@ import type {
 import type { RequestAuthorization } from '../../../auth';
 import type { SpecsOverviewRepository } from '../repository/read-repository';
 import type { CurrentSpecRecord } from '../repository/model';
+import type { ShowClosing } from '../../closing/closings';
 import { canViewSpec, filterAuthorizedSpecs } from '../filter-authorized-specs';
 import { classifyCurrentSpec } from './classify-spec';
 import {
@@ -20,6 +21,8 @@ export interface GetCurrentOverviewDependencies {
   readonly repository: SpecsOverviewRepository;
   readonly sections: readonly CurrentSpecSectionId[];
   readonly projectId?: string | undefined;
+  /** A closing as the caller may see it. */
+  readonly showClosing?: ShowClosing;
   /**
    * The rest of what a Specification's Overview lists under Requires attention (project mode): the
    * Sessions that wait for the owner's input and the Tasks' interrupted agent attempts, so the row
@@ -45,7 +48,7 @@ export async function getCurrentOverview(
     authorization: dependencies.authorization,
     ...(dependencies.log ? { log: dependencies.log } : {}),
   });
-  const candidates = composed.map(toOverviewItem);
+  const candidates = composed.map((spec) => toOverviewItem(spec, dependencies.showClosing));
   // Unknown sources must never disappear merely because a project configured its sections without
   // it.
   const sections: CurrentSpecSectionId[] = [...dependencies.sections];
@@ -66,7 +69,10 @@ export async function getCurrentOverview(
   };
 }
 
-function toOverviewItem(spec: CurrentSpecRecord): CurrentSpecOverviewItem {
+function toOverviewItem(
+  spec: CurrentSpecRecord,
+  showClosing: ShowClosing | undefined,
+): CurrentSpecOverviewItem {
   return {
     id: spec.id,
     title: spec.title,
@@ -74,6 +80,7 @@ function toOverviewItem(spec: CurrentSpecRecord): CurrentSpecOverviewItem {
     ...(spec.pullRequests === undefined ? {} : { pullRequests: [...spec.pullRequests] }),
     ...(spec.tags === undefined ? {} : { tags: [...spec.tags] }),
     updatedAt: spec.updatedAt,
+    ...(spec.closing && showClosing ? { closing: showClosing(spec.closing) } : {}),
     workflow: spec.workflow === null ? null : structuredClone(spec.workflow),
     ...(spec.attention ? { attention: structuredClone(spec.attention) } : {}),
     ...(spec.unreadable ? { unreadable: { reason: spec.unreadable.reason } } : {}),

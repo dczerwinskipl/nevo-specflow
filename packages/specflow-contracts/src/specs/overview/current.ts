@@ -66,7 +66,7 @@ export const CurrentSpecClassificationSchema = Type.Union(
   ],
   {
     description:
-      'Single server-owned Current classification from the Specification workflow run: requires-attention (an attention item or signal) takes precedence over in-progress (the run is at a step, or a Session executes), then not-started and ended. Unknown is used when the workflow cannot be read. Reason is optional for attention.',
+      'Single server-owned Current classification from the Specification workflow run: requires-attention (an attention item or signal, or a closing that waits for somebody) takes precedence over in-progress (the run is at a step, a Session executes, or a closing goes on by itself), then not-started and ended. Unknown is used when the workflow cannot be read. Reason is optional for attention.',
   },
 );
 const CountSchema = Type.Integer({ minimum: 0 });

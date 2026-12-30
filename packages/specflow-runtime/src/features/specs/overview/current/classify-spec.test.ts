@@ -1,3 +1,4 @@
+import type { PublicClosing } from '@nevo/specflow-engine';
 import { describe, expect, it } from 'vitest';
 
 import type { CurrentSpecRecord } from '../repository/model';
@@ -126,5 +127,39 @@ describe('Current Specs Overview classification', () => {
         }),
       ),
     ).toEqual({ section: 'requires-attention', count: 2 });
+  });
+
+  it('shows a closing as going on until it waits for somebody', () => {
+    const closing = {
+      operationId: 'operation',
+      specId: 'spec',
+      step: 'waiting',
+      isCancelling: false,
+      startedAt: '2026-12-30T08:00:00Z',
+      workspaceId: 'worktree',
+    } as const;
+    const at = closing.startedAt;
+    const sectionOf = (change: Partial<PublicClosing>) =>
+      classifyCurrentSpec(
+        spec({
+          workflow: { kind: 'ended', outcome: 'completed' },
+          closing: { ...closing, ...change },
+        }),
+      ).section;
+
+    expect(
+      [
+        {},
+        { standing: { kind: 'ci-running', at } },
+        { standing: { kind: 'host-silent', at, failedLooks: 2 } },
+      ].map((change) => sectionOf(change as Partial<PublicClosing>)),
+    ).toEqual(['in-progress', 'in-progress', 'in-progress']);
+    expect(
+      [
+        { standing: { kind: 'ci-failed', at } },
+        { standing: { kind: 'ci-running', at, failedLooks: 3 } },
+        { step: 'worktree', removal: { attempt: 'first', reason: 'files-need-decision' } },
+      ].map((change) => sectionOf(change as Partial<PublicClosing>)),
+    ).toEqual(['requires-attention', 'requires-attention', 'requires-attention']);
   });
 });

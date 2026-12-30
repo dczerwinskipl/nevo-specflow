@@ -11,6 +11,7 @@ import {
 } from '@nevo/specflow-contracts/authorization';
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import { requireCapability } from '../../auth';
+import type { Closings } from '../closing/closings';
 import { specScope, type ProjectIdSource } from '../scope';
 import { isSpecsSourceError } from '../read/error';
 import type { SpecificationWorkspaceRepository, WorkspaceContributions } from './repository';
@@ -24,6 +25,7 @@ export interface SpecificationWorkspaceEndpointOptions {
   readonly sessions?: SessionReferenceOwner;
   /** The Runtime's project; see `specScope`. */
   readonly projectId?: ProjectIdSource;
+  readonly closings?: Closings;
 }
 
 export const specificationWorkspaceEndpoint: FastifyPluginCallback<
@@ -78,7 +80,12 @@ export const specificationWorkspaceEndpoint: FastifyPluginCallback<
       }
 
       if (result.kind === 'ok') {
-        return result.value;
+        const { closings } = options;
+        const closing = (await closings?.listOrNone())?.get(request.params.specId);
+
+        return closings && closing
+          ? { ...result.value, closing: closings.show(closing, request.authz) }
+          : result.value;
       }
 
       if (result.kind === 'not_found') {

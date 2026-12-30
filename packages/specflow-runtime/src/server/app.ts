@@ -61,6 +61,7 @@ import { createArtifacts, createArtifactsFeature } from '../features/artifacts';
 import { createWorkstationPagePictures } from '../features/page-pictures';
 import { createPhotos } from '../features/photos';
 import {
+  closingHost,
   createEngineChangeRequestSource,
   createGitFeature,
   createMergedChanges,
@@ -554,6 +555,9 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
     demo?.git.changeRequests ??
     (engine ? createEngineChangeRequestSource(engine, environment) : undefined);
   const mergedChanges = changeRequests && createMergedChanges(changeRequests);
+  const closeThrough =
+    dependencies.specs?.closingHost ??
+    (changeRequests ? () => closingHost(changeRequests) : undefined);
   const specsFeature = createSpecsFeature({
     ...(config.specs ? { config: config.specs } : {}),
     dependencies: {
@@ -570,6 +574,10 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
             runningSessions: (workspaceId) => workspaceOccupancy.runningSessions(workspaceId),
           }),
         ),
+      ...(closeThrough ? { closingHost: closeThrough } : {}),
+      // Beside the Runtime that has the project (its Session store) this one only answers.
+      ownsProject: () =>
+        config.sessions?.enabled !== true || sessionsFeature.runtime?.coordinator !== undefined,
       overviewRepository: dependencies.specs?.overviewRepository ?? demo?.overviewRepository,
       workspaceRepository: dependencies.specs?.workspaceRepository ?? demo?.workspaceRepository,
       contributions,

@@ -6,7 +6,9 @@ import { prepareAgain, wasJustRefused } from './propose';
 import {
   goOn,
   isStep,
+  mayNotSend,
   moveTo,
+  neverArrived,
   noAnswer,
   proposedOf,
   seeMerged,
@@ -20,8 +22,8 @@ import {
 } from './step';
 
 /**
- * How long a merge that was asked for may still run without a sign of it at the host. Nothing is asked
- * for again before, and then only after every check.
+ * How long a merge that was asked for may still run without a sign of it at the host. After it the
+ * closing can be cancelled again, and a new merge waits like after a refusal.
  */
 const MERGE_RUNS_MS = 60_000;
 
@@ -149,6 +151,11 @@ async function mergeWhenReady(
     return wait(journal);
   }
 
+  const refusal = await mayNotSend(world, journal);
+  if (refusal !== undefined) {
+    return refusal;
+  }
+
   // Written first: from here on nobody can cancel, and no other call sends it too.
   const parts = proposedOf(journal.request!);
   const asked = await moveTo(world, journal, 'merge-initiated', {
@@ -198,11 +205,21 @@ export async function lookAtMerge(world: ClosingWorld, journal: CloseJournal): P
 
     const request = answer.value;
     if (request?.state === 'merged') {
-      return (
-        (await seeMerged(world, journal, request, seen)) ??
-        waitFor(world, await moveTo(world, journal, 'request-waiting', parts), {
-          kind: 'other-changes',
-        })
+      const isElsewhere = request.base !== journal.plan.targetBranch;
+      const missing = isElsewhere ? undefined : await seeMerged(world, journal, request, seen);
+      if (missing !== undefined && !neverArrived(world, missing.journal)) {
+        return missing;
+      }
+
+      // It is not the archive in the integration branch, and the next look says what it is.
+      const known = missing?.journal ?? journal;
+      const { standing } = known.request!;
+
+      return goOn(
+        await moveTo(world, known, 'request-waiting', {
+          ...parts,
+          ...(standing !== undefined ? { standing } : {}),
+        }),
       );
     }
 
@@ -213,7 +230,12 @@ export async function lookAtMerge(world: ClosingWorld, journal: CloseJournal): P
 
   return world.now() - Date.parse(journal.request!.merge!.startedAt) < MERGE_RUNS_MS
     ? wait(journal)
-    : goOn(await moveTo(world, journal, 'request-waiting', parts));
+    : goOn(
+        await moveTo(world, journal, 'request-waiting', {
+          ...parts,
+          standing: { kind: 'merge-refused', reason: 'not-confirmed', at: timeOf(world) },
+        }),
+      );
 }
 
 /** The change request of the closing as the host has it now; `undefined`: the host does not show it. */

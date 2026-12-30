@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import type { SpecFlowEngine } from '../../../application';
 import { GitCapabilityError } from '../../../git/errors';
 import { requireQuietCheckoutBeforeClose } from '../checkout-quiescence';
@@ -57,7 +59,7 @@ export async function advance(world: ClosingWorld, start: CloseJournal): Promise
 }
 
 async function stepFrom(world: ClosingWorld, journal: CloseJournal): Promise<Step> {
-  const { standing, startedBy } = journal.request!;
+  const { standing } = journal.request!;
   if (standing?.retryAt !== undefined && world.now() < Date.parse(standing.retryAt)) {
     return wait(journal);
   }
@@ -76,16 +78,6 @@ async function stepFrom(world: ClosingWorld, journal: CloseJournal): Promise<Ste
       case 'completed':
         // Only the worktree is left, whose removal has a way of its own.
         return wait(journal);
-      default:
-        break;
-    }
-
-    // It goes on in the background only with the rights of the person who closes.
-    if (!(await world.port.mayClose(startedBy))) {
-      return await waitFor(world, journal, { kind: 'not-allowed' });
-    }
-
-    switch (journal.stage) {
       case 'reserved':
         return await prepareFirst(world, journal);
       case 'archive-prepared':
@@ -127,7 +119,7 @@ export async function advanceClosing(
   const advanced = await withClosingOf(engine, operationId, startedBy, async (world, found) => {
     let journal = found;
     if (journal.stage === 'reserved') {
-      await requireQuietOrWithdraw(engine, journal);
+      await requireQuietOrWithdraw(engine, world, journal);
     }
 
     if (
@@ -156,27 +148,41 @@ const isDoneButForWorktree = ({ stage }: CloseJournal): boolean =>
  * Cancels it for the person `by`; `in-progress`: the host has not confirmed it yet, or the archive was
  * merged after all and {@link advanceClosing} goes on.
  */
-export function cancelClosing(
+export async function cancelClosing(
   engine: SpecFlowEngine,
   operationId: string,
   by: string,
 ): Promise<ClosingAdvance> {
-  return withClosingOf(engine, operationId, by, async (world, journal) => {
+  const cancelled = await withClosingOf(engine, operationId, by, async (world, journal) => {
     const step = await startCancel(world, journal, by);
 
     return step.then === 'go-on' ? advance(world, step.journal) : step;
   });
+  const { status, journal } = cancelled;
+  if (
+    status === 'in-progress' &&
+    journal.stage !== 'cancel-initiated' &&
+    !isCloseEffective(journal.stage)
+  ) {
+    throw explainedRefusal(
+      'CLOSE_CONFLICT',
+      'The Close went on at the same moment and was not cancelled. Try again.',
+    );
+  }
+
+  return cancelled;
 }
 
 /** An agent can have started since the admission asked. Nothing was sent, so the closing goes. */
 async function requireQuietOrWithdraw(
   engine: SpecFlowEngine,
+  world: ClosingWorld,
   journal: CloseJournal,
 ): Promise<void> {
   try {
     await requireQuietCheckoutBeforeClose(engine, journal);
   } catch (error) {
-    await withdrawClose(engine, journal);
+    await world.journal.withdraw(journal);
 
     throw error;
   }
@@ -250,6 +256,12 @@ function worldOf(
       publishUnderLock: (expected, next) =>
         orMoved(publishCheckpointUnderLock(engine, expected, next, CHECKPOINT)),
       withdraw: (expected) => orMoved(withdrawClose(engine, expected)),
+      confirm: async (expected) => {
+        const { operationId } = expected.plan;
+        if (!isDeepStrictEqual(await readCloseJournal(engine.context, operationId), expected)) {
+          throw new JournalMovedError();
+        }
+      },
     },
     now: Date.now,
     ...(askedBy !== undefined ? { askedAt: Date.now() } : {}),

@@ -261,6 +261,20 @@ describe('a head that holds only the archive', () => {
     expect(await only(idOf('main'))).toBe(false);
   });
 
+  it('is not one with a change that a later commit took back', async () => {
+    squash('feature');
+    const archive = await record();
+    const ours = await commit(archive);
+    git(main, 'switch', '-q', '--detach', ours);
+    await write(main, 'app.txt', 'secret\n');
+    commitAll(main, 'foreign');
+    git(main, 'revert', '--no-edit', 'HEAD');
+
+    const head = idOf('HEAD');
+    expect(git(main, 'diff', '--name-only', ours, head)).toBe('');
+    expect(await holdsOnlyArchive(main, archive, { main: idOf('main'), head })).toBe(false);
+  });
+
   it('is not one whose merge would remove work of main', async () => {
     git(main, 'switch', '-q', '-c', 'other');
     await write(main, 'other.txt', 'other\n');

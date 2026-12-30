@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import type { CloseStanding } from '../model';
 import type { ClosingRequest, MergeBlockerKind } from './host';
+import { advance } from './advance';
 import { mergeWaitsFor } from './merge-gate';
 import { ClosingInMemory, Stopped } from './remote.test-support';
+import { JournalMovedError } from './step';
 
 const MINUTE = 60_000;
 const TEN_MINUTES = 10 * MINUTE;
@@ -36,6 +38,12 @@ describe('what an archive waits for before SpecFlow merges it', () => {
     ['failed', { ci: 'failed', merge: ready }, 'ci-failed'],
     ['checks nobody can read', { merge: ready }, 'ci-unknown'],
     ['behind', { ci: 'passed', merge: blocked('behind') }, 'update'],
+    [
+      'behind, but a review is missing',
+      { ci: 'passed', merge: blocked('behind', 'review') },
+      'review',
+    ],
+    ['a conflict and a review', { ci: 'passed', merge: blocked('conflict', 'review') }, 'update'],
     ['a conflict, also when CI failed', { ci: 'failed', merge: blocked('conflict') }, 'update'],
     ['a review', { ci: 'passed', merge: blocked('review') }, 'review'],
     ['a review while CI runs', { ci: 'running', merge: blocked('conversations') }, 'review'],
@@ -97,6 +105,20 @@ describe('a closing', () => {
     expect(sent(closing, 'merge')).toBe(0);
 
     closing.host.allowed = undefined;
+    await closing.look({ after: MINUTE });
+    expect(closing.stage).toBe('merge-confirmed');
+
+    const other = new ClosingInMemory();
+    other.host.allowed = [];
+    await other.look();
+    expect([other.stage, other.standing?.kind]).toEqual(['archive-prepared', 'not-allowed']);
+    expect(sent(other, 'push')).toBe(0);
+  });
+
+  it('sees a merge by somebody else also without these rights', async () => {
+    const closing = await waiting();
+    closing.host.allowed = [];
+    closing.host.mergeNow(80);
     await closing.look({ after: MINUTE });
     expect(closing.stage).toBe('merge-confirmed');
   });
@@ -380,6 +402,58 @@ describe('a merge', () => {
     await closing.look({ after: MINUTE });
     expect(closing.stage).toBe('merge-confirmed');
   });
+
+  it('that the queue gave up is not sent again at once and can be cancelled', async () => {
+    const closing = await waiting();
+    pass(closing);
+    closing.before.merge = () =>
+      closing.host.change(80, { merge: { state: 'underway', blockers: [] } });
+    closing.host.merge = () => Promise.resolve({ ok: true, value: { outcome: 'unknown' } });
+    await closing.look({ after: MINUTE });
+    await closing.look({ after: MINUTE });
+    expect(closing.stage).toBe('merge-initiated');
+
+    pass(closing);
+    for (let looks = 0; looks < 3; looks += 1) {
+      await closing.look({ after: MINUTE });
+      expect(closing.stage).toBe('request-waiting');
+      expect(closing.standing).toMatchObject({ kind: 'merge-refused', reason: 'not-confirmed' });
+    }
+
+    expect(sent(closing, 'merge')).toBe(1);
+    await closing.look({ after: TEN_MINUTES });
+    expect(sent(closing, 'merge')).toBe(2);
+    await closing.look({ after: 2 * MINUTE });
+    await closing.cancel();
+    expect((await closing.look({ after: MINUTE })).then).toBe('cancelled');
+    expect(sent(closing, 'merge')).toBe(2);
+  });
+
+  it('that the host tells of and main does not have can be cancelled in the end', async () => {
+    const closing = await waiting();
+    pass(closing);
+    closing.before.merge = () =>
+      closing.host.change(80, { state: 'merged', mergeCommit: 'f'.repeat(40) });
+    await closing.look({ after: MINUTE });
+    expect(closing.stage).toBe('merge-initiated');
+    expect(closing.standing?.kind).toBe('merge-not-in-main');
+    await expect(closing.cancel()).rejects.toMatchObject({ code: 'CLOSE_ALREADY_MERGING' });
+
+    await closing.look({ after: TEN_MINUTES });
+    expect(closing.stage).toBe('request-waiting');
+    expect(closing.standing?.kind).toBe('merge-not-in-main');
+    expect((await closing.cancel()).then).toBe('cancelled');
+  });
+
+  it('into another branch is not one', async () => {
+    const closing = await waiting();
+    pass(closing);
+    closing.before.merge = () =>
+      closing.host.change(80, { state: 'merged', base: 'release', mergeCommit: 'f'.repeat(40) });
+    await closing.look({ after: MINUTE });
+    expect(closing.stage).toBe('request-waiting');
+    expect(closing.standing?.kind).toBe('other-base');
+  });
 });
 
 describe('a push or a change request', () => {
@@ -435,6 +509,40 @@ describe('a push or a change request', () => {
       await closing.look({ after: MINUTE });
       expect(closing.stage).toBe('merge-confirmed');
       expect(sent(closing, call)).toBe(1);
+    }
+  });
+
+  it('that is refused does not hide a merge somebody made by hand', async () => {
+    const closing = new ClosingInMemory();
+    closing.host.refuses.add('create');
+    await closing.look();
+    expect(closing.stage).toBe('request-initiated');
+    closing.mergeToMain(closing.branch!);
+    closing.host.silence = { ok: false, reason: 'signed-out' };
+    await closing.look({ after: MINUTE });
+    expect(closing.stage).toBe('merge-confirmed');
+  });
+
+  it('is not sent for a closing that ended in the meantime', async () => {
+    for (const held of ['before the ref', 'before the push'] as const) {
+      const closing = new ClosingInMemory();
+      const world = closing.world();
+      const end = <T>(answer: T) => {
+        closing.journal = undefined;
+
+        return Promise.resolve(answer);
+      };
+
+      const late =
+        held === 'before the ref'
+          ? {
+              ...world,
+              repository: { ...world.repository, onMain: () => end('to-archive' as const) },
+            }
+          : { ...world, port: { ...world.port, mayClose: () => end(true) } };
+      await expect(advance(late, closing.journal!)).rejects.toThrow(JournalMovedError);
+      expect(closing.branch).toBeUndefined();
+      expect(sent(closing, 'keep')).toBe(held === 'before the ref' ? 0 : 1);
     }
   });
 
@@ -529,6 +637,46 @@ describe('a cancelled closing', () => {
     closing.moveBranch({ foreign: true });
     closing.host.mergeNow(80);
     expect((await closing.cancel()).then).toBe('cancelled');
+  });
+
+  it('ends when it was merged into another branch', async () => {
+    const closing = await waiting();
+    closing.host.change(80, { state: 'merged', base: 'release', mergeCommit: 'f'.repeat(40) });
+    expect((await closing.cancel()).then).toBe('cancelled');
+  });
+
+  it.each([undefined, 'f'.repeat(40)])(
+    'says that main does not have the merge, and ends after a while (%s)',
+    async (mergeCommit) => {
+      const closing = await waiting();
+      closing.host.change(80, { state: 'merged', mergeCommit });
+      expect((await closing.cancel()).then).toBe('wait');
+      expect(closing.standing?.kind).toBe('merge-not-in-main');
+      expect((await closing.look({ after: MINUTE })).then).toBe('wait');
+      expect((await closing.look({ after: TEN_MINUTES })).then).toBe('cancelled');
+    },
+  );
+
+  it('needs no network while nothing is on the remote', async () => {
+    const closing = new ClosingInMemory();
+    closing.pushAnswers = { kind: 'refused', by: 'remote', detail: '' };
+    await closing.look();
+    closing.fetchFails = 'unreachable';
+    expect((await closing.cancel()).then).toBe('cancelled');
+    expect([closing.journal, closing.kept]).toEqual([undefined, undefined]);
+  });
+
+  it('does not ask the host before it allows it', async () => {
+    const closing = await waiting();
+    const retryAt = new Date(closing.now + 5 * MINUTE).toISOString();
+    closing.host.silence = { ok: false, reason: 'silent', retryAt };
+    await closing.look({ after: MINUTE });
+    closing.host.silence = undefined;
+    const { length } = closing.host.calls;
+    expect((await closing.cancel()).then).toBe('wait');
+    expect(closing.host.calls).toHaveLength(length);
+    await closing.look({ after: 5 * MINUTE });
+    expect(closing.host.find(80)?.state).toBe('closed');
   });
 
   it('is cancelled again when somebody opens the change request again', async () => {
@@ -730,7 +878,7 @@ describe('a closing that stops anywhere', () => {
             pass(closing);
           }
 
-          await closing.look({ after: MINUTE });
+          await closing.look({ after: TEN_MINUTES });
         }
 
         expect(closing.stage, name).toBe(end);

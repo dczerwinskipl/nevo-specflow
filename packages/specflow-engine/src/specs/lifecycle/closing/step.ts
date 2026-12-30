@@ -17,6 +17,8 @@ export interface ClosingWorld {
     publishUnderLock(expected: CloseJournal, next: CloseJournal): Promise<CloseJournal>;
     /** Deletes exactly `expected`, and with it everything the closing holds. */
     withdraw(expected: CloseJournal): Promise<void>;
+    /** Throws {@link JournalMovedError} when it is another one by now, or none. */
+    confirm(expected: CloseJournal): Promise<void>;
   };
   now(): number;
   /** When a person asked for this look: what was refused before is tried again at once. */
@@ -184,6 +186,34 @@ export function notFetched(
 }
 
 /**
+ * Asked right before anything is sent: a Step when the person who closes has no right to it any more.
+ * A process that was held up here must not send for a closing that another one has moved on or ended.
+ */
+export async function mayNotSend(
+  world: ClosingWorld,
+  journal: CloseJournal,
+): Promise<Step | undefined> {
+  if (!(await world.port.mayClose(journal.request!.startedBy))) {
+    return waitFor(world, journal, { kind: 'not-allowed' });
+  }
+
+  await world.journal.confirm(journal);
+
+  return undefined;
+}
+
+/**
+ * How long a merge the host tells of may be missing in the integration branch. After it the branch was
+ * rewritten or the host is wrong, and the closing counts it as not merged.
+ */
+const MERGE_ARRIVES_MS = 10 * 60_000;
+
+/** {@link seeMerged} has waited for the merge long enough. */
+export const neverArrived = (world: ClosingWorld, { request }: CloseJournal): boolean =>
+  request?.standing?.kind === 'merge-not-in-main' &&
+  world.now() - Date.parse(request.standing.at) >= MERGE_ARRIVES_MS;
+
+/**
  * A change request the host calls merged, while {@link seeRemote} did not find the archive: the fetch
  * was made before the merge, or what was merged does not archive the Specification (`undefined`).
  */
@@ -193,11 +223,9 @@ export async function seeMerged(
   { mergeCommit }: ClosingRequest,
   { main }: SeenRemote,
 ): Promise<Step | undefined> {
-  if (mergeCommit === undefined) {
-    return wait(journal);
-  }
-
-  if (await world.repository.contains(main, mergeCommit)) {
+  const isIn = async (commit: string) =>
+    mergeCommit !== undefined && (await world.repository.contains(commit, mergeCommit));
+  if (await isIn(main)) {
     return undefined;
   }
 
@@ -206,5 +234,7 @@ export async function seeMerged(
     return seen;
   }
 
-  return (await world.repository.contains(seen.main, mergeCommit)) ? undefined : wait(journal);
+  return (await isIn(seen.main))
+    ? undefined
+    : waitFor(world, journal, { kind: 'merge-not-in-main' });
 }

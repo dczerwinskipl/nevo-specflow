@@ -4,6 +4,7 @@ import {
   goOn,
   isStep,
   moveTo,
+  neverArrived,
   noAnswer,
   proposedOf,
   seeMerged,
@@ -37,13 +38,19 @@ export async function startCancel(
       return { then: 'cancelled', journal };
     case 'archive-prepared':
     case 'request-initiated':
-    case 'request-waiting':
+    case 'request-waiting': {
+      const { standing } = journal.request!;
+
       return goOn(
         await moveTo(world, journal, 'cancel-initiated', {
           ...proposedOf(journal.request!),
           startedBy: by,
+          // It may say how long the host must not be asked, or since when a merge is missing.
+          ...(standing !== undefined ? { standing } : {}),
         }),
       );
+    }
+
     case 'cancel-initiated':
       return goOn(journal);
     default:
@@ -59,6 +66,12 @@ export async function startCancel(
  * branch stays on the remote, and a change request that was merged after all closes the Specification.
  */
 export async function finishCancel(world: ClosingWorld, journal: CloseJournal): Promise<Step> {
+  const { branch, changeRequest, pushed, closedAt } = journal.request!;
+  if (pushed === undefined && changeRequest === undefined) {
+    // A change request is asked for only after the push is written down, so there is none.
+    return end(world, journal);
+  }
+
   const seen = await seeRemote(world, journal);
   if (isStep(seen)) {
     return seen;
@@ -69,7 +82,6 @@ export async function finishCancel(world: ClosingWorld, journal: CloseJournal): 
     return end(world, journal);
   }
 
-  const { branch, changeRequest, pushed, closedAt } = journal.request!;
   const answer = await host.requests(branch);
   if (!answer.ok) {
     return noAnswer(world, journal, answer);
@@ -78,15 +90,19 @@ export async function finishCancel(world: ClosingWorld, journal: CloseJournal): 
   const request = theOne(answer.value, changeRequest?.number);
   if (request?.state === 'merged') {
     // Without the archive in the integration branch the Specification is open, as before.
-    return (await seeMerged(world, journal, request, seen)) ?? end(world, journal);
+    if (request.base !== journal.plan.targetBranch) {
+      return end(world, journal);
+    }
+
+    const missing = await seeMerged(world, journal, request, seen);
+
+    return missing === undefined || neverArrived(world, missing.journal)
+      ? end(world, missing?.journal ?? journal)
+      : missing;
   }
 
   if (request?.state === 'open') {
     return close(world, journal, host, request);
-  }
-
-  if (request === undefined && pushed === undefined) {
-    return end(world, journal);
   }
 
   // Closed, or not shown: one whose creation has no answer yet can still appear.
@@ -125,8 +141,9 @@ async function close(
     case 'merged':
       return goOn(journal);
     case 'other-commit':
-    case 'unknown':
       return wait(journal);
+    case 'unknown':
+      return noAnswer(world, journal, { reason: 'silent' });
   }
 }
 

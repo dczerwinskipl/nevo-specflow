@@ -4,6 +4,7 @@ import type { ClosingHost, ClosingRequest, HostAnswer } from './host';
 import {
   goOn,
   isStep,
+  mayNotSend,
   moveTo,
   noAnswer,
   notFetched,
@@ -103,6 +104,7 @@ export async function pushPrepared(world: ClosingWorld, journal: CloseJournal): 
         { ...proposedOf(journal.request!), pushed: commit },
       ),
     );
+  await world.journal.confirm(journal);
   await repository.keep(commit);
   if (await isThere(seen)) {
     return arrived();
@@ -110,6 +112,11 @@ export async function pushPrepared(world: ClosingWorld, journal: CloseJournal): 
 
   if (wasJustRefused(world, journal, 'push-refused')) {
     return { then: 'wait', journal };
+  }
+
+  const refusal = await mayNotSend(world, journal);
+  if (refusal !== undefined) {
+    return refusal;
   }
 
   const result = await repository.push(commit);
@@ -144,6 +151,12 @@ export async function pushPrepared(world: ClosingWorld, journal: CloseJournal): 
 
 /** `request-initiated`: finds the change request of the branch, and opens one only when there is none. */
 export async function openRequest(world: ClosingWorld, journal: CloseJournal): Promise<Step> {
+  // Somebody can have merged the branch by hand while the host opened nothing.
+  const seen = await seeRemote(world, journal);
+  if (isStep(seen)) {
+    return seen;
+  }
+
   const { request, plan } = journal;
   const { branch } = request!;
   const base = plan.targetBranch!;
@@ -176,6 +189,11 @@ export async function openRequest(world: ClosingWorld, journal: CloseJournal): P
 
   if (wasJustRefused(world, journal, 'request-refused')) {
     return { then: 'wait', journal };
+  }
+
+  const refusal = await mayNotSend(world, journal);
+  if (refusal !== undefined) {
+    return refusal;
   }
 
   const answer = await host.create({ branch, base, ...textsOf(plan.slug) });

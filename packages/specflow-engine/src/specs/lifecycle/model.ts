@@ -240,6 +240,8 @@ export type CloseStandingKind =
   /** Somebody pointed the change request at another branch. */
   | 'other-base'
   | 'request-closed'
+  /** The host calls the change request merged, and the integration branch does not have it. */
+  | 'merge-not-in-main'
   /** The worktree has a new commit, or other files of the Specification than the archived ones. */
   | 'files-changed'
   | 'not-allowed'
@@ -274,6 +276,8 @@ export type CloseStandingReason =
   /** `request-refused` and `merge-refused`. */
   | CreationRefusal
   | MergeRefusal
+  /** `merge-refused`: it was asked for, and nothing at the host says that it runs or happened. */
+  | 'not-confirmed'
   | LevelStop;
 
 /** `main-not-level`: the obstacles of `levelMain`, and what else keeps the archive out of the main folder. */

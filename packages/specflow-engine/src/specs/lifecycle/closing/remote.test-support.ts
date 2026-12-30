@@ -6,7 +6,7 @@ import { isCloseJournal } from '../journal/codec';
 import type { CloseJournal } from '../model';
 import { advance } from './advance';
 import type { ArchiveOnMain } from './archive-tree';
-import { finishCancel, startCancel } from './cancel';
+import { startCancel } from './cancel';
 import { FakeHost } from './host.test-support';
 import type { LevelObstacle, LevelRequest } from '../../branch-remote';
 import type { MainFolder } from './main-folder';
@@ -101,7 +101,7 @@ export class ClosingInMemory {
     const world = this.world(true);
     const step = await startCancel(world, this.journal!, 'local:other');
 
-    return step.then === 'go-on' ? finishCancel(world, step.journal) : step;
+    return step.then === 'go-on' ? advance(world, step.journal) : step;
   }
 
   get stage() {
@@ -176,6 +176,7 @@ export class ClosingInMemory {
             this.compare(expected);
             this.journal = undefined;
           }),
+        confirm: (expected) => Promise.resolve().then(() => this.compare(expected)),
       },
       now: () => this.now,
       ...(asked ? { askedAt: this.now } : {}),

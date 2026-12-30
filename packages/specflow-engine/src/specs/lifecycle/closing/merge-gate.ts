@@ -12,7 +12,9 @@ export function mergeWaitsFor(
 ): CloseStandingKind | 'update' | undefined {
   const has = (...kinds: readonly MergeBlockerKind[]) =>
     merge?.blockers.some((blocker) => kinds.includes(blocker)) === true;
-  if (has('behind', 'conflict')) {
+  const needsReview = has('changes-requested', 'review', 'conversations');
+  // An update costs a run of the checks and can take a review back, so it waits for a missing one.
+  if (has('conflict') || (has('behind') && !needsReview)) {
     return 'update';
   }
 
@@ -20,7 +22,7 @@ export function mergeWaitsFor(
     return 'ci-failed';
   }
 
-  if (has('changes-requested', 'review', 'conversations')) {
+  if (needsReview) {
     return 'review';
   }
 

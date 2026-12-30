@@ -182,7 +182,8 @@ export async function commitArchive(
 
 /**
  * Whether `head` holds the archive and nothing else, and merging it into `main` gives exactly that,
- * whoever made `head`: an "Update branch" of the host passes, a commit with another change does not.
+ * whoever made `head`: an "Update branch" of the host passes, a commit with another change does not,
+ * also after another one took the change back, because a merge brings every commit into `main`.
  * A head that was right stops being so when `main` gets another version of the Specification: Git would
  * carry the difference into the archive, and the archive needs a commit on the new `main`.
  */
@@ -191,13 +192,15 @@ export async function holdsOnlyArchive(
   archive: SpecificationArchive,
   { main, head }: { readonly main: string; readonly head: string },
 ): Promise<boolean> {
-  const base = await mergeBase(root, main, head);
-
-  if (
-    base === undefined ||
-    (await treeOf(root, head)) !== (await archivedOn(root, archive, base))
-  ) {
-    return false;
+  const commits = await readFixed(root, ['rev-list', head, `^${main}`], [head, main], [main]);
+  for (const commit of commits.split('\n').filter(Boolean)) {
+    const base = await mergeBase(root, main, commit);
+    if (
+      base === undefined ||
+      (await treeOf(root, commit)) !== (await archivedOn(root, archive, base))
+    ) {
+      return false;
+    }
   }
 
   // The head can also drop work it merged and `main` has: that shows only in the merge.

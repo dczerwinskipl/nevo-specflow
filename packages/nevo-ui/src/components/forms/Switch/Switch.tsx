@@ -8,7 +8,11 @@ import {
 } from 'react';
 import { cn } from '../../../lib';
 import { designSlot, useDesignMetadata } from '@nevo/figma-capture/metadata';
-import { hitAreaBlockClassName, hitAreaClassName } from '../../../design-system/interactionRecipes';
+import {
+  hitAreaBlockClassName,
+  hitAreaClassName,
+  labelledControlClassName,
+} from '../../../design-system/interactionRecipes';
 import { useFieldControl } from '../Field';
 
 export const Switch = forwardRef<
@@ -83,13 +87,13 @@ export function SwitchField({
   const describedBy = [ariaDescribedBy, descriptionId].filter(Boolean).join(' ') || undefined;
 
   return (
-    <div className={cn('flex items-start justify-between gap-4', fieldClassName)}>
+    <div className={cn('flex items-baseline justify-between gap-4 text-body-sm', fieldClassName)}>
       <div className="min-w-0 flex-1">
         <label
           htmlFor={id}
           className={cn(
             hitAreaBlockClassName,
-            'block text-body-sm',
+            'block',
             unavailable
               ? 'cursor-not-allowed text-content-muted'
               : 'cursor-pointer text-content-primary',
@@ -103,13 +107,15 @@ export function SwitchField({
           </div>
         ) : null}
       </div>
-      <Switch
-        {...props}
-        aria-describedby={describedBy}
-        disabled={disabled}
-        id={id}
-        className={cn('mt-0.5', className)}
-      />
+      <span className={labelledControlClassName}>
+        <Switch
+          {...props}
+          aria-describedby={describedBy}
+          disabled={disabled}
+          id={id}
+          className={className}
+        />
+      </span>
     </div>
   );
 }

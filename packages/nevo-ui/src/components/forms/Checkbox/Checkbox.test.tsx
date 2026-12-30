@@ -28,7 +28,7 @@ describe('Checkbox', () => {
     );
 
     expect(html).toContain('consumer-field');
-    expect(html).toContain('mt-0.5 consumer-control');
+    expect(html).toMatch(/<button[^>]*class="[^"]* consumer-control"/);
   });
   it('keeps a disabled description readable while the label shows the disabled role', () => {
     const html = renderToStaticMarkup(

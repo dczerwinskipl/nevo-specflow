@@ -734,7 +734,7 @@
       },
       "commitBlocked": {
         "title": "Git nie może teraz przyjąć commita",
-        "body": "Nie utworzono specyfikacji. Git jest zajęty w tym folderze — na przykład trwa merge lub rebase, nie wybrano brancha albo Git ma zablokowany indeks. Zakończ lub przerwij tę operację i spróbuj ponownie. Formularz zostaje."
+        "body": "Nie utworzono specyfikacji. Git jest zajęty w tym folderze — na przykład trwa merge lub rebase, nie wybrano brancha albo Git ma zablokowany index. Zakończ lub przerwij tę operację i spróbuj ponownie. Formularz zostaje."
       },
       "commitFailed": {
         "title": "Pliki specyfikacji powstały, ale nie udało się ich zacommitować",
@@ -4884,7 +4884,7 @@
       "discardUnavailable": {
         "none": "Próba {{attempt}} zmieniła tylko dokumenty SpecFlow, które są zawsze commitowane: nie ma czego porzucić.",
         "git": "Porzucenie pracy wymaga włączonego Gita w tym projekcie: zamiast tego zacommituj pracę.",
-        "unsupported": "Git nie zachowa tych plików dokładnie (za duże, dowiązanie, submoduł, konflikt albo stan w indeksie inny niż w pliku). Zacommituj pracę albo uporządkuj pliki i sprawdź ponownie.",
+        "unsupported": "Git nie zachowa tych plików dokładnie (za duże, dowiązanie, submoduł, konflikt albo wersja staged inna niż w pliku). Zacommituj pracę albo uporządkuj pliki i sprawdź ponownie.",
         "other": "Nie można teraz porzucić tej pracy ({{code}})."
       },
       "discardDialog": {
@@ -6189,10 +6189,10 @@
       "skippedReplaced": "zmieniony też w {{integration}}: jego wersja zastępuje twoją",
       "statusFailed": "Nie udało się odczytać stanu brancha.",
       "dismiss": "Zamknij",
-      "abortStaged_one": "Przepadnie {{count}} plik dodany do indeksu poza konfliktem:",
-      "abortStaged_few": "Przepadną {{count}} pliki dodane do indeksu poza konfliktem:",
-      "abortStaged_many": "Przepadnie {{count}} plików dodanych do indeksu poza konfliktem:",
-      "abortStaged_other": "Przepadnie {{count}} pliku dodanego do indeksu poza konfliktem:",
+      "abortStaged_one": "Przepadnie {{count}} plik staged poza konfliktem:",
+      "abortStaged_few": "Przepadną {{count}} pliki staged poza konfliktem:",
+      "abortStaged_many": "Przepadnie {{count}} plików staged poza konfliktem:",
+      "abortStaged_other": "Przepadnie {{count}} pliku staged poza konfliktem:",
       "abortModified_one": "Poza konfliktem zmienił się {{count}} plik:",
       "abortModified_few": "Poza konfliktem zmieniły się {{count}} pliki:",
       "abortModified_many": "Poza konfliktem zmieniło się {{count}} plików:",
@@ -6763,14 +6763,14 @@
       "merge": {
         "outside": "Zmienione poza konfliktem",
         "outsideHint": "Dołącz te zmiany albo je cofnij.",
-        "stagedHint": "Usuń pliki z indeksu: <command>git restore --staged</command>.",
+        "stagedHint": "Zrób unstage plików: <command>git restore --staged</command>.",
         "include": "Dołącz do merge commita",
         "state": {
           "open": "Do rozwiązania",
           "choice": "Do wyboru",
           "chosen": "Wybrany",
           "resolved": "Rozwiązany",
-          "staged": "W indeksie",
+          "staged": "Staged",
           "reviewed": "Przejrzany"
         },
         "happened": {
@@ -6812,11 +6812,11 @@
         "chooseFirst_many": "Najpierw zdecyduj o {{count}} plikach. Inną wersję wybierzesz w Gicie (git add, git rm).",
         "chooseFirst_other": "Najpierw zdecyduj o {{count}} plikach. Inną wersję wybierzesz w Gicie (git add, git rm).",
         "outsideFirst": "Merge dokończysz, gdy dołączysz albo cofniesz zmiany poza konfliktem.",
-        "stagedFirst": "Merge dokończysz, gdy usuniesz z indeksu zmiany poza konfliktem.",
+        "stagedFirst": "Merge dokończysz, gdy zrobisz unstage zmian poza konfliktem.",
         "unread": "Nie udało się sprawdzić, czy merge można dokończyć.",
         "readingChanges": "Pliki się zmieniły. Trwa wczytywanie nowych zmian.",
         "oldChanges": "Pokazane zmiany są starsze niż pliki.",
-        "notReady": "Git nie może dodać plików tego merge do indeksu. Uruchom git add w worktree, żeby zobaczyć dlaczego.",
+        "notReady": "Git nie może zrobić stage plików tego merge. Uruchom git add w worktree, żeby zobaczyć dlaczego.",
         "allResolved_one": "Plik jest rozwiązany. Merge dokończysz, gdy potwierdzisz przejrzenie.",
         "allResolved_few": "Wszystkie pliki są rozwiązane. Merge dokończysz, gdy potwierdzisz przejrzenie.",
         "allResolved_many": "Wszystkie pliki są rozwiązane. Merge dokończysz, gdy potwierdzisz przejrzenie.",

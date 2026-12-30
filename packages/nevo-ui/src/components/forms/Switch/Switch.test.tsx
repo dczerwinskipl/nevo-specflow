@@ -35,6 +35,6 @@ describe('Switch', () => {
     );
 
     expect(html).toContain('consumer-field');
-    expect(html).toContain('mt-0.5 consumer-control');
+    expect(html).toMatch(/<button[^>]*class="[^"]* consumer-control"/);
   });
 });

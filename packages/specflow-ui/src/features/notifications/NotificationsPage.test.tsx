@@ -80,8 +80,8 @@ describe('NotificationsPage', () => {
       expect(screen.getByText('Agent needs attention')).toBeTruthy();
     });
     expect(screen.getByText('Current device')).toBeTruthy();
-    expect(screen.getByText('Notification preferences')).toBeTruthy();
-    expect(screen.getByText('Other registered devices')).toBeTruthy();
+    expect(screen.getByText('Notify me when')).toBeTruthy();
+    expect(screen.getByText('Other devices')).toBeTruthy();
     expect(screen.getByText('Chrome · Android')).toBeTruthy();
     expect(screen.queryByText(/Web Push requires HTTPS/i)).toBeNull();
   });
@@ -101,7 +101,7 @@ describe('NotificationsPage', () => {
       expect(screen.getByText('Agent potrzebuje uwagi')).toBeTruthy();
     });
     expect(screen.getByText('To urządzenie')).toBeTruthy();
-    expect(screen.getByText('Preferencje powiadomień')).toBeTruthy();
+    expect(screen.getByText('Powiadamiaj mnie, gdy')).toBeTruthy();
     expect(screen.getByText('Inne urządzenia')).toBeTruthy();
     expect(screen.getByText(/Web Push wymaga połączenia HTTPS/i)).toBeTruthy();
   });

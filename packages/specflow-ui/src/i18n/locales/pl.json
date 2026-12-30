@@ -8228,13 +8228,16 @@
     "menuItem": "Powiadomienia",
     "accountSettings": "Ustawienia konta",
     "title": "Powiadomienia",
-    "description": "Zarządzaj powiadomieniami Web Push na tym urządzeniu i dla Twojego konta.",
     "thisDevice": "To urządzenie",
     "otherDevices": "Inne urządzenia",
     "deviceEnabled": "Powiadomienia włączone",
-    "deviceNotEnabled": "Powiadomienia wyłączone na tym urządzeniu",
+    "deviceNotEnabled": "Powiadomienia wyłączone",
+    "deviceUnavailable": "Niedostępne w tym trybie Runtime",
+    "deviceInsecure": "Wymaga połączenia HTTPS",
+    "deviceUnsupported": "Niewspierane w tej przeglądarce",
+    "deviceDenied": "Zablokowane w przeglądarce",
     "noOtherDevices": "Brak innych zarejestrowanych urządzeń.",
-    "notifyWhen": "Preferencje powiadomień",
+    "notifyWhen": "Powiadamiaj mnie, gdy",
     "testSent": "Wysłano powiadomienie testowe.",
     "status": {
       "enabled": "Aktywne",
@@ -8245,19 +8248,19 @@
     },
     "actions": {
       "enable": "Włącz powiadomienia",
-      "disable": "Wyłącz powiadomienia",
+      "disable": "Wyłącz",
       "sendTest": "Wyślij testowe",
       "removeDevice": "Usuń urządzenie"
     },
     "categories": {
       "agentAttention": "Agent potrzebuje uwagi",
-      "agentAttentionDescription": "Pytania, uprawnienia i prośby o decyzję.",
+      "agentAttentionDescription": "Pytania, uprawnienia i decyzje",
       "automationAttention": "Automatyzacja wymaga interwencji",
-      "automationAttentionDescription": "Blokady i błędy uniemożliwiające dalszą pracę.",
-      "manualStepFinished": "Zakończenie ręcznie uruchomionego kroku",
-      "manualStepFinishedDescription": "Wynik pracy agenta jest gotowy.",
-      "automationCompleted": "Zakończenie automatyzacji",
-      "automationCompletedDescription": "Wybrany zakres pracy został ukończony."
+      "automationAttentionDescription": "Problemy uniemożliwiające dalszą pracę",
+      "manualStepFinished": "Krok ręczny się zakończył",
+      "manualStepFinishedDescription": "Wynik agenta jest gotowy",
+      "automationCompleted": "Automatyzacja zakończyła pracę",
+      "automationCompletedDescription": "Wybrany zakres pracy ukończono"
     },
     "warnings": {
       "insecureContext": "Web Push wymaga połączenia HTTPS (lub localhost). Skonfiguruj TLS w Runtime albo Tailscale Serve, aby włączyć powiadomienia pod tym adresem.",

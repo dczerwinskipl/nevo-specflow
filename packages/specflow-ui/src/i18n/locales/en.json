@@ -8228,13 +8228,16 @@
     "menuItem": "Notifications",
     "accountSettings": "Account settings",
     "title": "Notifications",
-    "description": "Manage Web Push notifications for this device and your account.",
     "thisDevice": "Current device",
-    "otherDevices": "Other registered devices",
+    "otherDevices": "Other devices",
     "deviceEnabled": "Notifications enabled",
-    "deviceNotEnabled": "Notifications disabled on this device",
+    "deviceNotEnabled": "Notifications disabled",
+    "deviceUnavailable": "Unavailable in this Runtime mode",
+    "deviceInsecure": "Requires HTTPS connection",
+    "deviceUnsupported": "Unsupported in this browser",
+    "deviceDenied": "Blocked in browser settings",
     "noOtherDevices": "No other registered devices.",
-    "notifyWhen": "Notification preferences",
+    "notifyWhen": "Notify me when",
     "testSent": "Test notification sent.",
     "status": {
       "enabled": "Active",
@@ -8245,19 +8248,19 @@
     },
     "actions": {
       "enable": "Enable notifications",
-      "disable": "Disable notifications",
+      "disable": "Disable",
       "sendTest": "Send test",
       "removeDevice": "Remove device"
     },
     "categories": {
       "agentAttention": "Agent needs attention",
-      "agentAttentionDescription": "Questions, permission requests, and task-change proposals.",
-      "automationAttention": "Automation requires intervention",
-      "automationAttentionDescription": "Blockers and errors preventing further progress.",
-      "manualStepFinished": "Manually started step finished",
-      "manualStepFinishedDescription": "The agent step result is ready for your next action.",
+      "agentAttentionDescription": "Questions, permissions, and decisions",
+      "automationAttention": "Automation needs intervention",
+      "automationAttentionDescription": "Issues blocking further progress",
+      "manualStepFinished": "Manual step finished",
+      "manualStepFinishedDescription": "Agent result is ready",
       "automationCompleted": "Automation completed",
-      "automationCompletedDescription": "All selected work has been completed."
+      "automationCompletedDescription": "Selected work finished"
     },
     "warnings": {
       "insecureContext": "Web Push requires HTTPS (or localhost). Configure Runtime TLS or Tailscale Serve to enable notifications on this address.",

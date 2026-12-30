@@ -19,10 +19,12 @@ import {
   WorkspaceHeader,
   useWorkspaceCapabilities,
 } from '@nevo/ui';
-import { Monitor, Smartphone, Trash2 } from 'lucide-react';
+import { CheckCircle2, Monitor, Smartphone, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { useWorkspaceLabels } from '../../app/navigation/useWorkspaceLabels';
+import { PageIntro } from '../settings/parts/PageIntro';
+import { Section } from '../settings/parts/Section';
 import {
   deletePushSubscription,
   fetchNotificationSettings,
@@ -219,7 +221,31 @@ export function NotificationsPage() {
     }
   };
 
-  const statusBadge = (() => {
+  const deviceStatusText = (() => {
+    if (settings && !settings.available) {
+      return t('notifications.deviceUnavailable');
+    }
+
+    if (browserState.kind === 'insecure-context') {
+      return t('notifications.deviceInsecure');
+    }
+
+    if (browserState.kind === 'unsupported') {
+      return t('notifications.deviceUnsupported');
+    }
+
+    if (browserState.kind === 'denied') {
+      return t('notifications.deviceDenied');
+    }
+
+    if (isEnabledOnThisDevice) {
+      return t('notifications.deviceEnabled');
+    }
+
+    return t('notifications.deviceNotEnabled');
+  })();
+
+  const statusIndicator = (() => {
     if (settings && !settings.available) {
       return <Badge tone="neutral">{t('notifications.status.unavailable')}</Badge>;
     }
@@ -233,10 +259,37 @@ export function NotificationsPage() {
     }
 
     if (isEnabledOnThisDevice) {
-      return <Badge tone="success">{t('notifications.status.enabled')}</Badge>;
+      return (
+        <CheckCircle2
+          className="h-4 w-4 shrink-0 text-status-success"
+          aria-label={t('notifications.status.enabled')}
+        />
+      );
     }
 
     return <Badge tone="neutral">{t('notifications.status.disabled')}</Badge>;
+  })();
+
+  const diagnosticNote = (() => {
+    if (browserState.kind === 'insecure-context') {
+      return (
+        <InlineNote tone="attention">{t('notifications.warnings.insecureContext')}</InlineNote>
+      );
+    }
+
+    if (browserState.kind === 'unsupported') {
+      return <InlineNote tone="attention">{t('notifications.warnings.unsupported')}</InlineNote>;
+    }
+
+    if (browserState.kind === 'denied') {
+      return <InlineNote tone="danger">{t('notifications.warnings.denied')}</InlineNote>;
+    }
+
+    if (settings && !settings.available) {
+      return <InlineNote tone="info">{t('notifications.warnings.unavailable')}</InlineNote>;
+    }
+
+    return undefined;
   })();
 
   const categories: {
@@ -274,155 +327,93 @@ export function NotificationsPage() {
   );
 
   const pageBody = (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-8">
-      <header className="grid gap-1">
-        <Typography
-          as="h1"
-          variant="title-lg"
-          tabIndex={-1}
-          data-page-title
-          className="text-content-primary outline-none"
-        >
-          {title}
-        </Typography>
-        <p className="m-0 text-body-md text-content-secondary">{t('notifications.description')}</p>
-      </header>
+    <div className="@container/notifications w-full">
+      <PageIntro title={title} />
 
       {loading && !settings ? (
         <div className="flex items-center justify-center py-12">
           <Spinner />
         </div>
       ) : (
-        <div className="flex flex-col gap-8">
-          {/* 1. Current device */}
-          <section className="flex flex-col gap-4">
-            <Typography as="h2" variant="title-sm" className="text-content-primary">
-              {t('notifications.thisDevice')}
-            </Typography>
-
-            <div className="flex flex-col gap-4 rounded-lg border border-border-default bg-surface-subtle p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  {isMobileLabel ? (
-                    <Smartphone className="h-5 w-5 shrink-0 text-content-secondary" />
-                  ) : (
-                    <Monitor className="h-5 w-5 shrink-0 text-content-secondary" />
-                  )}
-                  <div className="min-w-0">
-                    <div className="truncate text-body-md font-medium text-content-primary">
-                      {deviceLabel}
-                    </div>
-                    <div className="text-caption text-content-secondary">
-                      {isEnabledOnThisDevice
-                        ? t('notifications.deviceEnabled')
-                        : t('notifications.deviceNotEnabled')}
+        <div className="grid grid-cols-1 gap-8 @min-[48rem]/notifications:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] @min-[48rem]/notifications:gap-12">
+          {/* Left column: Devices */}
+          <div className="flex min-w-0 flex-col">
+            <Section title={t('notifications.thisDevice')} as="div" notice={diagnosticNote}>
+              <div className="flex flex-col gap-3 py-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    {isMobileLabel ? (
+                      <Smartphone className="h-4 w-4 shrink-0 text-content-secondary" />
+                    ) : (
+                      <Monitor className="h-4 w-4 shrink-0 text-content-secondary" />
+                    )}
+                    <div className="min-w-0">
+                      <Typography
+                        as="div"
+                        variant="body-md"
+                        className="truncate font-medium text-content-primary"
+                      >
+                        {deviceLabel}
+                      </Typography>
+                      <Typography as="div" variant="body-sm" className="text-content-secondary">
+                        {deviceStatusText}
+                      </Typography>
                     </div>
                   </div>
+                  {statusIndicator}
                 </div>
-                {statusBadge}
+
+                {settings?.available && browserState.kind === 'ready' && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {isEnabledOnThisDevice ? (
+                      <>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="flex-1"
+                          disabled={busy}
+                          onClick={() => void handleSendTest()}
+                        >
+                          {t('notifications.actions.sendTest')}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => void handleDisable()}
+                        >
+                          {t('notifications.actions.disable')}
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        className="w-full"
+                        disabled={busy}
+                        onClick={() => void handleEnable()}
+                      >
+                        {t('notifications.actions.enable')}
+                      </Button>
+                    )}
+                  </div>
+                )}
+
+                {feedback && <InlineNote tone="success">{feedback}</InlineNote>}
+                {error && <InlineNote tone="danger">{error}</InlineNote>}
               </div>
+            </Section>
 
-              {browserState.kind === 'insecure-context' && (
-                <InlineNote tone="attention">
-                  {t('notifications.warnings.insecureContext')}
-                </InlineNote>
-              )}
-              {browserState.kind === 'unsupported' && (
-                <InlineNote tone="attention">{t('notifications.warnings.unsupported')}</InlineNote>
-              )}
-              {browserState.kind === 'denied' && (
-                <InlineNote tone="danger">{t('notifications.warnings.denied')}</InlineNote>
-              )}
-              {settings && !settings.available && browserState.kind === 'ready' && (
-                <InlineNote tone="info">{t('notifications.warnings.unavailable')}</InlineNote>
-              )}
-
-              {settings?.available && browserState.kind === 'ready' && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {isEnabledOnThisDevice ? (
-                    <>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => void handleSendTest()}
-                      >
-                        {t('notifications.actions.sendTest')}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => void handleDisable()}
-                      >
-                        {t('notifications.actions.disable')}
-                      </Button>
-                    </>
-                  ) : (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => void handleEnable()}
-                    >
-                      {t('notifications.actions.enable')}
-                    </Button>
-                  )}
+            <Section title={t('notifications.otherDevices')} as="div">
+              {otherDevices.length === 0 ? (
+                <div className="py-3">
+                  <Typography as="p" variant="body-sm" className="m-0 text-content-muted">
+                    {t('notifications.noOtherDevices')}
+                  </Typography>
                 </div>
-              )}
-
-              {feedback && <InlineNote tone="success">{feedback}</InlineNote>}
-              {error && <InlineNote tone="danger">{error}</InlineNote>}
-            </div>
-          </section>
-
-          {/* 2. Notification preferences */}
-          {settings && (
-            <section className="flex flex-col gap-3 border-t border-divider pt-6">
-              <Typography as="h2" variant="title-sm" className="text-content-primary">
-                {t('notifications.notifyWhen')}
-              </Typography>
-              <div className="flex flex-col divide-y divide-divider">
-                {categories.map((cat) => (
-                  <label
-                    key={cat.key}
-                    className="flex cursor-pointer items-center justify-between gap-4 py-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-body-sm font-medium text-content-primary">
-                        {cat.title}
-                      </div>
-                      <div className="text-caption text-content-secondary">{cat.description}</div>
-                    </div>
-                    <Switch
-                      checked={settings.preferences[cat.key]}
-                      disabled={!settings.available}
-                      onCheckedChange={(checked) =>
-                        void handleToggleCategory(cat.key, checked === true)
-                      }
-                    />
-                  </label>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* 3. Other registered devices */}
-          <section className="flex flex-col gap-3 border-t border-divider pt-6">
-            <Typography as="h2" variant="title-sm" className="text-content-primary">
-              {t('notifications.otherDevices')}
-            </Typography>
-            {otherDevices.length === 0 ? (
-              <p className="m-0 text-body-sm text-content-secondary">
-                {t('notifications.noOtherDevices')}
-              </p>
-            ) : (
-              <div className="flex flex-col divide-y divide-divider rounded-lg border border-border-default">
-                {otherDevices.map((device) => (
-                  <div
-                    key={device.id}
-                    className="flex items-center justify-between gap-3 px-4 py-3"
-                  >
+              ) : (
+                otherDevices.map((device) => (
+                  <div key={device.id} className="flex items-center justify-between gap-3 py-2.5">
                     <div className="flex min-w-0 items-center gap-3">
                       {device.label.includes('Android') || device.label.includes('iOS') ? (
                         <Smartphone className="h-4 w-4 shrink-0 text-content-secondary" />
@@ -430,12 +421,16 @@ export function NotificationsPage() {
                         <Monitor className="h-4 w-4 shrink-0 text-content-secondary" />
                       )}
                       <div className="min-w-0">
-                        <div className="truncate text-body-sm font-medium text-content-primary">
+                        <Typography
+                          as="div"
+                          variant="body-md"
+                          className="truncate font-medium text-content-primary"
+                        >
                           {device.label}
-                        </div>
-                        <div className="text-caption text-content-secondary">
-                          {t('notifications.deviceEnabled')}
-                        </div>
+                        </Typography>
+                        <Typography as="div" variant="body-sm" className="text-content-secondary">
+                          {t('notifications.status.enabled')}
+                        </Typography>
                       </div>
                     </div>
                     <Button
@@ -448,10 +443,44 @@ export function NotificationsPage() {
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
+                ))
+              )}
+            </Section>
+          </div>
+
+          {/* Right column: Preferences */}
+          {settings && (
+            <div className="flex min-w-0 flex-col">
+              <Section title={t('notifications.notifyWhen')} as="div">
+                {categories.map((cat) => (
+                  <label
+                    key={cat.key}
+                    className="flex cursor-pointer items-center justify-between gap-4 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <Typography
+                        as="div"
+                        variant="body-md"
+                        className="font-medium text-content-primary"
+                      >
+                        {cat.title}
+                      </Typography>
+                      <Typography as="div" variant="body-sm" className="text-content-secondary">
+                        {cat.description}
+                      </Typography>
+                    </div>
+                    <Switch
+                      checked={settings.preferences[cat.key]}
+                      disabled={!settings.available}
+                      onCheckedChange={(checked) =>
+                        void handleToggleCategory(cat.key, checked === true)
+                      }
+                    />
+                  </label>
                 ))}
-              </div>
-            )}
-          </section>
+              </Section>
+            </div>
+          )}
         </div>
       )}
     </div>

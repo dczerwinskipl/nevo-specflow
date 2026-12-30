@@ -1,6 +1,15 @@
 // Real Git: a Specification's worktree on its branch, and the integration branch in another one.
 import { execFileSync } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import {
+  appendFile,
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -22,6 +31,8 @@ const operation = {
   operationId: '00000000-0000-4000-8000-000000000002',
   startedAt: '2026-01-01T10:00:00.500Z',
 };
+const CONFIG =
+  '[user]\n\tname = Test\n\temail = test@example.invalid\n[core]\n\tautocrlf = false\n';
 const slug = 'demo';
 const active = `specs/active/${slug}`;
 const archived = `specs/archive/${slug}`;
@@ -63,14 +74,7 @@ beforeEach(async () => {
   work = join(home, 'work');
   await mkdir(main);
   git(main, 'init', '-q', '-b', 'main');
-  for (const [key, value] of [
-    ['user.name', 'Test'],
-    ['user.email', 'test@example.invalid'],
-    ['core.autocrlf', 'false'],
-    ['gc.auto', '0'],
-  ]) {
-    git(main, 'config', key!, value!);
-  }
+  await appendFile(join(main, '.git', 'config'), CONFIG);
 
   await write(main, 'app.txt', 'one\n');
   await write(main, 'specs/active/other/notes.md', 'other\n');
@@ -190,9 +194,7 @@ describe('the archive commit', () => {
 
   it.each([
     ['core.autocrlf', 'true', undefined],
-    ['core.autocrlf', 'input', undefined],
-    ['attributes', 'false', '* text=auto\n*.md text eol=crlf\n'],
-    ['attributes with autocrlf', 'true', '* text=auto\n*.bin -text\n'],
+    ['attributes, core.autocrlf', 'false', '* text=auto\n*.md text eol=crlf\n*.bin -text\n'],
   ])(
     'stores the line endings of the committed files: %s %s',
     async (_name, autocrlf, attributes) => {

@@ -1,7 +1,7 @@
 // Real Git, one small repository per case: moving a checked-out branch never replaces a file that Git
 // does not show as a change, forward or not, and leaves everything as it was when it refuses.
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -29,9 +29,10 @@ const write = async (path: string, content: string) => {
 async function repository(arriving: string, forward: boolean) {
   root = await realpath(await mkdtemp(join(tmpdir(), 'checked-out-branch-')));
   git('init', '-q', '-b', 'main');
-  git('config', 'user.name', 'Test');
-  git('config', 'user.email', 'test@example.invalid');
-  git('config', 'core.autocrlf', 'false');
+  await appendFile(
+    join(root, '.git', 'config'),
+    '[user]\n\tname = Test\n\temail = test@example.invalid\n[core]\n\tautocrlf = false\n',
+  );
   await write('tracked.txt', 'one\n');
   git('add', '.');
   git('commit', '-q', '-m', 'one');

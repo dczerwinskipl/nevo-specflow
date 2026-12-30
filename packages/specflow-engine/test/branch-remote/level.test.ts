@@ -31,9 +31,8 @@ async function commit(root: string, path: string, content = `${path}\n`): Promis
 }
 
 function clone(bare: string, root: string): string {
-  git(directory, 'clone', '-q', '-c', 'core.autocrlf=false', bare, root);
-  git(root, 'config', 'user.name', 'Test');
-  git(root, 'config', 'user.email', 'test@example.org');
+  const settings = ['core.autocrlf=false', 'user.name=Test', 'user.email=test@example.org'];
+  git(directory, 'clone', '-q', ...settings.flatMap((setting) => ['-c', setting]), bare, root);
 
   return root;
 }

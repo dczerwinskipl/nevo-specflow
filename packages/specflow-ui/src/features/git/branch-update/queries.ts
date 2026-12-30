@@ -255,11 +255,13 @@ export function useBranchUpdateCommands(specId: string) {
     }),
     continue: useMutation({
       mutationFn: (input: { operationId: string } & Parameters<BranchUpdateApi['continue']>[2]) =>
-        api.continue(specId, input.operationId, {
-          reviewFingerprint: input.reviewFingerprint,
-          include: input.include,
-          acceptedAsIs: input.acceptedAsIs,
-        }),
+        whileUpdatingBranch(queryClient, specId, () =>
+          api.continue(specId, input.operationId, {
+            reviewFingerprint: input.reviewFingerprint,
+            include: input.include,
+            acceptedAsIs: input.acceptedAsIs,
+          }),
+        ),
       onSettled: (result) =>
         readAfterBranchUpdate(
           queryClient,

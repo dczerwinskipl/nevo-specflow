@@ -57,6 +57,7 @@ function renderPanel(
   control: {
     endTurn?: () => void;
     stage?: (path: string) => void;
+    write?: (path: string) => void;
     moveTo?: (next: BranchUpdateStatusView) => void;
   } = {},
   onUpdateAnswered?: () => void,
@@ -86,6 +87,29 @@ function renderPanel(
 }
 
 const button = (name: string | RegExp) => screen.findByRole('button', { name });
+const stopped = () => screen.findByRole('heading', { name: 'Conflict with main' });
+const FINISH = 'Finish merge';
+const REVIEWED = 'The resolved files are reviewed';
+const INCLUDE = 'Include in the merge commit: src/Persistence/OutboxWriter.cs';
+const KEEPS = [
+  'Keep the version that is in the worktree now: docs/assets/sign-in-flow.png',
+  'Keep it deleted: src/Identity/LegacyTokenStore.cs',
+  'Keep the version that is in the worktree now: src/Identity/Providers/Saml/EnterpriseSamlProvider.cs',
+];
+const box = (name: string) => screen.findByRole<HTMLButtonElement>('checkbox', { name });
+
+/** Every file is resolved, and nothing changed outside the conflict. */
+const resolvedOperation = (): BranchUpdateStatusView => {
+  const operation = operationOf();
+
+  return {
+    kind: 'operation',
+    canUpdate: true,
+    canCompare: true,
+    operation,
+    readiness: readinessOf(operation.conflicts, 'all'),
+  };
+};
 
 describe('the branch update of the Repository page', () => {
   it('offers Continue when the owner is back at once from resolving in the editor', async () => {
@@ -98,15 +122,15 @@ describe('the branch update of the Repository page', () => {
       undefined,
       control,
     );
-    expect(await screen.findByText('6 merge conflicts')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    expect(await stopped()).toBeTruthy();
+    expect(screen.queryByRole('button', { name: FINISH })).toBeNull();
 
     // Seconds after the last read, which is not old yet.
     fireEvent.blur(window);
     control.moveTo?.(branchUpdateScenarios.ready());
     fireEvent.focus(window);
 
-    expect(await button('Continue')).toBeTruthy();
+    expect(await button(FINISH)).toBeTruthy();
   });
 
   it('updates after the preview is confirmed and shows the conflicts the merge stopped on', async () => {
@@ -115,7 +139,7 @@ describe('the branch update of the Repository page', () => {
     const dialog = within(await screen.findByRole('dialog'));
     fireEvent.click(dialog.getByRole('button', { name: 'Update branch' }));
 
-    expect(await screen.findByText('6 merge conflicts')).toBeTruthy();
+    expect(await stopped()).toBeTruthy();
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({
       name: 'update',
@@ -392,7 +416,7 @@ describe('the branch update of the Repository page', () => {
       await waitFor(() => expect(page.sent()).not.toBe(''));
       await page.reads(during(page.sent(), 'conflicts'));
       page.answer('conflicts');
-      expect(await screen.findByText('6 merge conflicts')).toBeTruthy();
+      expect(await stopped()).toBeTruthy();
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     });
   });
@@ -481,86 +505,122 @@ describe('the branch update of the Repository page', () => {
       ).toBe(false),
     );
     fireEvent.click(dialog.getByRole('button', { name: 'Update branch' }));
-    expect(await screen.findByText('6 merge conflicts')).toBeTruthy();
+    expect(await stopped()).toBeTruthy();
 
     const ids = calls.map((call) => (call.input as { operationId: string }).operationId);
     expect(ids).toHaveLength(2);
     expect(ids[0]).not.toBe(ids[1]);
   });
 
-  it('continues only after the review is confirmed, and a new readiness resets it', async () => {
-    const calls = renderPanel(branchUpdateScenarios.ready());
-    const continueButton = async () => (await button('Continue')) as HTMLButtonElement;
-    const include = await screen.findByRole('checkbox', {
-      name: 'Include src/Persistence/OutboxWriter.cs in the merge commit',
-    });
-    const reviewed = () => screen.getByRole('checkbox', { name: 'I reviewed the resolved files' });
+  describe('the confirmation of the reviewed files', () => {
+    const finish = () => screen.getByRole<HTMLButtonElement>('button', { name: FINISH });
+    const isTicked = async () => (await box(REVIEWED)).getAttribute('aria-checked') === 'true';
+    const readAgain = () => {
+      fireEvent.blur(window);
+      fireEvent.focus(window);
+    };
 
-    fireEvent.click(reviewed());
-    // Outside changes still open: Continue waits for them.
-    expect((await continueButton()).disabled).toBe(true);
+    it('waits for the changes outside the conflict, and falls with another choice', async () => {
+      const calls = renderPanel(branchUpdateScenarios.ready());
+      const include = await box(INCLUDE);
+      // What it would be about is not settled yet.
+      expect((await box(REVIEWED)).disabled).toBe(true);
+      expect(finish().disabled).toBe(true);
+      expect(screen.getByText(/Include or undo the changes outside the conflict/)).toBeTruthy();
 
-    // Including a file changes what is reviewed: the confirmation is asked again.
-    expect(reviewed().getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(include);
-    await waitFor(() => expect(reviewed().getAttribute('aria-checked')).toBe('false'));
-    expect((await continueButton()).disabled).toBe(true);
+      fireEvent.click(include);
+      await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
+      fireEvent.click(await box(REVIEWED));
+      await waitFor(() => expect(finish().disabled).toBe(false));
 
-    fireEvent.click(reviewed());
-    await waitFor(async () => expect((await continueButton()).disabled).toBe(false));
-    fireEvent.click(await continueButton());
+      fireEvent.click(include);
+      expect(await isTicked()).toBe(false);
+      fireEvent.click(include);
+      await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
+      expect(await isTicked()).toBe(false);
+      expect(finish().disabled).toBe(true);
 
-    expect(await screen.findByText('Merged main.')).toBeTruthy();
-    expect(calls).toEqual([
-      {
-        name: 'continue',
-        input: {
-          reviewFingerprint: '5'.repeat(64),
-          include: ['src/Persistence/OutboxWriter.cs'],
-          acceptedAsIs: [],
+      fireEvent.click(await box(REVIEWED));
+      await waitFor(() => expect(finish().disabled).toBe(false));
+      fireEvent.click(finish());
+      expect(await screen.findByText('Merged main.')).toBeTruthy();
+      expect(calls).toEqual([
+        {
+          name: 'continue',
+          input: {
+            reviewFingerprint: '221'.repeat(64).slice(0, 64),
+            include: ['src/Persistence/OutboxWriter.cs'],
+            acceptedAsIs: [],
+          },
         },
-      },
-    ]);
+      ]);
+    });
+
+    it('falls once somebody changes a resolved file, and names the file', async () => {
+      const control: { write?: (path: string) => void } = {};
+      renderPanel(resolvedOperation(), {}, false, undefined, undefined, control);
+      fireEvent.click(await box(REVIEWED));
+      await waitFor(() => expect(finish().disabled).toBe(false));
+
+      control.write?.('src/Persistence/Inbox.cs');
+      readAgain();
+      expect(
+        await screen.findByText('Inbox.cs changed after the review. Review it again.'),
+      ).toBeTruthy();
+      expect(await isTicked()).toBe(false);
+      expect(finish().disabled).toBe(true);
+
+      fireEvent.click(await box(REVIEWED));
+      await waitFor(() => expect(finish().disabled).toBe(false));
+    });
+
+    it('is asked for again when the Engine finds a later change, without an error', async () => {
+      const control: { write?: (path: string) => void } = {};
+      const calls = renderPanel(
+        resolvedOperation(),
+        {
+          continue: {
+            error: 'The reviewed files changed.',
+            code: 'BRANCH_UPDATE_CONTINUE_BLOCKED',
+            reason: 'review-stale',
+          },
+        },
+        false,
+        undefined,
+        undefined,
+        control,
+      );
+      fireEvent.click(await box(REVIEWED));
+      await waitFor(() => expect(finish().disabled).toBe(false));
+      control.write?.('src/Persistence/Outbox.cs');
+      fireEvent.click(finish());
+
+      expect(
+        await screen.findByText('Outbox.cs changed after the review. Review it again.'),
+      ).toBeTruthy();
+      expect(screen.queryByText('The reviewed files changed.')).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(calls).toHaveLength(1);
+
+      fireEvent.click(await box(REVIEWED));
+      await waitFor(() => expect(finish().disabled).toBe(false));
+      fireEvent.click(finish());
+      expect(await screen.findByText('Merged main.')).toBeTruthy();
+      expect(calls.at(-1)).toMatchObject({ input: { reviewFingerprint: '7'.repeat(64) } });
+    });
   });
 
-  it('offers Continue again after a reload once files are resolved locally, and not before', async () => {
-    const operation = operationOf();
-    const status = (resolved: readonly string[] | 'all'): BranchUpdateStatusView => ({
-      kind: 'operation',
-      canUpdate: true,
-      canCompare: true,
-      operation,
-      readiness: readinessOf(operation.conflicts, resolved),
-    });
-    renderPanel(status([]));
-    expect(await button('Resolve locally')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+  it('offers to finish after a reload once the files are resolved, and not before', async () => {
+    renderPanel(branchUpdateScenarios.conflicts());
+    expect(await button('Resolve with agent')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: FINISH })).toBeNull();
+    // What to do is said, with no button for it.
+    expect(screen.getByText(/in your editor or with an agent/)).toBeTruthy();
     cleanup();
 
-    // A new page: nothing remembers that the owner chose Resolve locally.
-    renderPanel(status('all'));
-    expect(await button('Continue')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Resolve locally' })).toBeNull();
-    expect(await screen.findByText('Confirm your review to continue.')).toBeTruthy();
-  });
-
-  it('asks how to resolve while a file without markers is only as Git left it', async () => {
-    const operation = operationOf();
-    const [untouched] = operation.conflicts.filter(({ kind }) => kind === 'content');
-    const readiness = readinessOf(operation.conflicts, [untouched!.path]);
-    renderPanel({
-      kind: 'operation',
-      canUpdate: true,
-      canCompare: true,
-      operation,
-      readiness: {
-        ...readiness,
-        conflicts: readiness.conflicts.map((conflict) => ({ ...conflict, edited: false })),
-      },
-    });
-
-    expect(await button('Resolve locally')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    renderPanel(resolvedOperation());
+    expect(await button(FINISH)).toBeTruthy();
+    expect(await screen.findByText(/Confirm that they were reviewed/)).toBeTruthy();
   });
 
   it('drops an acceptance of a file staged since, so a refused Continue never blocks for good', async () => {
@@ -579,58 +639,47 @@ describe('the branch update of the Repository page', () => {
       undefined,
       control,
     );
-    const continueButton = async () => (await button('Continue')) as HTMLButtonElement;
-    const paths = [
-      'docs/assets/sign-in-flow.png',
-      'src/Identity/LegacyTokenStore.cs',
-      'src/Identity/Providers/Saml/EnterpriseSamlProvider.cs',
-    ];
-    for (const path of paths) {
-      fireEvent.click(await screen.findByRole('checkbox', { name: `Keep ${path} as Git left it` }));
+    const continueButton = async () => (await button(FINISH)) as HTMLButtonElement;
+    for (const name of KEEPS) {
+      fireEvent.click(await box(name));
     }
 
-    expect(await screen.findByText('Confirm your review to continue.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'I reviewed the resolved files' }));
+    await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
+    fireEvent.click(await box(REVIEWED));
     await waitFor(async () => expect((await continueButton()).disabled).toBe(false));
     // Meanwhile the image is staged in the editor; the Continue is refused and the status read again.
-    control.stage?.(paths[0]!);
+    control.stage?.('docs/assets/sign-in-flow.png');
     fireEvent.click(await continueButton());
-    await waitFor(() =>
-      expect(
-        screen.queryByRole('checkbox', { name: `Keep ${paths[0]!} as Git left it` }),
-      ).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: KEEPS[0]! })).toBeNull());
 
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'I reviewed the resolved files' }));
+    await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
+    fireEvent.click(await box(REVIEWED));
     await waitFor(async () => expect((await continueButton()).disabled).toBe(false));
     fireEvent.click(await continueButton());
     expect(await screen.findByText('Merged main.')).toBeTruthy();
     expect(calls.at(-1)).toMatchObject({
       name: 'continue',
-      input: { acceptedAsIs: paths.slice(1) },
+      input: {
+        acceptedAsIs: [
+          'src/Identity/LegacyTokenStore.cs',
+          'src/Identity/Providers/Saml/EnterpriseSamlProvider.cs',
+        ],
+      },
     });
   });
 
   it('continues past a binary, delete/modify or rename conflict only once its version is kept', async () => {
     const calls = renderPanel(branchUpdateScenarios['choose-version']());
-    const continueButton = async () => (await button('Continue')) as HTMLButtonElement;
-    expect(
-      await screen.findByText('Choose a version of the 3 remaining files to continue.'),
-    ).toBeTruthy();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'I reviewed the resolved files' }));
-    expect((await continueButton()).disabled).toBe(true);
+    const continueButton = async () => (await button(FINISH)) as HTMLButtonElement;
+    expect(await screen.findByText(/^Decide about 3 files first/)).toBeTruthy();
+    expect((await box(REVIEWED)).disabled).toBe(true);
 
-    for (const path of [
-      'docs/assets/sign-in-flow.png',
-      'src/Identity/LegacyTokenStore.cs',
-      'src/Identity/Providers/Saml/EnterpriseSamlProvider.cs',
-    ]) {
-      fireEvent.click(screen.getByRole('checkbox', { name: `Keep ${path} as Git left it` }));
+    for (const name of KEEPS) {
+      fireEvent.click(await box(name));
     }
 
-    // Keeping a version changes what was reviewed: once read again, the review is asked again.
-    expect(await screen.findByText('Confirm your review to continue.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'I reviewed the resolved files' }));
+    expect(await screen.findByText(/Confirm that they were reviewed/)).toBeTruthy();
+    fireEvent.click(await box(REVIEWED));
     await waitFor(async () => expect((await continueButton()).disabled).toBe(false));
     fireEvent.click(await continueButton());
 
@@ -647,34 +696,28 @@ describe('the branch update of the Repository page', () => {
     });
   });
 
-  it('confirms an abort that discards resolution edits and shows only what Abort verified', async () => {
+  it('confirms an abort that discards resolution edits and says what Abort verified', async () => {
     const calls = renderPanel(branchUpdateScenarios['blocked-markers']());
-    fireEvent.click(await button('Abort…'));
+    fireEvent.click(await button('Abort merge…'));
     const dialog = within(await screen.findByRole('alertdialog'));
-    expect(dialog.getByText('Work lost: 4 files')).toBeTruthy();
-    fireEvent.click(dialog.getByRole('button', { name: 'Abort update' }));
+    expect(dialog.getByText('The resolution of 4 files is lost:')).toBeTruthy();
+    fireEvent.click(dialog.getByRole('button', { name: 'Abort merge' }));
 
-    expect(await screen.findByText('Update aborted.')).toBeTruthy();
     expect(
-      screen.getByText('The merge was discarded. The branch is back at a1a1a1a.'),
+      await screen.findByText('Merge of main aborted. The branch is back at a1a1a1a.'),
     ).toBeTruthy();
-    expect(screen.getByText('1 new file was left in place:')).toBeTruthy();
     expect(calls).toEqual([{ name: 'abort', input: { confirmDestructive: true } }]);
-
-    // The branch is behind again: Update branch is offered under the note, which can be dismissed.
+    // The branch is behind again.
     expect(await button('Update branch')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
-    await waitFor(() => expect(screen.queryByText('Update aborted.')).toBeNull());
   });
 
   it('offers Abort after an interruption only once Check again confirms the merge', async () => {
     const calls = renderPanel(branchUpdateScenarios.recovery());
-    expect(((await button('Abort…')) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(await button('Check again'));
+    const check = await button('Check again');
+    expect(screen.queryByRole('button', { name: 'Abort merge…' })).toBeNull();
+    fireEvent.click(check);
 
-    await waitFor(async () =>
-      expect(((await button('Abort…')) as HTMLButtonElement).disabled).toBe(false),
-    );
+    expect(await button('Abort merge…')).toBeTruthy();
     expect(calls.map((call) => call.name)).toEqual(['recover']);
   });
 
@@ -787,16 +830,16 @@ describe('the branch update of the Repository page', () => {
         outside: [{ path: 'notes.md', change: 'modified' }],
       },
     });
-    fireEvent.click(await button('Abort…'));
+    fireEvent.click(await button('Abort merge…'));
     let dialog = within(await screen.findByRole('alertdialog'));
-    fireEvent.click(dialog.getByRole('button', { name: 'Abort update' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Abort merge' }));
 
     dialog = within(await screen.findByRole('alertdialog'));
     expect(await dialog.findByTitle('src/Persistence/Inbox.cs')).toBeTruthy();
     expect(dialog.getByTitle('notes.md')).toBeTruthy();
-    fireEvent.click(dialog.getByRole('button', { name: 'Abort update' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Abort merge' }));
 
-    expect(await screen.findByText('Update aborted.')).toBeTruthy();
+    expect(await screen.findByText(/^Merge of main aborted/)).toBeTruthy();
     expect(calls).toEqual([
       { name: 'abort', input: { confirmDestructive: false } },
       { name: 'abort', input: { confirmDestructive: true } },
@@ -804,15 +847,9 @@ describe('the branch update of the Repository page', () => {
   });
 
   it('sends Continue once however often it is pressed while it runs', async () => {
-    const calls = renderPanel(branchUpdateScenarios.ready());
-    fireEvent.click(
-      await screen.findByRole('checkbox', {
-        name: 'Include src/Persistence/OutboxWriter.cs in the merge commit',
-      }),
-    );
-    expect(await screen.findByText('Confirm your review to continue.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'I reviewed the resolved files' }));
-    const continueButton = (await button('Continue')) as HTMLButtonElement;
+    const calls = renderPanel(resolvedOperation());
+    fireEvent.click(await box(REVIEWED));
+    const continueButton = (await button(FINISH)) as HTMLButtonElement;
     await waitFor(() => expect(continueButton.disabled).toBe(false));
     fireEvent.click(continueButton);
     fireEvent.click(continueButton);
@@ -820,22 +857,19 @@ describe('the branch update of the Repository page', () => {
     expect(calls.filter((call) => call.name === 'continue')).toHaveLength(1);
   });
 
-  it('stops the agent: every action waits while it stops, then the merge is kept for review', async () => {
+  it('stops the agent: the page says so until it stops, then the merge is kept', async () => {
     renderPanel(branchUpdateScenarios.resolving(), {}, false, workingSession(), (control) =>
       control.endTurn?.(),
     );
     fireEvent.click(await button('Stop agent'));
     // Read at once: the agent of this test stops without a delay.
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Stop agent' }).disabled).toBe(
-      true,
-    );
-    expect(
-      screen.getByRole<HTMLButtonElement>('button', { name: 'Stop agent & abort…' }).disabled,
-    ).toBe(true);
-    expect(screen.getByText('Stopping the agent. The actions return once it stops.')).toBeTruthy();
+    expect(screen.getByText('Stopping the agent…')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Stop agent' })).toBeNull();
 
-    expect(await screen.findByText('You stopped the agent.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Continue' })).toBeTruthy();
+    expect(
+      await screen.findByText('Agent stopped. Its changes are still in the files.'),
+    ).toBeTruthy();
+    expect(await button('Resolve with agent')).toBeTruthy();
   });
 
   it('says when the stop could not be confirmed and offers to stop again', async () => {
@@ -844,8 +878,8 @@ describe('the branch update of the Repository page', () => {
       renderPanel(branchUpdateScenarios.resolving(), {}, false, 'pending');
       fireEvent.click(await button('Stop agent'));
       await vi.advanceTimersByTimeAsync(31_000);
-      expect(await screen.findByText('Couldn’t confirm that the agent stopped.')).toBeTruthy();
-      expect(screen.getByRole('button', { name: 'Stop agent again' })).toBeTruthy();
+      expect(await screen.findByText(/^It is not known whether the agent stopped/)).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Stop again' })).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }
@@ -853,11 +887,11 @@ describe('the branch update of the Repository page', () => {
 
   it('stops the agent and aborts in one confirmation', async () => {
     const calls = renderPanel(branchUpdateScenarios.resolving());
-    fireEvent.click(await button('Stop agent & abort…'));
+    fireEvent.click(await button('Stop agent and abort merge…'));
     const dialog = within(await screen.findByRole('alertdialog'));
-    fireEvent.click(dialog.getByRole('button', { name: 'Stop agent & abort' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Stop and abort' }));
 
-    expect(await screen.findByText('Update aborted.')).toBeTruthy();
+    expect(await screen.findByText(/^Merge of main aborted/)).toBeTruthy();
     expect(calls).toEqual([
       {
         name: 'stopAndAbort',
@@ -902,9 +936,9 @@ describe('the branch update of the Repository page', () => {
       limitStoppedSession('2099-01-01T15:00:00.000Z'),
     );
 
-    expect(await screen.findByText('The agent stopped.')).toBeTruthy();
-    expect(screen.getByText(/usage limit/i)).toBeTruthy();
-    expect(screen.queryByText('You stopped the agent.')).toBeNull();
+    expect(
+      await screen.findByText(/usage limit.* The agent's changes are still in the files\./i),
+    ).toBeTruthy();
   });
 
   it("names no stop reason from a Turn other than the resolver's on this update", async () => {
@@ -922,10 +956,10 @@ describe('the branch update of the Repository page', () => {
     };
     renderPanel(later, {}, false, limitStoppedSession('2099-01-01T15:00:00.000Z'));
 
-    expect(await button('Continue')).toBeTruthy();
+    expect(await stopped()).toBeTruthy();
     // The Session's snapshot (the usage-limit outcome of another Turn) has answered by now.
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-    expect(screen.queryByText('The agent stopped.')).toBeNull();
+    expect(screen.queryByText(/usage limit/i)).toBeNull();
   });
 });
 

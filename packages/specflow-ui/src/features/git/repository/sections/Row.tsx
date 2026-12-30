@@ -82,7 +82,7 @@ export function Name({ text, className }: { readonly text: string; readonly clas
 }
 
 /** "SlotPicker.tsx  src/booking": the name first, as Git clients list files. */
-function FileName({ path }: { readonly path: string }) {
+export function FileName({ path }: { readonly path: string }) {
   const at = path.lastIndexOf('/');
   const folder = path.slice(0, Math.max(at, 0));
 

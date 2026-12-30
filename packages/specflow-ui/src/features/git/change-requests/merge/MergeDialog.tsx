@@ -13,7 +13,7 @@ import { message, useMessage, type Message } from '../../../../i18n/message';
 import { Row, StatusFact, type DialogStatus } from '../../../../shared/dialog-status';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { LongDialog } from '../../branch-update/BranchUpdateDialogs';
-import { CommitLines } from '../../branch-update/StatusParts';
+import { CommitLines } from '../../branch-update/CommitLines';
 import { useSquashMessage, type SquashText } from '../../read-model';
 import type { RemoteState } from '../../remote/remoteView';
 import { ExternalLink } from '../ExternalLink';

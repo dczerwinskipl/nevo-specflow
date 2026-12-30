@@ -47,6 +47,9 @@ export function PageDialogs({
       <InlineNote>{`${say(fetch.failure.text)}${age}`}</InlineNote>
     </div>
   ) : undefined;
+  const { comparison } = page.model;
+  const willConflict =
+    comparison?.conflicts.state === 'exact' ? page.model.willConflict.length : undefined;
   const mergeReading =
     fetching ?? (upstream.isReading ? t('git.branchUpdate.checking') : undefined);
 
@@ -94,7 +97,12 @@ export function PageDialogs({
           onRefresh={upstream.onRefresh}
         />
       ) : null}
-      <UpdateDialogs update={update} fetching={fetching} fetchNotice={fetchNotice} />
+      <UpdateDialogs
+        update={update}
+        willConflict={willConflict}
+        fetching={fetching}
+        fetchNotice={fetchNotice}
+      />
       <CreatePullRequest
         specId={specId}
         creation={creation}

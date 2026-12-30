@@ -32,13 +32,14 @@ const mergedOf = (
 };
 
 /** The icons that say a status: a disclosure's chevron and the close mark are not one. */
-function statusIcons(preview: Partial<BranchUpdatePreview>, stale = false) {
+function statusIcons(preview: Partial<BranchUpdatePreview>, stale = false, willConflict?: number) {
   const value = previewOf(preview);
   render(
     <LocalizationProvider instance={createSpecFlowI18n('en')}>
       <BranchUpdatePreviewDialog
         open
         preview={value}
+        willConflict={willConflict}
         pending={false}
         outdated={stale ? 'changed' : undefined}
         blockers={<BlockerLines held={value} integration="main" actions={actions} />}
@@ -57,7 +58,7 @@ function statusIcons(preview: Partial<BranchUpdatePreview>, stale = false) {
 describe('one status with an icon in Update branch', () => {
   it('is the merge commit when nothing warns', () => {
     expect(statusIcons({ consequences: [] })).toHaveLength(1);
-    expect(screen.getByText(/Creates a merge commit/).closest('[hidden]')).toBeNull();
+    expect(screen.getByText(/A merge commit will be created/).closest('[hidden]')).toBeNull();
   });
 
   it('is said first, then the facts; everything else is behind one Details', () => {
@@ -73,8 +74,8 @@ describe('one status with an icon in Update branch', () => {
     expect(at(/5 new commits in main/)).toBeLessThan(at(/Also updates 1 other specification/));
 
     const behind = [
-      /Creates a merge commit/,
-      /If files conflict/,
+      /A merge commit will be created/,
+      /If the merge stops on a conflict/,
       /saved document changes are committed first/,
     ];
     for (const text of behind) {
@@ -85,6 +86,21 @@ describe('one status with an icon in Update branch', () => {
     for (const text of behind) {
       expect(screen.getByText(text).closest('[hidden]')).toBeNull();
     }
+  });
+
+  it('is the conflict Git already found, and then nothing promises a merge without one', () => {
+    expect(statusIcons({ consequences: [] }, false, 2)).toHaveLength(1);
+    expect(screen.getByText('Conflict in 2 files')).toBeTruthy();
+    expect(screen.getByText(/The merge stops at these files/)).toBeTruthy();
+    expect(screen.queryByText(/no conflicts/)).toBeNull();
+    expect(screen.queryByText(/If the merge stops on a conflict/)).toBeNull();
+  });
+
+  it('claims nothing about conflicts of work that main took back', () => {
+    statusIcons({ merged: mergedOf('taken-back'), consequences: [] }, false, 0);
+    expect(screen.queryByText(/no conflicts/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    expect(screen.getByText(/If the merge stops on a conflict/)).toBeTruthy();
   });
 
   it('is the first warning; the other consequences are lines', () => {

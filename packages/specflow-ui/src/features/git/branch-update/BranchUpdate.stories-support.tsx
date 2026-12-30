@@ -77,6 +77,8 @@ const LIMIT_RESETS_AT = '2099-01-01T15:00:00.000Z';
 const sha = (seed: string) => seed.repeat(40).slice(0, 40);
 /** The merge base of the branch and the integration branch the previews name. */
 export const MERGE_BASE = sha('3c1a2b4');
+/** What a file of a merge holds, as `fakeWorktree` has it too. */
+const CONTENT = '1'.repeat(64);
 const fingerprint = (seed: string) => seed.repeat(64).slice(0, 64);
 
 /** The branch of the same name on the remote, as Pull and merge merges it. */
@@ -250,6 +252,7 @@ export function readinessOf(
       markers: resolution === 'open',
       unmerged: text || !done(conflict.path),
       present: conflict.kind !== 'delete-modify',
+      ...(conflict.kind === 'delete-modify' ? {} : { content: CONTENT }),
       edited: done(conflict.path),
     };
   });
@@ -715,12 +718,13 @@ export function fakeBranchUpdateApi(
     readonly calls?: BranchUpdateCall[];
     /**
      * Receives `endTurn` (the resolver's Turn ends, as after Stop agent) and `stage` (a file is
-     * staged outside SpecFlow: in the editor, by the agent), and `moveTo` (the branch is in
-     * another state from the next read on).
+     * staged outside SpecFlow: in the editor, by the agent), `write` (somebody changes a file of
+     * the merge) and `moveTo` (the branch is in another state from the next read on).
      */
     readonly control?: {
       endTurn?: () => void;
       stage?: (path: string) => void;
+      write?: (path: string) => void;
       moveTo?: (next: BranchUpdateStatusView) => void;
     };
     /** An update merges without a conflict. */
@@ -765,6 +769,18 @@ export function fakeBranchUpdateApi(
 
     options.control.endTurn = () => {
       readiness = { ...(readiness ?? readinessOf(CONFLICTS, [])), turnRunning: false };
+      status = openOf(open(), readiness);
+    };
+
+    options.control.write = (path) => {
+      const read = readiness ?? readinessOf(CONFLICTS, []);
+      readiness = {
+        ...read,
+        conflicts: read.conflicts.map((state) =>
+          state.path === path ? { ...state, content: '7'.repeat(64) } : state,
+        ),
+        reviewFingerprint: fingerprint('7'),
+      };
       status = openOf(open(), readiness);
     };
 
@@ -904,7 +920,9 @@ export function fakeBranchUpdateApi(
           invalidAccept.length === 0,
         // What the owner reviews changes with what is included and kept.
         reviewFingerprint:
-          choices === 0 ? base.reviewFingerprint : fingerprint(String(choices + 4)),
+          choices === 0
+            ? base.reviewFingerprint
+            : fingerprint(`${base.reviewFingerprint.slice(0, 2)}${String(choices)}`),
       });
     },
     continue: async (_specId, _operationId, input) => {
@@ -992,7 +1010,14 @@ export function fakeBranchUpdateApi(
       return Promise.resolve({
         range: input.range,
         ...(input.range === 'branch' || input.range === 'incoming'
-          ? { integration: { branch: INTEGRATION, commit: sha('b2') } }
+          ? {
+              integration: {
+                branch: INTEGRATION,
+                commit:
+                  (status.kind === 'operation' ? status.operation : status.preview).integration
+                    ?.commit ?? sha('b2'),
+              },
+            }
           : {}),
         head: sha('a1'),
         total: all.length,

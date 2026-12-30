@@ -5,11 +5,14 @@ import type {
   BranchUpdatePreview,
   BranchUpdateStatusView,
   ChangeRequest,
+  ContinueReadiness,
   SpecChangeRequests,
 } from '@nevo/specflow-contracts/specs';
 import type { ChangedFile } from '../../changes/api';
 import type { BranchCommit, BranchCommitPage, BranchCommitRange } from '../../branch-update/api';
-import { sourceName } from '../../branch-update/source';
+import { conflictFiles } from '../../branch-update/branchUpdateView';
+import { sourceName, targetName } from '../../branch-update/source';
+import type { ConflictFile } from '../../branch-update/statusView';
 
 export type GitOn = Extract<CheckoutGitState, { git: 'on' }>;
 export type PullRequestList = Extract<SpecChangeRequests, { status: 'available' }>;
@@ -57,7 +60,10 @@ export interface RepositoryModel {
   readonly mergeBase: string | undefined;
   /** The name of the remote. */
   readonly remote: string | undefined;
+  /** The uncommitted files that wait for a commit of their own. */
   readonly files: readonly PageFile[];
+  /** The ones an open update holds: what it merged, and what was changed since. */
+  readonly held: readonly PageFile[];
   readonly unpushed: Commits;
   readonly origin: Commits;
   readonly incoming: Commits;
@@ -77,13 +83,18 @@ export interface RepositoryModel {
 
 /** An update that stopped on conflicts. */
 export interface OpenMerge {
+  readonly operationId: string;
+  /** What is merged, as the page calls it: "main", and a branch of the remote by its whole name. */
   readonly target: string;
-  readonly conflicts: readonly {
-    readonly path: string;
-    readonly state: 'markers' | 'choice' | 'resolved';
-  }[];
-  readonly outside: readonly string[];
+  /** What needs the owner first. */
+  readonly conflicts: readonly ConflictFile[];
+  readonly outside: readonly OutsideFile[];
+  /** Whether this person may answer for it. */
+  readonly canAnswer: boolean;
 }
+
+/** Changed outside the conflicts since the merge stopped. */
+export type OutsideFile = ContinueReadiness['outsideChanges'][number];
 
 const NO_COMMITS = { total: 0, first: [] } as const;
 
@@ -97,25 +108,33 @@ function mergeOf(status: BranchUpdateStatusView | undefined): OpenMerge | undefi
     return undefined;
   }
 
-  const read = new Map(status.readiness?.conflicts.map((one) => [one.path, one.resolution]));
+  const { operation, readiness } = status;
 
   return {
-    target: sourceName(status.operation.integration),
-    conflicts: status.operation.conflicts.map(({ path, kind }) => {
-      const resolution = read.get(path) ?? (kind === 'content' ? 'open' : 'choice-required');
-
-      return {
-        path,
-        state:
-          resolution === 'open'
-            ? 'markers'
-            : resolution === 'choice-required'
-              ? 'choice'
-              : 'resolved',
-      };
-    }),
-    outside: (status.readiness?.outsideChanges ?? []).map(({ path }) => path),
+    operationId: operation.operationId,
+    target: targetName(operation.integration),
+    conflicts: conflictFiles(operation, readiness),
+    outside: readiness?.outsideChanges ?? [],
+    canAnswer: status.canUpdate !== false,
   };
+}
+
+/** The commits that an open merge brings, or that an update would. */
+function incomingOf(
+  { status, incoming }: RepositoryReads,
+  relation: BranchUpdatePreview['relation'],
+): Commits {
+  const merged = status?.kind === 'operation' ? status.operation.integration.commit : undefined;
+  if (merged !== undefined) {
+    // The target can have moved since: other commits than the ones being merged are not named.
+    return mergeOf(status) && incoming?.integration?.commit === merged
+      ? { range: 'incoming', total: incoming.total, first: incoming.commits }
+      : { range: 'incoming', ...NO_COMMITS };
+  }
+
+  return relation && relation.behind > 0
+    ? { range: 'incoming', total: relation.behind, first: incoming?.commits ?? [] }
+    : { range: 'incoming', ...NO_COMMITS };
 }
 
 /**
@@ -123,7 +142,7 @@ function mergeOf(status: BranchUpdateStatusView | undefined): OpenMerge | undefi
  * after a push, a pull or a fetch the one from before would speak about another branch.
  */
 export function modelOf(reads: RepositoryReads): RepositoryModel {
-  const { git, status, remote, requests, incoming, own } = reads;
+  const { git, status, remote, requests, own } = reads;
   const preview = status?.kind === 'preview' ? status.preview : undefined;
   const operation = status?.kind === 'operation' ? status.operation : undefined;
   const branch = remote?.remote ? remote.branch : undefined;
@@ -141,17 +160,19 @@ export function modelOf(reads: RepositoryReads): RepositoryModel {
   const relation = preview?.relation;
   const ahead = relation?.ahead ?? comparison?.commits.total ?? 0;
   const outgoing = branch?.outgoing;
+  const listed = reads.worktree ?? git?.files ?? [];
 
   return {
     specId: reads.specId,
-    branch: git?.branch ?? preview?.branch ?? branch?.name,
+    branch: git?.branch ?? preview?.branch ?? operation?.branch ?? branch?.name,
     head,
     target: integration?.branch ?? (remote?.remote ? remote.integration?.branch : undefined),
     targetRef: integration ? sourceName(integration) : undefined,
     tip,
     mergeBase: relation?.mergeBase,
     remote: remote?.remote?.name,
-    files: operation ? [] : (reads.worktree ?? git?.files ?? []),
+    files: operation ? [] : listed,
+    held: operation ? listed : [],
     unpushed: remote?.remote
       ? {
           range: 'outgoing',
@@ -165,10 +186,7 @@ export function modelOf(reads: RepositoryReads): RepositoryModel {
     origin: branch
       ? { range: 'origin', total: branch.incoming.total, first: branch.incoming.commits ?? [] }
       : { range: 'origin', ...NO_COMMITS },
-    incoming:
-      relation && relation.behind > 0
-        ? { range: 'incoming', total: relation.behind, first: incoming?.commits ?? [] }
-        : { range: 'incoming', ...NO_COMMITS },
+    incoming: incomingOf(reads, relation),
     ahead,
     preview,
     merge: mergeOf(status),

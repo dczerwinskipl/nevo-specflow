@@ -3,14 +3,15 @@ import type {
   BranchUpdateStatusView,
   ContinueReadiness,
 } from '@nevo/specflow-contracts/specs';
-import type { ConflictFile, MergeView, RefusedView } from './statusView';
+import type { ConflictFile, RefusedView } from './statusView';
 
 /** An update of the branch that is open. */
 export type OpenOperation = Extract<BranchUpdateStatusView, { kind: 'operation' }>['operation'];
 
 /**
  * The files as the Engine's readiness reads them (`resolution`, one rule for every client). Before
- * the readiness is read, nothing is shown resolved.
+ * the readiness is read, nothing is shown resolved. What needs the owner comes first: files with
+ * markers, then the ones Git left without them.
  */
 export function conflictFiles(
   operation: OpenOperation,
@@ -18,7 +19,7 @@ export function conflictFiles(
 ): ConflictFile[] {
   const read = new Map(readiness?.conflicts.map((entry) => [entry.path, entry]));
 
-  return operation.conflicts.map((conflict) => {
+  const files = operation.conflicts.map((conflict): ConflictFile => {
     const state = read.get(conflict.path);
 
     return {
@@ -29,38 +30,31 @@ export function conflictFiles(
       present: state?.present ?? true,
     };
   });
+
+  // Git left no conflict and says which files it solved from what it remembers: they are read alike.
+  if (files.length === 0) {
+    return (readiness?.rerereResolved ?? []).map((path) => ({
+      path,
+      kind: 'content',
+      from: undefined,
+      state: 'resolved',
+      present: true,
+    }));
+  }
+
+  return ORDER.flatMap((states) => files.filter(({ state }) => states.includes(state)));
 }
+
+/** Choosing a version does not move the file under the hand that chose it. */
+const ORDER: readonly (readonly ConflictFile['state'][])[] = [
+  ['open'],
+  ['choice-required', 'accepted'],
+  ['resolved'],
+];
 
 /** The edits Abort discards: conflicted files changed since the merge stopped. */
 export const editedPaths = (readiness: ContinueReadiness | undefined): string[] =>
   (readiness?.conflicts ?? []).filter((file) => file.edited).map((file) => file.path);
-
-/** Who acts on a stopped merge now. */
-export function mergeMode(
-  operation: OpenOperation,
-  files: readonly ConflictFile[],
-  readiness: ContinueReadiness | undefined,
-  { isLocal, isStopping }: { readonly isLocal: boolean; readonly isStopping: boolean },
-): MergeView['mode'] {
-  // Resolved files are read from the checkout: a reload, which forgets the choice of Resolve locally,
-  // does not hide Continue. A file without markers that nobody changed is not one resolved here: with
-  // nothing resolved yet the owner chooses how first.
-  const isAnyResolved =
-    readiness?.conflicts.some(
-      ({ edited, resolution }) =>
-        edited && (resolution === 'resolved' || resolution === 'accepted'),
-    ) === true ||
-    (isLocal && files.every((file) => file.state !== 'open'));
-
-  return readiness?.turnRunning === true || isStopping
-    ? 'resolving'
-    : operation.resolvers.length > 0 ||
-        readiness?.rerereResolved !== undefined ||
-        files.length === 0 ||
-        isAnyResolved
-      ? 'review'
-      : 'conflicts';
-}
 
 /** There is no integration branch to compare with, or none that is set. */
 export function refusedView(preview: BranchUpdatePreview): RefusedView | undefined {

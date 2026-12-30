@@ -1,7 +1,7 @@
 import type { BranchUpdateBlocker, SpecChangeRequests } from '@nevo/specflow-contracts/specs';
 import { message, type Message } from '../../../../i18n/message';
 import { blockerText } from '../../branch-update/blockerText';
-import { sourceName } from '../../branch-update/source';
+import { targetName } from '../../branch-update/source';
 import { gitOperationHolding, gitOperationKey } from '../../read-model';
 import { openPullOf, type GitOn, type RepositoryModel, type RepositoryReads } from './model';
 
@@ -74,7 +74,8 @@ export function shownActions(model: RepositoryModel, reads: RepositoryReads): re
     ...(model.files.length > 0 ? (['commit'] as const) : []),
     ...(isPushShown(model, reads) ? (['push'] as const) : []),
     ...(model.origin.total > 0 ? (['pull'] as const) : []),
-    ...(model.incoming.total > 0 ? (['update'] as const) : []),
+    // The commits of an open merge are on their way already.
+    ...(model.incoming.total > 0 && !model.merge ? (['update'] as const) : []),
     ...(isCreateShown(model, requests) ? (['create'] as const) : []),
   ];
 }
@@ -310,7 +311,7 @@ function causeText(
         : status?.kind === 'operation'
           ? message('git.page.cause.merging', {
               will,
-              target: sourceName(status.operation.integration),
+              target: targetName(status.operation.integration),
             })
           : message('git.page.cause.specflow', { will });
     }

@@ -1,4 +1,5 @@
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
+import { targetName } from '../../branch-update/source';
 import type { BranchUpdate } from '../../branch-update/useBranchUpdate';
 import { isReadAfter } from '../../read-model';
 import type { RemoteActions } from '../../remote/useRemoteActions';
@@ -37,18 +38,18 @@ export function usePageNews(
   const isUpdated = afterUpdate?.after.includes('update') === true;
   const awaitsHost = sent !== undefined && (isPushOutdated || !isPushRead(model));
   const ended = update.ended?.kind === 'completed' ? update.ended : undefined;
+  const aborted = update.ended?.kind === 'aborted' ? update.ended.report : undefined;
 
   return {
-    news:
-      ended || isReadAfter(afterUpdate, 'update')
-        ? {
-            kind: 'updated',
-            // "main", as everywhere on the page; a merge of the branch on the remote names that one.
-            target:
-              ended && ended.integration !== model.targetRef
-                ? ended.integration
-                : (model.target ?? ''),
-          }
+    news: aborted
+      ? {
+          kind: 'aborted',
+          target: targetName(aborted.operation.integration),
+          sha: aborted.operation.head,
+          isVerified: aborted.headRestored && aborted.mergeStateCleared,
+        }
+      : ended || isReadAfter(afterUpdate, 'update')
+        ? { kind: 'updated', target: ended?.target ?? model.target ?? '' }
         : awaitsHost
           ? { kind: 'pushed', count: sent.count }
           : isReadAfter(afterRemote, 'pull', 'pull-and-merge')

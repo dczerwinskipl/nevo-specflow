@@ -1,10 +1,16 @@
-import type { BranchUpdateBlocker, ChangeRequest } from '@nevo/specflow-contracts/specs';
+import type {
+  BranchUpdateBlocker,
+  BranchUpdateOperation,
+  ChangeRequest,
+  ContinueReadiness,
+} from '@nevo/specflow-contracts/specs';
 import { operationOf, openOf, readinessOf } from '../branch-update/BranchUpdate.stories-support';
 import type { BranchCommit } from '../branch-update/api';
 import type { RepositoryReads } from './model/model';
 import {
   BASE,
   HEAD,
+  PAGE_BRANCH,
   TIP,
   chain,
   comparisonOf,
@@ -50,6 +56,11 @@ const named =
 const TWO = ['src/booking/SlotPicker.tsx', 'src/booking/slots.ts'];
 const BOTH = ['src/booking/api.ts', 'src/app/routes.tsx'];
 const stopped = BOTH.map((path) => ({ path, kind: 'content' as const }));
+const WITHOUT_MARKERS: BranchUpdateOperation['conflicts'] = [
+  { path: 'docs/images/kalendarz.png', kind: 'binary' },
+  { path: 'src/booking/legacyFormat.ts', kind: 'delete-modify' },
+  { path: 'src/rooms/RoomPicker.tsx', kind: 'rename', from: 'src/rooms/RoomSelect.tsx' },
+];
 const PUSHED = shaOf('head~1');
 
 const latest = chain(1, { base: PUSHED, subject: () => LATEST });
@@ -192,6 +203,95 @@ const merged = {
   }),
 };
 const outsidePull = { total: 149, merged: [{ reference: '#80', count: 148 }], rest: 1 };
+
+const OPEN_UPDATE = {
+  kind: 'operation-in-progress',
+  summary: 'An update is open.',
+  reason: 'It holds the branch.',
+  remedy: 'Finish or abort it.',
+} satisfies BranchUpdateBlocker;
+const RESOLVER: BranchUpdateOperation['resolvers'][number] = {
+  sessionId: 'recent',
+  recordedAt: '2026-12-30T20:00:00.000Z',
+  agents: [{ provider: 'claude', model: 'claude-opus-4-7' }],
+  turnId: '00000000-0000-4000-8000-0000000000ab',
+};
+
+/** A merge that waits, with what the Runtime says of the checkout and the remote beside it. */
+function mergeState({
+  conflicts: files = stopped,
+  resolved = 'all',
+  outside = [],
+  agent,
+  incoming: commitsOfTarget = incoming,
+  readiness = {},
+}: {
+  readonly conflicts?: BranchUpdateOperation['conflicts'];
+  readonly resolved?: readonly string[] | 'all';
+  readonly outside?: readonly { readonly path: string; readonly change?: 'staged' }[];
+  readonly agent?: 'works' | 'stopped';
+  readonly incoming?: readonly BranchCommit[];
+  readonly readiness?: Partial<ContinueReadiness>;
+} = {}): PageState {
+  const onDisk = [
+    ...[...files, ...outside].map(({ path }) => path),
+    ...(readiness.rerereResolved ?? []),
+  ];
+
+  return stateOf({
+    git: gitOf({
+      files: filesOf(...onDisk, 'src/rooms/RoomsPage.tsx'),
+      operation: { kind: 'merge', startedBy: 'specflow' },
+      waits: { commit: 'git-operation-in-progress', close: 'uncommitted-files' },
+    }),
+    remote: remoteOf({ blockers: [OPEN_UPDATE] }),
+    status: openOf(
+      operationOf({
+        branch: PAGE_BRANCH,
+        head: HEAD,
+        integration: { branch: 'main', source: 'configured', remote: 'origin', commit: TIP },
+        conflicts: files,
+        resolvers: agent ? [RESOLVER] : [],
+      }),
+      readinessOf(files, resolved, {
+        turnRunning: agent === 'works',
+        outsideChanges: outside.map(({ path, change }) => ({
+          path,
+          change: change ?? ('modified' as const),
+          content: '1'.repeat(64),
+        })),
+        ...readiness,
+      }),
+    ),
+    incoming: {
+      range: 'incoming',
+      head: HEAD,
+      integration: { branch: 'main', commit: TIP },
+      total: commitsOfTarget.length,
+      commits: commitsOfTarget.slice(0, 20),
+      canViewChanges: true,
+    },
+    lists: { incoming: commitsOfTarget },
+    requests: open({ headline: 'conflict' }),
+  });
+}
+
+/** The update is open for SpecFlow, and Git shows something else. */
+function endedElsewhere(
+  stage: BranchUpdateOperation['stage'],
+  observed?: 'concluded-outside' | 'aborted-outside',
+): PageState {
+  const state = mergeState();
+  const { status } = state;
+
+  return status?.kind === 'operation'
+    ? {
+        ...state,
+        ...(observed === undefined ? {} : { git: gitOf() }),
+        status: openOf({ ...status.operation, stage }, undefined, observed),
+      }
+    : state;
+}
 
 export const pageStates = {
   owner: () =>
@@ -369,17 +469,58 @@ export const pageStates = {
       requests: without(),
     }),
   updating: () => stateOf({ ...behind, runs: 'update' }),
-  conflict: () =>
-    stateOf({
-      ...conflicts,
-      status: openOf(
-        operationOf({ conflicts: stopped }),
-        readinessOf(stopped, [BOTH[1]!], {
-          outsideChanges: [{ path: 'src/booking/week.ts', change: 'modified' }],
-        }),
-      ),
-      requests: open({ headline: 'conflict' }),
+  conflict: () => mergeState({ resolved: [BOTH[1]!], outside: [{ path: 'src/booking/week.ts' }] }),
+  'conflict-new': () => mergeState({ resolved: [] }),
+  'conflict-agent': () => mergeState({ resolved: [], agent: 'works' }),
+  'conflict-agent-stopped': () => mergeState({ resolved: [BOTH[1]!], agent: 'stopped' }),
+  /** Files that Git left without markers: each asks which version stays. */
+  'conflict-choice': () => mergeState({ conflicts: [...WITHOUT_MARKERS], resolved: [] }),
+  'conflict-everything': () =>
+    mergeState({
+      conflicts: [...stopped, ...WITHOUT_MARKERS],
+      resolved: [BOTH[1]!],
+      outside: [{ path: 'src/booking/week.ts' }, { path: 'src/rooms/index.ts', change: 'staged' }],
     }),
+  'conflict-staged': () =>
+    mergeState({ outside: [{ path: 'src/rooms/index.ts', change: 'staged' }] }),
+  'conflict-resolved': () => mergeState(),
+  /** Git left no conflict: it solved the files the way they were solved before. */
+  'conflict-remembered': () =>
+    mergeState({ conflicts: [], readiness: { rerereResolved: ['src/booking/api.ts'] } }),
+  'conflict-read-only': () => {
+    const state = mergeState({
+      resolved: [BOTH[1]!],
+      outside: [{ path: 'src/booking/week.ts' }],
+    });
+
+    return {
+      ...state,
+      remote: remoteOf({
+        can: { fetch: false, push: false, pull: false, pullIntegration: false },
+        blockers: [OPEN_UPDATE],
+      }),
+      status: { ...state.status!, canUpdate: false },
+      requests: { ...open({ headline: 'conflict' }), can: { push: false, merge: false } },
+    };
+  },
+  'scale-conflict': () => {
+    const conflicts = manyConflicts.map((path, index) =>
+      index % 9 === 4
+        ? { path, kind: 'delete-modify' as const }
+        : { path, kind: 'content' as const },
+    );
+
+    return mergeState({
+      conflicts,
+      resolved: manyConflicts.filter((_, index) => index % 5 === 0),
+      outside: manyPaths(40).map((path) => ({ path: path.replace('packages/app/', '') })),
+      incoming: manyIncoming,
+    });
+  },
+  /** SpecFlow restarted in the middle of it. */
+  recovery: () => endedElsewhere('recovery-required'),
+  'merge-ended-in-git': () => endedElsewhere('conflicts', 'concluded-outside'),
+  'merge-aborted-in-git': () => endedElsewhere('conflicts', 'aborted-outside'),
   empty: () =>
     stateOf({
       status: preview({ ahead: 0 }),

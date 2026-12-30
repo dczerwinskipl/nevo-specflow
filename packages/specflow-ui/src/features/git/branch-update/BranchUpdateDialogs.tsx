@@ -296,6 +296,30 @@ function statusOf({
   );
 }
 
+/**
+ * What a dialog asks, or in its place the progress of what was confirmed. The dialog keeps its size
+ * and stays until its operation ends.
+ */
+function UnlessRunning({
+  progress,
+  children,
+}: {
+  /** Absent while nothing runs. */
+  readonly progress: ReactNode;
+  readonly children: ReactNode;
+}) {
+  const isRunning = progress !== undefined;
+
+  return (
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] *:[grid-area:1/1]">
+      {isRunning ? <div>{progress}</div> : null}
+      <div className={cn('grid content-start gap-4', isRunning && 'invisible')} inert={isRunning}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 function Refreshing({ label }: { readonly label: string }) {
   return (
     <p className="flex items-center gap-2 text-content-secondary" role="status">
@@ -314,6 +338,7 @@ export function BranchUpdatePreviewDialog({
   title,
   confirm,
   preview,
+  willConflict,
   pending,
   progress,
   outdated,
@@ -328,8 +353,10 @@ export function BranchUpdatePreviewDialog({
   readonly title?: string;
   readonly confirm?: string;
   readonly preview: BranchUpdatePreview;
+  /** In how many files the merge would stop, once Git found it out for this preview. */
+  readonly willConflict?: number | undefined;
   readonly pending: boolean;
-  /** What the update request does now, shown at the top while it is pending. */
+  /** What the update request does now, in the place of what was asked while it is pending. */
   readonly progress?: ReactNode;
   readonly outdated: OutdatedPreview;
   /** What is read again before the update can be confirmed ("Fetching from origin…"). */
@@ -393,14 +420,30 @@ export function BranchUpdatePreviewDialog({
     notice,
   });
   const warnings = consequences.filter(isWarning);
+  // Kept work that the integration branch took back is merged in another way than the one Git tried:
+  // where the dialog asks about it, nobody knows yet whether that one stops.
+  const known = upstream || takenBack ? undefined : willConflict;
+  const conflictStatus = known ? (
+    <InlineNote
+      tone="attention"
+      title={t('git.branchUpdate.willConflict', { count: known })}
+      data-branch-update-will-conflict=""
+    >
+      {t('git.branchUpdate.willStop')}
+    </InlineNote>
+  ) : undefined;
   const shared = consequences.filter(({ kind }) => kind === 'shared-checkout');
   const documents = consequences.find(({ kind }) => kind === 'documents-pending');
   // A merge of the branch's own upstream says only what comes.
   const commits = !upstream;
-  const commitIsStatus = commits && !status && warnings.length === 0;
+  const commitIsStatus = commits && !status && !conflictStatus && warnings.length === 0;
   const details = [
-    commits && !commitIsStatus && !takenBack ? t('git.branchUpdate.previewCommit') : undefined,
-    commits && bothSides > 0 && !takenBack ? t('git.branchUpdate.previewConflicts') : undefined,
+    commits && !commitIsStatus && !conflictStatus && !takenBack
+      ? t('git.branchUpdate.previewCommit')
+      : undefined,
+    commits && (takenBack || (known === undefined && bothSides > 0))
+      ? t('git.branchUpdate.previewConflicts')
+      : undefined,
     documents?.kind === 'documents-pending'
       ? t('git.branchUpdate.documentsPending', { count: documents.count })
       : undefined,
@@ -410,6 +453,7 @@ export function BranchUpdatePreviewDialog({
     <LongDialog
       open={open}
       onOpenChange={(next) => (!next && !pending ? onCancel() : undefined)}
+      showClose={!pending}
       title={title ?? t('git.branchUpdate.previewTitle')}
       {...(upstream || takenBack
         ? { describedBy: takenBack ? questionId : summaryId }
@@ -439,85 +483,92 @@ export function BranchUpdatePreviewDialog({
         </>
       }
     >
-      {pending ? progress : null}
-      {refreshing ? <Refreshing label={refreshing} /> : null}
-      {status}
-      {takenBack ? (
-        <div className="grid min-w-0 gap-6 not-first:mt-2" id={questionId}>
-          <TakenBackQuestion
-            takenBack={takenBack}
-            integration={integrationBranch}
-            plain={Boolean(status)}
-            choice={choice}
-            missing={answer.missing}
-            options={options}
-            // A new preview is on its way: what it asks may differ.
-            disabled={pending || refreshing !== undefined}
-            onChoice={answer.choose}
-          />
-          <div className="grid gap-2 empty:hidden">
-            <ConsequenceNotes
-              consequences={[...warnings, ...shared]}
-              integration={integration}
-              plain
+      <UnlessRunning progress={pending ? progress : undefined}>
+        {refreshing ? <Refreshing label={refreshing} /> : null}
+        {status ?? conflictStatus}
+        {takenBack ? (
+          <div className="grid min-w-0 gap-6 not-first:mt-2" id={questionId}>
+            <TakenBackQuestion
+              takenBack={takenBack}
+              integration={integrationBranch}
+              plain={Boolean(status)}
+              choice={choice}
+              missing={answer.missing}
+              options={options}
+              // A new preview is on its way: what it asks may differ.
+              disabled={pending || refreshing !== undefined}
+              onChoice={answer.choose}
             />
+            <div className="grid gap-2 empty:hidden">
+              <ConsequenceNotes
+                consequences={[...warnings, ...shared]}
+                integration={integration}
+                plain
+              />
+            </div>
+            <div className="grid gap-2 empty:hidden">
+              {mergedUnknown}
+              {rewritten}
+            </div>
           </div>
-          <div className="grid gap-2 empty:hidden">
-            {mergedUnknown}
-            {rewritten}
-          </div>
-        </div>
-      ) : (
-        <>
-          <ConsequenceNotes
-            consequences={warnings}
-            integration={integration}
-            plain={Boolean(status)}
-          />
-          {commitIsStatus ? (
-            <InlineNote icon={productIcons.commit} title={t('git.branchUpdate.previewCommit')} />
-          ) : null}
-          <div className="grid gap-2" data-branch-update-facts="">
-            {upstream ? (
-              <p id={summaryId} className="text-content-primary">
-                {t('git.remote.commitsFrom', {
-                  count: preview.relation?.behind ?? 0,
-                  remote: preview.integration?.remote ?? '',
-                })}
-                {bothSides > 0
-                  ? ` · ${t('git.branchUpdate.bothSides', { count: bothSides })}`
-                  : null}
-              </p>
-            ) : (
-              <p className="text-content-secondary">
-                {t('git.branchUpdate.newCommits', {
-                  count: preview.relation?.behind ?? 0,
-                  integration,
-                })}{' '}
-                · {t('git.branchUpdate.bothSides', { count: bothSides })}
-              </p>
-            )}
-            {upstream && bothSides > 0 ? (
-              <p className="text-content-secondary">{t('git.remote.mergeConflicts')}</p>
+        ) : (
+          <>
+            <ConsequenceNotes
+              consequences={warnings}
+              integration={integration}
+              plain={Boolean(status ?? conflictStatus)}
+            />
+            {commitIsStatus ? (
+              <InlineNote icon={productIcons.commit} title={t('git.branchUpdate.previewCommit')} />
             ) : null}
-            {preview.replacedHere ? (
-              <p className="text-content-secondary">{t('git.remote.replacedHere')}</p>
-            ) : null}
-            <ConsequenceNotes consequences={shared} integration={integration} plain />
-            {mergedUnknown}
-            {rewritten}
-          </div>
-        </>
-      )}
-      {details.length > 0 ? (
-        <Details label={t('git.branchUpdate.details')}>
-          <div className="grid gap-1" data-branch-update-details="">
-            {details.map((line) => (
-              <p key={line}>{line}</p>
-            ))}
-          </div>
-        </Details>
-      ) : null}
+            <div className="grid gap-2" data-branch-update-facts="">
+              {upstream ? (
+                <p id={summaryId} className="text-content-primary">
+                  {t('git.remote.commitsFrom', {
+                    count: preview.relation?.behind ?? 0,
+                    remote: preview.integration?.remote ?? '',
+                  })}
+                  {bothSides > 0
+                    ? ` · ${t('git.branchUpdate.bothSides', { count: bothSides })}`
+                    : null}
+                </p>
+              ) : (
+                <p className="text-content-secondary">
+                  {t(
+                    known === undefined
+                      ? 'git.branchUpdate.newCommits'
+                      : known > 0
+                        ? 'git.branchUpdate.newCommitsNoPush'
+                        : 'git.branchUpdate.newCommitsClean',
+                    { count: preview.relation?.behind ?? 0, integration },
+                  )}
+                  {known === undefined
+                    ? ` · ${t('git.branchUpdate.bothSides', { count: bothSides })}`
+                    : null}
+                </p>
+              )}
+              {upstream && bothSides > 0 ? (
+                <p className="text-content-secondary">{t('git.remote.mergeConflicts')}</p>
+              ) : null}
+              {preview.replacedHere ? (
+                <p className="text-content-secondary">{t('git.remote.replacedHere')}</p>
+              ) : null}
+              <ConsequenceNotes consequences={shared} integration={integration} plain />
+              {mergedUnknown}
+              {rewritten}
+            </div>
+          </>
+        )}
+        {details.length > 0 ? (
+          <Details label={t('git.branchUpdate.details')}>
+            <div className="grid gap-1" data-branch-update-details="">
+              {details.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+            </div>
+          </Details>
+        ) : null}
+      </UnlessRunning>
     </LongDialog>
   );
 }
@@ -586,7 +637,7 @@ export function StartPointDialog({
   readonly preview: BranchUpdatePreview;
   readonly startPoint: StartPoint;
   readonly pending: boolean;
-  /** What the update request does now, shown at the top while it is pending. */
+  /** What the update request does now, in the place of what was asked while it is pending. */
   readonly progress?: ReactNode;
   readonly outdated: OutdatedPreview;
   /** What is read again before the update can be confirmed ("Fetching from origin…"). */
@@ -633,6 +684,7 @@ export function StartPointDialog({
     <LongDialog
       open={open}
       onOpenChange={(next) => (!next && !pending ? onCancel() : undefined)}
+      showClose={!pending}
       title={t('git.branchUpdate.startPointTitle')}
       description={t('git.branchUpdate.startPointDescription', {
         integration,
@@ -655,103 +707,104 @@ export function StartPointDialog({
         </>
       }
     >
-      {pending ? progress : null}
-      {refreshing ? <Refreshing label={refreshing} /> : null}
-      {status}
-      <BothSidesFigures
-        normal={preview.relation?.bothSides.count ?? 0}
-        startPoint={startPoint.bothSides.count}
-      />
-      <InlineNote
-        tone={lost > 0 ? 'danger' : 'attention'}
-        {...(status ? { icon: null } : {})}
-        title={
-          lost > 0
-            ? t('git.branchUpdate.workLost', { count: lost })
-            : t('git.branchUpdate.startPointSkips', { count: files.length, integration, commit })
-        }
-        details={
-          <Details label={t('git.branchUpdate.viewFiles', { count: files.length })}>
-            <div className="grid gap-2">
-              <p>
-                {lost > 0
-                  ? t('git.branchUpdate.startPointSkipsBody', { integration })
-                  : t('git.branchUpdate.startPointReplaced', { integration })}
-              </p>
-              <ul className="grid gap-1" data-branch-update-skipped-files="">
-                {files.map((file) => (
-                  <li key={file.path} className="grid min-w-0 gap-0.5">
-                    <FullPath path={file.path} />
-                    <span
-                      className={
-                        file.integrationUnchanged ? 'text-status-danger' : 'text-content-muted'
-                      }
-                    >
-                      {file.integrationUnchanged
-                        ? t('git.branchUpdate.skippedDropped', { integration })
-                        : t('git.branchUpdate.skippedReplaced', { integration })}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              {preview.integration?.commit ? (
-                // How to see a file's differences locally (diffs in the app come with Changes).
-                <div className="grid gap-0.5">
-                  <p>{t('git.branchUpdate.diffLocally')}</p>
-                  <CopyableIdentifier
-                    value={`git diff ${startPoint.startCommit} ${preview.integration.commit} -- <path>`}
-                    copyLabel={t('git.branchUpdate.copyDiff')}
-                    copiedLabel={t('workflowExecution.close.repository.copied')}
-                    failedLabel={t('workflowExecution.close.repository.copyFailed')}
-                  />
-                </div>
-              ) : null}
-              {startPoint.startedFrom ? (
-                <p>
-                  {t('git.branchUpdate.startedFrom', {
-                    startedFrom: startPoint.startedFrom,
-                    commit,
-                  })}
-                </p>
-              ) : null}
-            </div>
-          </Details>
-        }
-        data-branch-update-skipped=""
-      >
-        {lost > 0
-          ? t('git.branchUpdate.startPointSkips', { count: files.length, integration, commit })
-          : null}
-      </InlineNote>
-      <ConsequenceNotes consequences={startPoint.consequences} integration={integration} plain />
-      {startPoint.inLocalIntegration ? (
+      <UnlessRunning progress={pending ? progress : undefined}>
+        {refreshing ? <Refreshing label={refreshing} /> : null}
+        {status}
+        <BothSidesFigures
+          normal={preview.relation?.bothSides.count ?? 0}
+          startPoint={startPoint.bothSides.count}
+        />
         <InlineNote
-          icon={null}
+          tone={lost > 0 ? 'danger' : 'attention'}
+          {...(status ? { icon: null } : {})}
+          title={
+            lost > 0
+              ? t('git.branchUpdate.workLost', { count: lost })
+              : t('git.branchUpdate.startPointSkips', { count: files.length, integration, commit })
+          }
           details={
-            <Details label={t('git.branchUpdate.details')}>
-              <p>
-                {t('git.branchUpdate.startPointUnpushedBody', {
-                  remote: preview.integration?.remote ?? '',
-                  integration: localIntegration,
-                })}
-              </p>
+            <Details label={t('git.branchUpdate.viewFiles', { count: files.length })}>
+              <div className="grid gap-2">
+                <p>
+                  {lost > 0
+                    ? t('git.branchUpdate.startPointSkipsBody', { integration })
+                    : t('git.branchUpdate.startPointReplaced', { integration })}
+                </p>
+                <ul className="grid gap-1" data-branch-update-skipped-files="">
+                  {files.map((file) => (
+                    <li key={file.path} className="grid min-w-0 gap-0.5">
+                      <FullPath path={file.path} />
+                      <span
+                        className={
+                          file.integrationUnchanged ? 'text-status-danger' : 'text-content-muted'
+                        }
+                      >
+                        {file.integrationUnchanged
+                          ? t('git.branchUpdate.skippedDropped', { integration })
+                          : t('git.branchUpdate.skippedReplaced', { integration })}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                {preview.integration?.commit ? (
+                  // How to see a file's differences locally (diffs in the app come with Changes).
+                  <div className="grid gap-0.5">
+                    <p>{t('git.branchUpdate.diffLocally')}</p>
+                    <CopyableIdentifier
+                      value={`git diff ${startPoint.startCommit} ${preview.integration.commit} -- <path>`}
+                      copyLabel={t('git.branchUpdate.copyDiff')}
+                      copiedLabel={t('workflowExecution.close.repository.copied')}
+                      failedLabel={t('workflowExecution.close.repository.copyFailed')}
+                    />
+                  </div>
+                ) : null}
+                {startPoint.startedFrom ? (
+                  <p>
+                    {t('git.branchUpdate.startedFrom', {
+                      startedFrom: startPoint.startedFrom,
+                      commit,
+                    })}
+                  </p>
+                ) : null}
+              </div>
             </Details>
           }
+          data-branch-update-skipped=""
         >
-          {t('git.branchUpdate.startPointUnpushed', { integration: localIntegration, commit })}
+          {lost > 0
+            ? t('git.branchUpdate.startPointSkips', { count: files.length, integration, commit })
+            : null}
         </InlineNote>
-      ) : null}
-      <CheckboxField
-        label={t('git.branchUpdate.consent', { commit, integration })}
-        checked={consented}
-        onCheckedChange={(next) =>
-          setConsent(
-            next === true
-              ? { previewFingerprint: preview.fingerprint, startCommit: startPoint.startCommit }
-              : undefined,
-          )
-        }
-      />
+        <ConsequenceNotes consequences={startPoint.consequences} integration={integration} plain />
+        {startPoint.inLocalIntegration ? (
+          <InlineNote
+            icon={null}
+            details={
+              <Details label={t('git.branchUpdate.details')}>
+                <p>
+                  {t('git.branchUpdate.startPointUnpushedBody', {
+                    remote: preview.integration?.remote ?? '',
+                    integration: localIntegration,
+                  })}
+                </p>
+              </Details>
+            }
+          >
+            {t('git.branchUpdate.startPointUnpushed', { integration: localIntegration, commit })}
+          </InlineNote>
+        ) : null}
+        <CheckboxField
+          label={t('git.branchUpdate.consent', { commit, integration })}
+          checked={consented}
+          onCheckedChange={(next) =>
+            setConsent(
+              next === true
+                ? { previewFingerprint: preview.fingerprint, startCommit: startPoint.startCommit }
+                : undefined,
+            )
+          }
+        />
+      </UnlessRunning>
     </LongDialog>
   );
 }
@@ -767,10 +820,13 @@ export interface OutsideChange {
  * stopped and the changes outside the conflicts. New (untracked) files stay in place.
  */
 export function AbortConsequences({
+  target,
   resolved,
   outside,
   stopsAgent = false,
 }: {
+  /** What was being merged. */
+  readonly target: string;
   readonly resolved: readonly string[];
   readonly outside: readonly OutsideChange[];
   /** Stop agent & abort: the agent's edits until it stops go with the merge. */
@@ -785,12 +841,12 @@ export function AbortConsequences({
     <>
       <span>
         {stopsAgent ? `${t('git.branchUpdate.stopAndAbortBody')} ` : ''}
-        {t('git.branchUpdate.abortBody')}
+        {t('git.branchUpdate.abortBody', { target })}
       </span>
       {resolved.length > 0 ? (
         <span className="grid gap-1" data-branch-update-abort-edits="">
           <span className="font-medium text-content-primary">
-            {t('git.branchUpdate.workLost', { count: resolved.length })}
+            {t('git.branchUpdate.abortResolved', { count: resolved.length })}
           </span>
           <PathList paths={resolved} />
         </span>

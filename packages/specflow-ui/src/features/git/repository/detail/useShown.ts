@@ -38,11 +38,14 @@ export function useShown(
     show === 'commit' && !isKnown && !unread.has('branch') ? item : undefined,
     { hasRemote: model.remote !== undefined },
   );
-  const together = show === 'origin' ? model.origin : model.unpushed;
-  const isCut = (show === 'unpushed' || show === 'origin') && !isWhole(together);
+  const together =
+    show === 'unpushed' || show === 'origin' || (show === 'incoming' && model.merge)
+      ? model[show]
+      : undefined;
+  const isCut = together !== undefined && !isWhole(together);
   const base = useRangeBase(
     model.specId,
-    together.range,
+    together?.range ?? 'branch',
     isCut ? together.first[0]?.sha : undefined,
   );
 

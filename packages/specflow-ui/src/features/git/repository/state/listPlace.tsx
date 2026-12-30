@@ -1,5 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react';
 import { useAppContentScrollOwner } from '@nevo/ui';
+import { MergeAnswersProvider } from '../../branch-update/mergeAnswers';
 import { createKeyedStore, type KeyedStore } from '../../../../shared/state/keyedStore';
 
 /** Where the reader was in a list in full: what was searched for, and how far it was scrolled. */
@@ -14,12 +15,17 @@ const Context = createContext<ListPlaces | null>(null);
 
 /**
  * The visit's places in the lists of the Repository page. On a phone a file or a commit replaces its
- * list on the screen, so the list itself cannot keep them.
+ * list on the screen, so the list itself cannot keep them; the answers about a merge that waits are
+ * given on the page and in its list alike.
  */
 export function RepositoryStateProvider({ children }: { readonly children: ReactNode }) {
   const [places] = useState(() => createKeyedStore<ListPlace>());
 
-  return <Context.Provider value={places}>{children}</Context.Provider>;
+  return (
+    <Context.Provider value={places}>
+      <MergeAnswersProvider>{children}</MergeAnswersProvider>
+    </Context.Provider>
+  );
 }
 
 /** The visit's places; outside the application (a story, a test) those of this component. */

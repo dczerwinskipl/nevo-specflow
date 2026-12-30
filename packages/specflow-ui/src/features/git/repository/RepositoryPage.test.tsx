@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createMemoryHistory } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import type { PageStateName } from './pageStates.stories-support';
@@ -202,5 +202,110 @@ describe('on a phone', () => {
     fireEvent.click(row);
 
     await waitFor(() => expect(named()).toContain('#1409'));
+  });
+
+  describe('Back', () => {
+    // The screen left behind stays for its way out, which this DOM does not play.
+    const onTop = (what: string) =>
+      document.querySelector(
+        `[data-workspace-surface="secondary"][data-workspace-active="true"] ${what}`,
+      );
+    const LIST = '[data-full-list="incoming"]';
+
+    describe.each([
+      ['of the browser', () => window.history.back()],
+      ['of the header', () => fireEvent.click(screen.getByRole('button', { name: /^Back to / }))],
+    ])('%s', (_whose, goBack) => {
+      it('closes a file, and the page is as it was', async () => {
+        const page = open('uncommitted', '', 'phone');
+        const files = await section('uncommitted');
+        fireEvent.click(files.getByRole('button', { name: /slots\.ts/ }));
+        await waitFor(() => expect(onTop('[data-changes-viewer]')).toBeTruthy());
+
+        act(goBack);
+        await waitFor(() => expect(onTop('')).toBeNull());
+        expect(page.search().get('show')).toBeNull();
+        expect(await section('uncommitted')).toBeTruthy();
+      });
+
+      it('goes from an entry of a list to the list, then to the page', async () => {
+        const page = open('scale-behind', '', 'phone');
+        fireEvent.click(
+          await (await section('incoming')).findByRole('button', { name: /^All commits/ }),
+        );
+        await waitFor(() => expect(onTop(LIST)).toBeTruthy());
+        fireEvent.click(await screen.findByRole('button', { name: /#1409/ }));
+        await waitFor(() => expect(onTop('[data-changes-viewer]')).toBeTruthy());
+
+        act(goBack);
+        await waitFor(() => expect(onTop(LIST)).toBeTruthy());
+
+        act(goBack);
+        await waitFor(() => expect(onTop('')).toBeNull());
+        expect(page.search().get('list')).toBeNull();
+      });
+    });
+  });
+});
+
+describe('a merge that waits', () => {
+  const INCLUDE = 'Include in the merge commit: src/booking/week.ts';
+  const REVIEWED = 'The resolved files are reviewed';
+  const box = (name: string) => screen.findByRole<HTMLButtonElement>('checkbox', { name });
+  const finish = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Finish merge' });
+
+  it('opens with the first file to solve, and holds its files apart from the uncommitted ones', async () => {
+    open('conflict');
+
+    const merge = await section('conflict');
+    expect(await merge.findByRole('button', { name: 'Resolve with agent' })).toBeTruthy();
+    expect(marked()[0]).toContain('api.ts');
+    expect(document.querySelector('[data-repository-section="uncommitted"]')).toBeNull();
+    // What comes is being merged: nothing asks for an update of its own.
+    expect((await section('incoming')).getByText('These commits are being merged.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Update branch' })).toBeNull();
+    expect(screen.queryByText(/committed and pushed/)).toBeNull();
+  });
+
+  it('is finished only after the files were confirmed as reviewed', async () => {
+    open('conflict-resolved');
+
+    await box(REVIEWED);
+    expect(finish().disabled).toBe(true);
+    await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
+    fireEvent.click(await box(REVIEWED));
+    await waitFor(() => expect(finish().disabled).toBe(false));
+    fireEvent.click(finish());
+
+    expect(await screen.findByText(/^Merged main\./)).toBeTruthy();
+  });
+
+  it('keeps an answer given in the list in full, also on the page', async () => {
+    open('scale-conflict', 'list=outside');
+    const path = 'src/features/booking/part-01/0List.tsx';
+    const name = `Include in the merge commit: ${path}`;
+    fireEvent.click(await box(name));
+    await waitFor(async () => expect((await box(name)).getAttribute('aria-checked')).toBe('true'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Repository' }));
+    await section('conflict');
+    expect((await box(name)).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('asks nothing of somebody who may only look', async () => {
+    open('conflict-read-only');
+
+    const merge = await section('conflict');
+    expect(await merge.findByText('To resolve: 1 of 2 files.')).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: INCLUDE })).toBeNull();
+    expect(merge.queryByRole('button', { name: /merge|agent/i })).toBeNull();
+  });
+
+  it('that SpecFlow lost sight of shows what is on the disk', async () => {
+    open('recovery');
+
+    expect(await screen.findByRole('button', { name: 'Check again' })).toBeTruthy();
+    await waitFor(() => expect(marked()[0]).toContain('Uncommitted files'));
+    expect(screen.queryByRole('button', { name: 'Commit' })).toBeNull();
   });
 });

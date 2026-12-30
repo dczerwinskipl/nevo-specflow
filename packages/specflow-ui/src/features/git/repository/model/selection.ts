@@ -1,11 +1,13 @@
 import type { ChangesStackParams } from '../../changes/changesStack';
-import type { ChangesIdentity } from '../../changes/identity/identity';
+import type { ChangesIdentity, ConflictChangesIdentity } from '../../changes/identity/identity';
 import type { ChangesSource } from '../../changes/source';
 import type { BranchCommit } from '../../branch-update/api';
+import type { ConflictFile } from '../../branch-update/statusView';
 import { TAKEN_BACK, type ListName, type Selection } from '../address';
 import { branchState } from './integration';
 import { isCommitList, isCompared, isFolded } from './lists';
-import { isWhole, openPullOf, type Commits, type RepositoryModel } from './model';
+import { isWhole, openPullOf, type Commits, type PageFile, type RepositoryModel } from './model';
+import { whatHappened } from './merge';
 import { baseOfCommits } from './ranges';
 
 /** Titles the viewer has no identity of its own for, in the reader's language. */
@@ -52,15 +54,19 @@ export const knownCommit = (
     .flatMap(({ first }) => first)
     .find((commit) => commit.sha === sha);
 
+/** Everything on the disk that no commit has, also while a merge waits. */
+export const uncommitted = ({ files, held }: RepositoryModel): readonly PageFile[] =>
+  held.length > 0 ? held : files;
+
 /** The files of a list of files that the page itself knows; a pull request's are read with its range. */
 export function knownPaths(model: RepositoryModel, list: ListName): readonly string[] {
   switch (list) {
     case 'uncommitted':
-      return model.files.map(({ path }) => path);
+      return uncommitted(model).map(({ path }) => path);
     case 'conflict':
       return model.merge?.conflicts.map(({ path }) => path) ?? model.willConflict;
     case 'outside':
-      return model.merge?.outside ?? [];
+      return model.merge?.outside.map(({ path }) => path) ?? [];
     default:
       return [];
   }
@@ -92,22 +98,25 @@ export function firstSelection(
   model: RepositoryModel,
   unread: SelectionReads['unread'],
 ): Selection | 'loading' {
-  const { merge, files, origin, unpushed, willConflict, incoming } = model;
+  const { merge, files, held, origin, unpushed, willConflict, incoming } = model;
   if (unread.has('files') || unread.has('branch')) {
     return 'loading';
   }
 
   if (merge) {
-    const next =
-      merge.conflicts.find(({ state }) => state === 'markers') ??
-      merge.conflicts.find(({ state }) => state === 'choice') ??
-      merge.conflicts[0];
+    const [next] = merge.conflicts;
 
-    return next ? { show: 'conflict', item: next.path } : { show: 'history' };
+    // Without one, Git solved them all from what it remembers: the merged files are what to read.
+    return next ? { show: 'conflict', item: next.path } : { show: 'uncommitted' };
   }
 
   if (files[0]) {
     return { show: 'uncommitted', item: files[0].path };
+  }
+
+  // Of an update that SpecFlow lost sight of, what it left on the disk is the thing to read.
+  if (held.length > 0) {
+    return { show: 'uncommitted' };
   }
 
   // Without the right to see commits only their number is known.
@@ -266,11 +275,11 @@ export function shownFor(
         return LOADING;
       }
 
-      if (model.files.length === 0) {
+      if (uncommitted(model).length === 0) {
         return gone('files');
       }
 
-      if (item !== undefined && !model.files.some(({ path }) => path === item)) {
+      if (item !== undefined && !uncommitted(model).some(({ path }) => path === item)) {
         return gone('file');
       }
 
@@ -282,7 +291,7 @@ export function shownFor(
     }
 
     case 'outside': {
-      const outside = model.merge?.outside ?? [];
+      const outside = knownPaths(model, 'outside');
       const paths = item === undefined ? outside : outside.filter((path) => path === item);
 
       return unread.has('branch')
@@ -323,23 +332,7 @@ export function shownFor(
         : together(model, model[show], base, { kind: 'commit', title: texts[show] }, one, file);
 
     case 'incoming':
-      return unread.has('branch')
-        ? LOADING
-        : model.incoming.total === 0 || !model.mergeBase || !model.tip
-          ? gone('changes')
-          : range(
-              specId,
-              model.mergeBase,
-              model.tip,
-              {
-                kind: 'range',
-                direction: 'incoming',
-                headRef: model.targetRef ?? target,
-                integration: target,
-              },
-              one,
-              file,
-            );
+      return unread.has('branch') ? LOADING : incomingChanges(model, base, one, file);
 
     case 'pull': {
       const pull = model.pulls.find(({ number }) => String(number) === item);
@@ -382,6 +375,36 @@ export function shownFor(
   }
 }
 
+/** What the target has new: from the merge base, which nobody names while its merge waits. */
+function incomingChanges(
+  model: RepositoryModel,
+  base: SelectionReads['base'],
+  one: ((path: string) => string[]) | undefined,
+  file: string | undefined,
+): Shown {
+  const { specId, incoming, mergeBase, merge, tip, target = '' } = model;
+  const identity = {
+    kind: 'range',
+    direction: 'incoming',
+    headRef: model.targetRef ?? target,
+    integration: target,
+  } as const;
+
+  return merge
+    ? together(model, incoming, base, identity, one, file)
+    : incoming.total === 0 || !mergeBase || !tip
+      ? gone('changes')
+      : range(specId, mergeBase, tip, identity, one, file);
+}
+
+/** Of a file of a merge, how the viewer reads it. */
+const CONFLICT_STATES = {
+  open: 'markers',
+  'choice-required': 'choice',
+  accepted: 'choice',
+  resolved: 'resolved',
+} as const satisfies Record<ConflictFile['state'], ConflictChangesIdentity['state']>;
+
 function conflict(
   model: RepositoryModel,
   item: string | undefined,
@@ -394,7 +417,13 @@ function conflict(
     return file
       ? changes(
           { kind: 'worktree', specId, paths: [file.path] },
-          { kind: 'conflict', target: merge.target, state: file.state },
+          {
+            kind: 'conflict',
+            target: merge.target,
+            state: CONFLICT_STATES[file.state],
+            // A picture shows both versions itself.
+            ...(file.kind === 'binary' ? {} : { note: whatHappened(file) }),
+          },
         )
       : item === undefined && merge.conflicts.length > 0
         ? conflict(model, merge.conflicts[0]!.path, unread)

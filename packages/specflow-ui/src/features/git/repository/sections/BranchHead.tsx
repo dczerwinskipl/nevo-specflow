@@ -8,7 +8,7 @@ import { productIcons } from '../../../../shared/product-icons';
 import { branchUpdateRefusalText } from '../../branch-update/api';
 import { moment } from '../../change-requests/changeRequestView';
 import { GitDetails } from '../../remote/GitNotice';
-import { inOrder } from '../model/inOrder';
+import { inOrder, type InOrder } from '../model/inOrder';
 import type { PageCause } from '../model/actions';
 import type { RepositoryPageState } from '../page/useRepositoryPage';
 import { Said } from './Row';
@@ -109,6 +109,12 @@ const Busy = ({ label }: { readonly label: string }) => (
   </span>
 );
 
+const MARK_TONES = {
+  done: 'text-status-success',
+  check: 'text-status-attention',
+  quiet: 'text-content-muted',
+} as const satisfies Record<InOrder['mark'], string>;
+
 /** What holds the whole page first; then the branch, and what is in order. */
 export function BranchHead({
   page,
@@ -131,8 +137,8 @@ export function BranchHead({
     page.failure !== undefined ||
     unread.has('files') ||
     unread.has('branch');
-  const { lines, isNews } = isBusy
-    ? { lines: [], isNews: false }
+  const { lines, mark } = isBusy
+    ? { lines: [], mark: 'quiet' as const }
     : inOrder(model, {
         news: after.news,
         isFetched:
@@ -164,13 +170,13 @@ export function BranchHead({
         <p
           className="flex items-start gap-2 text-body-sm text-content-secondary pointer-coarse:text-body-md"
           data-in-order=""
-          {...(isNews ? { role: 'status' } : {})}
+          {...(mark === 'quiet' ? {} : { role: 'status' })}
         >
           <span className="flex h-[1lh] w-icon-md shrink-0 items-center justify-center">
             <Icon
-              name="check"
+              name={mark === 'check' ? 'triangle-alert' : 'check'}
               size="sm"
-              className={isNews ? 'text-status-success' : 'text-content-muted'}
+              className={MARK_TONES[mark]}
             />
           </span>
           <span className="flex min-w-0 flex-wrap gap-x-1">

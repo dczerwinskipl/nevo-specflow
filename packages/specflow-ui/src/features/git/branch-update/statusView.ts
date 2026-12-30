@@ -27,16 +27,11 @@ export interface ResolverView {
   readonly sessionTitle: string;
 }
 
-/** The merge in progress and the owner's part in it. */
+/** What the owner and an agent did with a merge that waits, and what Continue still needs. */
 export interface MergeView {
   readonly operationId: string;
-  readonly conflicts: readonly ConflictFile[];
+  /** With the owner's choices counted in; `undefined` until it is read for them. */
   readonly readiness: ContinueReadiness | undefined;
-  /**
-   * `conflicts`: nothing resolved yet and no agent chosen; `resolving`: an agent's Turn holds the
-   * checkout; `review`: the owner checks and concludes.
-   */
-  readonly mode: 'conflicts' | 'resolving' | 'review';
   readonly resolver?: ResolverView | undefined;
   /** Stop agent sent and not confirmed yet, or not confirmed in time. */
   readonly stop?: 'stopping' | 'failed' | undefined;
@@ -44,14 +39,18 @@ export interface MergeView {
   readonly stoppedByOwner?: boolean;
   /** The agent's Turn ended without completing (a usage limit, its process ended): why. */
   readonly agentStopped?: string | undefined;
-  /** Resolve locally chosen. */
-  readonly local: boolean;
+  /** Files outside the conflicts that go into the merge commit. */
   readonly included: ReadonlySet<string>;
   /** Conflicts the owner keeps as Git left them. */
   readonly accepted: ReadonlySet<string>;
   readonly reviewed: boolean;
+  /** The reviewed content is not the one there any more: the files that changed, where it is known. */
+  readonly changed?: readonly string[] | undefined;
   /** The readiness shown is the one before the owner's last choice, still being read again. */
   readonly rechecking?: boolean;
+  /** Reading it again failed. */
+  readonly isUnread?: boolean;
+  readonly isFinishing?: boolean;
   /** Continue or Abort is waiting for its answer, or the merge is read again after an operation. */
   readonly busy?: boolean;
 }
@@ -81,7 +80,8 @@ export type BranchUpdateView =
 
 /** How the last update of this page ended: merged, or the facts Abort verified. */
 export type BranchUpdateEnded =
-  | { readonly kind: 'completed'; readonly integration: string }
+  /** `target`: what was merged, as the page's sentences say it. */
+  | { readonly kind: 'completed'; readonly target: string }
   | { readonly kind: 'aborted'; readonly report: BranchUpdateAbortReport };
 
 /** Where the reasons of a held update lead. */
@@ -97,7 +97,6 @@ export interface CheckoutLinks {
 /** What the owner does with an open update. */
 export interface MergeActions {
   readonly onResolveWithAgent: () => void;
-  readonly onResolveLocally: () => void;
   readonly onContinue: () => void;
   readonly onAbort: () => void;
   readonly onStopAgent: () => void;
@@ -106,4 +105,6 @@ export interface MergeActions {
   readonly onInclude: (path: string, included: boolean) => void;
   readonly onAccept: (path: string, accepted: boolean) => void;
   readonly onReviewed: (reviewed: boolean) => void;
+  /** Reads again what Continue needs. */
+  readonly onReadAgain: () => void;
 }

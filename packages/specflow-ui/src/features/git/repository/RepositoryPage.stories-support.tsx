@@ -62,13 +62,7 @@ function changesApi(state: PageState): CommitChangesApi {
   };
 
   const isHeld = state.holds?.includes('files');
-  const merge = state.status?.kind === 'operation' ? state.status : undefined;
-  const onDisk = merge
-    ? [
-        ...merge.operation.conflicts.map(({ path }) => path),
-        ...(merge.readiness?.outsideChanges ?? []).map(({ path }) => path),
-      ]
-    : (state.git?.files ?? []).map(({ path }) => path);
+  const onDisk = (state.git?.files ?? []).map(({ path }) => path);
 
   return {
     manifest: (_spec, sha) => Promise.resolve({ ...filesOf(sha), sha }),
@@ -127,6 +121,14 @@ function createApplication({ state: name, search = '', history }: RepositoryPage
       ? { runsAt: { stage: 'merge-initiated' as const } }
       : { merges: true }),
   });
+  /** Of a merge that ended in the story, nothing is left on the disk. */
+  const gitState = async () => {
+    const isOver = status?.kind === 'operation' && (await branches.status(SPEC)).kind === 'preview';
+    const { operation: _over, ...git } = state.git!;
+
+    return isOver ? { ...git, files: [], waits: {} } : state.git!;
+  };
+
   const services = createSpecFlowAppServices({
     authStore: createAuthStore(
       {
@@ -144,7 +146,7 @@ function createApplication({ state: name, search = '', history }: RepositoryPage
     commitChangesApi: changesApi(state),
     checkoutGitApi: held(
       {
-        state: () => Promise.resolve(state.git!),
+        state: gitState,
         commit: () => Promise.reject(new Error('Nothing is committed in this story')),
       },
       'state',

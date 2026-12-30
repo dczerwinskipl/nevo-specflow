@@ -52,7 +52,9 @@ export function useRepositoryReads(specId: string): PageReads {
     head: preview?.relation ? preview.head : undefined,
     tip: preview?.integration?.commit,
   });
-  const incoming = useIncomingCommits(specId, behind > 0);
+  const isMerging =
+    status.data?.kind === 'operation' && status.data.operation.stage === 'conflicts';
+  const incoming = useIncomingCommits(specId, behind > 0 || isMerging);
   const hasNoRemote = remote.data?.remote === null;
   const own = useBranchCommits(specId, hasNoRemote && ahead > 0);
   const checkout = git.state;

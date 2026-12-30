@@ -80,6 +80,8 @@ export interface ConflictChangesIdentity {
    * lines, so it counts none; `choice`: Git left one version and asks which to keep; `resolved`.
    */
   readonly state: 'markers' | 'choice' | 'resolved';
+  /** What happened to the file, for a screen that shows it without the list that says so. */
+  readonly note?: Message | undefined;
 }
 
 /**

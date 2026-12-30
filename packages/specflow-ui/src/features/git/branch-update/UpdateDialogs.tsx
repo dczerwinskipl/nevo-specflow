@@ -13,11 +13,14 @@ import type { BranchUpdate } from './useBranchUpdate';
 
 /** The dialogs of a branch update: what it brings, who solves its conflicts, what Abort discards. */
 export function UpdateDialogs({
-  update: { dialogs, stage, integration, actions },
+  update: { dialogs, stage, integration, target, actions },
+  willConflict,
   fetching,
   fetchNotice,
 }: {
   readonly update: BranchUpdate;
+  /** In how many files the update would stop, once Git found it out. */
+  readonly willConflict?: number | undefined;
   /** The fetch before the update, while it runs ("Fetching from origin…"): the update waits. */
   readonly fetching?: string | undefined;
   /** Why that fetch failed, said above what a dialog asks. */
@@ -53,6 +56,7 @@ export function UpdateDialogs({
           {...asked}
           open={dialog === 'preview'}
           preview={preview}
+          willConflict={willConflict}
           onConfirm={(takenBack) => dialogs.onUpdate(takenBack ? { takenBack } : {})}
         />
       ) : null}
@@ -81,7 +85,13 @@ export function UpdateDialogs({
       <ConfirmDialog
         open={dialog === 'abort'}
         title={t('git.branchUpdate.abortTitle')}
-        body={<AbortConsequences resolved={discarded.resolved} outside={discarded.outside} />}
+        body={
+          <AbortConsequences
+            target={target}
+            resolved={discarded.resolved}
+            outside={discarded.outside}
+          />
+        }
         confirm={t('git.branchUpdate.abortConfirm')}
         pending={dialogs.isAborting}
         ready={discarded.isKnown}
@@ -92,7 +102,12 @@ export function UpdateDialogs({
         open={dialog === 'stop-and-abort'}
         title={t('git.branchUpdate.stopAndAbortTitle')}
         body={
-          <AbortConsequences resolved={discarded.resolved} outside={discarded.outside} stopsAgent />
+          <AbortConsequences
+            target={target}
+            resolved={discarded.resolved}
+            outside={discarded.outside}
+            stopsAgent
+          />
         }
         confirm={t('git.branchUpdate.stopAndAbortConfirm')}
         pending={dialogs.isAborting}

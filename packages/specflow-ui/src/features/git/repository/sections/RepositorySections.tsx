@@ -3,13 +3,13 @@ import { Skeleton } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { isUntouched, type RepositoryModel } from '../model/model';
 import { shownRows } from '../model/lists';
+import { OpenUpdateSection } from '../merge/OpenUpdateSection';
 import type { RepositoryPageState } from '../page/useRepositoryPage';
 import { Branch } from './Branch';
 import { BranchHead } from './BranchHead';
 import { Details, type RegisteredCheckout } from './Details';
 import { Incoming, OnRemote, Uncommitted, Unpushed, type SectionProps } from './FilesAndCommits';
 import type { PageNavigation } from './navigation';
-import { OpenUpdateSection } from './OpenUpdateSection';
 import { Pulls } from './Pulls';
 
 const SHAPE = [
@@ -44,12 +44,14 @@ export function SectionsLoading() {
   );
 }
 
-const longLists = ({ files, unpushed, origin, incoming, willConflict }: RepositoryModel) => [
+const longLists = ({ files, unpushed, origin, incoming, willConflict, merge }: RepositoryModel) => [
   files.length,
   unpushed.total,
   origin.total,
   incoming.total,
   willConflict.length,
+  merge?.conflicts.length ?? 0,
+  merge?.outside.length ?? 0,
 ];
 
 /** Where the changes are and what waits, from the files on disk to the integration branch. */
@@ -78,7 +80,7 @@ export function RepositorySections({
       <div className="pb-4">
         <BranchHead page={page} saysNothingYet={isNew && nothingYet !== undefined} />
       </div>
-      <OpenUpdateSection page={page} navigation={navigation} />
+      <OpenUpdateSection {...part} />
       <Uncommitted {...part} />
       <Unpushed {...part} />
       <OnRemote {...part} />

@@ -213,8 +213,10 @@ export function Incoming({ page, navigation, shown }: SectionProps) {
     bothSides.paths.length === bothSides.count &&
     !isFolded(bothSides.count);
   let known: ReactNode = null;
-  if (isRunning) {
-    known = <UpdateProgress stage={update.stage} integration={model.targetRef ?? target} />;
+  if (model.merge) {
+    known = <Note>{t('git.page.incoming.merging')}</Note>;
+  } else if (isRunning) {
+    known = <UpdateProgress stage={update.stage} integration={target} />;
   } else if (met.length > 0) {
     known = (
       <Said isInSection icon="triangle-alert" tone="text-status-attention">
@@ -240,7 +242,8 @@ export function Incoming({ page, navigation, shown }: SectionProps) {
       action={isRunning ? undefined : actionOf(page, 'update', t('git.page.action.update'))}
       lead={
         <>
-          {update.refusal ? (
+          {/* Of an open merge its own section says it. */}
+          {update.refusal && !model.merge ? (
             <div role="alert">
               <InlineNote tone="danger">{say(update.refusal)}</InlineNote>
             </div>

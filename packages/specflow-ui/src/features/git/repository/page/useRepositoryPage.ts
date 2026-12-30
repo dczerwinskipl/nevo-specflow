@@ -8,6 +8,7 @@ import {
 import { useRemoteActions, type RemoteActions } from '../../remote/useRemoteActions';
 import { useUpstreamMerge, type UpstreamMerge } from '../../remote/useUpstreamMerge';
 import type { Selection } from '../address';
+import { useMergeDiff } from '../merge/useMergeDiff';
 import { pageActions, type ActionId, type PageActions } from '../model/actions';
 import { modelOf, type RepositoryModel } from '../model/model';
 import { useRepositoryReads, type PageReads } from '../reads/useRepositoryReads';
@@ -34,6 +35,8 @@ export interface RepositoryPageState extends PageReads {
   readonly remote: RemoteActions | undefined;
   readonly upstream: UpstreamMerge;
   readonly update: BranchUpdate;
+  /** Of a merge that waits: whether the changes beside the page are the files as they are now. */
+  readonly mergeDiff: ReturnType<typeof useMergeDiff>;
   readonly creation: CreatePullRequest;
   readonly links: RepositoryLinks;
   readonly isCommitting: boolean;
@@ -72,6 +75,12 @@ export function useRepositoryPage(
     updateRequested: asked.operation === 'update',
     onUpdateAnswered: asked.onAnswered,
   });
+  const { status } = read.reads;
+  const mergeDiff = useMergeDiff(
+    specId,
+    model.merge && status?.kind === 'operation' ? status.readiness : undefined,
+    update.actions.onReadAgain,
+  );
   const creation = useCreatePullRequest(specId, { onOpenPullRequest: links.onOpenPullRequest });
   const isCreateAsked = asked.operation === 'create';
   const create = useEffectEvent(() => {
@@ -108,6 +117,7 @@ export function useRepositoryPage(
     remote,
     upstream,
     update,
+    mergeDiff,
     creation,
     links,
     isCommitting,

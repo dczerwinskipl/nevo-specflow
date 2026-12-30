@@ -1,4 +1,6 @@
+import type { ContinueReadiness } from '@nevo/specflow-contracts/specs';
 import { describe, expect, it } from 'vitest';
+import { openOf, operationOf, readinessOf } from '../../branch-update/BranchUpdate.stories-support';
 import { TAKEN_BACK, type Selection } from '../address';
 import {
   BASE,
@@ -235,5 +237,76 @@ describe('what an address shows', () => {
     } as const;
 
     expect(show({}, isNew)).toEqual({ kind: 'nothing' });
+  });
+});
+
+describe('of a merge that waits', () => {
+  const merge = (file: Partial<ContinueReadiness['conflicts'][number]>) => {
+    const conflict = {
+      path: 'src/a.ts',
+      kind: file.kind ?? ('content' as const),
+      from: 'src/old.ts',
+    };
+    const readiness = readinessOf([conflict], []);
+
+    return {
+      status: openOf(
+        operationOf({
+          conflicts: [conflict],
+          integration: { branch: 'main', source: 'configured', remote: 'origin', commit: TIP },
+        }),
+        { ...readiness, conflicts: [{ ...readiness.conflicts[0]!, ...file }] },
+      ),
+      git: gitOf({ files: filesOf('src/a.ts', 'src/merged.ts') }),
+    };
+  };
+
+  it.each([
+    ['content', 'open', 'markers', undefined],
+    ['content', 'resolved', 'resolved', undefined],
+    ['rename', 'choice-required', 'choice', 'git.page.merge.happened.renamed'],
+    // A picture shows both versions itself.
+    ['binary', 'choice-required', 'choice', undefined],
+  ] as const)('names a file by what it is: %s, %s', (kind, resolution, state, note) => {
+    expect(show({ show: 'conflict', item: 'src/a.ts' }, merge({ kind, resolution }))).toMatchObject(
+      {
+        params: {
+          source: { kind: 'worktree', paths: ['src/a.ts'] },
+          identity: {
+            kind: 'conflict',
+            target: 'main',
+            state,
+            ...(note && { note: { key: note } }),
+          },
+        },
+      },
+    );
+  });
+
+  it('compares the commits it brings from where they begin, without a merge base', () => {
+    const incoming = {
+      range: 'incoming' as const,
+      head: HEAD,
+      integration: { branch: 'main', commit: TIP },
+      total: 3,
+      commits: [...chain(3, { head: TIP, base: BASE })],
+      canViewChanges: true,
+    };
+
+    expect(show({ show: 'incoming' }, { ...merge({}), incoming })).toMatchObject({
+      params: { source: { kind: 'range', base: BASE, head: TIP } },
+    });
+    // The target moved since: what it has now is not what is being merged.
+    const moved = { ...incoming, integration: { branch: 'main', commit: shaOf('later') } };
+    expect(show({ show: 'incoming' }, { ...merge({}), incoming: moved })).toEqual({
+      kind: 'gone',
+      what: 'changes',
+    });
+  });
+
+  it('finds a merged file among the ones that wait', () => {
+    expect(show({ show: 'uncommitted', item: 'src/merged.ts' }, merge({}))).toMatchObject({
+      params: { initialPath: 'src/merged.ts' },
+    });
   });
 });

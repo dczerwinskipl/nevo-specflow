@@ -11,7 +11,7 @@ import {
 } from '../read-model';
 import { branchUpdateRefusal, branchUpdateRefusalText, type BranchUpdateAbortReport } from './api';
 import type { OutdatedPreview, OutsideChange, StartPointConsent } from './BranchUpdateDialogs';
-import { conflictFiles, editedPaths, mergeMode, refusedView } from './branchUpdateView';
+import { editedPaths, refusedView } from './branchUpdateView';
 import {
   TRANSIENT_STAGES,
   useBranchUpdateCommands,
@@ -19,7 +19,7 @@ import {
   useBranchUpdateStatus,
 } from './queries';
 import type { ResolverSessionOption } from './ResolveWithAgentDialog';
-import { sourceName } from './source';
+import { sourceName, targetName } from './source';
 import type {
   BranchUpdateEnded,
   BranchUpdateView,
@@ -29,6 +29,16 @@ import type {
 import { useEndedUpdate } from './useEndedUpdate';
 import { useMergeReview } from './useMergeReview';
 import { useUpdateResolver } from './useUpdateResolver';
+
+/** Refusals of Continue that say only that the merge changed since the page read it. */
+const OUTDATED_REASONS: ReadonlySet<string> = new Set([
+  'review-stale',
+  'turn-running',
+  'markers-remaining',
+  'choice-required',
+  'outside-changes',
+  'index-changed',
+]);
 
 export type UpdateDialog = 'preview' | 'start-point' | 'resolve' | 'abort' | 'stop-and-abort';
 
@@ -74,6 +84,8 @@ export interface BranchUpdate {
   readonly view: BranchUpdateView | undefined;
   /** What is merged: `origin/main`. */
   readonly integration: string;
+  /** The same as the page's sentences say it: `main`. */
+  readonly target: string;
   /** The request of this page waits for its answer. */
   readonly isRunning: boolean;
   readonly stage: string | undefined;
@@ -136,7 +148,6 @@ export function useBranchUpdate(
   const [isStale, setStale] = useState(false);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const [resolveRefusal, setResolveRefusal] = useState<string | undefined>(undefined);
-  const [localFor, setLocalFor] = useState<string | undefined>(undefined);
   const [isChecking, setChecking] = useState(false);
   // The record a Check again left in recovery: its answer is said until the record moves.
   const [stillFor, setStillFor] = useState<string | undefined>(undefined);
@@ -155,7 +166,7 @@ export function useBranchUpdate(
   const resolver = useUpdateResolver(specId, {
     operation,
     isMerging,
-    readiness,
+    readiness: opened?.readiness,
     sessions,
     readAgain: () => status.refetch(),
   });
@@ -166,6 +177,7 @@ export function useBranchUpdate(
   });
   const source = operation?.integration ?? preview?.integration;
   const integration = source ? sourceName(source) : '';
+  const target = source ? targetName(source) : '';
   const isRunning = commands.update.isPending;
   const stage = useBranchUpdateProgress(
     specId,
@@ -259,28 +271,22 @@ export function useBranchUpdate(
       };
     }
 
-    const files = conflictFiles(operation, readiness);
-    const isLocal = localFor === operation.operationId;
-
     return {
       kind: 'merge',
       operationId: operation.operationId,
-      conflicts: files,
       readiness,
-      mode: mergeMode(operation, files, readiness, {
-        isLocal,
-        isStopping: resolver.stop !== undefined,
-      }),
       resolver: resolver.view,
       stop: resolver.stop,
       stoppedByOwner: resolver.isStoppedByOwner,
       agentStopped: resolver.agentStopped,
-      local: isLocal,
       included: new Set(choice.include),
       accepted: new Set(choice.accept),
       rechecking: review.isRechecking,
+      isUnread: review.isUnread,
       reviewed: review.isReviewed,
-      busy: commands.abort.isPending || commands.continue.isPending || isWaiting,
+      changed: review.changed,
+      isFinishing: commands.continue.isPending,
+      busy: commands.abort.isPending || commands.stopAndAbort.isPending || isWaiting,
     };
   }
 
@@ -308,21 +314,19 @@ export function useBranchUpdate(
     setRefusal(refusalOf(error));
   };
 
-  // What Abort discards: the Engine's own lists after a `confirmation-required` refusal, else the
-  // readiness (the Engine asks for a confirmation on edited conflicts or any outside change).
+  // What Abort discards: the Engine's own lists after a `confirmation-required` refusal, else what the
+  // status says, whatever was chosen since (the Engine asks for a confirmation on edited conflicts or any outside change).
   const discarded = {
-    resolved: abortDetails?.resolved ?? editedPaths(readiness),
-    outside: abortDetails?.outside ?? [
-      ...(readiness?.outsideChanges ?? []),
-      ...(readiness?.included ?? []),
-    ],
-    isKnown: readiness !== undefined || abortDetails !== undefined,
+    resolved: abortDetails?.resolved ?? editedPaths(opened?.readiness),
+    outside: abortDetails?.outside ?? opened?.readiness?.outsideChanges ?? [],
+    isKnown: opened?.readiness !== undefined || abortDetails !== undefined,
   };
   const outdated = isStale ? 'changed' : awaited?.state === 'failed' ? 'unread' : undefined;
 
   return {
     view: viewOf(),
     integration,
+    target,
     isRunning,
     stage,
     isReadOnly: data?.canUpdate === false,
@@ -333,9 +337,8 @@ export function useBranchUpdate(
       ...links,
       gitOperation,
       onResolveWithAgent: () => openDialog('resolve'),
-      onResolveLocally: () => setLocalFor(operationId),
       onContinue: () => {
-        if (!operationId || !readiness || review.isRechecking) {
+        if (!operationId || !readiness || review.isRechecking || !review.isReviewed) {
           return;
         }
 
@@ -350,10 +353,19 @@ export function useBranchUpdate(
           {
             onSuccess: (result) => {
               if (result.stage === 'completed') {
-                ended.end({ kind: 'completed', integration }, operationId);
+                ended.end({ kind: 'completed', target }, operationId);
               }
             },
-            onError: (error) => setRefusal(refusalOf(error)),
+            onError: (error) => {
+              const { reason } = branchUpdateRefusal(error) ?? {};
+              // What is there is not what the page showed: it is read again after every answer, and
+              // the page then says itself what is left to do.
+              if (reason !== undefined && OUTDATED_REASONS.has(reason)) {
+                review.onRefused();
+              } else {
+                setRefusal(refusalOf(error));
+              }
+            },
           },
         );
       },
@@ -380,6 +392,12 @@ export function useBranchUpdate(
       onInclude: review.onInclude,
       onAccept: review.onAccept,
       onReviewed: review.onReviewed,
+      onReadAgain: () => {
+        void status.refetch();
+        if (review.isUnread) {
+          review.readAgain();
+        }
+      },
     },
     onUpdate: () => openDialog('preview'),
     onStartPoint:
@@ -433,11 +451,9 @@ export function useBranchUpdate(
             onSuccess: (result) => {
               setDialog(undefined);
               ended.forget();
-              review.forget();
               resolver.forget();
-              setLocalFor(undefined);
               if (result.kind === 'operation' && result.operation.stage === 'completed') {
-                ended.end({ kind: 'completed', integration }, result.operation.operationId);
+                ended.end({ kind: 'completed', target }, result.operation.operationId);
               }
             },
             onError: (error) => {

@@ -81,7 +81,7 @@ import {
   readSpecificationListings,
 } from './operations/execution-read';
 import { guardCloseReservations } from './state/close-guard';
-import { isCloseEffective, listCloseJournals } from '../specs/lifecycle';
+import { isCloseEffective, isLevelPending, listCloseJournals } from '../specs/lifecycle';
 import { readAutomation } from './automation';
 import { listAgentNotes, readAgentNote } from './notes';
 
@@ -251,11 +251,14 @@ function pendingTaskDocuments(engine: SpecFlowEngine): PendingTaskDocumentChange
     (await pendingTaskDocumentChanges(engine.context, specId)).get(taskId) ?? false;
 }
 
-/** A Close that is not merged or settled yet names the Specification, itself or as an occupant. */
+/**
+ * A Close that is not merged or settled yet names the Specification, itself or as an occupant; also one
+ * that is merged on the remote only, because it still removes the worktree with these files.
+ */
 export async function closeInProgress(engine: SpecFlowEngine, specId: string): Promise<boolean> {
   return (await listCloseJournals(engine.context)).some(
     (journal) =>
-      !isCloseEffective(journal.stage) &&
+      (!isCloseEffective(journal.stage) || isLevelPending(journal.stage)) &&
       (journal.plan.specId === specId ||
         (journal.plan.occupants ?? []).some((occupant) => occupant.specId === specId)),
   );

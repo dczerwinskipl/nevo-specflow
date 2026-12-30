@@ -1,8 +1,8 @@
 import { SharedResourceError, overlaps, type ClaimSource } from '../durable';
 import { listCloseJournals } from './journal/store';
 import {
-  isCleanupPending,
   isCloseEffective,
+  isFollowUpPending,
   resourcesForClosePlan,
   type CloseJournal,
 } from './model';
@@ -36,13 +36,28 @@ export const closeClaims: ClaimSource<CloseJournal> = {
   },
 };
 
-/** After the merge only the worktree that is still to be removed, and its branch. */
-function claimedResources({ plan, stage }: CloseJournal): readonly string[] {
+/**
+ * After the merge only the worktree that is still to be removed, and its branch; with them the main
+ * folder and the integration branch while a Close through a change request moves them.
+ */
+function claimedResources({ plan, stage, request }: CloseJournal): readonly string[] {
   if (!isCloseEffective(stage)) {
     return plan.resources;
   }
 
-  return isCleanupPending(stage) && !plan.gitOff
-    ? ['checkout:' + plan.source.workspaceId, 'ref:refs/heads/' + plan.source.branch.toLowerCase()]
-    : [];
+  if (!isFollowUpPending(stage) || plan.gitOff) {
+    return [];
+  }
+
+  return [
+    ...checkoutAndBranch(plan.source.workspaceId, plan.source.branch),
+    ...(request?.level && plan.targetBranch !== undefined
+      ? checkoutAndBranch(request.level.workspaceId, plan.targetBranch)
+      : []),
+  ];
 }
+
+const checkoutAndBranch = (workspaceId: string, branch: string): readonly string[] => [
+  'checkout:' + workspaceId,
+  'ref:refs/heads/' + branch.toLowerCase(),
+];

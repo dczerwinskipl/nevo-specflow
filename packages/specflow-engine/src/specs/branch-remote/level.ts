@@ -1,6 +1,5 @@
 import type { SpecFlowEngine } from '../../application';
 import { GitCapabilityError } from '../../git/errors';
-import { executeGitMutation } from '../../git/mutation';
 import { withProjectControlLock } from '../../project/control-lock';
 import {
   checkoutMatches,
@@ -19,6 +18,7 @@ import {
   containsCommit,
   gitOperationState,
   hasHead,
+  keepCommit,
   resolveCommit,
   statusEntries,
   type MergedFacts,
@@ -87,7 +87,10 @@ export type LevelResult =
 
 const stop = (obstacle: LevelObstacle): LevelResult => ({ level: false, ...obstacle });
 
-/** The ref that keeps a commit the integration branch was on. SpecFlow never deletes one. */
+/**
+ * The ref that keeps a commit the integration branch was on: one for each commit, so none is replaced.
+ * SpecFlow never deletes one.
+ */
 export const keptMainRef = (commit: string): string => `refs/nevo/main-before/${commit}`;
 
 /**
@@ -221,7 +224,7 @@ async function levelTo(
   const moved = await moving(to, async () => {
     await awaitGitRefLocks(home, branch);
     if (!isForward) {
-      await keepCommit(home, from);
+      await keepCommit(home, keptMainRef(from), from);
     }
 
     await request.beforeMove({ from, to });
@@ -320,14 +323,5 @@ async function moving(to: string, move: () => Promise<boolean>): Promise<LevelRe
     }
 
     throw error;
-  }
-}
-
-/** One ref for one commit, so keeping it again changes nothing and no kept commit is replaced. */
-async function keepCommit(home: string, commit: string): Promise<void> {
-  const ref = keptMainRef(commit);
-  const { exitCode } = await executeGitMutation(home, ['update-ref', ref, commit]);
-  if (exitCode !== 0 || (await resolveCommit(home, ref)) !== commit) {
-    throw new GitCapabilityError('GIT_OPERATION_FAILED', `Git could not keep ${commit} in a ref.`);
   }
 }

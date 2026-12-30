@@ -14,6 +14,7 @@ export {
   CloseOperationError,
   isCleanupPending,
   isCloseEffective,
+  isLevelPending,
   resourcesForClosePlan,
   type CloseRepositoryBlocker,
   type IntegrationBranchCandidate,

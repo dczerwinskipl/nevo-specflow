@@ -53,7 +53,28 @@ export type CloseStage =
   | 'disposal-initiated'
   | 'completed'
   | 'archived-linked-awaiting-integration'
-  | 'recovery-required';
+  | 'recovery-required'
+  | CloseThroughRequestStage;
+
+/**
+ * The stages only a Close through a change request has ({@link CloseArchiveRequest}). It starts with
+ * `reserved` and, once the local integration branch has the archive, ends like every Close that
+ * removes a worktree: `binding-rebound`, `disposal-initiated`, `completed`.
+ */
+export type CloseThroughRequestStage =
+  /** The archive commit is made; whether the remote has it is not known. */
+  | 'archive-prepared'
+  /** The remote has the commit; whether its change request exists is not known. */
+  | 'request-initiated'
+  | 'request-waiting'
+  /** Whether the host merged it is not known. */
+  | 'merge-initiated'
+  /** The integration branch of the remote has the archive: the Specification is closed. */
+  | 'merge-confirmed'
+  /** Whether the local integration branch moved is not known. */
+  | 'main-level-initiated'
+  /** Whether the change request is closed without a merge is not known. */
+  | 'cancel-initiated';
 
 export type CloseOutcome =
   | 'integrated-and-removed'
@@ -111,6 +132,11 @@ export interface GitClosePlan extends ClosePlanIdentity {
   /** Person-initiated: finish after the content was already merged externally (#157). */
   readonly finishAfterExternalMerge?: boolean;
   readonly configRevision?: string;
+  /**
+   * The Specification Close of a worktree whose archive goes into `targetBranch` through a change
+   * request: it has no `target`, because it waits without the main folder. Absent: merged here.
+   */
+  readonly via?: 'pull-request';
 }
 
 /**
@@ -130,6 +156,7 @@ export interface GitOffClosePlan extends ClosePlanIdentity {
   readonly integrateToTargetBranch?: false;
   readonly finishAfterExternalMerge?: never;
   readonly configRevision: string;
+  readonly via?: never;
 }
 
 export type ClosePlan = GitClosePlan | GitOffClosePlan;
@@ -179,6 +206,72 @@ export interface CloseArchiveEvidence extends CloseArchiveMove {
   readonly committedTree?: string;
 }
 
+/** What a Close through a change request waits for, or why it does not go on by itself. */
+export type CloseStandingKind =
+  | 'ci-running'
+  | 'ci-failed'
+  | 'review'
+  /** The host merges it only once some other rule of the repository is met. */
+  | 'host-rules'
+  /** The host has no API SpecFlow knows: somebody merges it there. */
+  | 'merge-by-hand'
+  | 'merge-refused'
+  | 'host-silent'
+  | 'signed-out'
+  /** The integration branch got another version of the Specification, active or archived. */
+  | 'specification-changed-in-main'
+  /** The change request holds more than the archive. */
+  | 'other-changes'
+  | 'request-closed'
+  /** The files of the Specification in the worktree are not the archived ones any more. */
+  | 'files-changed'
+  | 'not-allowed';
+
+export interface CloseStanding {
+  readonly kind: CloseStandingKind;
+  /** Since when. */
+  readonly at: string;
+  /** The host is not asked again before. */
+  readonly retryAt?: string;
+  /** How many looks in a row the host did not answer; `kind` is still the last known one. */
+  readonly failedLooks?: number;
+}
+
+/**
+ * The archive of a Close with `via: 'pull-request'` on its way into the integration branch. Which part
+ * is there follows from the stage; what is written before an outside call is there from that stage on.
+ */
+export interface CloseArchiveRequest {
+  /** Also the time of the archive commit, so that making it again gives the same commit. */
+  readonly startedAt: string;
+  /** The person who closes: it goes on in the background only with their rights. */
+  readonly startedBy: string;
+  /** The integration branch of the remote at the start: an archive in it is of an earlier Close. */
+  readonly since: string;
+  /** What `specs/archive/<slug>` gets, recorded once and never computed again. */
+  readonly archiveTree: string;
+  /** The files of the worktree it was made from. */
+  readonly activeFiles: readonly CloseArchiveInventory[];
+  /** The branch of the change request. It is on the remote only. */
+  readonly branch: string;
+  /** The archive commit made last, and the commit of the integration branch it stands on. */
+  readonly prepared?: { readonly commit: string; readonly base: string };
+  /** The head of `branch` last known to be right: a commit SpecFlow pushed, or one it accepted. */
+  readonly pushed?: string;
+  /** Absent also on a host without an API. */
+  readonly changeRequest?: { readonly number: number; readonly url: string };
+  /** `merge-initiated` only: the merge that was asked for, bound to one commit. */
+  readonly merge?: { readonly headCommit: string; readonly startedAt: string };
+  /** The commit with which the integration branch of the remote got the archive. */
+  readonly merged?: { readonly commit: string; readonly at: string };
+  /** `main-level-initiated` only: the move of the local branch in the main folder, `workspaceId`. */
+  readonly level?: { readonly from: string; readonly to: string; readonly workspaceId: string };
+  /** `cancel-initiated` only: when the host first said that the change request is closed. */
+  readonly closedAt?: string;
+  /** Written only when it changes: a reader needs no host. */
+  readonly standing?: CloseStanding;
+}
+
 export interface CloseJournal {
   readonly version: 1;
   readonly projectId: string;
@@ -192,6 +285,8 @@ export interface CloseJournal {
   readonly archiveMove?: CloseArchiveMove;
   readonly integration?: CloseIntegrationPreparation;
   readonly scratch?: CloseIntegrationScratch;
+  /** Exactly with `plan.via`. */
+  readonly request?: CloseArchiveRequest;
   readonly outcome?: CloseOutcome;
   readonly reason?: string;
   /** Only a Close that removes a linked worktree. */
@@ -272,14 +367,27 @@ export function normalizeCloseIntent(input: CloseIntent): CloseIntent {
 
 /**
  * Whether the Close has done what it is for: the Specification is closed, or bound to the checkout
- * its branch was merged into. The removal of the old worktree may still be pending.
+ * its branch was merged into. What {@link isFollowUpPending} names may still be pending.
  */
 export function isCloseEffective(stage: CloseStage): boolean {
   return (
     stage === 'completed' ||
     stage === 'archived-linked-awaiting-integration' ||
-    isCleanupPending(stage)
+    isFollowUpPending(stage)
   );
+}
+
+/** Whether an effective Close still has work of its own to do, and so holds the old worktree. */
+export function isFollowUpPending(stage: CloseStage): boolean {
+  return isLevelPending(stage) || isCleanupPending(stage);
+}
+
+/**
+ * The Specification is closed on the remote, and the local integration branch does not have it yet:
+ * it is still bound to its worktree, whose files must stay as they were archived.
+ */
+export function isLevelPending(stage: CloseStage): boolean {
+  return stage === 'merge-confirmed' || stage === 'main-level-initiated';
 }
 
 export function isCleanupPending(stage: CloseStage): boolean {
@@ -309,7 +417,10 @@ export function resourcesForClosePlan(plan: ClosePlan, projectId: string): reado
           'ref:refs/heads/' + plan.target.branch.toLowerCase(),
         ]
       : []),
-    ...(plan.source.instanceId && integrate ? ['git-worktree-admin:' + projectId] : []),
+    // A Close through a change request can wait for days, and nobody may wait with it.
+    ...(plan.source.instanceId && integrate && plan.via === undefined
+      ? ['git-worktree-admin:' + projectId]
+      : []),
   ];
 
   return [...new Set(values)].sort();

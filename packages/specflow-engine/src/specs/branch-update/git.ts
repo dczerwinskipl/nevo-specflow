@@ -850,8 +850,20 @@ export async function holdBridge(root: string, operationId: string, sha: string)
 }
 
 /** Deletes the bridge ref; an absent ref is fine. */
-export async function releaseBridge(root: string, operationId: string): Promise<void> {
-  const ref = bridgeRefName(operationId);
+export const releaseBridge = (root: string, operationId: string): Promise<void> =>
+  releaseCommit(root, bridgeRefName(operationId));
+
+/** Points the private `ref` at `commit`, whatever it had, so `git gc` keeps the commit. */
+export async function keepCommit(root: string, ref: string, commit: string): Promise<void> {
+  const args = ['update-ref', ref, commit];
+  const result = await executeGitMutation(root, args);
+  if (result.exitCode !== 0 || (await resolveCommit(root, ref)) !== commit) {
+    throw failed(args, result);
+  }
+}
+
+/** Deletes the private `ref`; an absent one is fine. */
+export async function releaseCommit(root: string, ref: string): Promise<void> {
   if ((await resolveCommit(root, ref)) === undefined) {
     return;
   }

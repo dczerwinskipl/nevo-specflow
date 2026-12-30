@@ -84,7 +84,7 @@ vi.mock('./ManagedSession', () => ({
   }: {
     sessionId: string;
     onSessionDeleted?: () => void;
-    workspaceChanges?: { readonly count: number };
+    workspaceChanges?: { readonly count?: number; readonly refresh: () => Promise<boolean> };
   }) => {
     const navigation = useSecondaryNavigation();
 
@@ -98,6 +98,9 @@ vi.mock('./ManagedSession', () => ({
         </button>
         <button type="button" onClick={onSessionDeleted}>
           deleted
+        </button>
+        <button type="button" onClick={() => void workspaceChanges?.refresh()}>
+          read changes
         </button>
         <output data-testid="uncommitted">{workspaceChanges?.count}</output>
         <output data-testid="tabs">{navigation.tabs.tabs.map((tab) => tab.id).join(',')}</output>
@@ -144,7 +147,7 @@ describe('ManagedSessionRouteView', () => {
     expect(screen.getByTestId('tabs').textContent).toBe('');
   });
 
-  it('knows the uncommitted files of the checkout of its Specification', async () => {
+  it('gives the Session the uncommitted files of the checkout of its Specification, read when asked', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
     client.setQueryData(sessionAssociationKeys.read('C'), association('C'));
     render(
@@ -154,6 +157,9 @@ describe('ManagedSessionRouteView', () => {
         </NotificationProvider>
       </QueryClientProvider>,
     );
+
+    expect(checkoutGitApi.state).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'read changes' }));
 
     await waitFor(() => expect(screen.getByTestId('uncommitted').textContent).toBe('1'));
     expect(checkoutGitApi.state).toHaveBeenCalledExactlyOnceWith('spec-s', expect.anything());

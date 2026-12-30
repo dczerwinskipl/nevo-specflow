@@ -19,7 +19,7 @@ import {
 } from '../associations/queries';
 import { homeSpecification } from '../associations/useSessionHomeSpecification';
 import { ManagedSession } from './ManagedSession';
-import { useCheckoutGitState } from '../../git/read-model';
+import { useCheckoutChanges } from './conversation/useCheckoutChanges';
 import { useSessionContextNavigation } from './useSessionContextNavigation';
 
 /**
@@ -138,23 +138,8 @@ export function ManagedSessionRouteView({
   const toSpecifications = () =>
     navigate({ to: '/', search: { collection: 'current' }, replace: true });
   const home = homeSpecification(data);
-  // The uncommitted files of the Specification's checkout: the Session reads them again whenever a
-  // Turn ends before stating a count.
-  const { state: git, refetch: readGitAgain } = useCheckoutGitState(home?.specId ?? '', {
-    onlyDuringOperation: true,
-    enabled: home !== undefined && home.collection !== 'archived',
-  });
-  const uncommitted = git?.files.length;
-  const workspaceChanges = useMemo(
-    () =>
-      uncommitted === undefined
-        ? undefined
-        : {
-            count: uncommitted,
-            // A failed read is not a new count.
-            refresh: async () => !(await readGitAgain()).isError,
-          },
-    [uncommitted, readGitAgain],
+  const workspaceChanges = useCheckoutChanges(
+    home?.collection === 'archived' ? undefined : home?.specId,
   );
   // A Session made for a workflow step shows what that step's workflow offers there.
   const workflowSpecification = home

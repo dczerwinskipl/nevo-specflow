@@ -183,14 +183,16 @@ entry, an `Alert` (failed: danger; stopped, interrupted: attention); a completed
   the Runtime records without words ([Outcome reason](#outcome-reason)); else the Runtime's message;
   else the outcome in plain words.
 - **Consequence**, only when the Turn opened tool actions that may change the workspace (edit,
-  write, command, test in its digest), from the real state when the Runtime reports the
-  Specification's changes and that state was read after the last Turn ended (each Turn end reads it
-  again; while a Turn runs, or the new read is not in or failed, the count is not known): "3 files are uncommitted in the workspace now." or "The workspace has no
-  uncommitted changes now."; only when it does not (a Runtime without a checkout to read): "Some
-  workspace changes may already have been made."
+  write, command, test in its digest). With a count that was read after the last Turn ended: "3 files
+  are uncommitted in the workspace now." or "The workspace has no uncommitted changes now." While the
+  count is not known: "Some workspace changes may already have been made." It is not known while a
+  Turn runs, while the new read is not in or failed, when SpecFlow could not read the files or their
+  records or there are too many to list (the state's `incompleteCause`), and without a checkout to
+  read. A Session reads the checkout only when one of its loaded Turns has this sentence: once when it
+  opens, and again at each Turn end.
 - **Actions**: **Review workspace changes** opens the uncommitted files on the
   [Repository page](specification-repository.md) of the Specification whose workspace the agent works in,
-  when there are some or while the count is not known yet; without a checkout to read it is not offered. **View technical details** discloses the error code
+  when there are some or while the count is not known; without a checkout to read it is not offered. **View technical details** discloses the error code
   and the Runtime's message.
 
 ## Work history (L2)

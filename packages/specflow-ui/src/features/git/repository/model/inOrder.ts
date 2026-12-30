@@ -1,5 +1,5 @@
 import { message, type Message } from '../../../../i18n/message';
-import { isUntouched, openPullOf, type RepositoryModel } from './model';
+import { isUntouched, openPullOf, type BranchModel } from './model';
 
 /** What this page did last, while it is worth saying. */
 export type PageNews =
@@ -23,12 +23,13 @@ export interface InOrder {
 
 /** What needs nothing, in one line instead of an empty section each. */
 export function inOrder(
-  model: RepositoryModel,
+  model: BranchModel,
   {
     news,
     isFetched,
     isOld,
     saysNothingYet,
+    integrated,
   }: {
     readonly news?: PageNews | undefined;
     /** The last fetch succeeded, or there is nowhere to fetch from: else nobody knows what the target has. */
@@ -37,6 +38,8 @@ export function inOrder(
     readonly isOld: boolean;
     /** The page says elsewhere that nothing was changed yet. */
     readonly saysNothingYet: boolean;
+    /** What of the branch the target has, when it has all of it. */
+    readonly integrated?: Message | undefined;
   },
 ): InOrder {
   const target = model.target ?? '';
@@ -93,6 +96,9 @@ export function inOrder(
           : []),
       ...(model.incoming.total === 0 && model.target && model.preview?.relation && isFetched
         ? [message('git.page.inOrder.upToDate', { target })]
+        : []),
+      ...(integrated && model.files.length === 0
+        ? [message('git.page.sentence', { text: integrated })]
         : []),
     ],
   };

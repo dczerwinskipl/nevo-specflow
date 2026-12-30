@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { readinessOf } from '../../branch-update/BranchUpdate.stories-support';
 import type { ConflictFile, MergeView } from '../../branch-update/statusView';
-import { finishState, keepsWhat, phaseOf, whatHappened, type ShownDiff } from './merge';
+import {
+  areOutsideNext,
+  finishState,
+  keepsWhat,
+  leftOf,
+  mergeRows,
+  phaseOf,
+  whatHappened,
+  type ShownDiff,
+} from './merge';
 import type { OutsideFile } from './model';
 
 const file = (path: string, overrides: Partial<ConflictFile> = {}): ConflictFile => ({
@@ -134,5 +143,78 @@ describe('a file that Git left without markers', () => {
     expect(keepsWhat(asked).key).toBe(`git.page.merge.${keeps}`);
     // Resolved in Git, it asks nothing.
     expect(whatHappened({ ...asked, state: 'resolved' })).toBeUndefined();
+  });
+});
+
+describe('how much of a merge the page shows', () => {
+  const plain = (count: number, state: ConflictFile['state'] = 'open') =>
+    Array.from({ length: count }, (_, index) => file(`src/${index}.ts`, { state }));
+  const choices = (count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      file(`src/${index}.png`, { kind: 'binary', state: 'choice-required' }),
+    );
+  const outsideOf = (count: number, change: OutsideFile['change'] = 'modified') =>
+    Array.from({ length: count }, (_, index): OutsideFile => ({
+      path: `docs/${index}.md`,
+      change,
+      present: true,
+    }));
+  const shown = (
+    conflicts: readonly ConflictFile[],
+    outside: readonly OutsideFile[] = [],
+    {
+      isOneColumn = true,
+      linesAbove = 0,
+      isOutsideOpen = areOutsideNext({ conflicts, outside }, view()),
+    } = {},
+  ) => {
+    const rows = mergeRows(
+      { conflicts, outside },
+      { left: leftOf({ conflicts, outside }, view()), isOneColumn, isOutsideOpen, linesAbove },
+    );
+
+    return [rows.conflicts, rows.outside];
+  };
+
+  it.each([
+    ['many to solve', plain(38), [], [3, 0]],
+    ['no link for a single row', plain(4), [], [4, 0]],
+    ['a link for two', plain(5), [], [3, 0]],
+    ['a choice among the first', [...choices(1), ...plain(37)], [], [2, 0]],
+    ['a choice further down', [...plain(3), ...choices(35)], [], [3, 0]],
+    ['choices alone', choices(3), [], [2, 0]],
+    ['two choices', choices(2), [], [2, 0]],
+    ['the last step', plain(38, 'resolved'), outsideOf(3), [1, 2]],
+    ['the last step with little', plain(2, 'resolved'), outsideOf(2), [2, 2]],
+    ['the last step with a staged file more', plain(1, 'resolved'), outsideOf(3, 'staged'), [1, 3]],
+    ['all done', plain(38, 'resolved'), [], [3, 0]],
+  ] as const)('on a phone: %s', (_what, conflicts, outside, rows) => {
+    expect(shown(conflicts, outside)).toEqual(rows);
+  });
+
+  it('gives up a row for every other line of the section, and never the last one', () => {
+    expect(shown(plain(38), [], { linesAbove: 1 })).toEqual([2, 0]);
+    expect(shown(plain(38), [], { linesAbove: 4 })).toEqual([1, 0]);
+    expect(shown(plain(38, 'resolved'), outsideOf(3), { linesAbove: 1 })).toEqual([1, 1]);
+    expect(shown(plain(38, 'resolved'), outsideOf(3), { linesAbove: 3 })).toEqual([1, 1]);
+  });
+
+  it('folds beside the changes from eight files on, whatever is left to do', () => {
+    const wide = { isOneColumn: false, linesAbove: 2 };
+
+    expect(shown(plain(7), outsideOf(7), wide)).toEqual([7, 7]);
+    expect(shown(choices(8), outsideOf(8), wide)).toEqual([5, 5]);
+  });
+
+  it('comes to the files outside once every conflict has its answer', () => {
+    const next = (conflicts: readonly ConflictFile[], overrides: Partial<MergeView> = {}) =>
+      areOutsideNext({ conflicts, outside: outsideOf(1) }, view(overrides));
+
+    expect(next(plain(1))).toBe(false);
+    expect(next(choices(1))).toBe(false);
+    expect(next(choices(1), { accepted: new Set(['src/0.png']) })).toBe(true);
+    expect(next(plain(1, 'resolved'))).toBe(true);
+    // All of them are taken in already.
+    expect(next(plain(1, 'resolved'), { included: new Set(['docs/0.md']) })).toBe(false);
   });
 });

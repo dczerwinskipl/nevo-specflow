@@ -9,6 +9,7 @@ import { isCommitList, isCompared, isFolded } from './lists';
 import {
   canOpen,
   isUntouched,
+  currentPullOf,
   isWhole,
   openPullOf,
   type Commits,
@@ -66,7 +67,12 @@ const unreadable = (what: Extract<Shown, { kind: 'unread' }>['what']): Shown => 
   what,
 });
 
-const lists = (model: RepositoryModel) => [model.unpushed, model.origin, model.incoming];
+const lists = (model: RepositoryModel) => [
+  model.unpushed,
+  model.origin,
+  model.incoming,
+  model.history,
+];
 
 export const knownCommit = (
   model: RepositoryModel,
@@ -100,9 +106,18 @@ export const commitsOf = (model: RepositoryModel, list: ListName): Commits | und
 /** What stands beside a list that was just opened: its first entry. */
 export function firstOfList(model: RepositoryModel, list: ListName): Selection {
   if (isCompared(list)) {
-    const pull = list === 'pull' ? currentPull(model) : undefined;
+    const pull = list === 'pull' ? currentPullOf(model) : undefined;
 
     return { show: list, ...(pull ? { item: String(pull.number) } : {}) };
+  }
+
+  // Its first entry is all changes of the branch together, while there are any.
+  if (list === 'history') {
+    const state = branchState(model, { isRead: true });
+
+    return !model.canView || (state && !state.changes && !state.whole)
+      ? { show: 'history' }
+      : { show: 'branch' };
   }
 
   const item = isCommitList(list) ? model[list].first[0]?.sha : knownPaths(model, list)[0];
@@ -113,14 +128,16 @@ export function firstOfList(model: RepositoryModel, list: ListName): Selection {
   };
 }
 
-const currentPull = (model: RepositoryModel) => openPullOf(model) ?? model.pulls[0];
-
-/** What needs a decision first; without anything of that kind, the pull request or the branch. */
+/**
+ * What needs a decision first; without anything of that kind, the pull request or the branch. New
+ * commits of the integration branch are not on the page until somebody takes them, so they open only
+ * when asked for.
+ */
 export function firstSelection(
   model: RepositoryModel,
   unread: SelectionReads['unread'],
 ): Selection | 'loading' {
-  const { merge, files, held, origin, unpushed, willConflict, incoming } = model;
+  const { merge, files, held, origin, unpushed, willConflict } = model;
   if (unread.has('files') || unread.has('branch')) {
     return 'loading';
   }
@@ -160,10 +177,6 @@ export function firstSelection(
   // The comparison of a large branch takes long: what is known already is not held up by it.
   if (willConflict[0]) {
     return { show: 'conflict', item: willConflict[0] };
-  }
-
-  if (incoming.total > 0) {
-    return { show: 'incoming' };
   }
 
   if (unread.has('pulls')) {
@@ -207,7 +220,7 @@ export function selectionOf(
     return first === 'loading' ? first : { ...first, ...(asked.list ? { list: asked.list } : {}) };
   }
 
-  const pull = asked.show === 'pull' && !asked.item ? currentPull(model) : undefined;
+  const pull = asked.show === 'pull' && !asked.item ? currentPullOf(model) : undefined;
 
   return pull ? { ...asked, item: String(pull.number) } : asked;
 }
@@ -421,7 +434,7 @@ export function shownFor(
         integration: target,
       } as const;
       if (!files || head === undefined) {
-        return state === undefined ? { kind: 'nothing' } : gone('changes');
+        return state === undefined && !model.merge ? { kind: 'nothing' } : gone('changes');
       }
 
       return range(specId, files.base, head, identity, one, file, files.paths);

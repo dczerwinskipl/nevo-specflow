@@ -1,9 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { NothingYet } from '../detail/ShownState';
 import { FullList } from '../list/FullList';
+import { areOutsideNext } from '../model/merge';
+import { rowOf } from '../model/rows';
 import type { RegisteredCheckout } from '../sections/Details';
 import { PageDialogs } from '../sections/PageDialogs';
 import { RepositorySections } from '../sections/RepositorySections';
+import { useOpenRows } from './useOpenRows';
 import { usePageFocus } from './usePageFocus';
 import type { RepositoryPageState } from './useRepositoryPage';
 import type { OpenList, RepositorySelection } from './useRepositorySelection';
@@ -14,7 +17,7 @@ interface Props {
 }
 
 const ListInFull = ({
-  page: { model },
+  page: { model, unread },
   selection: { navigation },
   list: { name, isBeside, item, compared, onShow, onBack },
 }: Props & { readonly list: OpenList }) => (
@@ -24,6 +27,7 @@ const ListInFull = ({
     list={name}
     item={item}
     compared={compared}
+    isComparing={unread.has('comparison')}
     selected={navigation.selected}
     onShow={onShow}
     onBack={isBeside ? undefined : onBack}
@@ -43,7 +47,16 @@ export function RepositoryContent({
   readonly title: string;
 }) {
   const root = useRef<HTMLDivElement>(null);
-  const { onClickCapture, onCloseAutoFocus } = usePageFocus(root, page.model.merge !== undefined);
+  const { model, update } = page;
+  const { navigation } = selection;
+  const { onClickCapture, onCloseAutoFocus } = usePageFocus(root, model.merge !== undefined);
+  const rows = useOpenRows(navigation.selected && rowOf(model, navigation.selected), {
+    opensOutside:
+      model.merge !== undefined &&
+      update.view?.kind === 'merge' &&
+      areOutsideNext(model.merge, update.view),
+    operationId: model.merge?.operationId,
+  });
   const list = selection.list?.isBeside ? undefined : selection.list;
   const from = list ? undefined : selection.returnedFrom;
   useEffect(() => {
@@ -51,14 +64,16 @@ export function RepositoryContent({
       return;
     }
 
-    // The row that opened it; a comparison is opened by the row of its section that is chosen.
+    // The row that opened it; a comparison is opened by the row that is chosen, without a list of
+    // its own on the page.
+    const name = from === 'branch' ? 'history' : from;
     const opener = root.current?.querySelector<HTMLElement>(
-      `button[data-opens-list="${from}"], [data-opens-list="${from}"] button`,
+      `button[data-opens-list="${name}"], [data-opens-list="${name}"] button`,
     );
     const section =
       opener?.closest('[data-repository-section]') ??
       root.current?.querySelector(
-        `[data-repository-section="${from === 'pull' ? 'pulls' : from}"]`,
+        `[data-repository-section="${name === 'pull' ? 'pulls' : name}"]`,
       );
     const row =
       section?.querySelector<HTMLElement>('[aria-current="true"]') ??
@@ -74,7 +89,8 @@ export function RepositoryContent({
       ) : (
         <RepositorySections
           page={page}
-          navigation={selection.navigation}
+          navigation={navigation}
+          rows={rows}
           registered={registered}
           nothingYet={selection.isSplit ? undefined : <NothingYet />}
         />

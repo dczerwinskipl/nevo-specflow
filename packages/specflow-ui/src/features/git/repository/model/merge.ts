@@ -1,6 +1,7 @@
 import { message, type Message } from '../../../../i18n/message';
 import type { ConflictFile, MergeView } from '../../branch-update/statusView';
 import type { ActionState } from './actions';
+import { isFolded, SHOWN } from './lists';
 import type { OpenMerge } from './model';
 
 /** Who acts on a merge that waits: an agent, whoever solves the files, or the owner who ends it. */
@@ -75,6 +76,81 @@ export function leftOf(
     outside: outside.filter(({ path, change }) => change !== 'staged' && !included.has(path))
       .length,
     staged: outside.filter(({ change }) => change === 'staged').length,
+  };
+}
+
+/** Every conflict has its answer: what is left is outside of them, and to end the merge. */
+export const areConflictsDone = ({ open, choices }: MergeLeft): boolean =>
+  open === 0 && choices === 0;
+
+/** The files outside the conflict are the next thing to decide about: nothing else is left. */
+export function areOutsideNext(
+  merge: Pick<OpenMerge, 'conflicts' | 'outside'>,
+  view: MergeView,
+): boolean {
+  const left = leftOf(merge, view);
+
+  return (
+    phaseOf(merge, view) === 'finishing' && areConflictsDone(left) && left.outside + left.staged > 0
+  );
+}
+
+/** Rows of the page in one column, where the pull request has to stay on the first screen. */
+const IN_ONE_COLUMN = 3;
+/** A row with a choice under it is as high as three. */
+const WITH_A_CHOICE = 2;
+/** At the end the files outside the conflict are what the merge waits for. */
+const AT_THE_END = { conflicts: 1, outside: 2 };
+
+/** A list with one more row than the limit shows it: a link never stands for a single plain row. */
+const upTo = (limit: number, isPlain: readonly boolean[]): number =>
+  isPlain.length - limit === 1 && isPlain[limit] === true ? isPlain.length : limit;
+
+/**
+ * How many rows of its two lists an open merge shows on the page. The rest is in the list in full,
+ * so that dozens of files do not push the pull request and the branch off the screen.
+ */
+export function mergeRows(
+  { conflicts, outside }: Pick<OpenMerge, 'conflicts' | 'outside'>,
+  {
+    left,
+    isOneColumn,
+    isOutsideOpen,
+    linesAbove,
+  }: {
+    readonly left: MergeLeft;
+    readonly isOneColumn: boolean;
+    readonly isOutsideOpen: boolean;
+    /** What else the section says before its files, in lines. */
+    readonly linesAbove: number;
+  },
+): { readonly conflicts: number; readonly outside: number } {
+  const inFull = ({ length }: { readonly length: number }) => (isFolded(length) ? SHOWN : length);
+  if (!isOneColumn) {
+    return { conflicts: inFull(conflicts), outside: inFull(outside) };
+  }
+
+  const isPlainConflict = conflicts.map((file) => !isChoice(file));
+  const isPlainOutside = outside.map(({ change }) => change === 'staged');
+  const isEnding = areConflictsDone(left) && isOutsideOpen;
+  const limits = isEnding
+    ? { ...AT_THE_END, conflicts: isPlainConflict[0] === true ? AT_THE_END.conflicts : 0 }
+    : {
+        conflicts:
+          !areConflictsDone(left) && isPlainConflict.slice(0, IN_ONE_COLUMN).includes(false)
+            ? WITH_A_CHOICE
+            : IN_ONE_COLUMN,
+        // Opened by the reader before its turn: as every other list of the page.
+        outside: inFull(outside),
+      };
+  for (let line = 0; line < linesAbove; line += 1) {
+    const longer = isEnding && limits.outside > limits.conflicts ? 'outside' : 'conflicts';
+    limits[longer] = Math.max(limits[longer], 1) === 1 ? limits[longer] : limits[longer] - 1;
+  }
+
+  return {
+    conflicts: Math.min(upTo(limits.conflicts, isPlainConflict), conflicts.length),
+    outside: Math.min(upTo(limits.outside, isPlainOutside), outside.length),
   };
 }
 

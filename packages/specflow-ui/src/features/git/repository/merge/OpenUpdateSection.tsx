@@ -5,7 +5,8 @@ import { productIcons } from '../../../../shared/product-icons';
 import { Refused } from '../../branch-update/Refused';
 import type { BranchUpdateView } from '../../branch-update/statusView';
 import { UpdateProgress } from '../../branch-update/UpdateProgress';
-import type { RepositoryPageState } from '../page/useRepositoryPage';
+import type { BranchPageState } from '../page/useRepositoryPage';
+import type { BranchPart } from '../sections/BranchState';
 import { entryOf, type PageNavigation } from '../sections/navigation';
 import { LabelRow, Said } from '../sections/Row';
 import { Note, Section } from '../sections/Section';
@@ -19,23 +20,33 @@ const Refusal = ({ text }: { readonly text: string | undefined }) =>
     </div>
   ) : null;
 
-/** The branch update that is open, or why there can be none. */
-export function OpenUpdateSection({
-  page,
-  navigation,
-  shown,
+/** What the Engine does now: behind the dialog that started it, and after a reload. */
+function Updating({
+  stage,
+  target,
 }: {
-  readonly page: RepositoryPageState;
-  readonly navigation: PageNavigation;
-  /** How many rows of a folded list the page shows. */
-  readonly shown: number;
+  readonly stage: string | undefined;
+  readonly target: string;
 }) {
+  const { t } = useTranslation();
+
+  return (
+    <Section
+      marker="updating"
+      title={t('git.page.section.updating')}
+      lead={<UpdateProgress stage={stage} integration={target} />}
+    />
+  );
+}
+
+/** The branch update that runs or is open, or why there can be none. */
+export function OpenUpdateSection({ page, navigation, rows }: BranchPart) {
   const { t } = useTranslation();
   const { model, update } = page;
   const { view, integration, target } = update;
   switch (view?.kind) {
     case undefined:
-      return null;
+      return update.isRunning ? <Updating stage={update.stage} target={target} /> : null;
 
     case 'refused':
       return (
@@ -47,13 +58,7 @@ export function OpenUpdateSection({
       );
 
     case 'working':
-      return (
-        <Section
-          marker="merge"
-          title={t('git.page.section.merge', { target })}
-          lead={<UpdateProgress stage={view.stage} integration={target} />}
-        />
-      );
+      return <Updating stage={view.stage} target={target} />;
 
     case 'merge':
       return model.merge ? (
@@ -62,8 +67,8 @@ export function OpenUpdateSection({
           view={view}
           page={page}
           navigation={navigation}
-          shown={shown}
-          refusal={<Refusal text={update.refusal} />}
+          rows={rows}
+          refusal={update.refusal ? <Refusal text={update.refusal} /> : null}
         />
       ) : null;
 
@@ -92,7 +97,7 @@ function Recovery({
 }: {
   readonly view: RecoveryView;
   readonly target: string;
-  readonly page: RepositoryPageState;
+  readonly page: BranchPageState;
   readonly navigation: PageNavigation;
 }) {
   const { t } = useTranslation();

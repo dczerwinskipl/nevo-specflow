@@ -146,7 +146,11 @@ export function useRepositorySelection(
   const [closed, setClosed] = useState<string | undefined>(undefined);
   const [returnedFrom, setReturnedFrom] = useState<ListName | undefined>(undefined);
   const comparisonKey = comparison && keyOf(comparison);
-  const asList = asked.list ?? (isLong && closed !== comparisonKey ? comparison?.show : undefined);
+  // What the page chose itself does not take the place of the page: there it needs room beside it.
+  const isListWanted = asked.show !== undefined || hasRoomForList;
+  const asList =
+    asked.list ??
+    (isLong && isListWanted && closed !== comparisonKey ? comparison?.show : undefined);
   const beside =
     isSplit && hasRoomForList
       ? (asList ?? (selection === 'loading' ? undefined : longListOf(model, selection)))
@@ -239,6 +243,7 @@ export function useRepositorySelection(
 
   return {
     navigation: {
+      isSplit,
       selected: isSplit && selection !== 'loading' ? selection : undefined,
       beside,
       canOpen: (to) => canOpen(model, to),

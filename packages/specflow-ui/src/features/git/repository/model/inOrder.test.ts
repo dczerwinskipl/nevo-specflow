@@ -1,18 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import { createSpecFlowI18n } from '../../../../i18n';
-import { translateMessage } from '../../../../i18n/message';
-import { chain, filesOf, gitOf, readsOf, remoteOf, shaOf } from '../reads.stories-support';
+import { message, translateMessage } from '../../../../i18n/message';
+import {
+  chain,
+  filesOf,
+  gitOf,
+  previewOf,
+  readsOf,
+  remoteOf,
+  shaOf,
+  statusOf,
+} from '../reads.stories-support';
 import { inOrder } from './inOrder';
 import { modelOf, type RepositoryReads } from './model';
 
 const pl = createSpecFlowI18n('pl');
 const REMOTE = remoteOf();
 
-function linesOf(overrides: Partial<RepositoryReads>, isOld = false) {
+function linesOf(
+  overrides: Partial<RepositoryReads>,
+  isOld = false,
+  integrated?: Parameters<typeof inOrder>[1]['integrated'],
+) {
   const { lines } = inOrder(modelOf(readsOf(overrides)), {
     isFetched: true,
     isOld,
     saysNothingYet: false,
+    integrated,
   });
 
   return lines.map((line) => translateMessage(pl.t, line, 'pl'));
@@ -33,6 +47,19 @@ describe('what the page says is in order', () => {
       'Wszystkie commity wypchnięte.',
     );
     expect(linesOf({ remote: { remote: null } })[0]).toBe('Wszystko zacommitowane.');
+  });
+
+  it('says that the target has all of the branch, unless files on disk still differ', () => {
+    const integrated = message('git.page.branch.integrated', { target: 'main' });
+    const behind = { status: statusOf(previewOf({ behind: 1 })) };
+
+    expect(linesOf(behind, false, integrated)).toEqual([
+      'Wszystko zacommitowane i wypchnięte.',
+      'Wszystkie zmiany są w main.',
+    ]);
+    expect(linesOf({ ...behind, git: gitOf({ files: filesOf('a') }) }, false, integrated)).toEqual([
+      'Wszystkie commity wypchnięte.',
+    ]);
   });
 
   it('says nothing while the files could not be read, or are of before an operation', () => {

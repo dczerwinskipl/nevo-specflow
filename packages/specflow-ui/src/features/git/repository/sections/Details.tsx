@@ -7,7 +7,7 @@ import { TextAction } from '../../../../shared/actions';
 import { GitNotice } from '../../remote/GitNotice';
 import type { LocalIntegration } from '../../remote/useRemoteActions';
 import { laterChanges } from '../model/integration';
-import type { RepositoryPageState } from '../page/useRepositoryPage';
+import type { BranchPageState } from '../page/useRepositoryPage';
 
 /** What the Specification's own data says of its checkout, as registered. */
 export interface RegisteredCheckout {
@@ -63,7 +63,7 @@ export function Details({
   page: { model, remote, update },
   registered: { repositoryName, checkout },
 }: {
-  readonly page: RepositoryPageState;
+  readonly page: BranchPageState;
   readonly registered: RegisteredCheckout;
 }) {
   const { t } = useTranslation();
@@ -75,7 +75,7 @@ export function Details({
   const later = laterChanges(model);
 
   return (
-    <div className="border-t border-divider-section pt-3 pb-4" data-repository-details="">
+    <div data-repository-details="">
       <Collapsible className="-ml-2.5">
         <Collapsible.Trigger className="text-body-sm pointer-coarse:min-h-11 pointer-coarse:text-body-md">
           {t('git.page.details.title')}

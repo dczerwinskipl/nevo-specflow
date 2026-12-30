@@ -71,15 +71,45 @@ const section = async (name: string) =>
   );
 const marked = () =>
   [...document.querySelectorAll('[aria-current="true"]')].map((row) => row.textContent);
+/** Its files that would conflict have a link of their own. */
+const ALL_INCOMING = 'Show all (312)';
+/** Opens the list of a row, and gives its section. */
+const opened = async (name: string) => {
+  const found = await section(name);
+  const row = found.getAllByRole('button')[0]!;
+  if (row.getAttribute('aria-expanded') !== 'true') {
+    fireEvent.click(row);
+  }
+
+  return found;
+};
+
+/** The parts of the page from top to bottom. */
+const parts = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-repository-page] [data-repository-section]')]
+    .map(({ dataset }) => dataset.repositorySection)
+    .join(' ');
+const inTheHistory = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: /^Branch history and changes/ }));
+
+  return within(
+    await waitFor(() => {
+      const list = document.querySelector<HTMLElement>('[data-full-list="history"]');
+      expect(list).toBeTruthy();
+
+      return list!;
+    }),
+  );
+};
+
 const heading = (name: string | RegExp) => screen.findByRole('heading', { name });
 
 describe('a link to the former Changes page', () => {
-  /** The headings of the pane; the page has one "Uncommitted files" of its own. */
   const AGAINST_MAIN = { title: 'Changes against main', times: 1 };
   it.each([
     ['/changes', 'branch', AGAINST_MAIN],
     ['/changes?source=base', 'branch', AGAINST_MAIN],
-    ['/changes?source=uncommitted', 'uncommitted', { title: 'Uncommitted files', times: 2 }],
+    ['/changes?source=uncommitted', 'uncommitted', { title: 'Uncommitted files', times: 1 }],
     ['/changes?source=mr', 'pull', { title: 'Changes in #80', times: 1 }],
     ['/changes?source=unknown', 'branch', AGAINST_MAIN],
     ['?view=changes', 'branch', AGAINST_MAIN],
@@ -101,23 +131,124 @@ describe('a link to the former Changes page', () => {
   });
 });
 
+describe('the order of the page', () => {
+  it.each([
+    ['an open pull request', 'local-work', 'pulls state uncommitted unpushed incoming history'],
+    ['an open one with nothing to do', 'pull-ready', 'pulls state history'],
+    ['no pull request', 'no-pull', 'state uncommitted unpushed incoming pulls history'],
+    ['a merged one', 'after-merge', 'state uncommitted unpushed incoming pulls history'],
+    ['all of it merged', 'merged-all', 'state incoming pulls history'],
+    ['nothing to do and none', 'clean-no-pull', 'state pulls history'],
+    ['a merge', 'merge-open', 'conflict outside pulls state unpushed incoming history'],
+    ['an agent that works', 'agent-works', 'pulls state uncommitted unpushed incoming history'],
+    ['earlier ones too', 'several-pulls', 'pulls state unpushed history earlier'],
+    ['an update that was lost', 'recovery', 'merge pulls history'],
+  ] as const)('with %s', async (_what, state, order) => {
+    open(state, '', 'phone');
+
+    await waitFor(() => expect(parts()).toBe(order));
+  });
+
+  it('starts with the update while it runs', async () => {
+    open('update-runs', '', 'phone');
+    fireEvent.click(await screen.findByRole('button', { name: 'Update branch' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const confirm = dialog.getByRole<HTMLButtonElement>('button', { name: 'Update branch' });
+    await waitFor(() => expect(confirm.disabled).toBe(false));
+    fireEvent.click(confirm);
+
+    await waitFor(() => expect(parts()).toBe('updating pulls state unpushed incoming history'));
+    expect(screen.getByText('You can push after the update.')).toBeTruthy();
+  });
+
+  it('keeps the place of the pull request until it was read', async () => {
+    open('uncommitted', '', 'phone', { hangs: new Set<PageRead>(['pulls']) });
+
+    await waitFor(() => expect(parts()).toBe('pulls state uncommitted history'));
+    expect((await section('pulls')).queryByRole('heading')).toBeNull();
+  });
+});
+
+describe('a row of the branch status', () => {
+  const rowOf = async (name: RegExp) => screen.findByRole('button', { name });
+  const isOpen = (row: HTMLElement) => row.getAttribute('aria-expanded') === 'true';
+
+  it('is closed on a phone, and opens its list in place', async () => {
+    const page = open('local-work', '', 'phone');
+    const row = await rowOf(/^3 uncommitted files$/);
+    expect(isOpen(row)).toBe(false);
+    expect(screen.queryByTitle('src/booking/slots.ts')).toBeNull();
+
+    fireEvent.click(row);
+    expect((await section('uncommitted')).getByTitle('src/booking/slots.ts')).toBeTruthy();
+    expect(page.search().get('show')).toBeNull();
+  });
+
+  it('is open beside its first file, and carries the mark once the reader closes it', async () => {
+    open('local-work');
+    const row = await rowOf(/^3 uncommitted files$/);
+    await waitFor(() => expect(isOpen(row)).toBe(true));
+    expect(marked()).toEqual([expect.stringContaining('SlotPicker.tsx')]);
+
+    fireEvent.click(row);
+    expect(marked()).toEqual(['3 uncommitted files']);
+  });
+
+  it('shows five of a long list, and its first entry never replaces the page', async () => {
+    open('local-files');
+    const files = await section('uncommitted');
+
+    await waitFor(() => expect(files.getAllByTitle(/^src\//)).toHaveLength(5));
+    expect(files.getByRole('button', { name: 'Show all (32)' })).toBeTruthy();
+    expect(document.querySelector('[data-full-list]')).toBeNull();
+  });
+
+  it('says under it why its button waits', async () => {
+    open('merge-open', '', 'phone');
+    const push = await screen.findByRole<HTMLButtonElement>('button', { name: 'Push' });
+
+    expect(push.disabled).toBe(true);
+    const reason = document.getElementById(push.getAttribute('aria-describedby') ?? '');
+    expect(reason?.textContent.trim()).toBe('You can push after the merge.');
+    // The section of the merge says the rest: nothing above the name of the branch does.
+    expect(document.querySelector('[data-page-cause]')).toBeNull();
+  });
+
+  it('of the files outside a conflict opens when they are what is left', async () => {
+    open('merge-many-last', '', 'phone');
+    const row = await rowOf(/^3 files changed outside the conflict$/);
+
+    await waitFor(() => expect(isOpen(row)).toBe(true));
+    const merge = await section('conflict');
+    expect(merge.getByRole('button', { name: 'Show all (38)' })).toBeTruthy();
+    expect(merge.getByRole('button', { name: 'Show all (3)' })).toBeTruthy();
+    fireEvent.click(row);
+    expect(isOpen(row)).toBe(false);
+    cleanup();
+
+    open('merge-open', '', 'phone');
+    expect(isOpen(await rowOf(/^1 file changed outside the conflict$/))).toBe(false);
+  });
+});
+
 describe('beside the changes', () => {
   it('opens with the first file and leaves the address alone', async () => {
     const page = open('uncommitted');
 
-    // The section on the page, and what stands beside it.
-    expect(await screen.findAllByRole('heading', { name: 'Uncommitted files' })).toHaveLength(2);
+    expect(await heading('Uncommitted files')).toBeTruthy();
     expect(marked()[0]).toContain('SlotPicker.tsx');
     expect(page.search().get('show')).toBeNull();
   });
 
   it('puts what is chosen into the address', async () => {
     const page = open('unpushed');
-    fireEvent.click(
-      await (await section('branch')).findByRole('button', { name: /changed in these commits/ }),
-    );
-    await waitFor(() => expect(page.search().get('show')).toBe('branch'));
-    expect(marked()).toEqual([expect.stringContaining('changed in these commits')]);
+    await inTheHistory();
+    await waitFor(() => expect(marked()).toEqual([expect.stringMatching(/^All changes/)]));
+    expect(page.search().get('list')).toBe('history');
+
+    fireEvent.click(screen.getByRole('button', { name: /^Commits with their Tasks/ }));
+    await waitFor(() => expect(page.search().get('show')).toBe('history'));
+    expect(marked()).toEqual(['Commits with their Tasks and agents']);
   });
 
   it('opens the same from a link', async () => {
@@ -151,16 +282,17 @@ describe('beside the changes', () => {
   it('does not wait for a comparison that takes long, and keeps what it opened with', async () => {
     open('comparing');
 
-    await heading('New changes in main');
     expect(
       (await section('incoming')).getByRole('button', { name: 'Update branch' }),
     ).toHaveProperty('disabled', false);
-    expect((await section('branch')).getByRole('status')).toBeTruthy();
+    const history = await inTheHistory();
+    expect(history.getAllByRole('status', { name: 'Loading' })[0]).toBeTruthy();
+    expect(history.queryByText('All changes')).toBeNull();
   });
 
   it('shows the files that both sides changed while nobody knows the conflicts', async () => {
     const page = open('behind-unknown');
-    fireEvent.click(await (await section('incoming')).findByRole('button', { name: /api\.ts/ }));
+    fireEvent.click(await (await opened('incoming')).findByRole('button', { name: /api\.ts/ }));
 
     await waitFor(() => expect(page.search().get('show')).toBe('incoming'));
     expect(page.search().get('file')).toBe('src/booking/api.ts');
@@ -169,7 +301,7 @@ describe('beside the changes', () => {
   it('lists the own commits of a branch without a remote', async () => {
     open('no-remote');
 
-    expect((await section('unpushed')).getAllByRole('button').length).toBeGreaterThan(2);
+    expect((await opened('unpushed')).getAllByRole('button').length).toBeGreaterThan(2);
     expect(
       screen.getByText('No remote is configured. Add one in Git: git remote add.'),
     ).toBeTruthy();
@@ -184,9 +316,7 @@ describe('beside the changes', () => {
 
   it('shows a list in full with a search, and goes back to the row that opened it', async () => {
     const page = open('scale-behind');
-    fireEvent.click(
-      await (await section('incoming')).findByRole('button', { name: /^All commits/ }),
-    );
+    fireEvent.click(await (await opened('incoming')).findByRole('button', { name: ALL_INCOMING }));
     const field = await screen.findByRole('searchbox', { name: 'Find a commit' });
     expect(document.activeElement?.textContent).toBe('New commits in main');
 
@@ -197,7 +327,7 @@ describe('beside the changes', () => {
     await waitFor(() => expect(page.search().get('show')).toBe('commit'));
     expect(page.search().get('list')).toBe('incoming');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Repository' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Branch' }));
     await section('incoming');
     expect(page.search().get('list')).toBeNull();
     expect(page.search().get('show')).toBe('commit');
@@ -209,7 +339,7 @@ describe('beside the changes', () => {
 
   it('goes back to the row that opened the list when what was chosen in it has no other', async () => {
     const page = open('scale-all');
-    fireEvent.click(await (await section('uncommitted')).findByRole('button', { name: /^Show/ }));
+    fireEvent.click(await (await opened('uncommitted')).findByRole('button', { name: /^Show/ }));
     const field = await screen.findByRole('searchbox', { name: 'Find a file' });
     const deep = manyPaths(1200)[900]!;
     fireEvent.change(field, { target: { value: deep } });
@@ -219,7 +349,7 @@ describe('beside the changes', () => {
     fireEvent.click(within(list()).getByTitle(new RegExp(name)).closest('button')!);
     await waitFor(() => expect(page.search().get('item')).toBe(deep));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Repository' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Branch' }));
     await section('uncommitted');
     expect(document.activeElement?.textContent).toMatch(/^Show/);
   });
@@ -235,16 +365,14 @@ describe('beside the changes', () => {
 
   it('has one place in the history, which keeps what is chosen for Back', async () => {
     const page = open('unpushed');
-    fireEvent.click(
-      await (await section('branch')).findByRole('button', { name: /changed in these commits/ }),
-    );
-    await waitFor(() => expect(page.search().get('show')).toBe('branch'));
+    fireEvent.click(await screen.findByRole('button', { name: /^Pull request #80/ }));
+    await waitFor(() => expect(page.search().get('show')).toBe('pull'));
 
-    fireEvent.click((await section('pulls')).getAllByRole('button', { name: 'CI/CD' })[0]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Open CI/CD' }));
     await waitFor(() => expect(page.history.location.pathname).toMatch(/\/ci$/));
     act(() => page.history.back());
-    await waitFor(() => expect(marked()[0]).toContain('changed in these commits'));
-    expect(page.search().get('show')).toBe('branch');
+    await waitFor(() => expect(marked()[0]).toContain('Pull request #80'));
+    expect(page.search().get('show')).toBe('pull');
     expect(page.history.canGoBack()).toBe(false);
   });
 
@@ -261,22 +389,21 @@ describe('somebody who may not see the changes', () => {
     const page = open('viewer', 'show=pull&item=80');
 
     expect(await screen.findByText('You have no access to the changes')).toBeTruthy();
-    const files = await section('uncommitted');
+    const files = await opened('uncommitted');
     expect(files.getByTitle('src/booking/SlotPicker.tsx')).toBeTruthy();
     expect(files.queryByRole('button', { name: /SlotPicker/ })).toBeNull();
-    expect((await section('pulls')).queryByRole('button', { name: /^#80/ })).toBeNull();
+    expect((await section('pulls')).queryByRole('button', { name: /#80/ })).toBeNull();
     expect(screen.queryByText(/Git did not answer|All changes/)).toBeNull();
 
-    const branch = await section('branch');
-    expect(branch.getAllByRole('button')).toHaveLength(1);
-    fireEvent.click(branch.getByRole('button', { name: /^149\s+commits in/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Branch history and changes/ }));
     await waitFor(() => expect(page.search().get('show')).toBe('history'));
+    expect(document.querySelector('[data-full-list]')).toBeNull();
   });
 
   it('opens with the history', async () => {
     open('viewer');
 
-    await waitFor(() => expect(marked()).toEqual([expect.stringMatching(/^149\s+commits in/)]));
+    expect(await heading(/^Commits on this branch/)).toBeTruthy();
   });
 });
 
@@ -286,15 +413,13 @@ describe('somebody who may not read the uncommitted files', () => {
   it('reads their names, opens the commits, and is told once why a file does not open', async () => {
     const page = open('closed-files');
 
-    const files = await section('uncommitted');
+    const files = await opened('uncommitted');
     expect(files.getByTitle('src/booking/SlotPicker.tsx')).toBeTruthy();
     expect(files.queryByRole('button', { name: /SlotPicker/ })).toBeNull();
     // The page opens with what can be read.
     await waitFor(() => expect(marked()).toEqual([expect.stringContaining(LATEST)]));
     expect(screen.queryByText(CLOSED)).toBeNull();
-    fireEvent.click(
-      await (await section('branch')).findByRole('button', { name: /changed in these commits/ }),
-    );
+    fireEvent.click((await inTheHistory()).getByRole('button', { name: /^All changes/ }));
     await waitFor(() => expect(page.search().get('show')).toBe('branch'));
     cleanup();
 
@@ -388,7 +513,8 @@ describe('a read that failed', () => {
   it('still names the branch the changes go to while the remote is unknown', async () => {
     open('remote-failed');
 
-    expect(await heading('Branch against main')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Repository details' }));
+    expect(await screen.findByText('main')).toBeTruthy();
   });
 
   it('says that a list of commits could not be read, and reads it again', async () => {
@@ -410,7 +536,7 @@ describe('a read that failed', () => {
 
     page.fails.clear();
     fireEvent.click(refresh());
-    expect(await pulls.findByRole('button', { name: /^#80/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Pull request #80/ })).toBeTruthy();
     expect(screen.queryByText("Couldn't check the pull requests.")).toBeNull();
   });
 });
@@ -421,13 +547,13 @@ describe('on a phone', () => {
 
   it('shows the page alone, and a row opens its changes over it', async () => {
     open('uncommitted', '', 'phone');
-    const files = await section('uncommitted');
+    const files = await opened('uncommitted');
     expect(screenAbove()).toBeNull();
     expect(marked()).toEqual([]);
 
     fireEvent.click(files.getByRole('button', { name: /SlotPicker\.tsx/ }));
     await waitFor(() => expect(screenAbove()).toBeTruthy());
-    expect(screen.getByRole('button', { name: 'Back to Repository' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Back to Branch' })).toBeTruthy();
   });
 
   it('opens an address over the page', async () => {
@@ -466,7 +592,7 @@ describe('on a phone', () => {
     ])('%s', (_whose, goBack) => {
       it('closes a file, and the page is as it was', async () => {
         const page = open('uncommitted', '', 'phone');
-        const files = await section('uncommitted');
+        const files = await opened('uncommitted');
         fireEvent.click(files.getByRole('button', { name: /slots\.ts/ }));
         await waitFor(() => expect(onTop('[data-changes-viewer]')).toBeTruthy());
 
@@ -479,7 +605,7 @@ describe('on a phone', () => {
       it('goes from an entry of a list to the list, then to the page', async () => {
         const page = open('scale-behind', '', 'phone');
         fireEvent.click(
-          await (await section('incoming')).findByRole('button', { name: /^All commits/ }),
+          await (await opened('incoming')).findByRole('button', { name: ALL_INCOMING }),
         );
         await waitFor(() => expect(onTop(LIST)).toBeTruthy());
         fireEvent.click(await screen.findByRole('button', { name: /#1409/ }));
@@ -523,9 +649,7 @@ describe('after an operation of the reader', () => {
     await waitFor(() => expect(document.activeElement?.textContent).toBe('Resolve with agent'));
 
     // From here on the reader chooses, also the same again.
-    fireEvent.click(
-      await (await section('incoming')).findByRole('button', { name: 'All changes' }),
-    );
+    fireEvent.click(await (await opened('incoming')).findByRole('button', { name: 'All changes' }));
     await waitFor(() => expect(page.search().get('show')).toBe('incoming'));
     expect(marked()).toEqual(['All changes']);
   });
@@ -619,7 +743,7 @@ describe('a merge that waits', () => {
     expect(marked()[0]).toContain('api.ts');
     expect(document.querySelector('[data-repository-section="uncommitted"]')).toBeNull();
     // What comes is being merged: nothing asks for an update of its own.
-    expect((await section('incoming')).getByText('These commits are being merged.')).toBeTruthy();
+    expect((await section('incoming')).getByText(/new commits in main$/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Update branch' })).toBeNull();
     expect(screen.queryByText(/committed and pushed/)).toBeNull();
   });
@@ -654,11 +778,8 @@ describe('a merge that waits', () => {
           locale="en"
         />,
       );
-      await box(REVIEWED);
-      const choices = screen
-        .getAllByRole('checkbox')
-        .filter((one) => one.getAttribute('aria-label')?.includes(': '));
-      expect(choices.length).toBeGreaterThan(0);
+      const choices = await screen.findAllByRole('checkbox', { name: /: / });
+      expect(screen.queryByRole('checkbox', { name: REVIEWED })).toBeNull();
 
       // Written while the page keeps the focus: only the read for the choice notices it.
       disk.files.set(path, how === 'written' ? 'b'.repeat(64) : undefined);
@@ -776,8 +897,8 @@ describe('a merge that waits', () => {
     fireEvent.click(await box(name));
     await waitFor(async () => expect((await box(name)).getAttribute('aria-checked')).toBe('true'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Repository' }));
-    await section('conflict');
+    fireEvent.click(screen.getByRole('button', { name: 'Branch' }));
+    await opened('outside');
     expect((await box(name)).getAttribute('aria-checked')).toBe('true');
   });
 

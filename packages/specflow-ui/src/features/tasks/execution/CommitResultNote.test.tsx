@@ -49,7 +49,7 @@ describe('CommitResultNote', () => {
       screen.getByText(
         `The run is back at the earlier step. The workflow files of this change also hold earlier ` +
           `changes that cannot be separated from it, so SpecFlow made no commit (files: ` +
-          `${DOCUMENT}). Commit them together in Repository → Commit.`,
+          `${DOCUMENT}). Commit them together in Branch → Commit.`,
       ),
     ).toBeTruthy();
   });
@@ -70,7 +70,7 @@ describe('CommitResultNote', () => {
     expect(
       screen.getByText(
         'The result is confirmed. Its workflow state was not committed (MANUAL_COMMIT_CONFLICT): ' +
-          'it stays uncommitted. Commit it in Repository → Commit; otherwise Close includes it.',
+          'it stays uncommitted. Commit it in Branch → Commit; otherwise Close includes it.',
       ),
     ).toBeTruthy();
   });
@@ -120,7 +120,7 @@ describe('CommitResultNote', () => {
     expect(
       screen.getByText(
         'The commit was tried again. SpecFlow made no commit now, because this change was already ' +
-          'recorded earlier. If its files are still uncommitted, commit them in Repository → Commit.',
+          'recorded earlier. If its files are still uncommitted, commit them in Branch → Commit.',
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/nothing left to commit/)).toBeNull();

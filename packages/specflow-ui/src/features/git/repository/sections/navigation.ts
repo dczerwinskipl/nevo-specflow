@@ -3,6 +3,8 @@ import type { RowEntry } from './Row';
 
 /** How the rows of the page lead to what they stand for. */
 export interface PageNavigation {
+  /** The changes stand beside the page; without it the page is one column, and they open over it. */
+  readonly isSplit: boolean;
   /** Marked in the page; absent where a row opens a screen of its own. */
   readonly selected: Selection | undefined;
   /** The list that stands in full next to the page. */

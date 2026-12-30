@@ -29,7 +29,10 @@ import {
 import { fakeBranchRemoteApi, remoteScenarios } from '../remote/remote.stories-support';
 import { ResolveWithAgentDialog, type ResolverSessionOption } from './ResolveWithAgentDialog';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const SESSIONS: readonly ResolverSessionOption[] = [
   {
@@ -96,11 +99,26 @@ const KEEPS = [
   'Keep it deleted: src/Identity/LegacyTokenStore.cs',
   'Keep the version that is in the worktree now: src/Identity/Providers/Saml/EnterpriseSamlProvider.cs',
 ];
+const pathOf = (name: string) => name.slice(name.indexOf(': ') + 2);
 const box = (name: string) => screen.findByRole<HTMLButtonElement>('checkbox', { name });
 /** Confirms the review, once the page shows what it is about. */
 const review = async () => {
   await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
   fireEvent.click(await box(REVIEWED));
+};
+
+/** All resolved but for these files, of which a version has to be kept: {@link KEEPS}. */
+const toChoose = (paths: readonly string[]): BranchUpdateStatusView => {
+  const operation = operationOf();
+  const rest = operation.conflicts.map(({ path }) => path).filter((path) => !paths.includes(path));
+
+  return {
+    kind: 'operation',
+    canUpdate: true,
+    canCompare: true,
+    operation,
+    readiness: readinessOf(operation.conflicts, rest),
+  };
 };
 
 /** Every file is resolved, and nothing changed outside the conflict. */
@@ -529,8 +547,9 @@ describe('the branch update of the Repository page', () => {
     it('waits for the changes outside the conflict, and falls with another choice', async () => {
       const calls = renderPanel(branchUpdateScenarios.ready());
       const include = await box(INCLUDE);
-      // What it would be about is not settled yet.
-      expect((await box(REVIEWED)).disabled).toBe(true);
+      // What it would be about is not settled yet, so there is nothing to confirm.
+      const asked = () => screen.queryByRole('checkbox', { name: REVIEWED });
+      expect(asked()).toBeNull();
       expect(finish().disabled).toBe(true);
       expect(screen.getByText(/Include or undo the changes outside the conflict/)).toBeTruthy();
 
@@ -539,7 +558,8 @@ describe('the branch update of the Repository page', () => {
       await waitFor(() => expect(finish().disabled).toBe(false));
 
       fireEvent.click(include);
-      expect(await isTicked()).toBe(false);
+      expect(asked()).toBeNull();
+      expect(finish().disabled).toBe(true);
       fireEvent.click(include);
       await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
       expect(await isTicked()).toBe(false);
@@ -628,7 +648,7 @@ describe('the branch update of the Repository page', () => {
     expect(await button('Resolve with agent')).toBeTruthy();
     expect(screen.queryByRole('button', { name: FINISH })).toBeNull();
     // What to do is said, with no button for it.
-    expect(screen.getByText(/in your editor or with an agent/)).toBeTruthy();
+    expect(screen.getByText(/^To resolve: \d of \d files, versions to choose: \d\.$/)).toBeTruthy();
     cleanup();
 
     renderPanel(resolvedOperation());
@@ -637,9 +657,10 @@ describe('the branch update of the Repository page', () => {
   });
 
   it('drops an acceptance of a file staged since, so a refused Continue never blocks for good', async () => {
+    const names = KEEPS.slice(0, 2);
     const control: { stage?: (path: string) => void } = {};
     const calls = renderPanel(
-      branchUpdateScenarios['choose-version'](),
+      toChoose(names.map(pathOf)),
       {
         continue: {
           error: 'The index changed while the merge commit was prepared.',
@@ -653,7 +674,7 @@ describe('the branch update of the Repository page', () => {
       control,
     );
     const continueButton = async () => (await button(FINISH)) as HTMLButtonElement;
-    for (const name of KEEPS) {
+    for (const name of names) {
       fireEvent.click(await box(name));
     }
 
@@ -671,21 +692,21 @@ describe('the branch update of the Repository page', () => {
     expect(calls.at(-1)).toMatchObject({
       name: 'continue',
       input: {
-        acceptedAsIs: [
-          'src/Identity/LegacyTokenStore.cs',
-          'src/Identity/Providers/Saml/EnterpriseSamlProvider.cs',
-        ],
+        acceptedAsIs: ['src/Identity/LegacyTokenStore.cs'],
       },
     });
   });
 
-  it('continues past a binary, delete/modify or rename conflict only once its version is kept', async () => {
-    const calls = renderPanel(branchUpdateScenarios['choose-version']());
+  it.each([
+    ['a binary or a delete/modify', KEEPS.slice(0, 2), /^Decide about 2 files first/],
+    ['a rename', KEEPS.slice(2), /^Decide about 1 file first/],
+  ])('continues past %s conflict only once its version is kept', async (_what, names, first) => {
+    const calls = renderPanel(toChoose(names.map(pathOf)));
     const continueButton = async () => (await button(FINISH)) as HTMLButtonElement;
-    expect(await screen.findByText(/^Decide about 3 files first/)).toBeTruthy();
-    expect((await box(REVIEWED)).disabled).toBe(true);
+    expect(await screen.findByText(first)).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: REVIEWED })).toBeNull();
 
-    for (const name of KEEPS) {
+    for (const name of names) {
       fireEvent.click(await box(name));
     }
 
@@ -697,13 +718,7 @@ describe('the branch update of the Repository page', () => {
     expect(await screen.findByText('Merged main.')).toBeTruthy();
     expect(calls[0]).toMatchObject({
       name: 'continue',
-      input: {
-        acceptedAsIs: [
-          'docs/assets/sign-in-flow.png',
-          'src/Identity/LegacyTokenStore.cs',
-          'src/Identity/Providers/Saml/EnterpriseSamlProvider.cs',
-        ],
-      },
+      input: { acceptedAsIs: names.map(pathOf) },
     });
   });
 

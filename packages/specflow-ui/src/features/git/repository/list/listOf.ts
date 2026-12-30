@@ -22,6 +22,8 @@ export function listTitle(model: RepositoryModel, list: ListName, item?: string)
       return message('git.page.merge.outside');
     case 'branch':
       return message('git.page.title.branch', { target });
+    case 'history':
+      return message('git.page.section.history');
     case 'pull':
       return message('git.page.title.pull', {
         reference:

@@ -149,13 +149,13 @@ describe('the page after its own operation, before the reads that follow it', ()
     await press('Create PR');
     await pressInDialog('Create PR');
 
-    const row = await screen.findByRole('button', { name: /^#82/ });
+    const row = await screen.findByRole('button', { name: /^Pull request #82/ });
     await closed();
     await waitFor(() => expect(document.activeElement).toBe(row));
     expect(button('Create PR')).toBeNull();
 
     await page.arrive();
-    expect(screen.getByRole('button', { name: /^#82/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Pull request #82/ })).toBeTruthy();
   });
 
   it('says why nothing was created before the form is read again, and waits to retry', async () => {

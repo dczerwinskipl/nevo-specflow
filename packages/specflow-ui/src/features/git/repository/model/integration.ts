@@ -1,6 +1,6 @@
 import type { BranchComparison } from '@nevo/specflow-contracts/specs';
 import { message, type Message } from '../../../../i18n/message';
-import type { RepositoryModel } from './model';
+import type { BranchModel } from './model';
 
 /** Files whose difference the page can open, from `base` to the head of the branch. */
 export interface BranchFiles {
@@ -14,12 +14,15 @@ export interface BranchFiles {
  * commits outside the history of the integration branch, and which files it does not have by content.
  */
 export interface BranchState {
-  /** Absent when the integration branch has every commit. */
-  readonly history?: Message | undefined;
+  /** Which of its commits were merged through a pull request; absent where none is known to be. */
+  readonly merged?: Message | undefined;
   /** All of it is there, or nothing is known about it: a sentence, not a row. */
   readonly said?: { readonly kind: 'integrated' | 'unknown'; readonly text: Message } | undefined;
-  /** The row with the files a merge would still bring. */
-  readonly changes?: (BranchFiles & { readonly label: Message }) | undefined;
+  /**
+   * The files a merge would still bring. `label`: where they are not what all of the branch's commits
+   * changed, because some of the work is there already or nobody knows whether it is.
+   */
+  readonly changes?: (BranchFiles & { readonly label?: Message | undefined }) | undefined;
   /**
    * Merged work that the integration branch no longer has: a revert, or somebody removed it on
    * purpose. It does not wait for anything, and it is older than `changes`.
@@ -29,43 +32,24 @@ export interface BranchState {
   readonly whole?: { readonly base: string; readonly paths?: undefined } | undefined;
 }
 
-const commitsOf = (count: number) => message('git.page.commits', { count });
-
-function historyOf(
-  total: number,
-  { merged }: Pick<BranchComparison['commits'], 'merged'>,
-  target: string,
-  isPlain: boolean,
-): Message | undefined {
-  if (total === 0) {
+function mergedOf({ total, merged }: BranchComparison['commits']): Message | undefined {
+  const brought = merged.reduce((sum, { count }) => sum + count, 0);
+  if (total === 0 || brought === 0) {
     return undefined;
   }
 
-  const brought = merged.reduce((sum, { count }) => sum + count, 0);
-  if (brought > 0 && brought >= total) {
-    return message('git.page.branch.historyAllMerged', {
-      commits: commitsOf(total),
-      count: total,
-      references: merged.map(({ reference }) => reference),
-    });
-  }
+  const isAll = brought >= total;
 
-  if (brought > 0) {
-    return message('git.page.branch.historyMerged', {
-      commits: commitsOf(total),
-      count: brought,
-      references: merged.map(({ reference }) => reference),
-    });
-  }
-
-  return isPlain
-    ? message('git.page.branch.historyOutside', { count: total, target })
-    : message('git.page.branch.history', { commits: commitsOf(total) });
+  return message(isAll ? 'git.page.branch.historyAllMerged' : 'git.page.branch.historyMerged', {
+    commits: message('git.page.commits', { count: total }),
+    count: isAll ? total : brought,
+    references: merged.map(({ reference }) => reference),
+  });
 }
 
 /** `undefined`: the branch has nothing of its own yet, or that is not read yet. */
 export function branchState(
-  model: RepositoryModel,
+  model: BranchModel,
   { isRead }: { readonly isRead: boolean },
 ): BranchState | undefined {
   const { comparison, mergeBase, pulls, arePullsKnown } = model;
@@ -75,16 +59,13 @@ export function branchState(
       return undefined;
     }
 
-    const history = message('git.page.branch.history', { commits: commitsOf(model.ahead) });
-    if (!model.canView) {
-      return { history };
-    }
-
-    return {
-      history,
-      said: { kind: 'unknown', text: unknownText(model, 'failed') },
-      ...(mergeBase ? { whole: { base: mergeBase } } : {}),
-    };
+    // Without the right to see the changes, and while an update is open, nothing is compared.
+    return !model.canView || !model.preview
+      ? {}
+      : {
+          said: { kind: 'unknown', text: unknownText(model, 'failed') },
+          ...(mergeBase ? { whole: { base: mergeBase } } : {}),
+        };
   }
 
   const { commits, integration } = comparison;
@@ -97,11 +78,11 @@ export function branchState(
   // rest: then no number says what waits.
   const isPlain =
     integration.state === 'changes' && arePullsKnown && !hasMerged && !integration.takenBack;
-  const history = historyOf(commits.total, commits, target, isPlain);
+  const merged = mergedOf(commits);
   switch (integration.state) {
     case 'integrated':
       return {
-        history,
+        merged,
         said: {
           kind: 'integrated',
           text: message(hasMerged ? 'git.page.branch.integrated' : 'git.page.branch.noChanges', {
@@ -111,7 +92,7 @@ export function branchState(
       };
     case 'unknown':
       return {
-        history,
+        merged,
         said: { kind: 'unknown', text: unknownText(model, integration.reason) },
         ...(mergeBase ? { whole: { base: mergeBase } } : {}),
       };
@@ -122,16 +103,18 @@ export function branchState(
       const total = integration.total - (takenBack?.total ?? 0);
 
       return {
-        history,
+        merged,
         ...(total > 0
           ? {
               changes: {
                 base: integration.base,
                 paths,
                 total,
-                label: isPlain
-                  ? message('git.page.branch.changedFiles', { count: total })
-                  : message('git.page.branch.notIntegrated', { count: total, target }),
+                ...(isPlain
+                  ? {}
+                  : {
+                      label: message('git.page.branch.notIntegrated', { count: total, target }),
+                    }),
               },
             }
           : {}),
@@ -162,7 +145,7 @@ export function branchState(
 
 type UnknownReason = Extract<BranchComparison['integration'], { state: 'unknown' }>['reason'];
 
-function unknownText({ target = '', pullHost }: RepositoryModel, reason: UnknownReason): Message {
+function unknownText({ target = '', pullHost }: BranchModel, reason: UnknownReason): Message {
   if (reason === 'host-unread' && pullHost === 'none') {
     return message('git.page.branch.unknownAlone', { target });
   }
@@ -176,7 +159,7 @@ function unknownText({ target = '', pullHost }: RepositoryModel, reason: Unknown
 }
 
 /** Merged work that the integration branch changed later: a fact for the details, never a warning. */
-export const laterChanges = ({ comparison, target }: RepositoryModel): readonly Message[] =>
+export const laterChanges = ({ comparison, target }: BranchModel): readonly Message[] =>
   (comparison?.changedLater ?? []).map(({ reference, files }) =>
     reference
       ? message('git.page.details.changedLaterOf', {

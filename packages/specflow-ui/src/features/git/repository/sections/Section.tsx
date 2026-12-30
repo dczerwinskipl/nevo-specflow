@@ -46,6 +46,7 @@ const toHeading = (from: HTMLElement) => from.closest<HTMLElement>('[data-sectio
 const toBranch = (from: HTMLElement) =>
   from.closest('[data-repository-page]')?.querySelector<HTMLElement>('[data-branch-line]');
 
+/** Holds the place of an action, also while there is no button to press in it. */
 function ActionPlace({ children }: { readonly children: ReactNode }) {
   const own = useFocusPassedOn(toBranch);
 
@@ -71,8 +72,40 @@ function ActionButton({ children }: { readonly children: ReactNode }) {
   );
 }
 
-/** The action of a section: a secondary button, or a spinner in its place while it runs. */
-function HeadingAction({
+/**
+ * The action of a section or of a row: a secondary button, and nothing else on the page is a stronger
+ * one. Held, the button stays; running, a spinner takes its place.
+ */
+export const SectionActionButton = (props: {
+  readonly action: SectionAction;
+  readonly reasonId: string;
+}) => (
+  <ActionPlace>
+    <ActionState {...props} />
+  </ActionPlace>
+);
+
+/** Why the action waits, unless the page says it once for all of them. */
+export function HeldReason({
+  action,
+  id,
+}: {
+  readonly action: SectionAction | undefined;
+  readonly id: string;
+}) {
+  const say = useMessage();
+  const reason = action?.state.kind === 'held' ? action.state.reason : undefined;
+
+  return reason ? (
+    <div id={id}>
+      <Note>
+        {say(reason)} {action?.wayOut}
+      </Note>
+    </div>
+  ) : null;
+}
+
+function ActionState({
   action: { label, state, onPress, marker },
   reasonId,
 }: {
@@ -107,29 +140,21 @@ function HeadingAction({
   );
 }
 
-/**
- * One section of the page. The action that changes it stands at the end of its heading, in every
- * section the same: a secondary button, and nothing else on the page is a stronger one. Held, the
- * button stays and the line under the heading says why; running, a spinner takes its place.
- */
+/** One section of the page; its action stands at the end of its heading. */
 export function Section({
   marker,
   title,
-  count,
   action,
   lead,
   children,
 }: {
   readonly marker: string;
   readonly title: string;
-  readonly count?: number | undefined;
   readonly action?: SectionAction | undefined;
   /** What to know before the list, at the same distance from the heading as a reason. */
   readonly lead?: ReactNode;
   readonly children?: ReactNode;
 }) {
-  const say = useMessage();
-  const reason = action?.state.kind === 'held' ? action.state.reason : undefined;
   const reasonId = `repository-${marker}-reason`;
   const headingId = `repository-${marker}-heading`;
 
@@ -145,28 +170,18 @@ export function Section({
     >
       <div className="grid min-w-0 gap-2">
         {/* On touch the button's 44 px end where the first row begins. */}
-        <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-2 pointer-coarse:min-h-9">
+        <div
+          className={cn(
+            'flex min-w-0 flex-wrap items-center gap-2',
+            action && 'min-h-6 pointer-coarse:min-h-9',
+          )}
+        >
           <h2 id={headingId} className={headingClassName}>
             {title}
           </h2>
-          {count ? (
-            <span className="text-body-sm text-content-muted pointer-coarse:text-body-md">
-              {count}
-            </span>
-          ) : null}
-          {action ? (
-            <ActionPlace>
-              <HeadingAction action={action} reasonId={reasonId} />
-            </ActionPlace>
-          ) : null}
+          {action ? <SectionActionButton action={action} reasonId={reasonId} /> : null}
         </div>
-        {reason ? (
-          <div id={reasonId}>
-            <Note>
-              {say(reason)} {action?.wayOut}
-            </Note>
-          </div>
-        ) : null}
+        <HeldReason action={action} id={reasonId} />
         {lead}
       </div>
       {children}

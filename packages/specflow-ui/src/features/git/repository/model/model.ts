@@ -51,13 +51,15 @@ export interface RepositoryReads {
   readonly arePullsRead: boolean;
   /** The commits an update brings in; read only when there are some. */
   readonly incoming: BranchCommitPage | undefined;
-  /** The commits of the branch, where there is no remote to push them to. */
+  /** The commits of the branch, where no other read has them: without a remote, and during a merge. */
   readonly own: BranchCommitPage | undefined;
 }
 
-/** What the Repository page shows and decides from, in one shape for every state of the reads. */
-export interface RepositoryModel {
-  readonly specId: string;
+/**
+ * A branch, its target, its lists and its pull requests, in one shape for every state of the reads.
+ * It belongs to no Specification: the parts of the page that show it do not ask for one.
+ */
+export interface BranchModel {
   /** Whether this person may open changes. Without it the files and commits are names. */
   readonly canView: boolean;
   /** Whether they may also read what the uncommitted files hold, which is a right of its own. */
@@ -94,7 +96,8 @@ export interface RepositoryModel {
    * another branch of the remote has some of them.
    */
   readonly notPublished: number;
-  /** The commits the integration branch does not have in its history. */
+  /** The commits the integration branch does not have in its history, and how many there are. */
+  readonly history: Commits;
   readonly ahead: number;
   readonly preview: BranchUpdatePreview | undefined;
   readonly merge: OpenMerge | undefined;
@@ -111,9 +114,14 @@ export interface RepositoryModel {
   readonly pullHost: 'none' | 'other' | undefined;
 }
 
+/** The branch of a Specification, whose reads and addresses are named by its id. */
+export interface RepositoryModel extends BranchModel {
+  readonly specId: string;
+}
+
 /** Whether what stands in the page opens; otherwise its row only names it. */
 export function canOpen(
-  { canView, canViewWorktree, merge }: RepositoryModel,
+  { canView, canViewWorktree, merge }: BranchModel,
   { show }: Pick<Selection, 'show'>,
 ): boolean {
   switch (show) {
@@ -207,7 +215,7 @@ export function modelOf(reads: RepositoryReads): RepositoryModel {
       ? reads.comparison
       : undefined;
   const relation = preview?.relation;
-  const ahead = relation?.ahead ?? comparison?.commits.total ?? 0;
+  const ahead = relation?.ahead ?? comparison?.commits.total ?? own?.total ?? 0;
   const outgoing = branch?.outgoing;
   const listed = reads.worktree ?? git?.files ?? [];
   // The checkout's own state can say it before the read of the update does, and after it.
@@ -247,6 +255,7 @@ export function modelOf(reads: RepositoryReads): RepositoryModel {
       : { range: 'origin', ...NO_COMMITS },
     incoming: incomingOf(reads, relation),
     notPublished: branch?.ahead ?? 0,
+    history: { range: 'branch', total: ahead, first: own?.commits ?? [] },
     ahead,
     preview,
     merge: mergeOf(status),
@@ -271,11 +280,21 @@ export function modelOf(reads: RepositoryReads): RepositoryModel {
 }
 
 /** The pull request of the branch that is open; there can be one for each base, the newest counts. */
-export const openPullOf = ({ pulls }: Pick<RepositoryModel, 'pulls'>): ChangeRequest | undefined =>
+export const openPullOf = ({ pulls }: Pick<BranchModel, 'pulls'>): ChangeRequest | undefined =>
   pulls.find(({ state }) => state === 'open');
 
+/** The one the page speaks about: the open one, or how the last one ended. */
+export const currentPullOf = (model: Pick<BranchModel, 'pulls'>): ChangeRequest | undefined =>
+  openPullOf(model) ?? model.pulls[0];
+
+export const earlierPullsOf = (model: Pick<BranchModel, 'pulls'>): readonly ChangeRequest[] => {
+  const current = currentPullOf(model);
+
+  return model.pulls.filter((pull) => pull !== current);
+};
+
 /** Nothing was changed on the branch, and nothing was merged from it. */
-export const isUntouched = (model: RepositoryModel): boolean =>
+export const isUntouched = (model: BranchModel): boolean =>
   model.areFilesKnown &&
   model.files.length === 0 &&
   model.ahead === 0 &&

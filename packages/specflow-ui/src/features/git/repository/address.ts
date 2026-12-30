@@ -23,6 +23,7 @@ export const LISTS = [
   'outside',
   'pull',
   'branch',
+  'history',
 ] as const;
 export type ListName = (typeof LISTS)[number];
 

@@ -10,7 +10,12 @@ import { useUpstreamMerge, type UpstreamMerge } from '../../remote/useUpstreamMe
 import type { Selection } from '../address';
 import { useMergeDiff } from '../merge/useMergeDiff';
 import { pageActions, type ActionId, type PageActions } from '../model/actions';
-import { modelOf, type RepositoryModel } from '../model/model';
+import {
+  modelOf,
+  type BranchModel,
+  type RepositoryModel,
+  type RepositoryReads,
+} from '../model/model';
 import { useComparisonWithHost } from '../reads/useComparisonWithHost';
 import { useRepositoryReads, type PageReads } from '../reads/useRepositoryReads';
 import { usePageNews, type AfterOperation } from './usePageNews';
@@ -42,9 +47,15 @@ export interface RepositoryPageState extends PageReads {
   readonly links: RepositoryLinks;
   readonly isCommitting: boolean;
   readonly setCommitting: (isCommitting: boolean) => void;
-  /** What the heading's button of each section does. */
+  /** What the button of each section or row does. */
   readonly run: Readonly<Record<ActionId, () => void>>;
 }
+
+/** What the parts of the page need: a branch and what can be done with it, of no Specification. */
+export type BranchPageState = Omit<RepositoryPageState, 'specId' | 'model' | 'reads'> & {
+  readonly model: BranchModel;
+  readonly reads: Omit<RepositoryReads, 'specId'>;
+};
 
 /** One owner of everything the Repository page reads and does. */
 export function useRepositoryPage(

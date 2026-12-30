@@ -1,4 +1,4 @@
-import { Icon, Spinner, type IconGlyph } from '@nevo/ui';
+import { Icon, Spinner, cn, type IconGlyph } from '@nevo/ui';
 import { Lock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { message, useMessage, type Message } from '../../../../i18n/message';
@@ -8,9 +8,8 @@ import { productIcons } from '../../../../shared/product-icons';
 import { branchUpdateRefusalText } from '../../branch-update/api';
 import { moment } from '../../change-requests/changeRequestView';
 import { GitDetails } from '../../remote/GitNotice';
-import { inOrder, type InOrder } from '../model/inOrder';
 import type { PageCause } from '../model/actions';
-import type { RepositoryPageState } from '../page/useRepositoryPage';
+import type { BranchPageState } from '../page/useRepositoryPage';
 import { Said } from './Row';
 import { PAGE_CAUSE_ID } from './Section';
 import { WayOutLink } from './WayOutLink';
@@ -34,7 +33,7 @@ const NOT_READ = {
 } as const;
 
 /** How old what the page shows is, once, and the way to read it again. */
-function Freshness({ page }: { readonly page: RepositoryPageState }) {
+function Freshness({ page }: { readonly page: BranchPageState }) {
   const { t, i18n } = useTranslation();
   const say = useMessage();
   const now = useNow();
@@ -60,8 +59,9 @@ function Freshness({ page }: { readonly page: RepositoryPageState }) {
     );
   }
 
+  const { target } = page.model;
   if (!remote) {
-    return null;
+    return target ? <div className={FACTS}>{t('git.page.head.target', { target })}</div> : null;
   }
 
   const { fetch } = remote;
@@ -76,6 +76,7 @@ function Freshness({ page }: { readonly page: RepositoryPageState }) {
   const isPushUnread = page.after.pushed === 'failed';
   // Signing in is what helps, and its command says how; the age says nothing more.
   const age = fetch.at && !fetch.failure?.isSignIn ? time(fetch.at) : undefined;
+  const hasNotice = fetch.failure !== undefined || isPushUnread;
   const readAtHost = reads.requests?.status === 'available' ? reads.requests.readAt : undefined;
 
   return (
@@ -89,13 +90,18 @@ function Freshness({ page }: { readonly page: RepositoryPageState }) {
             ? `${say(fetch.failure.text)}${age ? ` ${t('git.page.dataFrom', { time: age })}` : ''}`
             : isPushUnread && readAtHost
               ? t('git.page.notRead', { time: time(readAtHost) })
-              : age
-                ? t('git.page.fetched', { time: age })
-                : t('git.page.neverFetched')}
+              : target
+                ? age
+                  ? t('git.page.head.fetched', { target, time: age })
+                  : t('git.page.head.neverFetched', { target })
+                : age
+                  ? t('git.page.fetched', { time: age })
+                  : t('git.page.neverFetched')}
         </span>
         {fetch.run ? (
-          <TextAction onClick={fetch.run}>
-            {t(fetch.failure || isPushUnread ? 'common.refresh' : 'git.page.fetch')}
+          // With something to read again it belongs to the sentence that says so.
+          <TextAction className={cn(!hasNotice && 'ml-auto')} onClick={fetch.run}>
+            {t(hasNotice ? 'common.refresh' : 'git.page.fetch')}
           </TextAction>
         ) : null}
       </div>
@@ -115,44 +121,12 @@ const Busy = ({ label }: { readonly label: string }) => (
   </span>
 );
 
-const MARK_TONES = {
-  done: 'text-status-success',
-  check: 'text-status-attention',
-  quiet: 'text-content-muted',
-} as const satisfies Record<InOrder['mark'], string>;
-
-/** What holds the whole page first; then the branch, and what is in order. */
-export function BranchHead({
-  page,
-  saysNothingYet,
-}: {
-  readonly page: RepositoryPageState;
-  /** The page itself says under it that there is nothing yet. */
-  readonly saysNothingYet: boolean;
-}) {
+/** What holds the whole page first; then the branch, where it goes, and how fresh that is. */
+export function BranchHead({ page }: { readonly page: BranchPageState }) {
   const { t } = useTranslation();
   const say = useMessage();
-  const { model, actions, after, remote, reads, update, unread } = page;
+  const { model, actions } = page;
   const { cause } = actions;
-  const isBusy =
-    model.merge !== undefined ||
-    update.view !== undefined ||
-    update.isRunning ||
-    remote?.running !== undefined ||
-    reads.git?.operation !== undefined ||
-    page.failure !== undefined ||
-    unread.has('files') ||
-    unread.has('branch');
-  const { lines, mark } = isBusy
-    ? { lines: [], mark: 'quiet' as const }
-    : inOrder(model, {
-        news: after.news,
-        isFetched:
-          reads.remote?.remote === null ||
-          (remote !== undefined && !remote.fetch.failure && remote.fetch.at !== undefined),
-        isOld: page.notRead === 'old',
-        saysNothingYet,
-      });
 
   return (
     <div className="grid min-w-0 gap-4 outline-none" tabIndex={-1} data-branch-line="">
@@ -175,26 +149,6 @@ export function BranchHead({
         </div>
         <Freshness page={page} />
       </div>
-      {lines.length > 0 ? (
-        <p
-          className="flex items-start gap-2 text-body-sm text-content-secondary pointer-coarse:text-body-md"
-          data-in-order=""
-          {...(mark === 'quiet' ? {} : { role: 'status' })}
-        >
-          <span className="flex h-[1lh] w-icon-md shrink-0 items-center justify-center">
-            <Icon
-              name={mark === 'check' ? 'triangle-alert' : 'check'}
-              size="sm"
-              className={MARK_TONES[mark]}
-            />
-          </span>
-          <span className="flex min-w-0 flex-wrap gap-x-1">
-            {lines.map((line) => (
-              <span key={line.key}>{say(line)}</span>
-            ))}
-          </span>
-        </p>
-      ) : null}
     </div>
   );
 }

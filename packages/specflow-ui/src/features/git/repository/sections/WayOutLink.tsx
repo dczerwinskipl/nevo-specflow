@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../../shared/actions';
 import type { WayOut } from '../model/actions';
-import type { RepositoryPageState } from '../page/useRepositoryPage';
+import type { BranchPageState } from '../page/useRepositoryPage';
 
 /** After a reason: the way to what it names. */
 export function WayOutLink({
@@ -9,7 +9,7 @@ export function WayOutLink({
   page: { links, upstream },
 }: {
   readonly to: WayOut | undefined;
-  readonly page: Pick<RepositoryPageState, 'links' | 'upstream'>;
+  readonly page: Pick<BranchPageState, 'links' | 'upstream'>;
 }) {
   const { t } = useTranslation();
   switch (to?.kind) {

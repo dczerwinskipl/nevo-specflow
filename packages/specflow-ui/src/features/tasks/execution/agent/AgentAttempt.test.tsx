@@ -837,7 +837,7 @@ describe('a result that waits for the owner', () => {
     expect(
       await screen.findByText(
         'The result is confirmed. SpecFlow made no commit now, because this change was already ' +
-          'recorded earlier. If its files are still uncommitted, commit them in Repository → Commit.',
+          'recorded earlier. If its files are still uncommitted, commit them in Branch → Commit.',
       ),
     ).toBeTruthy();
   });

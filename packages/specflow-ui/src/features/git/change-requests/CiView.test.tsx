@@ -145,7 +145,7 @@ describe('CI/CD page', () => {
 
   it('says how many commits with code CI has not seen', async () => {
     await open({ scenario: 'review', unpushed: 3 }, '3 commits with code are waiting for a push.');
-    fireEvent.click(screen.getByRole('button', { name: 'Repository' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Branch' }));
     expect(onOpenRepository).toHaveBeenCalledOnce();
   });
 

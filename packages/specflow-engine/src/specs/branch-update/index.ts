@@ -12,6 +12,8 @@ export {
   BRANCH_COMMITS_DEFAULT_LIMIT,
   BRANCH_COMMITS_MAX_LIMIT,
   listCommits,
+  OUTSIDE_RECORDS,
+  outgoingRevisions,
   readBranchCommits,
   readUpdateCommits,
   type BranchCommit,

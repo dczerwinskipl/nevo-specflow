@@ -194,9 +194,9 @@ describe('reads of a branch', { timeout: 120_000 }, () => {
     const remote = () =>
       runBranchRead(() => readBranchRemoteState(engine, specId, { commits: true, merged }));
     await commits();
-    expect((await gitOf(commits)).length).toBeLessThanOrEqual(5);
+    expect((await gitOf(commits)).length).toBeLessThanOrEqual(6);
     await remote();
-    expect((await gitOf(remote)).length).toBeLessThanOrEqual(12);
+    expect((await gitOf(remote)).length).toBeLessThanOrEqual(13);
   });
 
   it('load the workflow definitions once, and the next read loads them again', async () => {

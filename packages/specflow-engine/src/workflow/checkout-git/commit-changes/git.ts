@@ -121,19 +121,15 @@ export async function readSettingsKey(root: string): Promise<string> {
 }
 
 /**
- * Whether the commit `sha` is reachable from the HEAD of the checkout of `root` (`git merge-base
- * --is-ancestor`, replace objects off): HEAD itself and every commit of its history, a merged one
- * included. Any other answer, an unknown object or one that is not a commit included, is `false`.
- */
-export function isReachableFromHead(root: string, sha: string): Promise<boolean> {
-  return isAncestor(root, sha, 'HEAD');
-}
-
-/**
  * Whether the commit `ancestor` is `descendant` or in its history (`git merge-base --is-ancestor`,
- * replace objects off). Any other answer, an unknown object included, is `false`.
+ * replace objects off). Any other answer, an unknown object or one that is not a commit included, is
+ * `false`.
  */
-async function isAncestor(root: string, ancestor: string, descendant: string): Promise<boolean> {
+export async function isInHistoryOf(
+  root: string,
+  descendant: string,
+  ancestor: string,
+): Promise<boolean> {
   const result = await executeGit(
     root,
     [...BASE, 'merge-base', '--is-ancestor', ancestor, descendant],
@@ -141,41 +137,6 @@ async function isAncestor(root: string, ancestor: string, descendant: string): P
   );
 
   return result.exitCode === 0;
-}
-
-/**
- * Whether the range `base`..`head` is one of the checkout's comparisons with the branch whose tip
- * is `otherTip`: `head` is reachable from the checkout's HEAD or from that branch, and `base` is a
- * common ancestor of `head`, HEAD and that branch. The merge base the client pinned stays readable while both branches only move forward,
- * so a pinned range keeps reading the same after either branch moved on. `false` for anything
- * else.
- */
-export async function isComparisonOf(
-  root: string,
-  base: string,
-  head: string,
-  otherTip: string,
-): Promise<boolean> {
-  if (!(await isAncestor(root, base, head))) {
-    return false;
-  }
-
-  // `base` is in `head`'s history: it is then in the history of the branch `head` is on, so only
-  // the other branch is left to check.
-  const [onBranch, baseOnOther] = await Promise.all([
-    isAncestor(root, head, 'HEAD'),
-    isAncestor(root, base, otherTip),
-  ]);
-  if (onBranch) {
-    return baseOnOther;
-  }
-
-  const [onOther, baseOnBranch] = await Promise.all([
-    isAncestor(root, head, otherTip),
-    isAncestor(root, base, 'HEAD'),
-  ]);
-
-  return onOther && baseOnBranch;
 }
 
 /**

@@ -369,6 +369,64 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
     expect(remoteHead()).toBe(published);
   });
 
+  it('lists all that a push and a pull move, page by page and by a search of the whole range', async () => {
+    const { engine, specId, root, head, publish } = await openBranch('Listed', { published: true });
+    for (const name of ['one', 'two', 'three']) {
+      await commit(root, `${name}.txt`, `${name}\n`);
+    }
+
+    await commit(root, 'specs/active/listed/notes.md', 'one more\n');
+    await publish('theirs.txt', 'theirs\n');
+    await fetchProjectRemote(engine);
+    const list = (input: Omit<Parameters<typeof readBranchCommits>[1], 'specId'>) =>
+      readBranchCommits(engine, { specId, ...input });
+    const subjects = ({ commits }: Awaited<ReturnType<typeof list>>) =>
+      commits.map(({ subject, recordsOnly }) => [subject, recordsOnly]);
+
+    const first = await list({ range: 'outgoing', limit: 2 });
+    expect(first).toMatchObject({ range: 'outgoing', head: head(), total: 4 });
+    expect(first).not.toHaveProperty('integration');
+    expect(subjects(first)).toEqual([
+      ['change specs/active/listed/notes.md', true],
+      ['change three.txt', undefined],
+    ]);
+    const cursor = first.nextCursor!;
+    const last = await list({ range: 'outgoing', limit: 2, cursor });
+    expect(subjects(last).map(([subject]) => subject)).toEqual([
+      'change two.txt',
+      'change one.txt',
+    ]);
+    expect(last).not.toHaveProperty('nextCursor');
+
+    // The search sees the commits after the first page, in any case, and has pages of its own.
+    const found = await list({ range: 'outgoing', limit: 2, search: ' .TXT' });
+    expect([found.total, found.commits.length]).toEqual([3, 2]);
+    const rest = await list({
+      range: 'outgoing',
+      limit: 2,
+      search: ' .TXT',
+      cursor: found.nextCursor!,
+    });
+    expect(subjects(rest)).toEqual([['change one.txt', undefined]]);
+    const byId = last.commits[0]!.sha.slice(0, 12).toUpperCase();
+    expect(subjects(await list({ range: 'outgoing', search: byId }))).toEqual([
+      ['change two.txt', undefined],
+    ]);
+
+    expect(await list({ range: 'origin' })).toMatchObject({
+      total: 1,
+      commits: [{ subject: 'change theirs.txt' }],
+    });
+
+    // What the host merged is not sent again: the list changed, also when the branch did not.
+    const headCommit = git(root, 'rev-parse', 'HEAD~2');
+    const merged = [{ reference: '#1', headCommit, mergeCommit: headCommit, base: 'main' }];
+    await expect(list({ range: 'outgoing', cursor, merged })).rejects.toMatchObject({
+      code: 'BRANCH_UPDATE_STALE',
+    });
+    expect((await list({ range: 'outgoing', merged })).total).toBe(2);
+  });
+
   it('fast-forwards a branch, and never overwrites the remote when both have commits', async () => {
     const { engine, specId, root, branch, head, remoteHead, push, publish } = await openBranch(
       'Pulled',

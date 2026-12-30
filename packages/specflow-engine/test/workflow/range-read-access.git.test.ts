@@ -1,8 +1,9 @@
 // Integration (real project, real Git): the ranges of a Specification's branch against its
 // integration branch (#428 B4, ADR 0039). The branch's changes and the incoming changes are two
 // separate diffs from the merge base, a merge base reached through merges included; a range stays
-// pinned to the commits the client sent after both branches moved on; the hidden files of #442 stay
-// hidden; and any other range reads exactly as an unknown commit.
+// pinned to the commits the client sent after both branches moved on, and one inside the branch reads
+// too (what came after a merged pull request); the hidden files of #442 stay hidden; and a range with a
+// commit of another branch reads exactly as an unknown commit.
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -10,6 +11,9 @@ import { expect, it } from 'vitest';
 
 import { supportsAttrSource } from '../../src/git/attr-source';
 import {
+  openAgentAttempts,
+  readCommitChanges,
+  readProposedRanges,
   readRangeChanges,
   readRangePatches,
   type CommitReadAccess,
@@ -33,7 +37,7 @@ const hidden: HiddenCommitPaths = () => Promise.resolve((path) => path === '.env
 const identity = ['-c', 'user.name=SpecFlow Test', '-c', 'user.email=specflow@example.invalid'];
 
 it.skipIf(!supported)(
-  'reads the branch and incoming changes from a pinned merge base, and refuses any other range',
+  'reads the branch and incoming changes from a pinned merge base, and refuses a foreign range',
   async () => {
     const spec = await newSpecification('Compared branch');
     // The integration branch `trunk` starts at the project's first commit, before the fixture.
@@ -123,6 +127,16 @@ it.skipIf(!supported)(
     expect(incomingPatch).toContain('+incoming 1');
     expect(incomingPatch).not.toContain('incoming 2');
 
+    // Inside the branch: `base` is no commit of trunk, as the last one of a squashed pull request.
+    const later = await changes(branchHead, git(root, 'rev-parse', 'HEAD'));
+    expect(later.files.map((file) => file.path)).toEqual(['src/branch.ts']);
+
+    // One incoming commit.
+    const dependencies = await openAgentAttempts(engine);
+    const single = (sha: string) =>
+      readCommitChanges(engine, dependencies, spec.specId, sha, hidden, 'branch');
+    expect((await single(incomingHead)).files.map((file) => file.path)).toEqual(['incoming.txt']);
+
     // Any other range reads exactly as an unknown commit, manifest and patches alike.
     const refusalOf = (read: Promise<unknown>) =>
       read.then(
@@ -146,15 +160,23 @@ it.skipIf(!supported)(
     commitStaged(topic, 'Only on the topic');
     const elsewhere = git(topic, 'rev-parse', 'HEAD');
 
-    // A head on neither branch; a base that is not in trunk's history; a base after its head; a
-    // valid range under `attempts` access.
+    // A head on neither branch; a base after its head; a valid range under `attempts` access.
     expect(await refusalOf(changes(base, elsewhere))).toEqual(unknown);
-    expect(await refusalOf(changes(branchHead, git(root, 'rev-parse', 'HEAD')))).toEqual(unknown);
+    expect(await refusalOf(single(elsewhere))).toEqual(unknown);
     expect(await refusalOf(changes(branchHead, base))).toEqual(unknown);
     expect(await refusalOf(changes(base, branchHead, 'attempts'))).toEqual(unknown);
     expect(await refusalOf(patches(base, elsewhere, ['elsewhere.txt'], branch.readKey))).toEqual(
       unknown,
     );
+
+    expect(
+      await readProposedRanges(engine, spec.specId, [
+        { base: git(root, 'rev-parse', 'trunk'), head: branchHead },
+        { base, head: elsewhere },
+        { base: 'f'.repeat(40), head: branchHead },
+        { base: incomingHead, head: merged },
+      ]),
+    ).toEqual([{ base, head: branchHead }, undefined, undefined, undefined]);
   },
   600_000,
 );

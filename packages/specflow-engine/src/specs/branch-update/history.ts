@@ -1,22 +1,35 @@
 /**
  * A bounded commit list of a range between a Specification's branch and its integration branch
- * (#264, ADR 0038 D7): `branch` is `integration..HEAD` ("Commits on this branch"),
- * `incoming` is `HEAD..integration` ("View incoming commits"). Newest first, `limit` at a time, with
- * a cursor for "Show more". Git facts only: the Git author is never merged with the agent recorded
- * in the trailers, and the trailers are read only on commits the Engine committed.
+ * (#264, ADR 0038 D7) or the branch of the same name on the remote (ADR 0044): newest first, `limit`
+ * at a time, with a cursor for the next page. Git facts only: the Git author is never merged with the
+ * agent recorded in the trailers, and the trailers are read only on commits the Engine committed.
  */
 import type { SpecFlowEngine } from '../../application';
 import { ENGINE_EMAIL } from '../../version-control/commits/git-adapter';
+import { remoteBranchRef } from '../../version-control/git/refs';
+import { readProjectRemote } from '../../version-control/remote/branches';
 import { resolveIntegrationBranch } from '../integration-branch';
-import { gitRead, readFixed, resolveCommit } from './git';
+import { SPECIFICATION_ROOT } from '../repository';
+import { attachedBranch, gitRead, isObjectId, readFixed, resolveCommit } from './git';
+import type { MergedChange } from './merged-changes';
 import { branchUpdateError, type BranchUpdatePlan } from './model';
 import { parseSpecFlowTrailers, type SpecFlowTrailers, type TrailerAgent } from './message';
-import { resolveBranchUpdateTarget } from './target';
+import { resolveBranchUpdateTarget, type BranchUpdateTarget } from './target';
 
 export const BRANCH_COMMITS_DEFAULT_LIMIT = 50;
 export const BRANCH_COMMITS_MAX_LIMIT = 200;
 
-export type BranchCommitRange = 'branch' | 'incoming';
+/** The history of a whole repository, about 300 characters a commit. */
+const HISTORY_MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
+
+/** The pathspecs of everything but SpecFlow's records. */
+export const OUTSIDE_RECORDS = ['.', `:(exclude)${SPECIFICATION_ROOT}`] as const;
+
+/**
+ * - `branch`: `integration..HEAD`, `incoming`: `HEAD..integration`;
+ * - `outgoing`: {@link outgoingRevisions}, `origin`: `HEAD..<the branch on the remote>`.
+ */
+export type BranchCommitRange = 'branch' | 'incoming' | 'outgoing' | 'origin';
 
 /** One commit of the list. */
 export interface BranchCommit {
@@ -29,6 +42,8 @@ export interface BranchCommit {
   readonly authoredAt: string;
   readonly parents: readonly string[];
   readonly merge: boolean;
+  /** It changes SpecFlow's records and nothing else, by {@link OUTSIDE_RECORDS}. Never a merge. */
+  readonly recordsOnly?: true;
   /** The SpecFlow record of a commit the Engine committed; absent for any other commit. */
   readonly specflow?: BranchCommitRecord;
 }
@@ -53,14 +68,15 @@ export interface BranchCommitRecord {
 
 export interface BranchCommitPage {
   readonly range: BranchCommitRange;
-  readonly integration: {
+  /** Only of `branch` and `incoming`. */
+  readonly integration?: {
     readonly branch: string;
     /** The remote the tip was read from; absent: the local branch. */
     readonly remote?: string;
     readonly commit: string;
   };
   readonly head: string;
-  /** How many commits the range holds. */
+  /** How many commits the range holds, or how many of them match the search. */
   readonly total: number;
   readonly commits: readonly BranchCommit[];
   /** Pass it back for the next page; absent on the last. */
@@ -70,7 +86,9 @@ export interface BranchCommitPage {
 interface Cursor {
   readonly offset: number;
   readonly head: string;
+  /** The other end of the range; empty without one. */
   readonly tip: string;
+  readonly total: number;
 }
 
 function encodeCursor(cursor: Cursor): string {
@@ -84,7 +102,8 @@ function decodeCursor(text: string): Cursor {
       Number.isSafeInteger(value.offset) &&
       value.offset >= 0 &&
       typeof value.head === 'string' &&
-      typeof value.tip === 'string'
+      typeof value.tip === 'string' &&
+      typeof value.total === 'number'
     ) {
       return value;
     }
@@ -126,25 +145,61 @@ export function recordOf(
   };
 }
 
+interface CommitListing {
+  /** Absent: all of them. */
+  readonly limit?: number;
+  readonly offset?: number;
+  /** The Specifications of the checkout: they complete the record of a commit that names none. */
+  readonly occupants: readonly string[];
+}
+
 /** At most `limit` commits of the `revisions` (as `git log` takes them), newest first. */
 export async function listCommits(
   root: string,
   revisions: readonly string[],
-  page: {
-    readonly limit: number;
-    readonly offset?: number;
-    /** The Specifications of the checkout: they complete the record of a commit that names none. */
-    readonly occupants: readonly string[];
-  },
+  page: CommitListing & { readonly limit: number },
 ): Promise<readonly BranchCommit[]> {
-  const out = await gitRead(root, [
-    'log',
-    '--no-color',
-    `--max-count=${String(page.limit)}`,
-    `--skip=${String(page.offset ?? 0)}`,
-    `--format=${['%H', '%h', '%an', '%ae', '%aI', '%P', '%ce', '%s', '%(trailers:only,unfold)'].join('%x1f')}%x1e`,
-    ...revisions,
-  ]);
+  return markRecordsOnly(root, await readCommits(root, revisions, page));
+}
+
+/** Of a list as long as a page at most: every commit is an argument. */
+async function markRecordsOnly(
+  root: string,
+  commits: readonly BranchCommit[],
+): Promise<readonly BranchCommit[]> {
+  const listed = commits.filter(({ merge }) => !merge).map(({ sha }) => sha);
+  if (listed.length === 0) {
+    return commits;
+  }
+
+  const options = ['--no-walk', '--full-history', ...listed];
+  const others = new Set(
+    (await gitRead(root, ['rev-list', ...options, '--', ...OUTSIDE_RECORDS])).split('\n'),
+  );
+
+  return commits.map((commit) =>
+    commit.merge || others.has(commit.sha) ? commit : { ...commit, recordsOnly: true },
+  );
+}
+
+async function readCommits(
+  root: string,
+  revisions: readonly string[],
+  { limit, offset = 0, occupants }: CommitListing,
+): Promise<readonly BranchCommit[]> {
+  const out = await gitRead(
+    root,
+    [
+      'log',
+      '--no-color',
+      ...(limit !== undefined ? [`--max-count=${String(limit)}`] : []),
+      `--skip=${String(offset)}`,
+      `--format=${['%H', '%h', '%an', '%ae', '%aI', '%P', '%ce', '%s', '%(trailers:only,unfold)'].join('%x1f')}%x1e`,
+      ...revisions,
+      '--',
+    ],
+    { maxOutputBytes: HISTORY_MAX_OUTPUT_BYTES },
+  );
   const commits: BranchCommit[] = [];
   for (const record of out.split(RECORD)) {
     const fields = record.replace(/^\n+/u, '').split(FIELD);
@@ -167,7 +222,7 @@ export async function listCommits(
         ? {
             specflow: recordOf(
               trailers.split('\n').filter((line) => line.trim() !== ''),
-              page.occupants,
+              occupants,
             ),
           }
         : {}),
@@ -199,17 +254,122 @@ export async function readUpdateCommits(
 }
 
 /**
+ * The commits of `head` that neither a branch of the remote nor a merged change request has, as
+ * `git rev-list` takes them: what a push sends that is new. Of `merged` the ones this repository has
+ * count.
+ */
+export async function outgoingRevisions(
+  root: string,
+  remote: string,
+  head: string,
+  merged: readonly MergedChange[],
+): Promise<readonly string[]> {
+  const known = await Promise.all(
+    merged.map(async ({ headCommit }) =>
+      isObjectId(headCommit) && (await resolveCommit(root, headCommit)) !== undefined
+        ? [headCommit]
+        : [],
+    ),
+  );
+
+  return [head, '--not', `--remotes=${remote}`, ...known.flat()];
+}
+
+/** What a list is of. Two reads with the same `tip` and as many commits list the same ones. */
+interface ListedRange {
+  readonly tip: string;
+  /** As `git log` takes them; absent: there is nothing to list. */
+  readonly revisions?: readonly string[];
+  readonly count: () => Promise<number>;
+  readonly integration?: BranchCommitPage['integration'];
+}
+
+async function integrationRange(
+  { root, integration, policy }: BranchUpdateTarget,
+  head: string,
+  range: 'branch' | 'incoming',
+): Promise<ListedRange> {
+  if ('missing' in integration) {
+    throw branchUpdateError('BRANCH_UPDATE_BLOCKED', 'No integration branch is set.', {
+      blocker: integration.missing,
+    });
+  }
+
+  const { branch } = integration;
+  const { commit: tip, remote } = await resolveIntegrationBranch(root, integration, policy);
+  if (tip === undefined) {
+    throw branchUpdateError('BRANCH_UPDATE_BLOCKED', `There is no branch ${branch}.`);
+  }
+
+  const [from, to] = range === 'branch' ? [tip, head] : [head, tip];
+  const spec = `${from}..${to}`;
+
+  return {
+    tip,
+    revisions: [spec],
+    count: async () =>
+      Number((await readFixed(root, ['rev-list', '--count', spec], [from, to], [from])).trim()),
+    integration: { branch, ...(remote !== undefined ? { remote } : {}), commit: tip },
+  };
+}
+
+/** Empty without a remote, and with a detached HEAD: there is nothing to push or pull then. */
+async function remoteRange(
+  { root, policy }: BranchUpdateTarget,
+  head: string,
+  range: 'outgoing' | 'origin',
+  merged: readonly MergedChange[],
+): Promise<ListedRange> {
+  const [remote, branch] = await Promise.all([
+    readProjectRemote(root, policy.integrationTargetBranch),
+    attachedBranch(root),
+  ]);
+  const published =
+    remote && branch !== undefined
+      ? await resolveCommit(root, remoteBranchRef(remote.name, branch))
+      : undefined;
+  const tip = published ?? '';
+  if (remote === undefined || branch === undefined || (range === 'origin' && tip === '')) {
+    return { tip, count: () => Promise.resolve(0) };
+  }
+
+  const revisions =
+    range === 'origin'
+      ? [`${head}..${tip}`]
+      : await outgoingRevisions(root, remote.name, head, merged);
+
+  return {
+    tip,
+    revisions,
+    count: async () => Number((await gitRead(root, ['rev-list', '--count', ...revisions])).trim()),
+  };
+}
+
+function matcherOf(search: string): (commit: BranchCommit) => boolean {
+  const text = search.trim().toLowerCase();
+
+  return ({ sha, subject, author, specflow }) =>
+    sha.startsWith(text) ||
+    [subject, author.name, specflow?.task?.taskId].some((value) =>
+      value?.toLowerCase().includes(text),
+    );
+}
+
+/**
  * The commits of `range`, newest first: `limit` (default 50, at most 200) after the cursor's
- * offset. A cursor from before HEAD or the integration tip moved is refused (`BRANCH_UPDATE_STALE`):
- * the list starts again.
+ * offset, and with `search` only the ones that match, of the whole range. A cursor from before the
+ * range changed is refused (`BRANCH_UPDATE_STALE`): the list starts again. `merged`: as
+ * {@link outgoingRevisions}, for `outgoing`.
  */
 export async function readBranchCommits(
   engine: SpecFlowEngine,
   input: {
     readonly specId: string;
     readonly range: BranchCommitRange;
+    readonly search?: string;
     readonly limit?: number;
     readonly cursor?: string;
+    readonly merged?: readonly MergedChange[];
   },
 ): Promise<BranchCommitPage> {
   const limit = input.limit ?? BRANCH_COMMITS_DEFAULT_LIMIT;
@@ -218,57 +378,50 @@ export async function readBranchCommits(
   }
 
   const target = await resolveBranchUpdateTarget(engine, input.specId);
-  if ('missing' in target.integration) {
-    throw branchUpdateError('BRANCH_UPDATE_BLOCKED', 'No integration branch is set.', {
-      blocker: target.integration.missing,
-    });
-  }
-
   const { root } = target;
   const head = await resolveCommit(root, 'HEAD');
-  const { commit: tip, remote } = await resolveIntegrationBranch(
-    root,
-    target.integration,
-    target.policy,
-  );
-  if (head === undefined || tip === undefined) {
-    throw branchUpdateError(
-      'BRANCH_UPDATE_BLOCKED',
-      `There is no branch ${target.integration.branch}, or the checkout has no commit.`,
-    );
+  if (head === undefined) {
+    throw branchUpdateError('BRANCH_UPDATE_BLOCKED', 'The checkout has no commit.');
   }
 
+  const { range, search } = input;
+  const listed =
+    range === 'branch' || range === 'incoming'
+      ? await integrationRange(target, head, range)
+      : await remoteRange(target, head, range, input.merged ?? []);
+  const { tip, revisions, integration } = listed;
+  const occupants = target.occupants.map((entry) => entry.specId);
+  const matching =
+    search !== undefined && revisions !== undefined
+      ? (await readCommits(root, revisions, { occupants })).filter(matcherOf(search))
+      : undefined;
+  const total = matching ? matching.length : await listed.count();
   const cursor = input.cursor !== undefined ? decodeCursor(input.cursor) : undefined;
-  if (cursor !== undefined && (cursor.head !== head || cursor.tip !== tip)) {
+  if (
+    cursor !== undefined &&
+    (cursor.head !== head || cursor.tip !== tip || cursor.total !== total)
+  ) {
     throw branchUpdateError(
       'BRANCH_UPDATE_STALE',
-      'The branch or its integration branch moved: list the commits again.',
+      'The commits of this list changed: list them again.',
     );
   }
 
   const offset = cursor?.offset ?? 0;
-  const [from, to] = input.range === 'branch' ? [tip, head] : [head, tip];
-  const spec = `${from}..${to}`;
-  const total = Number(
-    (await readFixed(root, ['rev-list', '--count', spec], [from, to], [from])).trim(),
-  );
-  const commits = await listCommits(root, [spec], {
-    limit,
-    offset,
-    occupants: target.occupants.map((entry) => entry.specId),
-  });
+  const commits =
+    revisions === undefined
+      ? []
+      : matching
+        ? await markRecordsOnly(root, matching.slice(offset, offset + limit))
+        : await listCommits(root, revisions, { limit, offset, occupants });
   const next = offset + commits.length;
 
   return {
-    range: input.range,
-    integration: {
-      branch: target.integration.branch,
-      ...(remote !== undefined ? { remote } : {}),
-      commit: tip,
-    },
+    range,
+    ...(integration ? { integration } : {}),
     head,
     total,
     commits,
-    ...(next < total ? { nextCursor: encodeCursor({ offset: next, head, tip }) } : {}),
+    ...(next < total ? { nextCursor: encodeCursor({ offset: next, head, tip, total }) } : {}),
   };
 }

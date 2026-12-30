@@ -20,8 +20,10 @@ export { commitCheckoutFiles, type CheckoutCommitInput, type CheckoutCommitResul
 export {
   readCommitChanges,
   readCommitPatches,
+  readProposedRanges,
   readRangeChanges,
   readRangePatches,
+  type CommitRange,
   type CommitReadAccess,
   type HiddenCommitPaths,
 } from './commit-changes';

@@ -5,8 +5,9 @@ import {
   aheadBehind,
   attachedBranch,
   gitRead,
-  isObjectId,
   listCommits,
+  OUTSIDE_RECORDS,
+  outgoingRevisions,
   resolveBranchUpdateTarget,
   resolveCommit,
   type BranchCommit,
@@ -14,7 +15,6 @@ import {
   type BranchUpdateTarget,
   type MergedChange,
 } from '../branch-update';
-import { SPECIFICATION_ROOT } from '../repository';
 import { isPushing } from './activity';
 import { pushBlockers } from './blockers';
 import { projectRemote, remoteStateOf, type RepositoryRemoteState } from './fetch';
@@ -192,12 +192,9 @@ async function publishedBranch(
   const behind = sides?.behind ?? 0;
   // The remote's branch then holds every commit of this one.
   const nothingOutgoing = sides?.ahead === 0;
-  const outgoing = [
-    head,
-    '--not',
-    `--remotes=${remote}`,
-    ...(nothingOutgoing ? [] : await mergedHeads(root, input.merged ?? [])),
-  ];
+  const outgoing = nothingOutgoing
+    ? []
+    : await outgoingRevisions(root, remote, head, input.merged ?? []);
   const list = (revisions: readonly string[]) =>
     listCommits(root, revisions, { limit: REMOTE_COMMITS_MAX, occupants: input.occupants });
   const [counts, outgoingCommits, incomingCommits] = await Promise.all([
@@ -214,22 +211,6 @@ async function publishedBranch(
     outgoing: { ...counts, ...(outgoingCommits ? { commits: outgoingCommits } : {}) },
     incoming: { total: behind, ...(incomingCommits ? { commits: incomingCommits } : {}) },
   };
-}
-
-/** The last commits of the merged change requests, of the ones this repository has. */
-async function mergedHeads(
-  root: string,
-  merged: readonly MergedChange[],
-): Promise<readonly string[]> {
-  const known = await Promise.all(
-    merged.map(async ({ headCommit }) =>
-      isObjectId(headCommit) && (await resolveCommit(root, headCommit)) !== undefined
-        ? [headCommit]
-        : [],
-    ),
-  );
-
-  return known.flat();
 }
 
 function relationOf(
@@ -257,7 +238,7 @@ async function countOutgoing(
   const [total, merges, changes] = await Promise.all([
     count([]),
     count(['--merges']),
-    count(['--no-merges', '--full-history'], ['--', '.', `:(exclude)${SPECIFICATION_ROOT}`]),
+    count(['--no-merges', '--full-history'], ['--', ...OUTSIDE_RECORDS]),
   ]);
   const code = merges + changes;
 

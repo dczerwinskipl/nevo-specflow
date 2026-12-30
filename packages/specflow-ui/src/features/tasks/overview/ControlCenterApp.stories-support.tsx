@@ -4,6 +4,7 @@ import { RouterProvider, createMemoryHistory } from '@tanstack/react-router';
 import type {
   SpecificationWorkspaceResponse,
   TaskListQuery,
+  SpecificationTaskResponse,
   TaskListResponse,
 } from '@nevo/specflow-contracts/specs/workspace';
 import type { ArchetypeCatalogue } from '@nevo/specflow-contracts/documents';
@@ -79,6 +80,8 @@ export interface ControlCenterSource {
   readonly automation?: AutomationApi;
   /** The Session list read (`GET /api/sessions`); absent: the Runtime's own (never answers here). */
   readonly sessions?: SessionAssociationsApi['list'];
+  /** What the page of a Task reads; absent: it never answers. */
+  readonly task?: () => SpecificationTaskResponse;
   /** A Task's projection (an Overview row's command reads it); absent: the authoring fixture's. */
   readonly taskActions?: (taskId: string) => WorkflowActionProjection;
   /**
@@ -132,7 +135,7 @@ function services(source: ControlCenterSource) {
     specsOverviewApi: createFixtureSpecsOverviewApi(),
     specificationApi: { getSpecificationWorkspace: source.workspace },
     taskApi: {
-      getTask: never,
+      getTask: source.task ? () => Promise.resolve(source.task!()) : never,
       getTaskList: (_specId, query) => Promise.resolve().then(() => source.taskList(query)),
     },
     taskAuthoringApi: {

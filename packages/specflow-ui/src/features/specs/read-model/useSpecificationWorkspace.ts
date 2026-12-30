@@ -9,6 +9,13 @@ import { liveReadNetwork } from '../../../shared/http/liveReads';
 import type { SpecificationWorkspaceData } from './model';
 import { mapWorkspaceResponse } from './mapWorkspaceResponse';
 
+/** How often a Specification that is being closed is read again. */
+export const CLOSING_REFRESH_MS = 10_000;
+
+/** Once it is closed, only the cleanup of its worktree can be left, which can wait for days. */
+const closingRefresh = (data: SpecificationWorkspaceData | undefined) =>
+  data?.closing !== undefined && data.closing.closedAt === undefined ? CLOSING_REFRESH_MS : false;
+
 export interface UseSpecificationWorkspaceResult {
   readonly data: SpecificationWorkspaceData | undefined;
   readonly isLoading: boolean;
@@ -50,6 +57,8 @@ export function useSpecificationWorkspace(
         ),
       ),
     enabled: Boolean(specId),
+    // Every page takes its actions back until the closing ends or is cancelled, which nobody tells it.
+    refetchInterval: ({ state }) => closingRefresh(state.data),
     ...liveReadNetwork(queryClient, queryKey),
   });
 

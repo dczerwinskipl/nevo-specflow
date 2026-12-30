@@ -298,7 +298,8 @@ dashboard configuration). The Overview renders what the reads deliver.
   - Now has only this, also when the workflow has not ended: no step, no Tasks and no Last completed. The
     Runtime refuses every change of the workflow and its Tasks and every start of a Session, so nothing of it
     is offered: New task, New session, automation and the actions of a Task are gone, and the Task's Now reads
-    "Closing the specification". They are back once the Close is cancelled. The workflow, the Tasks and the
+    "Closing the specification". They are back once the Close is cancelled: every visible page of the
+    Specification reads it again every 10 s until the archive is merged. The workflow, the Tasks and the
     documents can be read.
   - SpecFlow goes on by itself, and nobody has to keep the page open. There is a button only when somebody has
     to act, and then the part it is at and the icon of the line are red: **Open PR #83** for what is settled at

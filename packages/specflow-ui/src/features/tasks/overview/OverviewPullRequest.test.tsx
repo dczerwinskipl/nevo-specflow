@@ -6,7 +6,9 @@ import { fakeChangeRequestsApi } from '../../git/change-requests/changeRequests.
 import type { ClosingScenario } from '../../git/next-action/closing.stories-support';
 import type { ChangeRequestsApi } from '../../git/read-model';
 import { HOOK_REFUSAL, remoteRefusal } from '../../git/remote/remote.stories-support';
+import { CLOSING_REFRESH_MS } from '../../specs/read-model';
 import { SPEC } from '../execution/projections.stories-support';
+import { TASK, taskProjection, taskResponse } from '../pages/ProjectTaskAuthoring.stories-support';
 import { controlCenterProjection } from './controlCenter.stories-support';
 import {
   RoutedSpecificationApp,
@@ -619,6 +621,27 @@ describe('a Close through a pull request, on the Overview', () => {
       await waitFor(() => expect(next()).toEqual(['', '*Run with agent…', '*']));
       expect(document.querySelector('[data-now-closing]')).toBeNull();
       expect(changes()).toContain('New task');
+    });
+
+    it('gives the actions of a Task back once it is cancelled, without a reload', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      let shown = overviewPullRequestSource({ ...props, closing: 'cancelling' });
+      show(
+        props,
+        {
+          workspace: () => shown.workspace(),
+          task: () => taskResponse('not-started'),
+          taskActions: () => taskProjection('not-started'),
+        },
+        `/specs/${SPEC}/tasks/${TASK}`,
+      );
+      expect(await screen.findByText('Closing the specification')).toBeTruthy();
+      expect(changes()).toEqual([]);
+
+      shown = overviewPullRequestSource(props);
+      await act(() => vi.advanceTimersByTimeAsync(CLOSING_REFRESH_MS));
+      await waitFor(() => expect(changes()).not.toEqual([]));
+      expect(screen.queryByText('Closing the specification')).toBeNull();
     });
 
     it('names nothing to do next on the CI/CD page', async () => {

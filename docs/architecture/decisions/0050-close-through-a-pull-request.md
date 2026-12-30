@@ -148,9 +148,9 @@ survive a restart, a lost answer and two programs that work on it.
 
 - **Not tried with a merge queue or with required checks.** The code handles both, but no archive was
   merged on GitHub through a queue or under required checks yet, nor on GitHub Enterprise Server. Tests
-  cover them, and the merge without checks, only with simulated answers of the host. Tried on GitHub.com,
-  with a direct squash merge: a merge bound to a wrong commit, a lost answer, closing during a merge and
-  asking for the same merge again.
+  cover them only with simulated answers of the host. Tried on GitHub.com, with a direct squash merge: a
+  merge bound to a wrong commit, a lost answer, closing during a merge, asking for the same merge again
+  and the merge without checks.
 - The archive commit is not signed. A rule that requires signed commits blocks its pull request
   (`host-rules`).
 - **A force-push of the integration branch during a Close** can drop commits that the archive branch was
@@ -161,6 +161,11 @@ survive a restart, a lost answer and two programs that work on it.
 - **The Runtime refuses a resume while an agent works in the worktree**, also when the removal is not
   next. The background goes on in that time and waits only at the removal.
 - Each look at a waiting Close makes its own fetch.
+- **A Close can be refused with `changed-meanwhile` when another one ends in the few seconds in which it
+  starts.** Both write the registry. Nothing has started then, and closing again works.
+- **A removal of the worktree that was cut off rests for 5 minutes** after the Runtime starts again, so
+  that two processes do not work on the same folder. Then SpecFlow goes on by itself. Until then the
+  Overview offers to remove the worktree or keep it.
 - **External CI can be missed.** A repository without workflows, whose external CI reports only on pull
   requests and is not required, can be read as having no checks. The archive is merged without waiting
   for that CI.

@@ -32,7 +32,7 @@ export function NextAfterMerge(props: AfterMergeProps) {
 function NextOfFinishedWork({ specId }: { readonly specId: string }) {
   const say = useMessage();
   const title = useSpecificationWorkspace(specId).data?.title ?? specId;
-  const { next, provider } = useNextAction(specId);
+  const { next, isHeld, provider } = useNextAction(specId);
   if (!next.line || !next.action || next.action.do === 'close') {
     return null;
   }
@@ -49,6 +49,7 @@ function NextOfFinishedWork({ specId }: { readonly specId: string }) {
             title={title}
             provider={provider}
             variant="secondary"
+            isHeld={isHeld}
           />
         }
       />

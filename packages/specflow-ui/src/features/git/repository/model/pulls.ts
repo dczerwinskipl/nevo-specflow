@@ -281,8 +281,5 @@ export function pullSummary(
 }
 
 /** The host has the pushed commit in the pull request, or there is none to have it. */
-export const isPushRead = (model: BranchModel): boolean => {
-  const pull = openPullOf(model);
-
-  return !pull?.headCommit || pull.headCommit === (model.published ?? model.head);
-};
+export const isPushRead = (model: BranchModel, pull = openPullOf(model)): boolean =>
+  !pull?.headCommit || pull.headCommit === (model.published ?? model.head);

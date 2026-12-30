@@ -45,10 +45,10 @@ describe('Specs Overview presentation boundary', () => {
       expect(rowProgress(progress)).toBe('invalid');
     }
   });
-  it('sorts the displayed milestone using completion precedence, invalid dates last and stable identity ties', () => {
+  it('sorts the archive by when each was closed, invalid dates last and ties by id', () => {
     const items = [
-      createArchiveItem({ id: 'invalid', completedAt: 'broken', archivedAt: '2099-01-01' }),
-      createArchiveItem({ id: 'older', completedAt: '2026-01-01', archivedAt: '2099-01-01' }),
+      createArchiveItem({ id: 'invalid', completedAt: '2099-01-01', archivedAt: 'broken' }),
+      createArchiveItem({ id: 'older', completedAt: '2099-01-01', archivedAt: '2026-01-01' }),
       createArchiveItem({ id: 'b', archivedAt: '2026-09-01' }),
       createArchiveItem({ id: 'a', archivedAt: '2026-09-01' }),
     ];
@@ -236,27 +236,18 @@ describe('Specs Overview presentation boundary', () => {
   });
 
   it.each([
-    [
-      { completedAt: '2026-09-22T14:00:00Z' },
-      { kind: 'completed', timestamp: '2026-09-22T14:00:00Z' },
-    ],
-    [
-      { archivedAt: '2026-09-25T09:00:00Z' },
-      { kind: 'archived', timestamp: '2026-09-25T09:00:00Z' },
-    ],
+    [{ completedAt: '2026-09-22T14:00:00Z' }, '2026-09-22T14:00:00Z'],
+    [{ archivedAt: '2026-09-25T09:00:00Z' }, '2026-09-25T09:00:00Z'],
     [
       { completedAt: '2026-09-22T14:00:00Z', archivedAt: '2026-09-25T09:00:00Z' },
-      { kind: 'completed', timestamp: '2026-09-22T14:00:00Z' },
+      '2026-09-25T09:00:00Z',
     ],
-    [{}, { kind: 'archived', timestamp: undefined }],
-    [
-      { completedAt: '', archivedAt: '2026-09-25T09:00:00Z' },
-      { kind: 'completed', timestamp: '' },
-    ],
-  ])('uses only authoritative Archive lifecycle data: %j', (timestamps, history) => {
+    [{}, undefined],
+    [{ completedAt: '2026-09-22T14:00:00Z', archivedAt: '' }, ''],
+  ])('never takes the time of closing from an update: %j', (timestamps, closedAt) => {
     const row = archiveRow(createArchiveItem({ ...timestamps, updatedAt: '2099-01-01T00:00:00Z' }));
 
-    expect(row.history).toEqual(history);
+    expect(row.closedAt).toBe(closedAt);
     expect(row).not.toHaveProperty('summary');
     expect(row).not.toHaveProperty('sectionId');
     expect(JSON.stringify(row)).not.toContain('2099');

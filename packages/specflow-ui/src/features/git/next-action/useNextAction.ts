@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type { HostingProvider } from '@nevo/specflow-contracts/specs';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNow } from '../../../shared/operations/panel/relativeTime';
 import { useSpecificationWorkspace } from '../../specs/read-model';
@@ -7,13 +8,15 @@ import { useSpecificationActions } from '../../tasks/read-model';
 import { changeRequestKeys, useChangeRequests, useCheckoutGitState } from '../read-model';
 import { useFetchOfMerge } from '../remote/useFetchOfMerge';
 import { pageActions } from '../repository/model/actions';
-import { modelOf, openPullOf, type RepositoryModel } from '../repository/model/model';
+import { modelOf, type RepositoryModel } from '../repository/model/model';
 import { useComparisonWithHost } from '../repository/reads/useComparisonWithHost';
-import { useRepositoryReads } from '../repository/reads/useRepositoryReads';
-import { nextAction, type NextAction } from './nextAction';
+import { useRepositoryReads, type PageReads } from '../repository/reads/useRepositoryReads';
+import { integratingPullOf, nextAction, type NextAction, type NextFacts } from './nextAction';
 
 export interface NextOfBranch {
   readonly next: NextAction;
+  /** `next` is of before a read that is on its way: it is shown, and does not start. */
+  readonly isHeld: boolean;
   readonly model: RepositoryModel;
   /** Whose words to use for a pull request. */
   readonly provider: HostingProvider | undefined;
@@ -34,13 +37,40 @@ export function useIsWorkFinished(specId: string): boolean {
   );
 }
 
+/** Whether something that was read is of before an operation, or of another commit than the checkout has. */
+function oldOf({ reads, waiting, isOld, isReading }: PageReads, head: string | undefined) {
+  const isOther = reads.git?.head !== undefined && head !== undefined && reads.git.head !== head;
+  if (isOld) {
+    return 'failed';
+  }
+
+  return isOther || waiting.size > 0 ? (isReading ? 'reading' : 'failed') : undefined;
+}
+
+/**
+ * A push or a pull goes on being shown while what it did is read: its answer stands at its button, and
+ * would be gone with it.
+ */
+function useKeptWhileRead(next: NextAction): Pick<NextOfBranch, 'next' | 'isHeld'> {
+  const [kept, setKept] = useState<NextAction | undefined>(undefined);
+  const isReading = next.kind === 'reading';
+  const step = next.action?.do;
+  const own = step === 'push' || step === 'pull' ? next : undefined;
+  if (!isReading && JSON.stringify(own) !== JSON.stringify(kept)) {
+    setKept(own);
+  }
+
+  return isReading && kept ? { next: kept, isHeld: true } : { next, isHeld: false };
+}
+
 /** Collects what {@link nextAction} decides on; it decides nothing itself. */
 export function useNextAction(specId: string): NextOfBranch {
   const { i18n } = useTranslation();
   const now = useNow();
   const client = useQueryClient();
   const workspace = useSpecificationWorkspace(specId).data;
-  const { reads, unread, isComparingAgain } = useRepositoryReads(specId);
+  const page = useRepositoryReads(specId);
+  const { reads, unread, isComparingAgain, waiting, isOld } = page;
   useComparisonWithHost(reads);
   const { isFailed } = useCheckoutGitState(specId);
   const { isFetching, isError } = useChangeRequests(specId);
@@ -51,7 +81,7 @@ export function useNextAction(specId: string): NextOfBranch {
     specId,
     requests?.create === 'update-first' &&
       (requests.behind ?? 0) === 0 &&
-      openPullOf(model) === undefined &&
+      integratingPullOf(model, reads) === undefined &&
       integration?.state !== 'integrated',
   );
   // The checkout changed after the list was read. A read that nothing asked for, such as on a return
@@ -63,26 +93,28 @@ export function useNextAction(specId: string): NextOfBranch {
   const isJudgedAgain =
     isComparingAgain && integration?.state === 'unknown' && integration.reason === 'host-unread';
   const remote = reads.remote;
+  const facts: NextFacts = {
+    closing: workspace?.closing,
+    unread: {
+      files: unread.has('files'),
+      others: unread.size > 0 || isFetchingMerge || isOutdated || isJudgedAgain,
+    },
+    isGitFailed: isFailed,
+    old: oldOf(page, model.head),
+    closesHere:
+      workspace?.checkout?.kind === 'primary' ||
+      remote?.remote === null ||
+      (remote?.remote ? remote.closesLocally === true : false),
+    reads,
+    model,
+    states: pageActions(model, reads, { waiting, isOld }).states,
+    now,
+    locale: i18n.language,
+  };
 
   return {
     model,
     provider: reads.requests?.provider,
-    next: nextAction({
-      closing: workspace?.closing,
-      unread: {
-        files: unread.has('files'),
-        others: unread.size > 0 || isFetchingMerge || isOutdated || isJudgedAgain,
-      },
-      isGitFailed: isFailed,
-      closesHere:
-        workspace?.checkout?.kind === 'primary' ||
-        remote?.remote === null ||
-        (remote?.remote ? remote.closesLocally === true : false),
-      reads,
-      model,
-      states: pageActions(model, reads).states,
-      now,
-      locale: i18n.language,
-    }),
+    ...useKeptWhileRead(nextAction(facts)),
   };
 }

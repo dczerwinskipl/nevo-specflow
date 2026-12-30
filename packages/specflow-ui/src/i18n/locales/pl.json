@@ -285,14 +285,11 @@
     "workflowColumn": "Przepływ",
     "tasksColumn": "Zadania",
     "updatedColumn": "Aktualizacja",
-    "milestoneColumn": "Etap",
+    "closedColumn": "Stan",
     "pullRequestColumn": "PR",
-    "newestMilestoneFirst": "Najnowszy etap najpierw",
+    "lastClosedFirst": "Ostatnio zamknięte najpierw",
     "dateUnavailable": "Data niedostępna",
-    "milestone": {
-      "completed": "Prace ukończone",
-      "archived": "Zarchiwizowano"
-    },
+    "closed": "Zamknięta",
     "unreadable": {
       "title": "Nie udało się odczytać tej specyfikacji",
       "busyTitle": "Stan niedostępny · zajęty",

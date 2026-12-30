@@ -268,10 +268,16 @@ dashboard configuration). The Overview renders what the reads deliver.
   - Whether everything is integrated is the [comparison](specification-repository.md) of the branch
     with the integration branch, never the identity of a commit. When it cannot tell, the line says why
     and the button is Update branch: Close is not the next action.
-  - Newer commits that hold only SpecFlow's records do not ask for a push.
+  - Only a pull request into the integration branch counts as open here.
+  - Newer commits that hold only SpecFlow's records do not ask for a push. Commits that only another
+    branch of the remote has do, as the Branch page counts them.
   - An action that the Branch page holds, or that this person may not take, becomes **Open branch**: that
     page says why.
-  - A read that failed reads "Couldn't read the state of the branch", with **Check again**.
+  - A read that failed reads "Couldn't read the state of the branch", with **Check again**: a failed read
+    of the checkout before any Close, one of the remote or of the pull requests before a merge. When only
+    the pull requests cannot be read, the comparison still proves that everything is integrated.
+  - After an operation, and while the checkout has another commit than the one compared, nothing is offered
+    until that is read. Push and Pull stay in place meanwhile, disabled, with what they answered.
   - Close specification stays in the page's ⋯ menu in every row.
   - While Push is the next action the Branch block reads "20 unpushed commits" in place of "All changes
     committed", and its pull request says only how CI ended: "Ready to merge" is about the commits the

@@ -63,10 +63,20 @@ function said(...facts: Parameters<typeof decide>) {
 }
 
 const own = chain(20);
+const theirs = remoteOf({ origin: chain(1, { head: 'f'.repeat(40) }) });
 const records = chain(2).map((commit) => ({ ...commit, recordsOnly: true as const }));
 const integrated = comparisonOf({ integration: { state: 'integrated' } });
 const unknown = (reason: 'host-unread' | 'history-rewritten') =>
   comparisonOf({ integration: { state: 'unknown', reason } });
+const takenBack = comparisonOf({
+  integration: {
+    state: 'changes',
+    base: BASE,
+    paths: ['a'],
+    total: 1,
+    takenBack: { base: BASE, paths: ['a'], total: 1, references: ['#80'] },
+  },
+});
 const merged = pullOf({ state: 'merged', endedAt: minutesAgo(0) });
 const ci = (result: NonNullable<ChangeRequest['ci']>['result']) => ({
   ci: { result, required: true, passed: 3, total: 7 },
@@ -151,6 +161,26 @@ describe('the next action of finished work', () => {
       [{ ...everything, git: gitOf({ waits: { close: 'agent-working' } }) }],
       ['agent-working', 'Agent pracuje ›', '–'],
     ],
+    [
+      'the checkout could not be read, and a Close merges here',
+      [{}, { closesHere: true, isGitFailed: true }],
+      ['unread', 'Nie udało się odczytać stanu brancha', 'read-again'],
+    ],
+    [
+      'the checkout could not be read, and everything was integrated',
+      [{ comparison: integrated }, { isGitFailed: true }],
+      ['unread', 'Nie udało się odczytać stanu brancha', 'read-again'],
+    ],
+    [
+      'the checkout has another commit than the comparison',
+      [{ comparison: integrated }, { old: 'reading' }],
+      ['reading', '–', '–'],
+    ],
+    [
+      'the read after an operation failed',
+      [open({ headline: 'ready' }), { old: 'failed' }],
+      ['unread', 'Nie udało się odczytać stanu brancha', 'read-again'],
+    ],
     ['uncommitted files', [everything], ['uncommitted', '2 niezacommitowane pliki ›', 'commit']],
     [
       'uncommitted files without the right to commit',
@@ -221,11 +251,27 @@ describe('the next action of finished work', () => {
       [
         {
           comparison: integrated,
-          remote: remoteOf({ origin: chain(1, { head: 'f'.repeat(40) }) }),
+          remote: theirs,
           requests: requestsOf([merged], { create: 'pull-first' }),
         },
       ],
       ['pull-first', 'Branch na origin ma nowe commity ›', 'pull'],
+    ],
+    [
+      'the same on a host without an API',
+      [{ comparison: integrated, remote: theirs, requests: withoutHost }],
+      ['pull-first', 'Branch na origin ma nowe commity ›', 'pull'],
+    ],
+    [
+      'everything is integrated, and the list could not be read again',
+      [
+        {
+          comparison: integrated,
+          requests: requestsOf([merged], { create: 'nothing-new' }),
+          arePullsRead: false,
+        },
+      ],
+      ['integrated', expect.stringContaining('Zmergowany'), 'close'],
     ],
     // 11, 12
     [
@@ -233,6 +279,23 @@ describe('the next action of finished work', () => {
       [{ remote: remoteOf({ unpushed: own }), ...open({ headline: 'ready' }) }],
       ['push-first', 'Pull request #80 nie obejmuje 20 commitów ›', 'push'],
     ],
+    [
+      'an open one leaves out commits that another branch of the remote has',
+      [
+        {
+          remote: remoteOf({ branch: { ...remoteOf().branch!, state: 'to-push', ahead: 2 } }),
+          ...open({ headline: 'ready' }),
+        },
+      ],
+      ['push-first', 'Pull request #80 nie obejmuje 2 commitów ›', 'push'],
+    ],
+    ...(['arePullsRead', 'isRemoteRead'] as const).map(
+      (read): [string, Parameters<typeof decide>, string[]] => [
+        `an open one that was ready before a failed read: ${read}`,
+        [{ ...open({ headline: 'ready' }), [read]: false }],
+        ['unread', 'Nie udało się odczytać stanu brancha', 'read-again'],
+      ],
+    ),
     [
       'an open one leaves out only records',
       [
@@ -255,14 +318,14 @@ describe('the next action of finished work', () => {
       ['request-open', 'Pull request #80 · Branch w tyle za main ›CI 80', 'update'],
     ],
     [
-      'a conflict with another base',
-      [
-        {
-          status: behind,
-          ...open({ ...blocked({ kind: 'conflict' }), headline: 'conflict', base: 'release' }),
-        },
-      ],
-      ['request-open', 'Pull request #80 · Konflikt z release ›CI 80', 'open-request'],
+      'an open one into another branch does not bring the work to main',
+      [open({ headline: 'ready', base: 'release' })],
+      ['request-missing', '7 commitów nie ma w main ›', 'open-branch'],
+    ],
+    [
+      'the same where a Close merges here',
+      [open({ headline: 'ready', base: 'release' }), { closesHere: true }],
+      ['close-here', '–', 'close'],
     ],
     [
       'CI runs',
@@ -310,7 +373,7 @@ describe('the next action of finished work', () => {
       'the branch on the remote is newer',
       [
         {
-          remote: remoteOf({ origin: chain(1, { head: 'f'.repeat(40) }) }),
+          remote: theirs,
           requests: requestsOf([], { create: 'pull-first' }),
         },
       ],
@@ -364,21 +427,29 @@ describe('the next action of finished work', () => {
     ],
     [
       'the merge was taken back',
+      [{ comparison: takenBack, requests: requestsOf([merged], { create: 'nothing-new' }) }],
+      ['taken-back', 'main nie ma już zmian z #80 w 1 pliku ›', 'open-branch'],
+    ],
+    [
+      'the merge was taken back, and main moved',
       [
         {
-          comparison: comparisonOf({
-            integration: {
-              state: 'changes',
-              base: BASE,
-              paths: ['a'],
-              total: 1,
-              takenBack: { base: BASE, paths: ['a'], total: 1, references: ['#80'] },
-            },
-          }),
-          requests: requestsOf([merged], { create: 'nothing-new' }),
+          status: behind,
+          comparison: takenBack,
+          requests: requestsOf([merged], { create: 'update-first', behind: 5 }),
         },
       ],
-      ['taken-back', 'main nie ma już zmian z #80 w 1 pliku ›', 'open-branch'],
+      ['update-first', '7 commitów nie ma w main ›', 'update'],
+    ],
+    [
+      'this person may not see the changes',
+      [
+        {
+          status: { ...statusOf(previewOf()), canCompare: false },
+          comparison: undefined,
+        },
+      ],
+      ['unknown', 'Nie masz dostępu do zmian ›', 'open-branch'],
     ],
     [
       'only records are missing',

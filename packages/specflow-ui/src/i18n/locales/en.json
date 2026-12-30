@@ -285,14 +285,11 @@
     "workflowColumn": "Workflow",
     "tasksColumn": "Tasks",
     "updatedColumn": "Updated",
-    "milestoneColumn": "Milestone",
+    "closedColumn": "Status",
     "pullRequestColumn": "PR",
-    "newestMilestoneFirst": "Newest milestone first",
+    "lastClosedFirst": "Last closed first",
     "dateUnavailable": "Date unavailable",
-    "milestone": {
-      "completed": "Work completed",
-      "archived": "Archived"
-    },
+    "closed": "Closed",
     "unreadable": {
       "title": "Could not read this Specification",
       "busyTitle": "State unavailable · busy",

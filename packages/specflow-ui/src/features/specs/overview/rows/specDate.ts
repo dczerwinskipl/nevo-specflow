@@ -2,7 +2,7 @@
 const calendarDay = /^\d{4}-\d{2}-\d{2}$/u;
 
 /**
- * The one date rule of the overview rows (Current "Updated" and Archive milestones): an instant is
+ * The one date rule of the overview rows (Current "Updated" and when an archived one was closed): an instant is
  * shown as the calendar day in the reader's own time zone, a value that is only a calendar day is
  * shown as that day whatever the reader's zone. Dates read the same in both collections.
  */

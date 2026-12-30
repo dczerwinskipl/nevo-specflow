@@ -22,6 +22,11 @@ interface StepProps {
   readonly variant: StepVariant;
 }
 
+/** Holds a step while what it follows from is read again. */
+interface Held {
+  readonly isHeld: boolean;
+}
+
 /** Commits, in the panel of the Branch block. */
 function CommitStep({ specId, title, variant }: StepProps & { readonly title: string }) {
   const { t } = useTranslation();
@@ -43,7 +48,12 @@ function CommitStep({ specId, title, variant }: StepProps & { readonly title: st
 }
 
 /** Pushes or pulls here; a refusal says why under the button. */
-function RemoteStep({ specId, variant, id }: StepProps & { readonly id: 'push' | 'pull' }) {
+function RemoteStep({
+  specId,
+  variant,
+  id,
+  isHeld,
+}: StepProps & Held & { readonly id: 'push' | 'pull' }) {
   const { t } = useTranslation();
   // Nothing is fetched on its own here: the Branch page does that.
   const remote = useRemoteActions(specId, { isPaused: true });
@@ -58,8 +68,8 @@ function RemoteStep({ specId, variant, id }: StepProps & { readonly id: 'push' |
     <div className="grid min-w-0 justify-items-start gap-2">
       <Button
         variant={variant}
-        disabled={isRunning}
-        aria-busy={isRunning}
+        disabled={isRunning || isHeld}
+        aria-busy={isRunning || isHeld}
         onClick={id === 'push' ? remote.push : remote.pull}
       >
         {t(isRunning ? `git.page.running.${id}` : `git.remote.${id}`)}
@@ -99,7 +109,7 @@ function ReadAgainStep({ specId, variant, fetches }: StepProps & { readonly fetc
   );
 }
 
-export interface NextStepButtonProps extends StepProps {
+export interface NextStepButtonProps extends StepProps, Partial<Held> {
   readonly step: NextStep;
   /** Names the Specification in the message of a commit. */
   readonly title: string;
@@ -117,6 +127,7 @@ export function NextStepButton({
   title,
   provider,
   variant,
+  isHeld = false,
   onClose,
   onClosing,
 }: NextStepButtonProps) {
@@ -150,7 +161,9 @@ export function NextStepButton({
       return <CommitStep specId={specId} title={title} variant={variant} />;
     case 'push':
     case 'pull':
-      return <RemoteStep key={step.do} specId={specId} variant={variant} id={step.do} />;
+      return (
+        <RemoteStep key={step.do} specId={specId} variant={variant} id={step.do} isHeld={isHeld} />
+      );
     case 'read-again':
     case 'fetch-again':
       return (
@@ -210,7 +223,7 @@ export function NextActionButton({
   readonly title: string;
   readonly onClose: () => void;
 }) {
-  const { next, provider } = useNextAction(specId);
+  const { next, isHeld, provider } = useNextAction(specId);
   if (next.kind === 'reading') {
     return (
       <div aria-hidden="true" data-next-waits="">
@@ -226,6 +239,7 @@ export function NextActionButton({
       title={title}
       provider={provider}
       variant="primary"
+      isHeld={isHeld}
       onClose={onClose}
     />
   ) : null;

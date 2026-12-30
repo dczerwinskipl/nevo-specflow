@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import type { ChangeRequestsApi } from '../../git/read-model';
+import { HOOK_REFUSAL, remoteRefusal } from '../../git/remote/remote.stories-support';
 import { controlCenterProjection } from './controlCenter.stories-support';
 import {
   RoutedSpecificationApp,
@@ -305,6 +306,45 @@ describe('the pull request on the Overview', () => {
     await waitFor(() =>
       expect(next()).toEqual(['Pull request #82 · Ready to merge > ci', '*Merge…']),
     );
+  });
+
+  it('says why a push was refused, also while the list is slow', async () => {
+    const props = {
+      phase: 'closing',
+      pullRequest: 'passed',
+      checkout: 'unpushed',
+    } as const;
+    const source = overviewPullRequestSource(props);
+    const push = vi.fn(() => Promise.reject(remoteRefusal(HOOK_REFUSAL)));
+    const list = vi
+      .fn<List>(() => new Promise(() => undefined))
+      .mockImplementationOnce((...args) => source.changeRequests!.list(...args));
+    show(props, {
+      branchRemote: { ...source.branchRemote!, push },
+      changeRequests: { ...source.changeRequests!, list },
+    });
+    const line = 'Pull request #82 leaves out 20 commits > repository';
+    fireEvent.click(await screen.findByRole('button', { name: 'Push' }));
+
+    await waitFor(() => expect(now().textContent).toContain('hook'));
+    expect(next()[0]).toBe(line);
+    // Nothing starts from what was read before.
+    expect(within(now()).getByRole<HTMLButtonElement>('button', { name: 'Push' }).disabled).toBe(
+      true,
+    );
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not offer Close for a commit that nobody compared', async () => {
+    const props = { phase: 'closing', pullRequest: 'merged' } as const;
+    const source = overviewPullRequestSource(props);
+    const state = await source.git!.state('sso', new AbortController().signal);
+    show(props, {
+      git: { ...source.git!, state: () => Promise.resolve({ ...state, head: 'e'.repeat(40) }) },
+    });
+
+    await waitFor(() => expect(next()[0]).toBe("Couldn't read the state of the branch"));
+    expect(next()).not.toContain('*Close specification');
   });
 
   it('does not say in the Branch block that all is in order before a push', async () => {

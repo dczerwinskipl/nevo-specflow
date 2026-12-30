@@ -58,7 +58,7 @@ export function SpecsOverviewCollection({
     return (
       <div className={cn(collectionContainer, 'min-w-0')}>
         <Typography variant="body-sm" className="mb-3 text-content-secondary">
-          {t('specifications.newestMilestoneFirst')}
+          {t('specifications.lastClosedFirst')}
         </Typography>
         <OverviewColumns archive />
         <InformationList>
@@ -178,7 +178,7 @@ function OverviewColumns({
     t('specifications.specificationColumn'),
     t(
       archive
-        ? 'specifications.milestoneColumn'
+        ? 'specifications.closedColumn'
         : flat
           ? 'specifications.updatedColumn'
           : 'specifications.workflowColumn',

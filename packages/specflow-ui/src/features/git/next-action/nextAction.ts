@@ -11,7 +11,6 @@ import { gitOperationKey } from '../read-model';
 import type { ActionId, ActionState } from '../repository/model/actions';
 import { branchState, unknownText } from '../repository/model/integration';
 import {
-  openPullOf,
   type PullRequestList,
   type RepositoryModel,
   type RepositoryReads,
@@ -95,8 +94,13 @@ export interface NextFacts {
     readonly files: boolean;
     readonly others: boolean;
   };
-  /** The last read of the checkout failed. */
+  /** The last read of the checkout failed: whether its files are committed is of before. */
   readonly isGitFailed: boolean;
+  /**
+   * What was read is of before an operation, or of another commit than the checkout has. `failed`: no
+   * read that is on its way will say more.
+   */
+  readonly old?: 'reading' | 'failed' | undefined;
   /** A Close integrates the branch here, without a pull request. */
   readonly closesHere: boolean;
   readonly reads: RepositoryReads;
@@ -108,6 +112,21 @@ export interface NextFacts {
 }
 
 const OPEN_BRANCH = { do: 'open-branch' } as const;
+const UNREAD: NextAction = {
+  kind: 'unread',
+  line: { text: message('git.next.unread') },
+  action: { do: 'read-again' },
+};
+
+/** The open one that ends the work: a Close asks for no other. */
+export const integratingPullOf = (
+  { pulls, target }: RepositoryModel,
+  { requests }: Pick<RepositoryReads, 'requests'>,
+): ChangeRequest | undefined => {
+  const base = (requests?.status === 'available' ? requests.integration : undefined) ?? target;
+
+  return pulls.find((pull) => pull.state === 'open' && pull.base === base);
+};
 
 /**
  * What finished work waits for: one line and one thing to do. The first rule that applies wins, so
@@ -140,17 +159,20 @@ export function nextAction(facts: NextFacts): NextAction {
     return checkout;
   }
 
-  const isRequestOpen = openPullOf(model) !== undefined;
+  if (facts.isGitFailed || facts.old === 'failed') {
+    return UNREAD;
+  }
+
   // Without Git there is nothing to integrate. In the main folder there is no branch to propose.
-  if (!reads.git && !facts.isGitFailed) {
+  if (!reads.git) {
     return { kind: 'close-here', action: { do: 'close' } };
   }
 
-  if (unread.others) {
+  if (unread.others || facts.old === 'reading') {
     return { kind: 'reading' };
   }
 
-  if (closesHere && !isRequestOpen) {
+  if (closesHere && !integratingPullOf(model, reads)) {
     return { kind: 'close-here', action: { do: 'close' } };
   }
 
@@ -240,8 +262,9 @@ function integratedAction({ model, reads, now, locale, states }: NextFacts) {
   }
 
   const requests = reads.requests?.status === 'available' ? reads.requests : undefined;
-  // The branch on the remote has work that is not here, and so not in the comparison.
-  if (requests?.create === 'pull-first') {
+  // The branch on the remote has work that is not here, and so not in the comparison. A host that
+  // cannot be asked says no `create`.
+  if (requests?.create === 'pull-first' || model.origin.total > 0) {
     return pullFirst(model, states, reads);
   }
 
@@ -301,20 +324,27 @@ function pullFirst(
   };
 }
 
-/** Commits with code that a push would send. */
-const codeToPush = ({ remote }: RepositoryReads): number =>
-  remote?.remote ? (remote.branch?.outgoing.code ?? 0) : 0;
+/** Commits besides newer records that the branch on the remote does not have. */
+const codeToPush = (model: RepositoryModel, { remote }: RepositoryReads): number =>
+  remote?.remote
+    ? Math.max(0, leftOutCount(model, { state: 'open' }) - (remote.branch?.outgoing.records ?? 0))
+    : 0;
 
 function openAction(facts: NextFacts): NextAction | undefined {
   const { model, reads, states, now, locale } = facts;
-  const pull = openPullOf(model);
+  const pull = integratingPullOf(model, reads);
   if (!pull || reads.requests?.status !== 'available') {
     return undefined;
   }
 
+  // What it says would lead to a merge of what somebody else may have changed since.
+  if (!reads.arePullsRead || !model.isRemoteKnown) {
+    return UNREAD;
+  }
+
   const { provider, integration, can } = reads.requests;
   const { number, url, base, merge, headline, ci } = pull;
-  const code = codeToPush(reads);
+  const code = codeToPush(model, reads);
   // Newer records alone are not worth another run of CI.
   if (code > 0) {
     return model.origin.total > 0
@@ -344,7 +374,7 @@ function openAction(facts: NextFacts): NextAction | undefined {
     action,
   });
   // Nothing it says of checks and conflicts is about the branch as it is.
-  if (!isPushRead(model)) {
+  if (!isPushRead(model, pull)) {
     return request(OPEN_BRANCH, line(message('git.next.otherCommit', { provider: provider.name })));
   }
 
@@ -353,7 +383,7 @@ function openAction(facts: NextFacts): NextAction | undefined {
   for (const kind of ['conflict', 'behind'] as const) {
     if (isAgainst(kind)) {
       return request(
-        base === model.target ? offered(states, 'update') : { do: 'open-request', number, url },
+        offered(states, 'update'),
         line(message(`git.changeRequests.headline.${kind}`, { base })),
       );
     }
@@ -370,16 +400,12 @@ function openAction(facts: NextFacts): NextAction | undefined {
     : request({ do: 'open-request', number, url });
 }
 
-/** Work that is not in the integration branch, and no pull request is open for it. */
+/** Work that is not in the integration branch, and no pull request into it is open. */
 function missingAction({ model, reads, states }: NextFacts): NextAction {
   const target = model.target ?? '';
   const comparison = model.comparison;
-  if (!reads.arePullsRead || !model.isRemoteKnown || !reads.status || !reads.git) {
-    return {
-      kind: 'unread',
-      line: { text: message('git.next.unread') },
-      action: { do: 'read-again' },
-    };
+  if (!reads.arePullsRead || !model.isRemoteKnown || !reads.status) {
+    return UNREAD;
   }
 
   const requests = reads.requests?.status === 'available' ? reads.requests : undefined;
@@ -392,6 +418,15 @@ function missingAction({ model, reads, states }: NextFacts): NextAction {
 
   if (requests?.create === 'pull-first' || model.origin.total > 0) {
     return pullFirst(model, states, reads);
+  }
+
+  // Nothing failed: this person may not see what the branch changed.
+  if (!comparison && !model.canView) {
+    return {
+      kind: 'unknown',
+      line: { text: message('git.page.noRight.view'), to: 'branch' },
+      action: OPEN_BRANCH,
+    };
   }
 
   const isUnknown = !comparison || comparison.integration.state === 'unknown';
@@ -410,7 +445,7 @@ function missingAction({ model, reads, states }: NextFacts): NextAction {
   };
   if (!requests) {
     const isPublished =
-      codeToPush(reads) === 0 &&
+      codeToPush(model, reads) === 0 &&
       reads.remote?.remote !== null &&
       reads.remote?.branch?.state !== 'unpublished';
 
@@ -433,8 +468,8 @@ function missingAction({ model, reads, states }: NextFacts): NextAction {
     };
   }
 
-  // Older than what the branch has besides, so it is said only when it is all there is.
-  if (said?.takenBack && !said.changes) {
+  // Only when nothing else is left to do, as for the Engine.
+  if (said?.takenBack && requests.create === 'nothing-new') {
     return {
       kind: 'taken-back',
       line: { text: said.takenBack.label, to: 'branch' },

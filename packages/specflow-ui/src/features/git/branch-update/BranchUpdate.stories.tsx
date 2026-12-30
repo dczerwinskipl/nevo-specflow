@@ -42,7 +42,7 @@ export const UpToDate: Story = {
   args: { scenario: 'up-to-date' },
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
-    await expect(block.getByText(/up to date with main/)).toBeVisible();
+    await expect(await block.findByText(/up to date with main/)).toBeVisible();
     await expect(block.queryByRole('button', { name: 'Update branch' })).toBeNull();
   },
 };

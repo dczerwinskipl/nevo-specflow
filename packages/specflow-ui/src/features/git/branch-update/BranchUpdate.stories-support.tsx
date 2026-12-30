@@ -40,7 +40,7 @@ import type {
 } from './api';
 import { CommitHistoryPanel } from './CommitHistoryPanel';
 import type { ResolverSessionOption } from './ResolveWithAgentDialog';
-import { branchUpdateKeys, type BranchRemoteApi } from '../read-model';
+import { branchUpdateKeys, type BranchRemoteApi, type CheckoutGitApi } from '../read-model';
 import {
   DetailBody,
   DetailHeader,
@@ -1206,6 +1206,34 @@ const readAgain = (status: BranchUpdateStatusView): BranchUpdateStatusView =>
     ? { ...status, preview: { ...status.preview, fingerprint: fingerprint('7') } }
     : status;
 
+/** The checkout that goes with the branch: its merge while it is open, and the files that wait. */
+const checkoutOf = (branches: BranchUpdateApi): CheckoutGitApi => ({
+  state: async (specId) => {
+    const status = await branches.status(specId);
+    const { branch = BRANCH } = status.kind === 'preview' ? status.preview : status.operation;
+    const waiting =
+      status.kind === 'preview'
+        ? status.preview.blockers.flatMap(({ kind, paths }) =>
+            kind === 'uncommitted-changes' ? (paths ?? []) : [],
+          )
+        : [];
+
+    return {
+      git: 'on',
+      canCommit: true,
+      branch,
+      revision: 'r1',
+      files: waiting.map((path) => ({ path, status: 'M', kind: 'outside' })),
+      attempts: [],
+      waits: {},
+      ...(status.kind === 'operation'
+        ? { operation: { kind: 'merge', startedBy: 'specflow' } }
+        : {}),
+    };
+  },
+  commit: () => Promise.reject(new Error('Nothing is committed in this story')),
+});
+
 /** One scenario of the branch update on the Repository screen, in English or Polish. */
 export function BranchUpdateFixture({
   scenario,
@@ -1253,13 +1281,18 @@ export function BranchUpdateFixture({
           : undefined,
     );
 
+    const services = {
+      ...base,
+      checkoutGitApi: checkoutOf(base.branchUpdateApi),
+    };
+
     // The commit history's View changes is the project Runtime's (the demo has no checkout).
     return historyOpen
       ? {
-          ...base,
+          ...services,
           runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' as const }) },
         }
-      : base;
+      : services;
   }, [scenario, historyOpen, control]);
 
   return (
@@ -1293,21 +1326,23 @@ export function RepositoryPageFixture({
   readonly locale?: 'en' | 'pl';
 }) {
   const [queryClient] = useState(() => createSpecFlowQueryClient());
-  const services = useMemo(
-    () => ({
-      ...branchUpdateServices(
-        fakeBranchUpdateApi(withRemote(branchUpdateScenarios[scenario](), remote)),
-        undefined,
-        undefined,
-        fakeBranchRemoteApi(
-          remote && remoteScenarios[remote](),
-          pushFails ? { pushFails: remoteRefusal(pushFails) } : {},
-        ),
+  const services = useMemo(() => {
+    const base = branchUpdateServices(
+      fakeBranchUpdateApi(withRemote(branchUpdateScenarios[scenario](), remote)),
+      undefined,
+      undefined,
+      fakeBranchRemoteApi(
+        remote && remoteScenarios[remote](),
+        pushFails ? { pushFails: remoteRefusal(pushFails) } : {},
       ),
+    );
+
+    return {
+      ...base,
       runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' as const }) },
-    }),
-    [scenario, remote, pushFails],
-  );
+      checkoutGitApi: checkoutOf(base.branchUpdateApi),
+    };
+  }, [scenario, remote, pushFails]);
 
   return (
     <QueryClientProvider client={queryClient}>

@@ -90,7 +90,7 @@ async function failedPublication(
       () => false,
     );
     if (isBack) {
-      return ignoredFileRefusal(error.paths, target.branch);
+      return ignoredFileRefusal(error, target.branch);
     }
   }
 

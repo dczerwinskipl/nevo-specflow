@@ -44,12 +44,13 @@ export type FastForward =
     }
   /**
    * The remote's branch has files whose place other files of the checkout take: ones Git ignores, or
-   * was told not to compare. `paths` names them, at most 50.
+   * was told not to compare. `paths` names at most 50 of `count`.
    */
   | {
       readonly moved: false;
       readonly reason: 'ignored-file-in-the-way';
       readonly paths: readonly string[];
+      readonly count: number;
     };
 
 export interface BranchPullRequest {
@@ -211,7 +212,9 @@ async function fastForward(
       });
     } catch (error) {
       if (error instanceof FilesInTheWayError) {
-        return { moved: false, reason: 'ignored-file-in-the-way', paths: error.paths };
+        const { paths, count } = error;
+
+        return { moved: false, reason: 'ignored-file-in-the-way', paths, count };
       }
 
       throw error;

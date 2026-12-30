@@ -743,7 +743,12 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
     git(colleague, 'push', 'origin', 'main');
     const pull = async () => (await pullIntegrationBranch(engine, { branch: 'main' })).result;
 
-    const refused = { moved: false, reason: 'ignored-file-in-the-way', paths: ['local.env'] };
+    const refused = {
+      moved: false,
+      reason: 'ignored-file-in-the-way',
+      paths: ['local.env'],
+      count: 1,
+    };
     expect(await pull()).toEqual(refused);
     expect(await readFile(join(work, 'local.env'), 'utf8')).toBe('mine\n');
     expect(git(work, 'rev-parse', 'HEAD')).toBe(from);

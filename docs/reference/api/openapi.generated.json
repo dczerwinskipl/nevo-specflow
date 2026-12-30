@@ -46921,7 +46921,8 @@
                           "required": [
                             "moved",
                             "reason",
-                            "paths"
+                            "paths",
+                            "count"
                           ],
                           "properties": {
                             "moved": {
@@ -46942,6 +46943,10 @@
                                 "type": "string"
                               },
                               "maxItems": 50
+                            },
+                            "count": {
+                              "type": "integer",
+                              "minimum": 1
                             }
                           },
                           "additionalProperties": false
@@ -84121,7 +84126,8 @@
                           "required": [
                             "moved",
                             "reason",
-                            "paths"
+                            "paths",
+                            "count"
                           ],
                           "properties": {
                             "moved": {
@@ -84142,6 +84148,10 @@
                                 "type": "string"
                               },
                               "maxItems": 50
+                            },
+                            "count": {
+                              "type": "integer",
+                              "minimum": 1
                             }
                           },
                           "additionalProperties": false

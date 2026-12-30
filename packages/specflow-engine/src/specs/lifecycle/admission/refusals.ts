@@ -38,7 +38,7 @@ export function mergeConflictRefusal(
 }
 
 export function ignoredFileRefusal(
-  paths: readonly string[],
+  { paths, count }: { readonly paths: readonly string[]; readonly count: number },
   targetBranch: string,
 ): CloseOperationError {
   return refusal(
@@ -46,6 +46,7 @@ export function ignoredFileRefusal(
     {
       kind: 'ignored-file-in-the-way',
       ...named(paths),
+      count,
     },
   );
 }

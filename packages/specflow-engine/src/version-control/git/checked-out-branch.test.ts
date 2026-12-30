@@ -7,7 +7,12 @@ import { dirname, join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { finishBranchMove, isDetachedAt, moveCheckedOutBranch } from './checked-out-branch';
+import {
+  FilesInTheWayError,
+  finishBranchMove,
+  isDetachedAt,
+  moveCheckedOutBranch,
+} from './checked-out-branch';
 import { publishGitFastForward } from './integration';
 
 let root = '';
@@ -182,4 +187,10 @@ describe('a move that stopped with HEAD detached', () => {
     expect(await isDetachedAt(root, own)).toBe(true);
     expect(git('rev-parse', 'main')).toBe(move.from);
   });
+});
+
+it('names 50 files in the way and counts all of them', () => {
+  const error = new FilesInTheWayError(Array.from({ length: 60 }, (_, at) => `${at}.txt`));
+
+  expect([error.paths.length, error.count]).toEqual([50, 60]);
 });

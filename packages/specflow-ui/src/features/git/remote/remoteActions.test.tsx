@@ -223,8 +223,8 @@ describe('Push', () => {
 
 describe('Pull', () => {
   const stays = (reason: 'dirty' | 'busy') => ({ pull: { moved: false as const, reason } });
-  const overwrites = (...paths: string[]) => ({
-    pull: { moved: false as const, reason: 'ignored-file-in-the-way' as const, paths },
+  const overwrites = (paths: string[], count = paths.length) => ({
+    pull: { moved: false as const, reason: 'ignored-file-in-the-way' as const, paths, count },
   });
 
   it.each<[string, Parameters<typeof fakeBranchRemoteApi>[1], string]>([
@@ -233,13 +233,13 @@ describe('Pull', () => {
     ['a branch in use', stays('busy'), 'The branch is in use. Pull when the work has finished.'],
     [
       'one file in the way',
-      overwrites('local.env'),
+      overwrites(['local.env']),
       'Pull would overwrite local.env. Move or rename it.',
     ],
     [
       'several files in the way',
-      overwrites('local.env', 'cache/a.bin'),
-      'Pull would overwrite 2 files. Move or rename them.',
+      overwrites(['local.env', 'cache/a.bin'], 60),
+      'Pull would overwrite 60 files. Move or rename them.',
     ],
     [
       'a branch that moved here',
@@ -268,7 +268,7 @@ describe('Pull', () => {
   });
 
   it('names several files it would overwrite behind Details', async () => {
-    renderScreen(remoteOf('to-pull'), overwrites('local.env', 'cache/a.bin'));
+    renderScreen(remoteOf('to-pull'), overwrites(['local.env', 'cache/a.bin']));
     await press('Pull');
     await screen.findByText(/^Pull would overwrite/);
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));

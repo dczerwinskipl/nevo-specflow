@@ -3,6 +3,7 @@ import { GitCapabilityError } from '../../git/errors';
 import { executeGitMutation } from '../../git/mutation';
 import { withProjectControlLock } from '../../project/control-lock';
 import {
+  checkoutMatches,
   FilesInTheWayError,
   finishBranchMove,
   isDetachedAt,
@@ -14,6 +15,7 @@ import { remoteBranchRef } from '../../version-control/git/refs';
 import type { RemoteFailure } from '../../version-control/remote/port';
 import {
   aheadBehind,
+  attachedBranch,
   containsCommit,
   gitOperationState,
   hasHead,
@@ -54,7 +56,7 @@ export interface LevelRequest {
   readonly interrupted?: LevelMove;
 }
 
-/** Why the branch stays as it is. Nothing was changed, and asking again is always safe. */
+/** Why the branch is not level. Nothing was lost, and asking again is always safe. */
 export type LevelObstacle =
   /** The last fetch failed. */
   | { readonly reason: 'not-fetched'; readonly failure: RemoteFailure }
@@ -72,7 +74,11 @@ export type LevelObstacle =
   /** `count` commits of the branch are not proved to be on the remote's. */
   | { readonly reason: 'own-commits'; readonly count: number }
   /** See `FastForward`. */
-  | { readonly reason: 'ignored-file-in-the-way'; readonly paths: readonly string[] }
+  | {
+      readonly reason: 'ignored-file-in-the-way';
+      readonly paths: readonly string[];
+      readonly count: number;
+    }
   /** The branch or the main folder changed during this call. */
   | { readonly reason: 'changed-meanwhile' };
 
@@ -192,17 +198,9 @@ async function levelTo(
     return { level: true, commit: to };
   }
 
-  if (await isHeld(engine, checkout.resources, self)) {
-    return stop({ reason: 'busy' });
-  }
-
-  const operation = await gitOperationState(home);
-  if (operation.mergeHead !== undefined || operation.otherOperation !== undefined) {
-    return stop({ reason: 'unfinished-operation' });
-  }
-
-  if (operation.indexLocked) {
-    return stop({ reason: 'busy' });
+  const use = await useOf(engine, checkout.resources, self);
+  if (use !== undefined) {
+    return stop(use);
   }
 
   const changed = await statusEntries(home);
@@ -220,7 +218,7 @@ async function levelTo(
 
   const disabledHooksDirectory = await disabledIntegrationHooksDirectory(engine);
 
-  return moving(to, async () => {
+  const moved = await moving(to, async () => {
     await awaitGitRefLocks(home, branch);
     if (!isForward) {
       await keepCommit(home, from);
@@ -241,6 +239,40 @@ async function levelTo(
 
     return true;
   });
+
+  return moved.level && !(await isCheckedOutAt(home, branch, to))
+    ? stop({ reason: 'changed-meanwhile' })
+    : moved;
+}
+
+/**
+ * Whether the checkout is on `branch` with the files of `commit`. Untracked files do not count: a
+ * changed `.gitignore` can show ones that were there before.
+ */
+async function isCheckedOutAt(root: string, branch: string, commit: string): Promise<boolean> {
+  return (
+    (await attachedBranch(root)) === branch &&
+    (await resolveCommit(root, 'HEAD')) === commit &&
+    (await checkoutMatches(root, commit))
+  );
+}
+
+/** Who or what works in the main folder; `undefined`: nobody and nothing. */
+async function useOf(
+  engine: SpecFlowEngine,
+  resources: readonly string[],
+  self: ClaimSelf,
+): Promise<LevelObstacle | undefined> {
+  if (await isHeld(engine, resources, self)) {
+    return { reason: 'busy' };
+  }
+
+  const operation = await gitOperationState(engine.context.project.homeRoot);
+  if (operation.mergeHead !== undefined || operation.otherOperation !== undefined) {
+    return { reason: 'unfinished-operation' };
+  }
+
+  return operation.indexLocked ? { reason: 'busy' } : undefined;
 }
 
 /** The end of a move that stopped with HEAD detached; `undefined`: the main folder is on its branch. */
@@ -250,8 +282,15 @@ async function finishInterrupted(
   { from, to }: LevelMove,
 ): Promise<LevelResult | undefined> {
   const root = engine.context.project.homeRoot;
-  if (await isHeld(engine, await resourcesOf(engine, branch, root), self)) {
-    return stop({ reason: 'busy' });
+  // Moved here, the branch would take the commit away under the files of another worktree.
+  const checkout = await checkoutOf(engine, branch);
+  if (checkout !== undefined) {
+    return samePath(checkout.root, root) ? undefined : stop({ reason: 'main-folder-elsewhere' });
+  }
+
+  const use = await useOf(engine, await resourcesOf(engine, branch, root), self);
+  if (use !== undefined) {
+    return stop(use);
   }
 
   const result = await moving(to, () => finishBranchMove({ root, branch, from, to }));
@@ -266,7 +305,9 @@ async function moving(to: string, move: () => Promise<boolean>): Promise<LevelRe
     return (await move()) ? { level: true, commit: to } : stop({ reason: 'changed-meanwhile' });
   } catch (error) {
     if (error instanceof FilesInTheWayError) {
-      return stop({ reason: 'ignored-file-in-the-way', paths: error.paths });
+      const { paths, count } = error;
+
+      return stop({ reason: 'ignored-file-in-the-way', paths, count });
     }
 
     const reason = error instanceof GitCapabilityError ? error.reason : undefined;

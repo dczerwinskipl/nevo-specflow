@@ -28,12 +28,14 @@ const FILES_NAMED = 50;
  * was told not to compare (`--assume-unchanged`, `--skip-worktree`). Nothing changed.
  */
 export class FilesInTheWayError extends GitCapabilityError {
-  /** Relative to the checkout; a folder stands for the files in it. */
+  /** Relative to the checkout, at most 50 of `count`; a folder stands for the files in it. */
   readonly paths: readonly string[];
+  readonly count: number;
 
   constructor(paths: readonly string[]) {
     super('GIT_OPERATION_FAILED', 'Git would have to overwrite files of the checkout.');
     this.paths = paths.slice(0, FILES_NAMED);
+    this.count = paths.length;
   }
 }
 

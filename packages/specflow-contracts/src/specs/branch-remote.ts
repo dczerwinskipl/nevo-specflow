@@ -221,7 +221,9 @@ export const FastForwardSchema = Type.Union([
        * or was told not to compare. A pull never overwrites them.
        */
       reason: Type.Literal('ignored-file-in-the-way'),
+      /** At most 50 of `count`. */
       paths: Type.Array(Type.String(), { maxItems: 50 }),
+      count: Type.Integer({ minimum: 1 }),
     },
     closed,
   ),

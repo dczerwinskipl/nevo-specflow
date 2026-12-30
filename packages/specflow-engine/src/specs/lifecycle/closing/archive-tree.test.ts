@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { sha256Hex } from '../../../hash';
 import {
@@ -182,6 +182,15 @@ describe('the archive commit', () => {
     });
   });
 
+  it('refuses a document that is not committed', async () => {
+    await write(work, `${active}/notes.md`, 'edited\n');
+
+    await expect(record()).rejects.toMatchObject({
+      code: 'CLOSE_PREFLIGHT',
+      paths: [`${active}/notes.md`],
+    });
+  });
+
   it('keeps the executable bit', async () => {
     await write(work, `${active}/run.sh`, 'true\n');
     git(work, 'add', '-A');
@@ -251,6 +260,49 @@ describe('a head that holds only the archive', () => {
     expect(await only(commitAll(main, 'edited archive'))).toBe(false);
     expect(await only(idOf('main'))).toBe(false);
   });
+
+  it('is not one whose merge would remove work of main', async () => {
+    git(main, 'switch', '-q', '-c', 'other');
+    await write(main, 'other.txt', 'other\n');
+    // Git names the newest merge base first, and that is the one the archive stands on.
+    vi.stubEnv('GIT_COMMITTER_DATE', '2026-01-01T00:00:00Z');
+    commitAll(main, 'other');
+    vi.unstubAllEnvs();
+    git(main, 'switch', '-q', 'main');
+    squash('feature');
+    const archive = await record();
+    const ours = await commit(archive);
+    git(main, 'merge', '-q', '--no-edit', 'other');
+    git(main, 'switch', '-q', '--detach', ours);
+    git(main, 'merge', '-q', '-s', 'ours', '--no-edit', 'other');
+
+    const head = idOf('HEAD');
+    const merged = git(main, 'merge-tree', '--write-tree', 'main', head);
+    expect(files(merged)).not.toContain('other.txt');
+    expect(await holdsOnlyArchive(main, archive, { main: idOf('main'), head })).toBe(false);
+  });
+
+  it('is not one whose merge would change the archive, after main got a newer version', async () => {
+    const lines = (last: string) => `one\ntwo\nthree\nfour\nfive\n${last}\n`;
+    await write(work, `${active}/notes.md`, lines('six'));
+    commitAll(work, 'v1');
+    squash('feature');
+    await write(work, `${active}/notes.md`, lines('changed'));
+    const second = commitAll(work, 'v2');
+    await write(work, `${active}/notes.md`, lines('six'));
+    commitAll(work, 'v3');
+    const archive = await record();
+    const head = await commit(archive);
+    git(main, 'checkout', '-q', second, '--', active);
+    const moved = commitAll(main, 'feature (#2)');
+
+    expect(await readArchiveOnMain(main, archive, { main: moved, head: idOf('feature') })).toBe(
+      'to-archive',
+    );
+    expect(await holdsOnlyArchive(main, archive, { main: moved, head })).toBe(false);
+    const again = await commit(archive, moved, head);
+    expect(await holdsOnlyArchive(main, archive, { main: moved, head: again })).toBe(true);
+  });
 });
 
 describe('the Specification in main', () => {
@@ -306,6 +358,15 @@ describe('the archive in the history of main', () => {
     merge: (head) => git(main, 'merge', '-q', '--no-ff', '--no-edit', head),
     squash: (head) => squash(head),
     rebase: (head) => git(main, 'cherry-pick', head),
+    'squash that a pull merged into own work': (head) => {
+      git(main, 'switch', '-q', '-c', 'own');
+      git(main, 'commit', '-q', '--allow-empty', '-m', 'own');
+      git(main, 'switch', '-q', 'main');
+      squash(head);
+      git(main, 'switch', '-q', 'own');
+      git(main, 'merge', '-q', '--no-edit', 'main');
+      git(main, 'switch', '-q', '-C', 'main');
+    },
   };
 
   it.each(Object.keys(merges))(
@@ -321,7 +382,7 @@ describe('the archive in the history of main', () => {
 
       merges[kind]!(sha);
       const found = await find();
-      expect(found).toBe(kind === 'merge' ? sha : idOf('main'));
+      expect(found).toBe(idOf('main'));
       expect(await readArchiveOnMain(main, archive, { main: found!, head: idOf('feature') })).toBe(
         'archived',
       );
@@ -332,6 +393,29 @@ describe('the archive in the history of main', () => {
       expect(await find()).toBe(found);
     },
   );
+
+  it.each([
+    [
+      'the active folder was kept',
+      () => {
+        git(main, 'checkout', '-q', 'HEAD', '--', active);
+      },
+    ],
+    [
+      'everything of it was dropped',
+      () => {
+        git(main, 'read-tree', '-u', '--reset', 'HEAD');
+      },
+    ],
+  ])('is not there when a merge by hand brought its commit and %s', async (_name, change) => {
+    const since = squash('feature');
+    const archive = await record();
+    git(main, 'merge', '-q', '--no-ff', '--no-commit', await commit(archive));
+    change();
+    git(main, 'commit', '-q', '--allow-empty', '-m', 'by hand');
+
+    expect(await findArchiveOnMain(main, archive, { main: idOf('main'), since })).toBeUndefined();
+  });
 
   it('is not the one of an earlier closing', async () => {
     squash('feature');

@@ -3,14 +3,17 @@
  * What the commit holds is decided by its base alone ({@link archivedOn}), so the same function makes
  * it, makes it again after the branch moved, and proves that somebody else's commit holds nothing more.
  */
+import { GitCapabilityError } from '../../../git/errors';
 import { executeGit, PATH_LIST_MAX_OUTPUT_BYTES, type GitReadOptions } from '../../../git/process';
 import { storeExactly } from '../../../version-control/commits/exact-commit';
 import { commitIdentity } from '../../../version-control/commits/git-adapter';
+import { simulateMerge } from '../../../version-control/git/simulated-merge';
 import { indexInfo, withTemporaryIndex } from '../../../version-control/git/temporary-index';
 import { gitRead, mergeBase, readFixed, treeOf } from '../../branch-update/git';
+import { isExecutionStatePathOf } from '../../execution-paths';
 import { assertVersionedArchiveSource } from '../admission/archive-source';
 import { archiveMessage, NO_LINE_ENDING_WARNINGS, planArchiveMove } from '../archive-effects';
-import type { CloseArchiveInventory } from '../model';
+import { CloseOperationError, type CloseArchiveInventory } from '../model';
 import { listUncleanPaths } from '../preflight';
 
 /** Storing a large Specification, or reading a large base into an index, takes longer than a read. */
@@ -42,7 +45,8 @@ const makeObjects = (
 /**
  * Stores the Specification of the checkout at `root` as its archive folder will be: the files as a
  * commit there would store them, uncommitted execution state included, and the archived manifest.
- * Refuses what a Close cannot archive. Only objects are written.
+ * Refuses what a Close cannot archive, a document with uncommitted changes included. Only objects are
+ * written.
  */
 export async function recordArchive(
   root: string,
@@ -51,8 +55,23 @@ export async function recordArchive(
   const { slug, head } = plan;
   const { move, archivedManifest } = await planArchiveMove(root, plan);
   const paths = move.files.map((file) => file.relativePath);
+  const unclean = await listUncleanPaths(root);
+  const edited = unclean
+    .map(({ path }) => path)
+    .filter(
+      (path) =>
+        path.startsWith(move.sourcePath + '/') && !isExecutionStatePathOf(move.sourcePath, path),
+    );
+  if (edited.length > 0) {
+    throw new CloseOperationError(
+      'CLOSE_PREFLIGHT',
+      'There are uncommitted changes. Commit or discard them.',
+      { explained: true, paths: edited },
+    );
+  }
+
   // An ignored file would be published with the others.
-  await assertVersionedArchiveSource(root, move.sourcePath, paths, await listUncleanPaths(root));
+  await assertVersionedArchiveSource(root, move.sourcePath, paths, unclean);
 
   const stored = await storeExactly(
     {
@@ -162,8 +181,10 @@ export async function commitArchive(
 }
 
 /**
- * Whether merging `head` into `main` brings the archive and nothing else, whoever made `head`: an
- * "Update branch" of the host passes, a commit with another change does not.
+ * Whether `head` holds the archive and nothing else, and merging it into `main` gives exactly that,
+ * whoever made `head`: an "Update branch" of the host passes, a commit with another change does not.
+ * A head that was right stops being so when `main` gets another version of the Specification: Git would
+ * carry the difference into the archive, and the archive needs a commit on the new `main`.
  */
 export async function holdsOnlyArchive(
   root: string,
@@ -172,9 +193,24 @@ export async function holdsOnlyArchive(
 ): Promise<boolean> {
   const base = await mergeBase(root, main, head);
 
-  return (
-    base !== undefined && (await treeOf(root, head)) === (await archivedOn(root, archive, base))
+  if (
+    base === undefined ||
+    (await treeOf(root, head)) !== (await archivedOn(root, archive, base))
+  ) {
+    return false;
+  }
+
+  // The head can also drop work it merged and `main` has: that shows only in the merge.
+  const merge = await simulateMerge(
+    root,
+    { ours: main, theirs: head },
+    { timeoutMs: OBJECTS_TIMEOUT_MS },
   );
+  if ('failed' in merge) {
+    throw new GitCapabilityError('GIT_OPERATION_FAILED', 'Git could not try the merge.');
+  }
+
+  return merge.isClean && merge.tree === (await archivedOn(root, archive, main));
 }
 
 /**
@@ -205,31 +241,33 @@ export async function readArchiveOnMain(
     return there!.archive === undefined ? 'to-archive' : 'archived';
   }
 
-  const versions = await foldersAt(
-    root,
-    slug,
-    await commitsChanging(root, [head], [activeFolder(slug)]),
-  );
+  const commits = await commitsChanging(root, {
+    range: [head],
+    folders: [activeFolder(slug)],
+    history: '--full-history',
+  });
+  const versions = await foldersAt(root, slug, commits);
 
   return versions.some(({ active }) => active === there!.active) ? 'to-archive' : 'active-changed';
 }
 
 /**
- * The commit in the history of `main` that brought the archive, or `undefined`. It is proved by what
- * the commit holds, so it does not matter whether the host merged, squashed or rebased, or whether the
- * archive was edited later. `since`: the integration branch when the closing started; an older commit
- * is one of an earlier closing.
+ * The commit with which `main` got the archive, or `undefined`. It is proved by what `main` held then,
+ * so it does not matter whether the host merged, squashed or rebased, or whether the archive was edited
+ * later. Only the line of `main` itself counts (first parents): the archive commit is also in the history
+ * of a merge that dropped what it brought. `since`: the integration branch when the closing started; an
+ * older commit is one of an earlier closing.
  */
 export async function findArchiveOnMain(
   root: string,
   { slug, archiveTree }: SpecificationArchive,
   { main, since }: { readonly main: string; readonly since: string },
 ): Promise<string | undefined> {
-  const commits = await commitsChanging(
-    root,
-    [main, `^${since}`],
-    [activeFolder(slug), archiveFolder(slug)],
-  );
+  const commits = await commitsChanging(root, {
+    range: [main, `^${since}`],
+    folders: [activeFolder(slug), archiveFolder(slug)],
+    history: '--first-parent',
+  });
 
   return (await foldersAt(root, slug, commits)).findLast(
     ({ active, archive }) => active === undefined && archive === archiveTree,
@@ -237,17 +275,25 @@ export async function findArchiveOnMain(
 }
 
 /**
- * The commits of a range that gave one of `folders` a content none of their parents has, newest first:
- * among them is one for each content the folders ever had there.
+ * The commits of a range that gave one of `folders` a content none of the followed parents has, newest
+ * first: among them is one for each content the folders ever had there.
  */
 async function commitsChanging(
   root: string,
-  range: readonly string[],
-  folders: readonly string[],
+  {
+    range,
+    folders,
+    history,
+  }: {
+    readonly range: readonly string[];
+    readonly folders: readonly string[];
+    /** Every parent of a merge, or only the first. */
+    readonly history: '--full-history' | '--first-parent';
+  },
 ): Promise<readonly string[]> {
   const listed = await readFixed(
     root,
-    ['rev-list', '--topo-order', '--full-history', ...range, '--', ...folders],
+    ['rev-list', '--topo-order', history, ...range, '--', ...folders],
     range.map((revision) => revision.replace('^', '')),
     range.map((revision) => revision.replace('^', '')),
   );

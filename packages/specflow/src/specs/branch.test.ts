@@ -150,12 +150,12 @@ describe('specs branch', () => {
 
     vi.mocked(pullIntegrationBranch).mockResolvedValue({
       branch: 'main',
-      result: { moved: false, reason: 'ignored-file-in-the-way', paths: ['local.env'] },
+      result: { moved: false, reason: 'ignored-file-in-the-way', paths: ['local.env'], count: 3 },
       state: { remote: { name: 'origin' } },
     });
     await branch.parseAsync(['pull', '--integration'], { from: 'user' });
     expect(stdout.at(-1)).toBe(
-      'main: a pull would overwrite these files. Move or rename them.\n  local.env',
+      'main: a pull would overwrite these files. Move or rename them.\n  local.env\n  and 2 more',
     );
   });
 

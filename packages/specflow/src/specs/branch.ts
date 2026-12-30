@@ -248,6 +248,9 @@ function notMoved(
       return [
         'a pull would overwrite these files. Move or rename them.',
         ...result.paths.map((path) => `  ${path}`),
+        ...(result.count > result.paths.length
+          ? [`  and ${result.count - result.paths.length} more`]
+          : []),
       ].join('\n');
   }
 }

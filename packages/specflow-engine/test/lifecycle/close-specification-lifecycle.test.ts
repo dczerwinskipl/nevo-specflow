@@ -932,6 +932,30 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
     120000,
   );
 
+  it('settles an archived Specification whose merge would overwrite an ignored file', async () => {
+    const { root, engine, spec } = await fixture(true);
+    await writeFile(join(root, '.git/info/exclude'), 'local.env\n');
+    await writeFile(join(root, 'local.env'), 'mine\n');
+    await writeFile(join(spec.workspaceRoot, 'local.env'), 'theirs\n');
+    git(spec.workspaceRoot, 'add', '--force', 'local.env');
+    commitStaged(spec.workspaceRoot, 'track the file');
+    const before = git(root, 'rev-parse', 'HEAD');
+
+    const request = { operationId: randomUUID(), specId: spec.specId };
+    expect(
+      await closeSpecification(engine, { ...request, integrateToTargetBranch: true }),
+    ).toMatchObject({
+      status: 'requires-resolution',
+      refusal: {
+        code: 'CLOSE_PREFLIGHT',
+        repository: [{ kind: 'ignored-file-in-the-way', paths: ['local.env'], count: 1 }],
+      },
+      journal: { outcome: 'archived-linked-awaiting-integration' },
+    });
+    expect(await readFile(join(root, 'local.env'), 'utf8')).toBe('mine\n');
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(before);
+  }, 120000);
+
   it('resumes a proved archived source commit without issuing a duplicate commit', async () => {
     const { root, engine, spec } = await fixture(false);
     const operationId = randomUUID();

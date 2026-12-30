@@ -241,7 +241,7 @@ describe.concurrent('what stops local main', { timeout: 60_000 }, () => {
     ],
     [
       'an ignored file is in the way',
-      { reason: 'ignored-file-in-the-way', paths: ['local.env'] },
+      { reason: 'ignored-file-in-the-way', paths: ['local.env'], count: 1 },
       async ({ work, publish }) => {
         await writeFile(join(work, 'local.env'), 'mine\n');
         await publish('local.env', 'theirs\n');
@@ -432,5 +432,29 @@ describe.concurrent('local main with commits of its own', { timeout: 60_000 }, (
     });
     expect(state()).toEqual(['main', to, '']);
     expect(moves).toEqual([{ from: interrupted.to, to }]);
+  });
+
+  it.each([
+    [
+      'main is checked out in another worktree meanwhile',
+      'main-folder-elsewhere',
+      (work: string) => git(work, 'worktree', 'add', '-q', '../main-worktree', 'main'),
+    ],
+    [
+      'a merge is not finished there',
+      'unfinished-operation',
+      (work: string) => git(work, 'merge', '-q', '--no-ff', '--no-commit', 'side'),
+    ],
+  ])('does not finish a move when %s', async (_name, reason, meanwhile) => {
+    const { work, publish, level } = await open();
+    const from = git(work, 'rev-parse', 'main');
+    git(work, 'branch', 'side', git(work, 'commit-tree', 'main^{tree}', '-p', from, '-m', 'side'));
+    const to = await publish('archive.txt');
+    git(work, 'fetch', '-q', 'origin');
+    git(work, 'checkout', '-q', '--detach', to);
+    meanwhile(work);
+
+    expect(await level(to, { interrupted: { from, to } })).toEqual({ level: false, reason });
+    expect(git(work, 'rev-parse', 'main')).toBe(from);
   });
 });

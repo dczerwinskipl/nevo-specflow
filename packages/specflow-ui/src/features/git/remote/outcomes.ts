@@ -135,8 +135,8 @@ export function pullErrorNotice(error: unknown): RemoteNotice {
  */
 export function pullNotice(result: FastForward, localBranch?: string): RemoteNotice | undefined {
   if (!result.moved && result.reason === 'ignored-file-in-the-way') {
-    const { paths } = result;
-    const files = { count: paths.length, path: paths[0] ?? '' };
+    const { paths, count } = result;
+    const files = { count, path: paths[0] ?? '' };
 
     return {
       tone: 'attention',
@@ -144,7 +144,7 @@ export function pullNotice(result: FastForward, localBranch?: string): RemoteNot
         localBranch === undefined
           ? message('git.remote.pullOverwrites', files)
           : message('git.remote.pullLocalOverwrites', { ...files, branch: localBranch }),
-      ...(paths.length > 1 ? { detail: paths.join('\n') } : {}),
+      ...(count > 1 ? { detail: paths.join('\n') } : {}),
     };
   }
 

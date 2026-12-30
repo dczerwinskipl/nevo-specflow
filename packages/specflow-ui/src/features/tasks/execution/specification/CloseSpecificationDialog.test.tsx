@@ -313,9 +313,10 @@ describe('the integration branch on the remote', () => {
       { kind: 'ignored-file-in-the-way', paths: ['local.env'], count: 1 },
     ];
     const dialog = renderDialog({
-      closePreview: vi.fn(() => Promise.reject(refused)),
-      branchRemoteApi: fakeBranchRemoteApi(localMain()),
+      closePreview: vi.fn(() => Promise.resolve(planned())),
+      close: vi.fn(() => Promise.reject(refused)),
     });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
 
     expect(await within(dialog).findByText(/^The merge would overwrite files in/)).toBeTruthy();
     expect(within(dialog).getByText('Move or rename them.')).toBeTruthy();

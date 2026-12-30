@@ -220,7 +220,7 @@ The Engine and the Runtime decide what can start and check it again when it does
 An operation of the page ends with its answer: its dialog closes, or says why nothing happened, and nobody
 waits for what the page reads after it. The line at the end of the status then says what was done: "Pushed 3
 commits.", "Pull finished.", "Merged main. A push updates the PR.", "Merge of main aborted. The branch is
-back at 1a2b3c4."
+back at 1a2b3c4." It is always the last operation: a push or a pull after an update takes its place.
 
 Until the new state is read, commits that were just pushed, pulled or merged are not shown as if they
 still waited, and actions that depend on it are held. **Fetch** and the changes stay available; a fetch

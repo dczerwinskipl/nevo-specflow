@@ -130,7 +130,7 @@ export function useRepositoryPage(
       },
       upstream,
     ),
-    after: usePageNews(model, read, remote, update),
+    after: usePageNews(specId, model, read, remote, update),
     remote,
     upstream,
     update,

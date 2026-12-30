@@ -242,7 +242,7 @@ describe('the page after its own operation, before the reads that follow it', ()
     await page.arrive();
   });
 
-  it('keeps how an update ended through a fetch and a push before the reads', async () => {
+  it('keeps how an update ended through a fetch, and gives way to a push after it', async () => {
     const page = open();
     await updated(page);
     await press('Fetch');
@@ -253,13 +253,14 @@ describe('the page after its own operation, before the reads that follow it', ()
     await page.arrive('remote.state');
     await waitFor(() => expect(button('Push')!.disabled).toBe(false));
     await press('Push');
-    await waitFor(() => expect(section('unpushed')).toBeNull());
-    expect(screen.getByText(MERGED)).toBeTruthy();
+    expect(await screen.findByText(PUSHED)).toBeTruthy();
+    expect(section('unpushed')).toBeNull();
+    expect(screen.queryByText(MERGED)).toBeNull();
     expect(section('incoming')).toBeNull();
 
     await page.arrive();
     await waitFor(() => expect(button('Create PR')!.disabled).toBe(false));
-    expect(screen.getByText(MERGED)).toBeTruthy();
+    expect(screen.queryByText(MERGED)).toBeNull();
   });
 
   it.each<[string, Partial<ChangeRequestPageProps>, string]>([

@@ -1,7 +1,7 @@
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { targetName } from '../../branch-update/source';
 import type { BranchUpdate } from '../../branch-update/useBranchUpdate';
-import { isReadAfter } from '../../read-model';
+import { isReadAfter, useLastAnswer } from '../../read-model';
 import type { RemoteActions } from '../../remote/useRemoteActions';
 import type { PageNews } from '../model/inOrder';
 import type { RepositoryModel } from '../model/model';
@@ -24,6 +24,7 @@ export interface AfterOperation {
 
 /** What the last operation of this page did, until the page reads it from Git and from the host. */
 export function usePageNews(
+  specId: string,
   model: RepositoryModel,
   { afterRemote, afterUpdate }: Pick<PageReads, 'afterRemote' | 'afterUpdate'>,
   remote: RemoteActions | undefined,
@@ -37,8 +38,12 @@ export function usePageNews(
     afterRemote?.after.includes('pull-and-merge') === true;
   const isUpdated = afterUpdate?.after.includes('update') === true;
   const awaitsHost = sent !== undefined && (isPushOutdated || !isPushRead(model));
-  const ended = update.ended?.kind === 'completed' ? update.ended : undefined;
-  const aborted = update.ended?.kind === 'aborted' ? update.ended.report : undefined;
+  // The line says the last operation: a push or a pull after an update takes its place.
+  const updatedAt = useLastAnswer(specId, 'update');
+  const isUpdateLast = useLastAnswer(specId, 'push', 'pull', 'pull-and-merge') <= updatedAt;
+  const how = isUpdateLast ? update.ended : undefined;
+  const ended = how?.kind === 'completed' ? how : undefined;
+  const aborted = how?.kind === 'aborted' ? how.report : undefined;
 
   return {
     news: aborted
@@ -48,7 +53,7 @@ export function usePageNews(
           sha: aborted.operation.head,
           isVerified: aborted.headRestored && aborted.mergeStateCleared,
         }
-      : ended || isReadAfter(afterUpdate, 'update')
+      : ended || (isUpdateLast && isReadAfter(afterUpdate, 'update'))
         ? { kind: 'updated', target: ended?.target ?? model.target ?? '' }
         : awaitsHost
           ? { kind: 'pushed', count: sent.count }

@@ -7,14 +7,20 @@ import type {
   CommitPatchesRequest,
   RangeChanges,
   RangePatches,
+  WorktreeChanges,
+  WorktreePatches,
+  WorktreePatchesRequest,
 } from '@nevo/specflow-contracts/documents';
 import {
   commitCheckoutFiles,
   readCheckoutGitState,
+  readCheckoutSpecifications,
   readCommitChanges,
   readCommitPatches,
   readRangeChanges,
   readRangePatches,
+  readWorktreeChanges,
+  readWorktreePatches,
   runBranchRead,
   type AgentAttemptDependencies,
   type CheckoutGitDependencies,
@@ -22,14 +28,21 @@ import {
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 
-import { hiddenCommitPaths } from './commit-changes/hidden-paths';
+import { hiddenCommitPaths } from '../workspaces';
+
+/** The state of the checkout before the route says what its caller may do with it. */
+export type CheckoutStateRead =
+  | Extract<CheckoutGitState, { git: 'off' }>
+  | Omit<Extract<CheckoutGitState, { git: 'on' }>, 'canCommit' | 'canViewWorktree'>;
 
 /**
  * What the Git routes ask: the Engine's checkout Git state, the owner's commit, and the changes of a
  * commit of the Specification readable under the caller's access.
  */
 export interface CheckoutGitSource {
-  state(specId: string): Promise<CheckoutGitState>;
+  state(specId: string): Promise<CheckoutStateRead>;
+  /** The Specifications of the checkout of `specId`, itself included. */
+  specifications(specId: string): Promise<readonly string[]>;
   /** `principal`: who commits (the authenticated subject), recorded in the commit's journal. */
   commit(
     specId: string,
@@ -67,6 +80,10 @@ export interface CheckoutGitSource {
     request: CommitPatchesRequest,
     access: CommitReadAccess,
   ): Promise<RangePatches>;
+  /** The manifest of the uncommitted files; hidden files as for a commit. */
+  worktreeChanges(specId: string): Promise<WorktreeChanges>;
+  /** The patches of a batch of the uncommitted files; a hidden file's is `missing`. */
+  worktreePatches(specId: string, request: WorktreePatchesRequest): Promise<WorktreePatches>;
 }
 
 /** Who holds a checkout, as agent execution tells it (absent: the execution claim alone decides). */
@@ -104,6 +121,7 @@ export function createEngineCheckoutGitSource(
         ...(uncommittedDecisions ? { uncommittedDecisions: [...uncommittedDecisions] } : {}),
       };
     },
+    specifications: (specId) => readCheckoutSpecifications(engine, specId),
     async commit(specId, input, principal) {
       const result = await commitCheckoutFiles(engine, await openAttempts(), {
         specId,
@@ -147,6 +165,12 @@ export function createEngineCheckoutGitSource(
     },
     async rangePatches(specId, base, head, request, access) {
       return readRangePatches(engine, specId, base, head, request, hiddenCommitPaths, access);
+    },
+    async worktreeChanges(specId) {
+      return readWorktreeChanges(engine, specId, hiddenCommitPaths);
+    },
+    async worktreePatches(specId, request) {
+      return readWorktreePatches(engine, specId, request, hiddenCommitPaths);
     },
   };
 }

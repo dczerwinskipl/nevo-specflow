@@ -14,7 +14,7 @@ import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { OperationProgress } from '../../../../shared/operations/progress/OperationProgress';
 import { LongDialog } from '../../branch-update/BranchUpdateDialogs';
 import { PathList } from '../../branch-update/paths';
-import { CommitLines } from '../../branch-update/StatusParts';
+import { CommitLines } from '../../branch-update/CommitLines';
 import { FormRows } from '../FormRows';
 import { SignInCommand } from '../SignInCommand';
 import { unavailableReason, type CreateNote } from './createOutcome';

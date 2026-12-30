@@ -30,21 +30,23 @@ export const Pushed: Story = {
   args: { hold: createReadHold() },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Push' }));
-    await expect(await canvas.findByText('Checking…')).toBeVisible();
+    await expect(await canvas.findByText('Pushed 5 commits.')).toBeVisible();
   },
 };
 
 const unread = createReadHold();
 
-/** Only the remote was not read again: Push waits, and one line says why. */
+/** Only the remote was not read again: one line at the top says so, and nothing pushes twice. */
 export const RemoteUnread: Story = {
   args: { hold: unread },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Push' }));
-    await expect(await canvas.findByText('Checking…')).toBeVisible();
+    await expect(await canvas.findByText('Pushed 5 commits.')).toBeVisible();
     unread.fail('remote.state');
-    await expect(await canvas.findByText("Couldn't refresh all repository data.")).toBeVisible();
-    await expect(canvas.getByRole('button', { name: 'Push' })).toBeDisabled();
+    await expect(
+      await canvas.findByText(/^Couldn't refresh the data, this is from /u),
+    ).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: 'Push' })).toBeNull();
   },
 };
 
@@ -62,7 +64,7 @@ export const Updated: Story = {
     await waitFor(() => expect(confirm).toBeEnabled());
     await userEvent.click(confirm);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await expect(canvas.getByText('Updated with main.')).toBeVisible();
-    await expect(canvas.getByText('Checking…')).toBeVisible();
+    await expect(canvas.getByText('Merged main.')).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: 'Update branch' })).toBeNull();
   },
 };

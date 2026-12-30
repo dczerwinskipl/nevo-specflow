@@ -28,7 +28,8 @@ export interface WorkspaceRuntime {
   /** A note's address on the Notes page (a real link; activation goes through `openNotes`). */
   readonly noteHref?: (noteId: string) => string;
   readonly openRepository: () => void;
-  readonly openChanges: (source?: 'base' | 'uncommitted' | 'mr') => void;
+  /** Opens the Repository page on the uncommitted files, whatever it would open with. */
+  readonly openUncommittedFiles: () => void;
   readonly openHistory: () => void;
   /** Opens the Specification's Workflow inspector (NOW's "Workflow", Details' workflow line). */
   readonly openWorkflow: () => void;
@@ -94,7 +95,7 @@ export function createFakeWorkspaceRuntime(
     openDoc: noop,
     openDocumentsView: noop,
     openRepository: noop,
-    openChanges: noop,
+    openUncommittedFiles: noop,
     openHistory: noop,
     openWorkflow: noop,
     openFeedback: noop,

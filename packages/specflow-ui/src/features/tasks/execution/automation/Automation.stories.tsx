@@ -48,10 +48,11 @@ const checkout = (files: readonly string[]): ControlCenterSource['git'] => ({
   state: () =>
     Promise.resolve({
       git: 'on',
+      canCommit: true,
+      canViewWorktree: true,
       branch: 'feature/nevo-3-single-sign-on',
       revision: 'revision',
       files: files.map((path) => ({ path, status: 'M' as const, kind: 'outside' as const })),
-      incomplete: false,
       attempts: [],
       waits:
         files.length > 0 ? { runWithAgent: 'uncommitted-files', close: 'uncommitted-files' } : {},
@@ -335,7 +336,7 @@ export const PanelDuringMerge: Story = {
   args: { ...PausedDuringMerge.args, page: 'tasks' },
   play: async ({ canvasElement }) => {
     const panel = within(await openPanel(canvasElement));
-    await panel.findByRole('button', { name: /^(Open repository|Otwórz repozytorium)$/ }, wait);
+    await panel.findByRole('button', { name: /^(Open branch|Otwórz branch)$/ }, wait);
     await expect(panel.queryByRole('button', { name: /^(Save|Zapisz)$/ })).toBeNull();
   },
 };

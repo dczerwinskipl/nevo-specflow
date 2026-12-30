@@ -3584,7 +3584,7 @@
       "status": "current",
       "file": "docs/architecture/decisions/0039-branch-commits-readable-with-repository-view.md",
       "read_when": [],
-      "summary": "The changes reads of a Specification open its agent attempt commits under spec.view, as before, and, for a caller with the new capability repository.view at the project scope, every commit reachable from the HEAD of the Specification's checkout. Every other commit, whether it exists elsewhere or the caller lacks the capability, is the same 404 COMMIT_NOT_FOUND as an unknown sha.",
+      "summary": "The changes reads of a Specification open its agent attempt commits under spec.view, as before, and, for a caller with the new capability repository.view at the project scope, every commit in the history of the HEAD of the Specification's checkout, of its integration branch or of its counterpart on the remote, and every range inside these. Every other commit, whether it exists elsewhere or the caller lacks the capability, is the same 404 COMMIT_NOT_FOUND as an unknown sha. The content of the uncommitted files of the checkout needs a capability of its own, repository.view-worktree, and spec.view on every Specification of the checkout.",
       "related": [
         "adr.0029-owner-commit-of-checkout-files",
         "adr.0038-specification-branch-update",
@@ -3874,7 +3874,7 @@
       "status": "current",
       "file": "docs/architecture/decisions/0048-what-the-git-host-merges.md",
       "read_when": [],
-      "summary": "SpecFlow repeats the Git host's own answer about a merge and adds no rule: CI that is unfinished or failed is a warning where the host allows the merge, and a refusal of the host is given with its reasons. The merged pull requests of a branch are an input of Update branch, so work the integration branch has under other commits is not merged twice. When that branch took some of the work back, the user decides whether the Specification's branch keeps it. SpecFlow creates and merges a pull request only as the user confirmed it, asks once, and says when the result is unknown. A squash commit gets the title and the description of its pull request, with the co-authors, as the user saw them.",
+      "summary": "SpecFlow repeats the Git host's own answer about a merge and adds no rule: CI that is unfinished or failed is a warning where the host allows the merge, and a refusal of the host is given with its reasons. The merged pull requests of a branch are an input of Update branch, so work the integration branch has under other commits is not merged twice. When that branch took some of the work back, the user decides whether the Specification's branch keeps it. SpecFlow creates and merges a pull request only as the user confirmed it, asks once, and says when the result is unknown. A squash commit gets the title and the description of its pull request, with the co-authors, as the user saw them. Whether the integration branch has the work of a branch is decided by content, with a simulated merge, and never by counting commits.",
       "related": [
         "adr.0038-specification-branch-update",
         "adr.0044-git-remote",
@@ -6736,11 +6736,11 @@
       "status": "draft",
       "file": "docs/ideas/specflow-ui/changes-viewer.md",
       "read_when": [
-        "adding a source of changes beyond one attempt commit (a branch range, the working tree, a Session's commits, a Turn)",
+        "adding a source of changes that the viewer does not have (a Session's commits, a Turn, the start-point dialog's files)",
         "deciding the deferred Changes viewer items (hidden context, opening a file from the history)",
         "fixing a known limitation of the shipped Changes viewer"
       ],
-      "summary": "Proposal: what remains open after the Changes viewer of an attempt commit shipped (#418): future sources (branch range, uncommitted working tree, a Session's commits, a Turn), the deferred hidden-context expansion and per-file history links, design-system gaps (root tab description, app navigation collapse), the commit-wording cleanup, and the known limitations of scroll anchoring, find in page and patch caching.",
+      "summary": "Proposal: what remains open after the Changes viewer of an attempt commit shipped (#418): future sources (a Session's commits, a Turn), the deferred hidden-context expansion and per-file history links, design-system gaps (root tab description, app navigation collapse), the commit-wording cleanup, and the known limitations of scroll anchoring, find in page and patch caching.",
       "related": [
         "ideas.specflow-ui",
         "product.specflow.ui.changes-viewer",
@@ -6757,7 +6757,6 @@
         "changes",
         "commit",
         "range",
-        "working-tree",
         "hidden-context"
       ]
     },
@@ -7551,9 +7550,9 @@
       "read_when": [
         "changing the Changes viewer of an agent attempt commit or a branch commit, or one of its entry points",
         "changing how a commit's file diffs are listed, rendered, loaded or cached in the UI",
-        "adding a new source of changes (the working tree, a Session's commits) or changing the range source"
+        "adding a new source of changes (a Session's commits), or changing how a range, the uncommitted files or a conflict is shown"
       ],
-      "summary": "The Changes viewer of an agent attempt commit, or of a commit of the Specification's branch, compared with its first parent, or of a pinned range of the branch against its integration branch (Branch changes, Incoming changes): where it opens (Session root tab \"Changes · sha7\", pushed over Task, Activity and the Repository's commit history, replacing the Secondary from Now), the pane's one compact toolbar row (narrow panes move actions into ⋯), the phone controls (files pill and actions in the header and the floating row), the list of collapsible file diffs with hairline separation, Jump to file, the SpecFlow records group, Load diff for large files, commit and file states, progressive loading, cache identity, scroll anchoring and wrap rules.",
+      "summary": "The Changes viewer of an agent attempt commit, or of a commit of the Specification's branch, compared with its first parent, or of a pinned range of the branch against its integration branch (Branch changes, Incoming changes), of the uncommitted files (with the time they were read and Refresh) and of the conflict of a merge (each version under its name): where it opens (Session root tab \"Changes · sha7\", pushed over Task, Activity and the Branch page's commit history, replacing the Secondary from Now, beside the Branch page), the pane's one compact toolbar row (narrow panes move actions into ⋯), the phone controls (files pill and actions in the header and the floating row), the list of collapsible file diffs with hairline separation, Jump to file, the SpecFlow records group, Load diff for large files, commit and file states, progressive loading, cache identity, scroll anchoring and wrap rules.",
       "related": [
         "product.specflow.ui.full-session",
         "product.specflow.ui.workflow-execution",
@@ -7572,6 +7571,8 @@
         "changes",
         "commit",
         "attempt",
+        "uncommitted",
+        "conflict",
         "jump-to-file",
         "load-diff",
         "progressive-loading",
@@ -8034,7 +8035,7 @@
         "changing the Overview Tasks section (the full grouped list) and its links to the Tasks page",
         "changing what the Overview shows on a project Runtime (Now, Requires attention, Activity events, description)"
       ],
-      "summary": "Specification Overview as the control center of one Specification: summary, Now, Sessions and the full grouped Task list in Main; Documents, Documentation, Agent notes, Repository and Details in Secondary; Main + Secondary from 1040 px of content width (320 px Secondary, 16 px hysteresis), focus kept across a crossing, Activity history as an on-demand Secondary and the preparation block. The separate Task inventory contract owns full-page filters and shared row status presentation.",
+      "summary": "Specification Overview as the control center of one Specification: summary, Now, Sessions and the full grouped Task list in Main; Documents, Documentation, Agent notes, Branch and Details in Secondary; Main + Secondary from 1040 px of content width (320 px Secondary, 16 px hysteresis), focus kept across a crossing, Activity history as an on-demand Secondary and the preparation block. The separate Task inventory contract owns full-page filters and shared row status presentation.",
       "related": [
         "product.specflow.ui.shell-geometry",
         "product.specflow.ui.interaction-model",
@@ -8063,18 +8064,20 @@
     {
       "id": "product.specflow.ui.specification-repository",
       "type": "product",
-      "title": "Specification Repository page and branch update",
+      "title": "Specification Branch page and branch update",
       "status": "current",
       "file": "docs/product/specflow/ui/specification-repository.md",
       "read_when": [
-        "changing the Repository page of a Specification at /specs/:specId/repository",
-        "changing fetch, push, pull or the diverged panel on the Repository page",
-        "changing the pull requests shown on the Repository page",
+        "changing the Branch page of a Specification at /specs/:specId/repository, its sections or its addresses",
+        "changing the order of the page, what opens first, its lists in full, or what stands beside it",
+        "changing when Commit, Push, Pull, Update branch or Create PR is held, or the text that says why",
+        "changing the pull requests shown on the Branch page, what is said of CI and of work outside them, or the next step",
         "changing the dialog that creates a pull request, or what its answers say",
-        "changing the branch update flow, its conflicts, dialogs, recovery or the branch commit history"
+        "changing the branch update flow, its conflicts, the review of a merge, dialogs, recovery or the branch commit history"
       ],
-      "summary": "The Repository page of one Specification: its sections (Repository & checkout, Branch status, Pull requests, Remote, Working tree) in one column or two from 1 040 px, View branch changes and View incoming changes, the branch commit history behind the header's history control, the project's Git remote (fetch, push, pull, a branch that diverged), and the branch update flow shown in Branch status: the preview and its blockers, Update branch and Update from start point, conflicts with Resolve with agent or Resolve locally, the Engine's checks and the owner's review, Continue, Abort, Stop agent & abort, recovery and the result.",
+      "summary": "The Branch page of one Specification, at /repository: the branch with its last fetch, then what needs somebody (a merge that waits, a running update), the open pull request, one row per kind of waiting work with its action (uncommitted files, unpushed commits, new commits on the remote and in the integration branch), the history and the details, and the changes of what is chosen beside it. Its addresses, what it opens first, lists in full, why an action is held, what follows an operation, rights, the branch update with its conflicts and the review bound to the content that was shown, Abort and recovery.",
       "related": [
+        "adr.0039-branch-commits-readable-with-repository-view",
         "adr.0044-git-remote",
         "adr.0046-pull-requests-of-the-git-host",
         "adr.0048-what-the-git-host-merges",
@@ -8102,7 +8105,8 @@
         "conflicts",
         "resolver",
         "start-point",
-        "commit-history"
+        "commit-history",
+        "uncommitted-files"
       ]
     },
     {
@@ -8614,7 +8618,8 @@
         "implementing or consuming the archetype catalogue, document tree, document read or document operations",
         "reading document revisions and raw content",
         "mapping document error codes in the UI",
-        "reading the changed files and patches of an agent attempt commit"
+        "reading the changed files and patches of an agent attempt commit",
+        "comparing a branch with its integration branch, or reading its predicted conflicts"
       ],
       "summary": "Specification and Task document routes for tree browsing, exact-revision reads, document writes, asynchronous operations, Git commit status and the changes of agent attempt commits.",
       "related": [

@@ -360,19 +360,6 @@ export function createSpecificationWorkspaceFixture(
       ]
     : defaultActivityEvents;
 
-  const changes = hasGit
-    ? {
-        base: [
-          'src/auth/refreshSession.ts',
-          'src/auth/refreshSession.integration.test.ts',
-          'src/ui/SessionExpiredNotice.tsx',
-          'docs/areas/authentication.md',
-        ],
-        uncommitted: ['src/auth/refreshSession.ts', 'src/ui/SessionExpiredNotice.tsx'],
-        mr: ['src/auth/refreshSession.ts', 'src/auth/refreshSession.integration.test.ts'],
-      }
-    : undefined;
-
   return {
     id: specId,
     title: 'Odświeżanie sesji i zachowanie kontekstu użytkownika',
@@ -380,7 +367,6 @@ export function createSpecificationWorkspaceFixture(
       'Utrzymać kontekst pracy po odświeżeniu sesji, bez ponownego logowania i utraty rozpoczętych operacji.',
     isEmpty,
     isPreparing,
-    hasGit,
     hasCheckout: hasGit,
     attentionItems: attentionItems.filter((item) => item.kind === 'specification'),
     featureAttention: {
@@ -406,7 +392,6 @@ export function createSpecificationWorkspaceFixture(
     totalTasksCount: isEmpty ? 0 : 7,
     taskProgress: isEmpty ? { completed: 0, total: 0 } : { completed: 2, total: 7 },
     taskOverview: fixtureTaskOverview(taskGroups),
-    changes,
   };
 }
 

@@ -82,8 +82,9 @@ describe('message catalogues', () => {
       'documents.tree.skippedItem',
       'documents.tabs.typeAndPath',
       'common.pullRequestNumber',
+      // "{{first}} · {{second}}": two parts that are translated where they are made.
+      'git.page.pulls.beside',
       'playground.title',
-      'specification.changesSourcePr',
       // A shell command, the same in every language.
       'create.archetype.installCommand',
       // "Model" is the same word in Polish; nothing else in the string is translatable.
@@ -144,6 +145,11 @@ describe('message catalogues', () => {
       'git.changeRequests.one.merge-request',
       'git.changeRequests.mergeDialog.methods.merge.name',
       'git.changeRequests.mergeDialog.methods.merge.short',
+      'git.changes.conflictBase',
+      'git.page.commits_one',
+      'git.page.section.pull',
+      // "{{first}} {{second}}": two sentences after each other.
+      'git.page.sentences',
     ]);
     const identical = plKeys.filter(
       (key) =>

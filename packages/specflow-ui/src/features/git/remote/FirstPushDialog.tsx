@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../i18n/message';
 import { DisclosureToggle } from '../../../shared/actions';
 import { LongDialog } from '../branch-update/BranchUpdateDialogs';
-import { CommitLines } from '../branch-update/StatusParts';
+import { CommitLines } from '../branch-update/CommitLines';
 import { remoteRow, type RemoteState } from './remoteView';
 
 /** Confirms the first push: it makes the branch visible to others. */

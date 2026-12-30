@@ -9,7 +9,11 @@ import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { createSpecFlowI18n, LocalizationProvider } from '../../../i18n';
 import { createSpecFlowAppServices } from '../../../services';
 import type { ChangeRequestsApi } from '../read-model';
-import { fakeBranchRemoteApi, remoteScenarios } from '../remote/remote.stories-support';
+import {
+  fakeBranchRemoteApi,
+  remoteBranchOf,
+  remoteScenarios,
+} from '../remote/remote.stories-support';
 import {
   fakeChangeRequestsApi,
   type ChangeRequestScenario,
@@ -45,7 +49,10 @@ function Page({ unpushedCode }: { readonly unpushedCode: number }) {
       specId="nevo-6"
       content={content}
       read={read}
-      outgoing={{ code: unpushedCode, records: 0, commits: [] }}
+      branch={remoteBranchOf('to-push', {
+        outgoing: { code: 0, records: 0, commits: [] },
+        missing: { code: unpushedCode, records: 0 },
+      })}
       onSelect={setNumber}
       onRefresh={refresh}
       refreshing={refreshing}
@@ -145,7 +152,7 @@ describe('CI/CD page', () => {
 
   it('says how many commits with code CI has not seen', async () => {
     await open({ scenario: 'review', unpushed: 3 }, '3 commits with code are waiting for a push.');
-    fireEvent.click(screen.getByRole('button', { name: 'Repository' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Branch' }));
     expect(onOpenRepository).toHaveBeenCalledOnce();
   });
 
@@ -165,10 +172,10 @@ describe('CI/CD page', () => {
     ['merged-behind', 'The branch is 1 commit behind mainUpdate branch'],
     ['merged-list-older', 'The branch is 1 commit behind mainUpdate branch'],
     ['update-first', 'The branch is 1 commit behind mainUpdate branch'],
-    ['pull-first', 'The branch on origin has new commitsOpen repository'],
+    ['pull-first', 'The branch on origin has new commitsOpen branch'],
     ['next-available', 'The branch has new changesCreate pull request'],
   ])('says what is next after a merge: %s', async (scenario, text) => {
-    await open({ scenario }, 'Merged today');
+    await open({ scenario }, /^Merged today at /);
     await waitFor(() =>
       expect(document.querySelector('[data-next-after-merge]')?.textContent).toBe(text),
     );
@@ -285,7 +292,7 @@ describe('CI/CD page', () => {
     expect(screen.getByText('Checking whether #82 is merged…')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Merge' })).toBeNull();
     answer.resolve(undefined);
-    expect(await screen.findByText('Merged today')).toBeTruthy();
+    expect(await screen.findByText(/^Merged today at /)).toBeTruthy();
     expect(screen.queryByText(/^Checking/)).toBeNull();
   });
 

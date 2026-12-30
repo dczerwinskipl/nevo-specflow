@@ -13,7 +13,6 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy } from 'lucide-react';
-import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
 import {
   IconButton,
   Menu,
@@ -24,17 +23,18 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from '@nevo/ui';
+import type { ChangedFile } from '../api';
 import { copyText } from '../../../../shared/clipboard/copyText';
 import { nameOf } from './pathShortening';
 
 interface Active {
-  readonly file: CommitChangedFile;
+  readonly file: ChangedFile;
   readonly button: HTMLButtonElement;
   /** The pressed button's box in the list's coordinates: the menu's anchor sits on it. */
   readonly box: { readonly top: number; readonly left: number; width: number; height: number };
 }
 
-type OpenFileMenu = (file: CommitChangedFile, button: HTMLButtonElement) => void;
+type OpenFileMenu = (file: ChangedFile, button: HTMLButtonElement) => void;
 
 const FileMenuContext = createContext<OpenFileMenu | null>(null);
 
@@ -158,7 +158,7 @@ export function FileMenuProvider({
  * mouse click, a tap once the browser tells it from a scroll, Enter, Space, an assistive
  * technology's click), and on ↓ as a menu button does.
  */
-export function FileMenuButton({ file }: { readonly file: CommitChangedFile }) {
+export function FileMenuButton({ file }: { readonly file: ChangedFile }) {
   const { t } = useTranslation();
   const openMenu = useContext(FileMenuContext);
   const handlers = useMemo(

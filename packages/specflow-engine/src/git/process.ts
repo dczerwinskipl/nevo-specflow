@@ -9,6 +9,7 @@ import {
 import { answerOnce } from './ask-once';
 import { ClientLeftError, currentClientRead } from './client-read';
 import { GitCapabilityError } from './errors';
+import { currentScratchObjects } from './scratch-objects';
 
 const MAX_OUTPUT_BYTES = 1024 * 1024;
 /**
@@ -42,6 +43,11 @@ export interface GitReadOptions extends GitProcessInput {
    * fails with `GIT_OPERATION_FAILED`, reason `output-limit`.
    */
   readonly maxOutputBytes?: number;
+  /**
+   * The command makes objects. In `withScratchObjects` they never reach the repository; elsewhere
+   * they do, as an operation needs.
+   */
+  readonly makesObjects?: true;
 }
 
 /**
@@ -59,13 +65,32 @@ export async function executeGit(
   options: GitReadOptions = {},
 ): Promise<GitCommandResult> {
   currentClientRead()?.throwIfLeft();
-  const { env, stdin, hooks, timeoutMs, maxOutputBytes } = options;
+  const { env, stdin, hooks, timeoutMs, maxOutputBytes, makesObjects } = options;
+  // What it made is gone with the scratch objects, so its answer is not for the next ones.
+  const madeIn = makesObjects && currentScratchObjects()?.id;
 
   return env === undefined && stdin === undefined && hooks === undefined
-    ? answerOnce(JSON.stringify([cwd, args, timeoutMs, maxOutputBytes]), () =>
-        runGitRead(cwd, args, options),
+    ? answerOnce(JSON.stringify([cwd, args, timeoutMs, maxOutputBytes, madeIn]), () =>
+        runWithObjects(cwd, args, options),
       )
-    : runGitRead(cwd, args, options);
+    : runWithObjects(cwd, args, options);
+}
+
+async function runWithObjects(
+  cwd: string,
+  args: readonly string[],
+  options: GitReadOptions,
+): Promise<GitCommandResult> {
+  const scratch = currentScratchObjects();
+  if (scratch === undefined) {
+    return runGitRead(cwd, args, options);
+  }
+
+  const objects = await scratch.environment(options.makesObjects === true);
+  // The folder takes a moment, and the client can have left meanwhile.
+  currentClientRead()?.throwIfLeft();
+
+  return runGitRead(cwd, args, { ...options, env: { ...objects, ...options.env } });
 }
 
 function runGitRead(
@@ -80,6 +105,7 @@ function runGitRead(
       ...options,
       env: { GIT_OPTIONAL_LOCKS: '0', ...options.env },
     });
+    currentScratchObjects()?.waitFor(child);
     let done = false;
     const output = new BoundedGitOutput(options.maxOutputBytes ?? MAX_OUTPUT_BYTES);
 

@@ -1,13 +1,22 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import { withLocale } from '../../../../i18n/StoryLocalization';
 import { LastHandoff } from './LastHandoff';
+
+const queryClient = new QueryClient();
 
 const meta = {
   title: 'SpecFlow/Workflow/Last hand-off',
   component: LastHandoff,
   decorators: [
     withLocale('en'),
+    // The block reads the Runtime mode, which decides whether it offers the changes of a commit.
+    (Story) => (
+      <QueryClientProvider client={queryClient}>
+        <Story />
+      </QueryClientProvider>
+    ),
     (Story) => (
       // The Now block's width and padding: a phone column, or a reading column on a desktop.
       <div className="max-w-content-standard p-4">

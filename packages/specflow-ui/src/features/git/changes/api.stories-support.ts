@@ -3,6 +3,9 @@ import type {
   CommitChanges,
   CommitFilePatch,
   CommitPatchesRequest,
+  WorktreeChangedFile,
+  WorktreeChanges,
+  WorktreeFilePatch,
 } from '@nevo/specflow-contracts/documents';
 import { ApiError } from '../../../api';
 import type { CommitChangesApi } from './api';
@@ -14,6 +17,18 @@ export interface FakePatchesCall {
   readonly full: boolean;
 }
 
+/** The Runtime's refusal of a patches request for a list that is not current any more. */
+export function fakeRefusal(code: 'COMMIT_READ_STALE' | 'BRANCH_UPDATE_STALE'): ApiError {
+  return new ApiError({
+    kind: 'conflict',
+    operation: 'git.changes.patches',
+    outcome: 'not-applied',
+    retryable: false,
+    status: 409,
+    code,
+  });
+}
+
 export interface FakeCommitChangesOptions {
   /** The manifest of each commit, by sha; an unknown sha is refused as the Runtime would. */
   readonly commits: Readonly<Record<string, CommitChanges>>;
@@ -23,6 +38,12 @@ export interface FakeCommitChangesOptions {
     path: string,
     full: boolean,
   ) => CommitFilePatch;
+  /** The uncommitted files as they are when a manifest or patches request is answered. */
+  readonly worktree?: () => WorktreeChanges;
+  /** An uncommitted file's patch; the default is a small patch of the file. */
+  readonly worktreePatch?: (file: WorktreeChangedFile) => string;
+  /** A file's patch in the conflict of any two commits, or the refusal of moved ones. */
+  readonly conflictPatch?: (path: string) => string;
   /** Answers the manifest and each patches request after this many ms (default at once). */
   readonly delayMs?: number;
 }
@@ -85,6 +106,22 @@ export function samplePatch(file: Pick<CommitChangedFile, 'path' | 'additions' |
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/** The uncommitted files read at `readAt`; a file that changes gets another `content`. */
+export function fakeWorktree(
+  files: readonly (Partial<WorktreeChangedFile> & { readonly path: string })[],
+  readAt = '2026-12-30T21:14:00.000Z',
+  readKey = FAKE_READ_KEY,
+): WorktreeChanges {
+  const changed = files.map((file): WorktreeChangedFile => ({
+    ...fakeChangedFile(file.path),
+    content: '1'.repeat(64),
+    ...file,
+  }));
+  const { repository, totals } = fakeManifest(changed);
+
+  return { repository, readKey, readAt, totals, files: changed };
+}
+
 /**
  * A `CommitChangesApi` over fixed manifests, for stories and tests: it records every patches
  * request (`calls`) so a test can assert batching and order. Like the Runtime, it refuses a patches
@@ -109,22 +146,26 @@ export function createFakeCommitChangesApi(options: FakeCommitChangesOptions): C
     return manifest;
   };
 
-  const patches = async (sha: string, request: CommitPatchesRequest) => {
+  const record = (request: Pick<CommitPatchesRequest, 'files' | 'full'>) =>
     calls.push({
       paths: request.files.map((file) => file.path),
       previousPaths: request.files.map((file) => file.previousPath),
       full: request.full === true,
     });
+
+  const worktree = () => {
+    if (!options.worktree) {
+      throw new Error('no fake worktree');
+    }
+
+    return options.worktree();
+  };
+
+  const patches = async (sha: string, request: CommitPatchesRequest) => {
+    record(request);
     await delay();
     if (request.readKey !== manifestOf(sha).readKey) {
-      throw new ApiError({
-        kind: 'conflict',
-        operation: 'git.changes.patches',
-        outcome: 'not-applied',
-        retryable: false,
-        status: 409,
-        code: 'COMMIT_READ_STALE',
-      });
+      throw fakeRefusal('COMMIT_READ_STALE');
     }
 
     const files = manifestOf(sha).files;
@@ -161,5 +202,47 @@ export function createFakeCommitChangesApi(options: FakeCommitChangesOptions): C
       head,
       files: await patches(head, request),
     }),
+    worktreeManifest: async () => {
+      await delay();
+
+      return worktree();
+    },
+    worktreePatches: async (_specId, request) => {
+      record(request);
+      await delay();
+      const { readKey, files } = worktree();
+      if (request.readKey !== readKey) {
+        throw fakeRefusal('COMMIT_READ_STALE');
+      }
+
+      return {
+        files: request.files.map(({ path, content }): WorktreeFilePatch => {
+          const file = files.find((candidate) => candidate.path === path);
+          if (!file || file.content !== content) {
+            return { path, state: 'stale' };
+          }
+
+          const patch = (options.worktreePatch ?? samplePatch)(file);
+
+          return { path, state: 'patch', patch, bytes: patch.length };
+        }),
+      };
+    },
+    conflictPatches: async (_specId, { head, tip, paths, full }) => {
+      record({ files: paths.map((path) => ({ path })), ...(full ? { full } : {}) });
+      await delay();
+
+      return {
+        head,
+        tip,
+        files: paths.map((path): CommitFilePatch => {
+          const patch = options.conflictPatch?.(path);
+
+          return patch === undefined
+            ? { path, state: 'missing' }
+            : { path, state: 'patch', patch, bytes: patch.length };
+        }),
+      };
+    },
   };
 }

@@ -34,8 +34,7 @@ export interface SpecificationSurfaceProps {
   /** Opens the Notes page on the open notes, or on the note `noteId`. */
   readonly onOpenNotes?: (noteId?: string, action?: NoteAction) => void;
   readonly onOpenSessions?: () => void;
-  readonly onOpenRepository?: () => void;
-  readonly onOpenChanges?: (source?: 'base' | 'uncommitted' | 'mr') => void;
+  readonly onOpenRepository?: (show?: 'uncommitted') => void;
   readonly onOpenTask?: (taskId: string, section?: TaskSection) => void;
   /** Opens the Tasks page, optionally filtered to the blocking Tasks or at one group. */
   readonly onOpenTasks?: (target?: TasksPageTarget) => void;
@@ -66,7 +65,6 @@ function SpecificationSurfaceConnected({
   onOpenNotes,
   onOpenSessions,
   onOpenRepository,
-  onOpenChanges,
   onOpenTask,
   onOpenFullDocument,
   onRefresh,
@@ -220,7 +218,6 @@ function SpecificationSurfaceConnected({
       {...(onOpenNotes ? { onOpenNotes } : {})}
       onOpenSessions={onOpenSessions}
       onOpenRepository={onOpenRepository}
-      onOpenChanges={onOpenChanges}
       onOpenTask={onOpenTask}
       onOpenFullDocument={onOpenFullDocument}
       onRefresh={refreshWorkspace}

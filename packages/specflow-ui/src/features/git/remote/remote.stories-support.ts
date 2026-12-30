@@ -46,7 +46,11 @@ export const remoteBranchOf = (
   state,
   ...(state === 'unpublished'
     ? {}
-    : { ahead: state === 'to-push' || state === 'diverged' ? 5 : 0 }),
+    : {
+        ahead: state === 'to-push' || state === 'diverged' ? 5 : 0,
+        // The commit of the pull requests, whatever waits here.
+        remoteHead: REMOTE_HEAD,
+      }),
   outgoing:
     state === 'in-sync' || state === 'to-pull'
       ? { code: 0, records: 0, commits: [] }
@@ -186,7 +190,12 @@ export function fakeBranchRemoteApi(
   const record = (name: string, input?: unknown) => options.calls?.push({ name, input });
   const known = () => state ?? ({ remote: null } as const);
   const moveTo = (branch: Branch['state']) => {
-    state = state && { ...state, branch: remoteBranchOf(branch) };
+    // The same branch and commit as before, and the remote has it now.
+    const { name, head } = state?.branch ?? {};
+    state = state && {
+      ...state,
+      branch: remoteBranchOf(branch, name && head ? { name, head, remoteHead: head } : {}),
+    };
 
     return known();
   };

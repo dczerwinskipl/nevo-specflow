@@ -264,7 +264,7 @@ describe('agent attempt start', () => {
 
     await expect(startAgentAttempt(dependencies, startInput())).rejects.toMatchObject({
       code: 'WORKFLOW_OWNER_STATE_UNCOMMITTED',
-      message: expect.stringContaining('Commit these files from Repository') as string,
+      message: expect.stringContaining('Commit these files on the Branch page') as string,
       attribution: { paths: [OTHER_RUN], count: 1 },
     });
     expect(state.ownerChanges).toHaveLength(0);

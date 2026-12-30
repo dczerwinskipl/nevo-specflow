@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createSpecFlowI18n } from '../../../i18n';
-import { translateMessage } from '../../../i18n/message';
+import { translateMessage, type Message } from '../../../i18n/message';
 import { AGENT_TURN, remoteBranchOf, remoteOf } from './remote.stories-support';
 import { fetchFailure, localIntegration, remoteRow, type RemoteState } from './remoteView';
 
 const t = createSpecFlowI18n('en').getFixedT('en');
+const say = (text: string | Message) => translateMessage(t, text).replaceAll('\u00a0', ' ');
 const blocker = (kind: RemoteState['blockers'][number]['kind'], branch?: string) => ({
   ...AGENT_TURN,
   kind,
@@ -18,15 +19,15 @@ const viewer = { can: { fetch: false, push: false, pull: false, pullIntegration:
 describe('remoteRow', () => {
   it.each<[string, RemoteState, readonly [string, string?, string?] | undefined]>([
     ['in sync', remoteOf('in-sync'), ['In sync with origin']],
-    ['to push', remoteOf('to-push'), ['3 with code, 2 with records', 'push']],
+    ['to push', remoteOf('to-push'), ['3 with code, 2 with SpecFlow files', 'push']],
     ['only code', remoteOf('to-push', outgoing(1, 0)), ['1 with code', 'push']],
-    ['only records', remoteOf('to-push', outgoing(0, 4)), ['4 with records', 'push']],
+    ['only records', remoteOf('to-push', outgoing(0, 4)), ['4 with SpecFlow files', 'push']],
     [
       'moved to commits origin has',
       remoteOf('to-push', outgoing(0, 0)),
       ['The branch on origin is behind.', 'push'],
     ],
-    ['first push', remoteOf('unpublished'), ['3 with code, 2 with records', 'publish']],
+    ['first push', remoteOf('unpublished'), ['3 with code, 2 with SpecFlow files', 'publish']],
     [
       'nothing for a first push',
       remoteOf('unpublished', {
@@ -45,7 +46,7 @@ describe('remoteRow', () => {
     [
       'agent working',
       remoteOf('to-push', { blockers: [AGENT_TURN] }),
-      ['3 with code, 2 with records', undefined, 'Push when the agent has finished.'],
+      ['3 with code, 2 with SpecFlow files', undefined, 'Push when the agent has finished.'],
     ],
     [
       'agent working before a pull',
@@ -57,14 +58,10 @@ describe('remoteRow', () => {
       remoteOf('to-pull', { blockers: [blocker('branch-protected', 'x')] }),
       ['2 new commits on origin', 'pull'],
     ],
-    ['viewer', remoteOf('to-push', viewer), ['3 with code, 2 with records']],
+    ['viewer', remoteOf('to-push', viewer), ['3 with code, 2 with SpecFlow files']],
   ])('%s', (_name, state, expected) => {
     const row = remoteRow(state);
-    const said = row && [
-      translateMessage(t, row.text),
-      row.action,
-      row.reason && translateMessage(t, row.reason),
-    ];
+    const said = row && [say(row.text), row.action, row.reason && say(row.reason)];
 
     expect(said).toEqual(expected && [expected[0], expected[1], expected[2]]);
   });
@@ -84,7 +81,7 @@ describe('the lines under the comparison', () => {
     expect(local(0, 2)).toMatchObject({ branch: 'main', canPull: true });
     // No right, or a branch the Specification is pinned to: the line stays, without Pull.
     expect(local(0, 2, viewer)).toMatchObject({ canPull: false });
-    expect(translateMessage(t, local(0, 2)!.text)).toBe('Local main: 2 commits behind');
+    expect(say(local(0, 2)!.text)).toBe('Local main: 2 commits behind');
     expect(local(1, 2)).toMatchObject({ canPull: false });
     expect(translateMessage(t, local(1, 2)!.text)).toBe(
       'Local main has commits that are not on origin.',

@@ -761,7 +761,7 @@ describe('manual workflow execution', () => {
       'The step is finished. specs/active/s/tasks/a/task.md changed outside SpecFlow after ' +
       'SpecFlow wrote it, so the files of its Task, and of Tasks added or removed since, stay ' +
       'uncommitted; the rest of the workflow state ' +
-      'is committed. Commit those files in Repository → Commit; otherwise Close includes them.';
+      'is committed. Commit those files in Branch → Commit; otherwise Close includes them.';
     expect(screen.getByText(held)).toBeTruthy();
 
     // The next attempt is active: the earlier commit's note does not carry over into it.
@@ -784,7 +784,7 @@ describe('manual workflow execution', () => {
       },
       'The step is finished. The shared workflow files stay uncommitted because they also hold ' +
         'other uncommitted workflow changes, and so do the files of any Task this change adds or ' +
-        'removes (specs/active/s/tasks/index.yaml). Commit them in Repository → Commit.',
+        'removes (specs/active/s/tasks/index.yaml). Commit them in Branch → Commit.',
     ],
     [
       'a commit not made for a replayed finish',
@@ -794,10 +794,10 @@ describe('manual workflow execution', () => {
         reason: 'no-operation',
       },
       'The step is finished. SpecFlow made no commit now, because this change was already ' +
-        'recorded earlier. If its files are still uncommitted, commit them in Repository → Commit.',
+        'recorded earlier. If its files are still uncommitted, commit them in Branch → Commit.',
     ],
   ])(
-    'says the finish succeeded but its commit left files to commit from Repository: %s',
+    'says the finish succeeded but its commit left files to commit from the Branch page: %s',
     async (_case, postAction, note) => {
       let finished = false;
       const finish = vi.fn(() => {

@@ -17,7 +17,6 @@ export type {
   FeatureAttentionSource,
   RepoContext,
   SessionSummary,
-  SpecificationChangesData,
   SpecificationSectionId,
   SpecificationSectionState,
   SpecificationWorkspaceData,

@@ -206,5 +206,15 @@ export async function attributionFactsOf(
     });
   }
 
-  return { paths, incomplete: dirty.truncated || !writes.complete };
+  const incompleteCause = !writes.complete
+    ? 'records-unreadable'
+    : dirty.truncated
+      ? 'too-many-files'
+      : undefined;
+
+  return {
+    paths,
+    incomplete: incompleteCause !== undefined,
+    ...(incompleteCause !== undefined ? { incompleteCause } : {}),
+  };
 }

@@ -22,6 +22,7 @@ import {
   readBranchCommits,
   readContinueReadiness,
   readUpdateCommits,
+  reviewedAsItIs,
   updateBranch,
 } from '../../src/specs/branch-update';
 import { readNewChangeRequest } from '../../src/specs/change-requests';
@@ -111,25 +112,29 @@ describe.concurrent('a branch against its remote', { timeout: 120_000 }, () => {
     git(work, 'switch', '-c', 'feature/a');
     await commit(work, 'specs/active/a/spec.md', 'record\n');
     await commit(work, 'app.txt', 'code\n');
+    git(work, 'commit', '--allow-empty', '-m', 'nothing');
     git(work, 'switch', '-c', 'side', 'main');
     await commit(work, 'side.txt', 'side\n');
     git(work, 'switch', 'feature/a');
     git(work, 'merge', '--no-ff', '-m', 'merge side', 'side');
 
-    // Two commits change code, one only a record, one is a merge.
+    // Two commits change code, one only a record, one nothing, one is a merge.
     const unpublished = await read();
     expect(unpublished.branch).toMatchObject({
       name: 'feature/a',
       head: git(work, 'rev-parse', 'HEAD'),
       state: 'unpublished',
-      outgoing: { code: 3, records: 1 },
+      outgoing: { code: 4, records: 1 },
       incoming: { total: 0, commits: [] },
     });
     expect(unpublished.branch).not.toHaveProperty('ahead');
+    expect(unpublished.branch).not.toHaveProperty('remoteHead');
     expect(unpublished.branch?.outgoing.commits?.[0]).toMatchObject({
       subject: 'merge side',
       merge: true,
     });
+    const records = unpublished.branch?.outgoing.commits?.filter(({ recordsOnly }) => recordsOnly);
+    expect(records?.map(({ subject }) => subject)).toEqual(['change specs/active/a/spec.md']);
 
     git(work, 'push', 'origin', 'feature/a');
     expect((await read()).branch).toMatchObject({
@@ -137,8 +142,13 @@ describe.concurrent('a branch against its remote', { timeout: 120_000 }, () => {
       outgoing: { code: 0, records: 0, commits: [] },
     });
 
+    const pushed = git(work, 'rev-parse', 'HEAD');
     await commit(work, 'app.txt', 'more\n');
-    expect((await read()).branch).toMatchObject({ state: 'to-push', outgoing: { code: 1 } });
+    expect((await read()).branch).toMatchObject({
+      state: 'to-push',
+      remoteHead: pushed,
+      outgoing: { code: 1 },
+    });
 
     git(colleague, 'fetch', 'origin');
     git(colleague, 'switch', 'feature/a');
@@ -146,7 +156,11 @@ describe.concurrent('a branch against its remote', { timeout: 120_000 }, () => {
     git(colleague, 'push', 'origin', 'feature/a');
     expect(await port.fetch(work, origin)).toEqual({ ok: true });
     const diverged = await read();
-    expect(diverged.branch).toMatchObject({ state: 'diverged', incoming: { total: 1 } });
+    expect(diverged.branch).toMatchObject({
+      state: 'diverged',
+      remoteHead: git(colleague, 'rev-parse', 'HEAD'),
+      incoming: { total: 1 },
+    });
     expect(diverged.branch?.incoming.commits).toEqual([
       expect.objectContaining({ subject: 'change theirs.txt' }),
     ]);
@@ -162,6 +176,32 @@ describe.concurrent('a branch against its remote', { timeout: 120_000 }, () => {
 
     git(work, 'reset', '--hard', 'HEAD~1');
     expect((await read()).branch).toMatchObject({ state: 'to-pull', outgoing: { code: 0 } });
+  });
+
+  it('misses what only another branch of the remote has, and not what the integration branch has', async () => {
+    const { work, colleague } = await openRepositories();
+    const read = async () => (await readerOf(work)()).branch;
+    git(work, 'switch', '-c', 'feature/a');
+    await commit(work, 'app.txt', 'one\n');
+    expect(await read()).not.toHaveProperty('missing');
+    git(work, 'push', 'origin', 'feature/a');
+    expect(await read()).toMatchObject({ missing: { code: 0, records: 0 } });
+
+    await commit(work, 'app.txt', 'two\n');
+    await commit(work, 'specs/active/a/spec.md', 'record\n');
+    git(work, 'push', 'origin', 'feature/a:refs/heads/other');
+    await commit(work, 'app.txt', 'three\n');
+    await commit(colleague, 'theirs.txt', 'theirs\n');
+    git(colleague, 'push', 'origin', 'main');
+    git(work, 'fetch', 'origin');
+    git(work, 'merge', '--no-ff', '-m', 'merge main', 'origin/main');
+
+    // The merge brought a commit of main, which `ahead` counts and a pull request does not lack.
+    expect(await read()).toMatchObject({
+      ahead: 5,
+      outgoing: { code: 2, records: 0 },
+      missing: { code: 3, records: 1 },
+    });
   });
 
   it('has nothing to send again after the host squashed the branch and deleted it', async () => {
@@ -369,6 +409,64 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
     expect(remoteHead()).toBe(published);
   });
 
+  it('lists all that a push and a pull move, page by page and by a search of the whole range', async () => {
+    const { engine, specId, root, head, publish } = await openBranch('Listed', { published: true });
+    for (const name of ['one', 'two', 'three']) {
+      await commit(root, `${name}.txt`, `${name}\n`);
+    }
+
+    await commit(root, 'specs/active/listed/notes.md', 'one more\n');
+    await publish('theirs.txt', 'theirs\n');
+    await fetchProjectRemote(engine);
+    const list = (input: Omit<Parameters<typeof readBranchCommits>[1], 'specId'>) =>
+      readBranchCommits(engine, { specId, ...input });
+    const subjects = ({ commits }: Awaited<ReturnType<typeof list>>) =>
+      commits.map(({ subject, recordsOnly }) => [subject, recordsOnly]);
+
+    const first = await list({ range: 'outgoing', limit: 2 });
+    expect(first).toMatchObject({ range: 'outgoing', head: head(), total: 4 });
+    expect(first).not.toHaveProperty('integration');
+    expect(subjects(first)).toEqual([
+      ['change specs/active/listed/notes.md', true],
+      ['change three.txt', undefined],
+    ]);
+    const cursor = first.nextCursor!;
+    const last = await list({ range: 'outgoing', limit: 2, cursor });
+    expect(subjects(last).map(([subject]) => subject)).toEqual([
+      'change two.txt',
+      'change one.txt',
+    ]);
+    expect(last).not.toHaveProperty('nextCursor');
+
+    // The search sees the commits after the first page, in any case, and has pages of its own.
+    const found = await list({ range: 'outgoing', limit: 2, search: ' .TXT' });
+    expect([found.total, found.commits.length]).toEqual([3, 2]);
+    const rest = await list({
+      range: 'outgoing',
+      limit: 2,
+      search: ' .TXT',
+      cursor: found.nextCursor!,
+    });
+    expect(subjects(rest)).toEqual([['change one.txt', undefined]]);
+    const byId = last.commits[0]!.sha.slice(0, 12).toUpperCase();
+    expect(subjects(await list({ range: 'outgoing', search: byId }))).toEqual([
+      ['change two.txt', undefined],
+    ]);
+
+    expect(await list({ range: 'origin' })).toMatchObject({
+      total: 1,
+      commits: [{ subject: 'change theirs.txt' }],
+    });
+
+    // What the host merged is not sent again: the list changed, also when the branch did not.
+    const headCommit = git(root, 'rev-parse', 'HEAD~2');
+    const merged = [{ reference: '#1', headCommit, mergeCommit: headCommit, base: 'main' }];
+    await expect(list({ range: 'outgoing', cursor, merged })).rejects.toMatchObject({
+      code: 'BRANCH_UPDATE_STALE',
+    });
+    expect((await list({ range: 'outgoing', merged })).total).toBe(2);
+  });
+
   it('fast-forwards a branch, and never overwrites the remote when both have commits', async () => {
     const { engine, specId, root, branch, head, remoteHead, push, publish } = await openBranch(
       'Pulled',
@@ -458,8 +556,12 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
     });
     await writeFile(join(root, 'theirs.txt'), 'both\n');
     const id = { specId, operationId: stopped.operationId };
-    const { reviewFingerprint } = await readContinueReadiness(engine, id);
-    expect(await continueBranchUpdate(engine, { ...id, reviewFingerprint })).toMatchObject({
+    const readiness = await readContinueReadiness(engine, id);
+    const { reviewFingerprint } = readiness;
+    const reviewed = reviewedAsItIs(readiness);
+    expect(
+      await continueBranchUpdate(engine, { ...id, reviewFingerprint, reviewed }),
+    ).toMatchObject({
       stage: 'completed',
       outcome: 'merged',
     });

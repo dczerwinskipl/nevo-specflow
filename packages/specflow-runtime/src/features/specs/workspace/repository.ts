@@ -148,11 +148,6 @@ export interface WorkspaceReadModel {
       readonly uncommittedCount?: number;
       readonly attention: WorkspaceAttentionRecord[];
     }>;
-    readonly changes: SourceSection<{
-      readonly base: string[];
-      readonly uncommitted: string[];
-      readonly mr: string[];
-    }>;
   };
   readonly actions: {
     readonly startSession: {
@@ -167,7 +162,7 @@ export type SpecificationReadModel = Omit<
   WorkspaceReadModel,
   'sections' | 'recommendedSessionIds' | 'sessionIdentities'
 > & {
-  sections: Pick<WorkspaceReadModel['sections'], 'repository' | 'changes'>;
+  sections: Pick<WorkspaceReadModel['sections'], 'repository'>;
   /**
    * The manifest `created` value as stored, an input of the `activity` contribution. Never
    * presented; the contribution decides whether it is a valid calendar date.

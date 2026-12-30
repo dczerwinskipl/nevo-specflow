@@ -68,6 +68,9 @@ export interface AttemptEndItem {
 /** Operations that may change the workspace (`ToolOperation`, the Runtime's own classification). */
 const changingOperations: readonly ToolOperation[] = ['edit', 'write', 'command', 'test'];
 
+const mayHaveChangedFiles = (digest: WorkDigest | undefined) =>
+  changingOperations.some((operation) => (digest?.opened[operation] ?? 0) > 0);
+
 const isOutcome = (text: string): text is Outcome =>
   text === 'completed' || text === 'failed' || text === 'cancelled' || text === 'interrupted';
 
@@ -101,6 +104,23 @@ function subtract(
 
 const latestDigest = (entries: readonly Entry[]) =>
   [...entries].reverse().find((entry) => entry.digest)?.digest;
+
+/** Some Turn's outcome event has `workspaceMayHaveChanged`, so it says what is in the workspace. */
+export function hasTurnThatMayHaveChangedFiles(entries: readonly Entry[]): boolean {
+  const changing = new Set(
+    entries
+      .filter((entry) => entry.kind === 'work-summary' && mayHaveChangedFiles(entry.digest))
+      .map((entry) => entry.turnId),
+  );
+
+  return entries.some(
+    (entry) =>
+      entry.kind === 'outcome' &&
+      isOutcome(entry.text.text) &&
+      entry.text.text !== 'completed' &&
+      changing.has(entry.turnId),
+  );
+}
 
 /**
  * The conversation as a transcript (full-session.md "Conversation"): a brief or request, who
@@ -269,9 +289,7 @@ export function transcriptItems(
             outcome: entry.text.text as TurnOutcomeItem['outcome'],
             ...(entry.error ? { error: entry.error } : {}),
             notices: [],
-            workspaceMayHaveChanged: changingOperations.some(
-              (operation) => (digest?.opened[operation] ?? 0) > 0,
-            ),
+            workspaceMayHaveChanged: mayHaveChangedFiles(digest),
           });
         }
 

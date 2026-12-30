@@ -6,7 +6,6 @@ export interface SpecificationNavigationMetadata {
   readonly title: string;
   readonly key?: string;
   readonly documentCount: number | undefined;
-  readonly hasGit: boolean | undefined;
   readonly hasCheckout: boolean | undefined;
   /** The last successful snapshot is shown while its refresh failed. */
   readonly stale?: boolean;
@@ -56,7 +55,6 @@ export function projectSpecificationNavigation(
         data.sectionAvailability?.documents === 'available' || !data.sectionAvailability
           ? data.documents.length
           : undefined,
-      hasGit: data.hasGit,
       hasCheckout: data.hasCheckout,
       stale: query.status === 'error',
     },

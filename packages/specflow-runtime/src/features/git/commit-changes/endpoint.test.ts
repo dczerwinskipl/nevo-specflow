@@ -114,6 +114,9 @@ function fakeSource(overrides: Partial<CommitSource> = {}) {
     commitPatches: vi.fn<CommitSource['commitPatches']>(() => Promise.resolve(patches)),
     rangeChanges: vi.fn<CommitSource['rangeChanges']>(() => Promise.resolve(rangeChanges)),
     rangePatches: vi.fn<CommitSource['rangePatches']>(() => Promise.resolve(rangePatches)),
+    worktreeChanges: vi.fn(() => Promise.reject(new Error('not expected'))),
+    worktreePatches: vi.fn(() => Promise.reject(new Error('not expected'))),
+    specifications: vi.fn(() => Promise.reject(new Error('not expected'))),
     ...overrides,
   };
 
@@ -338,6 +341,7 @@ describe('attempt commit changes routes', () => {
       { readKey: KEY, files: sixteen },
       { readKey: KEY, files: [] },
       { readKey: KEY, files: [{ path: '' }] },
+      { readKey: KEY, files: [{ path: 'a\0.txt' }] },
       { files: [{ path: 'a.txt' }] },
       { readKey: 'stale', files: [{ path: 'a.txt' }] },
     ]) {

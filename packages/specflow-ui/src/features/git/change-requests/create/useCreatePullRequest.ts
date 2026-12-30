@@ -21,6 +21,7 @@ import {
   useCreationStage,
   useNewChangeRequest,
 } from '../../read-model';
+import { branchRemoteRefusal } from '../../remote/outcomes';
 import { useRemoteState } from '../../remote/queries';
 import { outcomeOfAnswer, outcomeOfError, type CreateOutcome } from './createOutcome';
 
@@ -104,17 +105,23 @@ export function useCreatePullRequest(
   function follow(
     { number, reference, title, url }: ChangeRequestReference,
     { base, draft }: { readonly base: string; readonly draft: boolean },
+    isPushed: boolean,
   ) {
-    followCreated(queryClient, specId, {
-      number,
-      reference,
-      title,
-      url,
-      state: 'open',
-      draft,
-      base,
-      openedAt: new Date().toISOString(),
-    });
+    followCreated(
+      queryClient,
+      specId,
+      {
+        number,
+        reference,
+        title,
+        url,
+        state: 'open',
+        draft,
+        base,
+        openedAt: new Date().toISOString(),
+      },
+      isPushed,
+    );
   }
 
   // Without a push it has one step: nothing to follow.
@@ -152,7 +159,7 @@ export function useCreatePullRequest(
     try {
       const result = await api.create(specId, input);
       if (result.result === 'created') {
-        follow(result.changeRequest, input);
+        follow(result.changeRequest, input, result.pushed);
         // The page can have been left: the form is then read by the dialog of the one that came back.
         if (openings.current === asked) {
           setOutcome(undefined);
@@ -176,7 +183,7 @@ export function useCreatePullRequest(
           i18n.language,
         ),
       );
-      readAfterOperation(queryClient, specId, readAgain);
+      readAfterOperation(queryClient, specId, readAgain, result.pushed ? 'push' : undefined);
     } catch (error) {
       setOutcome(
         outcomeOfError(
@@ -187,7 +194,8 @@ export function useCreatePullRequest(
           push === undefined ? undefined : { stage: stageRead() },
         ),
       );
-      readAfterOperation(queryClient, specId, readAgain);
+      const isPushed = branchRemoteRefusal(error)?.pushed === true;
+      readAfterOperation(queryClient, specId, readAgain, isPushed ? 'push' : undefined);
     } finally {
       inFlight.current = false;
       setWorking(undefined);

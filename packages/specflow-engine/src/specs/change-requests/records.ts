@@ -1,5 +1,5 @@
 import { executeGit } from '../../git/process';
-import { gitRead } from '../branch-update';
+import { gitRead, OUTSIDE_RECORDS } from '../branch-update';
 import { SPECIFICATION_ROOT } from '../repository';
 
 /** `specs/**`, `!specs/**`, `startsWith(…, 'specs/')`; not `src/specs/`. */
@@ -55,8 +55,6 @@ export const hasCodeCommits = async (
 
   return found.trim() !== '';
 };
-
-const OUTSIDE_RECORDS = ['.', `:(exclude)${SPECIFICATION_ROOT}`];
 
 /** 1: `paths` differ between the merge base and `head`; 0: they do not; else Git cannot say. */
 const differs = async (root: string, base: string, head: string, paths: readonly string[]) =>

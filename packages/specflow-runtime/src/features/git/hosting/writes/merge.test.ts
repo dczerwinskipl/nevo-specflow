@@ -157,7 +157,7 @@ describe('what is not merged as the user confirmed it', () => {
       changeRequest: { number: 7, merge: { blockers: [{ kind: 'conflict' }] } },
     });
     // Only what the contract has.
-    expect(answer).not.toHaveProperty('changeRequest.headCommit');
+    expect(answer).not.toHaveProperty('changeRequest.baseCommit');
     expect(details).toHaveBeenCalledExactlyOnceWith(7, 'feature/a', { fresh: true });
     expect(merge).not.toHaveBeenCalled();
   });

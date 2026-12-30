@@ -1,18 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
+import { hasTurnThatMayHaveChangedFiles } from './transcriptItems';
 
 /** The Specification's uncommitted changes as the route composition reads them. */
 export interface WorkspaceChangesSource {
-  /** Uncommitted files in the Specification's workspace, as last read. */
-  readonly count: number;
-  /** Reads them again; resolves `true` once a new count is in, `false` when the read failed. */
+  /** The last read found a checkout: without one there is nothing to review. */
+  readonly hasCheckout: boolean;
+  /** Uncommitted files as last read; absent when SpecFlow could not read or name them all. */
+  readonly count?: number | undefined;
+  /**
+   * Reads them again; resolves `true` once a new count is in, `false` when the read failed. Another
+   * function for another checkout: a read of the earlier one says nothing about it.
+   */
   readonly refresh: () => Promise<boolean>;
 }
 
 /** What a Turn's outcome may say about the workspace now. */
 export interface WorkspaceChangesNow {
   /** The count read after the last Turn ended; absent while that is not known. */
-  readonly count?: number;
+  readonly count?: number | undefined;
   /** Review workspace changes can show something (or may: the count is not known yet). */
   readonly reviewable: boolean;
 }
@@ -31,19 +37,21 @@ function lastOutcomeOf(snapshot: SessionSnapshot | undefined): string {
 
 /**
  * The Specification's uncommitted files as a Turn's outcome may state them (full-session.md "Turn
- * outcome"): only a count read after the last Turn ended, while no Turn runs. Each Turn end reads
- * the workspace again; until that read is in (or while a Turn runs and may still change files),
- * the count is unknown, so the outcome says changes "may" have been made and keeps Review
- * workspace changes. A cached count from before the Turn's last writes is never stated as fact.
+ * outcome"): only a count read after the last Turn ended, while no Turn runs. The workspace is read
+ * only for a loaded Turn whose outcome says something about it, and then again at each Turn end;
+ * until that read is in (or while a Turn runs and may still change files), the count is unknown, so
+ * the outcome says changes "may" have been made and keeps Review workspace changes. A cached count from before the Turn's last writes is never stated as fact.
  */
 export function useWorkspaceChangesAfterTurn(
   snapshot: SessionSnapshot | undefined,
   source: WorkspaceChangesSource | undefined,
 ): WorkspaceChangesNow | undefined {
   const lastOutcome = lastOutcomeOf(snapshot);
-  const refresh = source?.refresh;
-  // The last Turn end a completed read is known to follow.
-  const [readAfter, setReadAfter] = useState<string | undefined>(undefined);
+  const entries = snapshot?.entries;
+  const isNeeded = useMemo(() => hasTurnThatMayHaveChangedFiles(entries ?? []), [entries]);
+  const refresh = isNeeded ? source?.refresh : undefined;
+  // The last Turn end a completed read is known to follow, and the checkout it read (`refresh`).
+  const [read, setRead] = useState<{ readonly refresh: unknown; readonly after: string }>();
   useEffect(() => {
     if (!refresh) {
       return;
@@ -51,9 +59,9 @@ export function useWorkspaceChangesAfterTurn(
 
     let current = true;
     // A failed read leaves the earlier count stale: it is never stated as the workspace's state.
-    void refresh().then((read) => {
-      if (current && read) {
-        setReadAfter(lastOutcome);
+    void refresh().then((isRead) => {
+      if (current && isRead) {
+        setRead({ refresh, after: lastOutcome });
       }
     });
 
@@ -62,12 +70,13 @@ export function useWorkspaceChangesAfterTurn(
     };
   }, [refresh, lastOutcome]);
 
-  if (!source) {
+  if (!source?.hasCheckout) {
     return undefined;
   }
 
   const running = snapshot?.activeTurn !== undefined;
-  const fresh = !running && readAfter === lastOutcome;
+  const isFresh = !running && read?.refresh === source.refresh && read.after === lastOutcome;
+  const count = isFresh ? source.count : undefined;
 
-  return fresh ? { count: source.count, reviewable: source.count > 0 } : { reviewable: true };
+  return { count, reviewable: count !== 0 };
 }

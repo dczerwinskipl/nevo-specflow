@@ -19,11 +19,8 @@ import {
   RepositoryRemoteStateSchema,
 } from '@nevo/specflow-contracts/specs';
 import {
-  fetchProjectRemote,
   pullBranch,
   pullIntegrationBranch,
-  readBranchRemoteState,
-  runBranchRead,
   type BranchRemoteState,
   type RepositoryRemoteState,
   type SpecFlowEngine,
@@ -43,11 +40,14 @@ import {
 import { createMergedChanges } from '../hosting/merged-changes';
 import type { ChangeRequestSource } from '../hosting/source';
 import { branchRemoteRefusal } from './errors';
+import { engineRemoteReads, type RemoteReads } from './reads';
 
 export interface RemoteEndpointOptions {
   readonly engine?: SpecFlowEngine;
   /** Pushes, and knows the merged change requests. There with every Engine. */
   readonly source?: ChangeRequestSource;
+  /** Explicit reads (the demo). Win over the Engine's. */
+  readonly reads?: RemoteReads;
   readonly projectId: ProjectIdSource;
 }
 
@@ -79,7 +79,7 @@ const specIdOf = (request: FastifyRequest) => (request.params as { specId: strin
  */
 export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
   app,
-  { engine, source, projectId },
+  { engine, source, projectId, ...options },
   done,
 ) => {
   const typed = app.withTypeProvider<TypeBoxTypeProvider>();
@@ -87,6 +87,7 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
 
   /** Only what the answer shows depends on it, so the host is waited for only after a change there. */
   const mergedOf = async (specId: string) => (await mergedChanges?.last(specId)) ?? [];
+  const reads = options.reads ?? (engine && source && engineRemoteReads(engine, mergedOf));
 
   const projectScope = (): Scope => {
     const project = projectId();
@@ -143,20 +144,27 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
     };
   };
 
-  async function answer<T>(
+  /** With the Engine, for what changes a branch. */
+  const answer = <T>(
     request: FastifyRequest,
     reply: FastifyReply,
     action: (engine: SpecFlowEngine, source: ChangeRequestSource) => Promise<T>,
+  ) => answerWith(request, reply, engine && source && (() => action(engine, source)));
+
+  async function answerWith<T>(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    action: (() => Promise<T>) | undefined,
   ): Promise<void> {
     reply.header('Cache-Control', 'no-store');
-    if (!engine || !source) {
+    if (!action) {
       await reply.code(503).send({ code: 'ENGINE_UNAVAILABLE', error: 'ENGINE_UNAVAILABLE' });
 
       return;
     }
 
     try {
-      await reply.code(200).send(await action(engine, source));
+      await reply.code(200).send(await action());
     } catch (error) {
       const refusal =
         branchRemoteRefusal(error, (state) => present(request, state)) ??
@@ -177,22 +185,21 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
         tags: ['Specifications'],
         summary: "Read a Specification's branch against the project's Git remote",
         description:
-          "The project's remote (the one the integration branch tracks, else `origin`, else the only one; `remote: null` without one) with its last fetch (what Git printed about a failed one only with `repository.fetch`), the Specification's integration branch against the remote's (`pinned` when it is not the project's: no pull moves it), and the checkout's branch against the branch of the same name on the remote: `unpublished`, `in-sync`, `to-push`, `to-pull` or `diverged`, with the commits each side has that the other does not (`ahead`, `incoming`), the ones that no branch of the remote and no merged pull request has (`outgoing`, what a push sends), what blocks a push (`blockers`), a push that is running (`activity`) and what the caller may do (`can`). The commits of each side (at most 20) are listed only for a caller with `repository.view` at the project scope `{projectId}`. The refs are read as of the last fetch. Which pull requests were merged comes from the Git host as in `/api/specs/{specId}/change-requests`, as it was read last and read anew for the next request; only the first read after a start, after a push or another write to the host, or after a fetch that moved the integration branch waits for it, at most 3 seconds. Without an answer their commits count as outgoing. Git off is 422 `BRANCH_UPDATE_GIT_OFF`; a Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
+          "The project's remote (the one the integration branch tracks, else `origin`, else the only one; `remote: null` without one) with its last fetch (what Git printed about a failed one only with `repository.fetch`), the Specification's integration branch against the remote's (`pinned` when it is not the project's: no pull moves it), and the checkout's branch against the branch of the same name on the remote: `unpublished`, `in-sync`, `to-push`, `to-pull` or `diverged`, with the commits each side has that the other does not (`ahead`, `incoming`), the ones that no branch of the remote and no merged pull request has (`outgoing`, what a push sends), the ones that neither that branch nor the remote's integration branch has (`missing`, what an open pull request leaves out), what blocks a push (`blockers`), a push that is running (`activity`) and what the caller may do (`can`). The commits of each side (at most 20) are listed only for a caller with `repository.view` at the project scope `{projectId}`. The refs are read as of the last fetch. Which pull requests were merged comes from the Git host as in `/api/specs/{specId}/change-requests`, as it was read last and read anew for the next request; only the first read after a start, after a push or another write to the host, or after a fetch that moved the integration branch waits for it, at most 3 seconds. Without an answer their commits count as outgoing. Git off is 422 `BRANCH_UPDATE_GIT_OFF`; a Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
         params: BranchUpdateSpecParamsSchema,
         response: { 200: BranchRemoteStateSchema, ...specErrors },
       },
     },
     (request, reply) =>
-      answer(request, reply, async (current) =>
-        present(
-          request,
-          await runBranchRead(async () =>
-            readBranchRemoteState(current, request.params.specId, {
-              commits: can(request, 'View'),
-              merged: await mergedOf(request.params.specId),
-            }),
-          ),
-        ),
+      answerWith(
+        request,
+        reply,
+        reads &&
+          (async () =>
+            present(
+              request,
+              await reads.state(request.params.specId, { commits: can(request, 'View') }),
+            )),
       ),
   );
 
@@ -213,8 +220,7 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
         response: { 200: RepositoryRemoteStateSchema, ...errors },
       },
     },
-    (request, reply) =>
-      answer(request, reply, (current) => fetchProjectRemote(current, request.body)),
+    (request, reply) => answerWith(request, reply, reads && (() => reads.fetch(request.body))),
   );
 
   typed.post(

@@ -1,4 +1,4 @@
-import { Icon, Link, cn } from '@nevo/ui';
+import { Icon, Link, Typography, buttonVariants, cn } from '@nevo/ui';
 import { ExternalLink as ExternalLinkGlyph } from 'lucide-react';
 import { textActionClassName } from '../../../shared/actions';
 
@@ -29,3 +29,28 @@ export function ExternalLink({
     </Link>
   );
 }
+
+/** The same where it is the one thing to do: it looks as the compact buttons it stands with. */
+export const ExternalButton = ({
+  href,
+  about,
+  children,
+}: {
+  readonly href: string;
+  /** The whole name for a reader who does not see the page; it begins with the visible text. */
+  readonly about: string;
+  readonly children: string;
+}) => (
+  <a
+    href={href}
+    target="_blank"
+    rel="noreferrer noopener"
+    aria-label={about}
+    className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'whitespace-nowrap')}
+  >
+    <Typography variant="label-sm" className="block text-current">
+      {children}
+    </Typography>
+    <Icon name={ExternalLinkGlyph} size="sm" className="size-3" />
+  </a>
+);

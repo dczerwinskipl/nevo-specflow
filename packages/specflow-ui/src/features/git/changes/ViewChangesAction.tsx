@@ -3,8 +3,8 @@ import { useRuntimeMode } from '../../../app/useRuntimeMode';
 import { TextAction } from '../../../shared/actions';
 
 /**
- * Whether this Runtime offers the Changes viewer: only the project Runtime reads a checkout's
- * commits; the demo has none, so it shows no View changes (#418).
+ * Whether this Runtime offers the commit of an agent's attempt in the Changes viewer: the demo has
+ * the commits of a branch but none of an attempt (#418).
  */
 export function useChangesViewerOffered(): boolean {
   return useRuntimeMode() === 'project';
@@ -12,8 +12,8 @@ export function useChangesViewerOffered(): boolean {
 
 /**
  * "View changes ›" of a committed attempt or a branch commit (changes-viewer.md, "Where the viewer
- * opens"): the same text action in every host. Rendered only in the project Runtime; the caller renders it only for a commit with a sha.
- * `focusKey` lets Back return focus to it after its screen was replaced or remounted.
+ * opens"): the same text action in every host. The caller renders it only for a commit the viewer can
+ * read: with a sha, and for an attempt where {@link useChangesViewerOffered}. The focus key lets Back return focus to it after its screen was replaced or remounted.
  */
 export function ViewChangesAction({
   sha,
@@ -30,10 +30,6 @@ export function ViewChangesAction({
   readonly actionClassName?: string;
 }) {
   const { t } = useTranslation();
-  const offered = useChangesViewerOffered();
-  if (!offered) {
-    return null;
-  }
 
   return (
     <span className={className} data-focus-key={`view-changes:${sha}`}>

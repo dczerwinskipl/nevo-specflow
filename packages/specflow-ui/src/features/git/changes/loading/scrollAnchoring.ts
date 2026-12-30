@@ -31,6 +31,11 @@ interface Anchor {
  * instead. An anchor that is gone (a skeleton replaced by its diff) leaves the card across the line
  * uncorrected.
  *
+ * The list mounts only the cards near the viewport (`useListWindow`), so a render moves cards too:
+ * some come, some go, the room of the others changes with the width or with Expand all. After every
+ * render of the list `settle` puts the line the reader was at (`record`) back where it was, and
+ * takes the cards' heights as they are then: the observer reports only what changes later.
+ *
  * It replaces the engine's own scroll anchoring on the list (`overflow-anchor: none` while
  * connected): the two never correct the same change twice, and Safari, which has none, behaves as
  * every other engine.
@@ -41,12 +46,16 @@ export class ScrollAnchoring {
   private readonly heights = new Map<Element, number>();
   private readonly cards = new Set<Element>();
   private anchor: Anchor | undefined;
+  /** The card across the reading line; none while the list starts below it. */
+  private reference: Anchor | undefined;
+  /** Where the scroller was when `reference` was last put right. */
+  private scrolledTo = 0;
   private pending: number | undefined;
+  private readonly resized = new Set<() => void>();
   /** How much of the scroller's top is covered, in px: the reading line below its top. */
   covered: () => number = () => 0;
   /** The elements an anchor is taken from (a card's body); none: no anchor is taken. */
   within: string | undefined;
-
   /** Anchors within `scroller`, replacing an earlier one. */
   connect(scroller: HTMLElement): void {
     this.disconnect();
@@ -58,6 +67,7 @@ export class ScrollAnchoring {
     }
 
     scroller.addEventListener('scroll', this.onScroll, { passive: true });
+    this.record();
   }
 
   disconnect(): void {
@@ -65,6 +75,7 @@ export class ScrollAnchoring {
     this.observer = undefined;
     this.heights.clear();
     this.anchor = undefined;
+    this.reference = undefined;
     if (this.pending !== undefined) {
       cancelAnimationFrame(this.pending);
       this.pending = undefined;
@@ -89,15 +100,78 @@ export class ScrollAnchoring {
     };
   };
 
+  /** Calls `follow` after each report of changed cards, once it is corrected; returns the stop. */
+  followResizes = (follow: () => void): (() => void) => {
+    this.resized.add(follow);
+
+    return () => this.resized.delete(follow);
+  };
+
   private readonly onScroll = () => {
-    if (this.within === undefined) {
+    this.pending ??= requestAnimationFrame(() => {
+      this.pending = undefined;
+      this.record();
+      this.recordAnchor();
+    });
+  };
+
+  /** Records the card across the reading line: what the next `settle` keeps in place. */
+  record = (): void => {
+    const scroller = this.scroller;
+    if (!scroller) {
       return;
     }
 
-    this.pending ??= requestAnimationFrame(() => {
-      this.pending = undefined;
-      this.recordAnchor();
-    });
+    this.scrolledTo = scroller.scrollTop;
+    const line = this.scrolledTo + this.covered() + 1;
+    this.reference = undefined;
+    for (const element of this.cards) {
+      const top = topOf(element, scroller);
+      if (top <= line && top >= (this.reference?.top ?? -Infinity)) {
+        this.reference = { element, top };
+      }
+    }
+  };
+
+  /** After a render of the list: what the reader looks at goes back where `record` found it. */
+  settle = (): void => {
+    const scroller = this.scroller;
+    if (!scroller) {
+      return;
+    }
+
+    const card = this.reference?.element.isConnected ? this.reference : undefined;
+    // The line itself, where the reader is inside the card; its top otherwise.
+    const line =
+      card && this.anchor?.element.isConnected && card.element.contains(this.anchor.element)
+        ? this.anchor
+        : card;
+    if (line) {
+      const shift = topOf(line.element, scroller) - line.top;
+      if (Math.abs(shift) > 0.5) {
+        // A list that got shorter than where the reader was (Collapse all) has moved the scroller to
+        // its end already: the shift counts from where the reader was.
+        const end = scroller.scrollHeight - scroller.clientHeight;
+        scroller.scrollTop = (this.scrolledTo > end ? this.scrolledTo : scroller.scrollTop) + shift;
+      }
+    }
+
+    for (const element of this.cards) {
+      this.heights.set(element, element.getBoundingClientRect().height);
+    }
+
+    if (this.anchor?.element.isConnected) {
+      this.anchor.top = topOf(this.anchor.element, scroller);
+    }
+
+    if (card) {
+      // The same card, not the one at the line now: a diff that changes its layout is empty for a
+      // moment, and the cards below it lie at the line until it is filled.
+      card.top = topOf(card.element, scroller);
+      this.scrolledTo = scroller.scrollTop;
+    } else {
+      this.record();
+    }
   };
 
   /** The element of a card's body at the reading line, if any (none without hit tests). */
@@ -116,6 +190,12 @@ export class ScrollAnchoring {
   }
 
   private correct(entries: readonly ResizeObserverEntry[]) {
+    this.correctFor(entries);
+    this.record();
+    this.resized.forEach((follow) => follow());
+  }
+
+  private correctFor(entries: readonly ResizeObserverEntry[]) {
     const scroller = this.scroller;
     if (!scroller) {
       return;

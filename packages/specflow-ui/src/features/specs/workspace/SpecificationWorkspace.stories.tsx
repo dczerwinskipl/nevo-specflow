@@ -58,13 +58,11 @@ function projectMode(state: ProjectState): SpecificationWorkspaceData {
       sessions: disabled ? 'unavailable' : 'available',
       activity: 'available',
       repository: 'unavailable',
-      changes: 'unavailable',
     },
     sectionUnavailableReason: {
       ...(disabled ? { sessions: 'source_unavailable' as const } : {}),
       ...(tasksUnreadable ? { tasks: 'source_unavailable' as const } : {}),
       repository: 'not_implemented',
-      changes: 'not_implemented',
     },
     startSession: disabled
       ? { available: false, reason: 'sessions_disabled' }

@@ -2236,7 +2236,7 @@ describe('Commit as owner…', () => {
     });
 
     expect(await screen.findByText(/Merge in progress/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Open repository' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open branch' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Retry commit' })).toBeNull();
     expect(screen.queryByText(/Commit as owner/)).toBeNull();
 

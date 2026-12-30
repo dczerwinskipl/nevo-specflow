@@ -4,6 +4,7 @@ import { highlighter } from '@git-diff-view/lowlight';
 import '@git-diff-view/react/styles/diff-view-pure.css';
 import './diffView.css';
 import { cn, useTheme } from '@nevo/ui';
+import { useConflictRows, type ConflictRow } from './conflictHeadings';
 import { languageOf } from './language';
 import { useCodeColumns, useWrappedLines } from './useWrapLayout';
 import {
@@ -22,6 +23,8 @@ export interface DiffPaneProps {
   readonly previousPath?: string | undefined;
   /** Git's unified patch of the file, its headers included. */
   readonly patch: string;
+  /** The lines of the file's conflicts (`withConflictHeadings`); absent for an ordinary diff. */
+  readonly conflictRows?: ReadonlyMap<number, ConflictRow> | undefined;
   readonly mode: 'unified' | 'split';
   readonly wrap: boolean;
   /** The viewer is under 640 px: one line-number column in unified mode. */
@@ -216,6 +219,7 @@ export function DiffPane({
   path,
   previousPath,
   patch,
+  conflictRows,
   mode,
   wrap,
   narrow,
@@ -244,6 +248,7 @@ export function DiffPane({
   useWrappedLines(wrap ? root : null, mode, patch, fitting);
   useFocusableScrollers(root, `${mode}:${String(wrap)}:${patch}`);
   useDiffMemory(root, memory);
+  useConflictRows(root, conflictRows);
 
   return (
     <div

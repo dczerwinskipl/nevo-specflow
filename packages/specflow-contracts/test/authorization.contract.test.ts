@@ -23,6 +23,7 @@ describe('SpecFlow authorization contracts', () => {
     });
     expect(RepositoryCapabilities.capabilities).toEqual({
       View: 'repository.view',
+      ViewWorktree: 'repository.view-worktree',
       Fetch: 'repository.fetch',
     });
     expect(SessionCapabilities.capabilities).toEqual({

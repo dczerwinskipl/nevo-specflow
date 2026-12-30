@@ -20,7 +20,13 @@ export const COMMIT_PATCH_HARD_BYTES = 16 * 1024 * 1024;
  */
 export const COMMIT_PATCH_LARGE_LINES = 2000;
 
-const CommitPathSchema = Type.String({ minLength: 1, maxLength: 4096 });
+/** Git has no path with a NUL character, and no process takes one in an argument. */
+export const CommitPathSchema = Type.String({
+  minLength: 1,
+  maxLength: 4096,
+  pattern: '^[^\\u0000]*$',
+});
+
 /**
  * A digest of the local settings a commit's read depends on beyond the commit (the repository's
  * `$GIT_DIR/info/attributes` and diff driver settings, which Git cannot be told to ignore).

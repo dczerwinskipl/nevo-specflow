@@ -17,6 +17,9 @@ const Path = Type.String({ minLength: 1, maxLength: 4096 });
 const Paths = Type.Array(Path, { maxItems: 1000 });
 const Hash = Type.String({ pattern: '^[0-9a-f]{64}$' });
 
+/** Most files of one review: a merge has no limit of conflicts, a request has. */
+export const BRANCH_UPDATE_REVIEWED_MAX = 20_000;
+
 export const BranchUpdateSpecParamsSchema = Type.Object({ specId: SpecIdSchema }, closed);
 export const BranchUpdateOperationParamsSchema = Type.Object(
   { specId: CloseUuidSchema, operationId: CloseUuidSchema },
@@ -225,6 +228,14 @@ const OutsideChangeSchema = Type.Object(
       Type.Literal('modified'),
       Type.Literal('untracked'),
     ]),
+    /** There is something at the path, a submodule too; `false`: the merge deletes it. */
+    present: Type.Boolean(),
+    /**
+     * As `WorktreeChangedFile.content`: which text of the file the fingerprint covers. Absent without a
+     * file, for a hidden file and one in a linked folder, and for a reader who may not read the
+     * uncommitted files (`canViewWorktree` of the state of the checkout).
+     */
+    content: Type.Optional(Hash),
   },
   closed,
 );
@@ -254,9 +265,15 @@ export const ContinueReadinessSchema = Type.Object(
           ]),
           markers: Type.Boolean(),
           unmerged: Type.Boolean(),
+          /**
+           * There is something at the path, a submodule too. `false`: the merge deletes it, also when it
+           * was only taken out of the index and its file stays on disk.
+           */
           present: Type.Boolean(),
           /** Changed since the conflicts were pinned: Abort discards it (needs a confirmation). */
           edited: Type.Boolean(),
+          /** As the `content` of an outside change. */
+          content: Type.Optional(Hash),
         },
         closed,
       ),
@@ -272,11 +289,6 @@ export const ContinueReadinessSchema = Type.Object(
     included: Type.Array(OutsideChangeSchema),
     invalidInclude: Paths,
     turnRunning: Type.Boolean(),
-    /**
-     * Git reported conflicts but left none unmerged (rerere staged recorded resolutions): the files
-     * rerere resolved, to review before Continue. Present only then; may be empty.
-     */
-    rerereResolved: Type.Optional(Paths),
     ready: Type.Boolean(),
     reviewFingerprint: Hash,
   },
@@ -640,6 +652,28 @@ export const BranchUpdateReadinessQuerySchema = Type.Object(
   closed,
 );
 export type BranchUpdateResultView = Static<typeof BranchUpdateResultSchema>;
+
+/**
+ * One file of a stopped merge as the owner was shown it: the version named by the list of uncommitted
+ * files the page showed (its `content` there; the diff itself may be closed or too large to show),
+ * `absent` for a deleted file, `not-shown` for a file whose readiness names no `content` though it is
+ * `present`, or `unchanged` for one the displayed list of uncommitted files did not name, because it is
+ * the same as in the last commit.
+ */
+export const ReviewedFileSchema = Type.Object(
+  {
+    path: Path,
+    shown: Type.Union([
+      Hash,
+      Type.Literal('absent'),
+      Type.Literal('not-shown'),
+      Type.Literal('unchanged'),
+    ]),
+  },
+  closed,
+);
+export type ReviewedFile = Static<typeof ReviewedFileSchema>;
+
 export const BranchUpdateContinueRequestSchema = Type.Object(
   {
     include: Type.Optional(Paths),
@@ -650,6 +684,13 @@ export const BranchUpdateContinueRequestSchema = Type.Object(
     acceptedAsIs: Type.Optional(Paths),
     /** The readiness the owner reviewed: any change since refuses `review-stale`. */
     reviewFingerprint: Hash,
+    /**
+     * What the owner was shown of every file of the review, once each: the conflicts, those kept as they
+     * are too, and the included files. The Engine compares it with what it commits: another content, a
+     * file left out or one too many, `unchanged` for a file that is not as in the last commit, and
+     * `not-shown` for a file the caller can read, refuse `review-stale` with the paths. Never filled from a readiness that was not shown.
+     */
+    reviewed: Type.Array(ReviewedFileSchema, { maxItems: BRANCH_UPDATE_REVIEWED_MAX }),
   },
   closed,
 );
@@ -719,9 +760,29 @@ export const BranchUpdateStopAndAbortRequestSchema = Type.Object(
   closed,
 );
 
+/**
+ * - `branch`: on the branch and not on its integration branch;
+ * - `incoming`: on the integration branch and not on the branch;
+ * - `outgoing`: what a push sends that is new, the commits `outgoing` of the state against the remote
+ *   counts;
+ * - `origin`: on the branch of the same name on the remote and not here, as of the last fetch.
+ */
+export const BranchCommitRangeSchema = Type.Union([
+  Type.Literal('branch'),
+  Type.Literal('incoming'),
+  Type.Literal('outgoing'),
+  Type.Literal('origin'),
+]);
+export type BranchCommitRange = Static<typeof BranchCommitRangeSchema>;
+
 export const BranchCommitsQuerySchema = Type.Object(
   {
-    range: Type.Union([Type.Literal('branch'), Type.Literal('incoming')]),
+    range: BranchCommitRangeSchema,
+    /**
+     * Only the commits of the range with this text, in any case, in the subject, the author's name or
+     * the Task, or at the start of the commit id. A cursor continues the same search.
+     */
+    q: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
     cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 512 })),
     /** 1 to 200 (default 50). */
     limit: Type.Optional(Type.String({ pattern: '^(?:[1-9][0-9]?|1[0-9]{2}|200)$' })),
@@ -743,6 +804,11 @@ export const BranchCommitSchema = Type.Object(
     authoredAt: Type.String(),
     parents: Type.Array(Sha),
     merge: Type.Boolean(),
+    /**
+     * It changes only SpecFlow's files, by the rule `outgoing.records` of the state against the remote
+     * counts by. Never a merge, nor a commit that changes no file.
+     */
+    recordsOnly: Type.Optional(Type.Literal(true)),
     /** The SpecFlow record of a commit the Engine made; absent for any other commit. */
     specflow: Type.Optional(
       Type.Object(
@@ -782,19 +848,22 @@ export const BranchCommitSchema = Type.Object(
 );
 export const BranchCommitPageSchema = Type.Object(
   {
-    range: Type.Union([Type.Literal('branch'), Type.Literal('incoming')]),
-    integration: Type.Object(
-      { branch: Type.String(), remote: Type.Optional(Type.String()), commit: Sha },
-      closed,
+    range: BranchCommitRangeSchema,
+    /** Only for `branch` and `incoming`. */
+    integration: Type.Optional(
+      Type.Object(
+        { branch: Type.String(), remote: Type.Optional(Type.String()), commit: Sha },
+        closed,
+      ),
     ),
     head: Sha,
+    /** Of the whole range, and with `q` of the commits that match. */
     total: Type.Integer({ minimum: 0 }),
     commits: Type.Array(BranchCommitSchema),
     nextCursor: Type.Optional(Type.String()),
     /**
-     * Whether the caller may open the changes of every listed commit: `range=branch` and
-     * `repository.view` at the project. Its own attempt commits stay readable under `spec.view`
-     * where the workflow histories open them.
+     * Whether the caller may open the changes of every listed commit: `repository.view` at the
+     * project. Attempt commits stay readable under `spec.view` where the workflow histories open them.
      */
     canViewChanges: Type.Boolean(),
   },

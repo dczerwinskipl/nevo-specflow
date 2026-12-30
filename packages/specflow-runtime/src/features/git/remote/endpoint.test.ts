@@ -81,6 +81,7 @@ const state: BranchRemoteState = {
     state: 'to-push',
     ahead: 4,
     outgoing: { code: 1, records: 2 },
+    missing: { code: 2, records: 2 },
     incoming: { total: 0 },
   },
   blockers: [],

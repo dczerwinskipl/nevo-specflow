@@ -9,13 +9,10 @@ import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import en from '../../../i18n/locales/en.json';
 import {
-  PUBLISHED_INTEGRATION,
   RepositoryScreenFixture,
   branchUpdateScenarios,
   branchUpdateServices,
   fakeBranchUpdateApi,
-  previewOf,
-  statusOf,
 } from '../branch-update/BranchUpdate.stories-support';
 import {
   AGENT_TURN,
@@ -112,7 +109,7 @@ describe('Push', () => {
       'origin refused the push.',
     ],
     [
-      // The fetch of the push failed too: the line under Branch status does not say it again.
+      // The fetch of the push failed too: the line under the branch does not say it again.
       'no connection',
       remoteRefusal(failed('unreachable'), 503),
       remoteOf('to-push', { fetch: { failure: { kind: 'unreachable' } } }),
@@ -147,7 +144,7 @@ describe('Push', () => {
       'commits that are only on the remote',
       remoteRefusal({ error: 'x', code: 'PUSH_REJECTED' }),
       remoteOf('diverged'),
-      'The branch and origin have diverged',
+      'The pull merges them with your commits.',
     ],
   ])('says once what stopped it: %s', async (_name, pushFails, after, text) => {
     const { pushes } = renderScreen(remoteOf('to-push'), {
@@ -183,7 +180,7 @@ describe('Push', () => {
     expect(dialog.getByText('docs(specification): create Single sign-on')).toBeTruthy();
     fireEvent.click(dialog.getByRole('button', { name: 'Publish branch' }));
 
-    await waitFor(() => expect(screen.getByText('In sync with origin')).toBeTruthy());
+    expect(await screen.findByText('Everything is committed and pushed.')).toBeTruthy();
     expect(pushes()).toEqual([SEEN, { ...SEEN, publish: true }]);
   });
 
@@ -196,7 +193,7 @@ describe('Push', () => {
       {},
       { remote: { ...remote, push: (...input) => pushed.then(() => remote.push(...input)) } },
     );
-    const section = () => document.querySelector('[data-repository-section="remote"]')!;
+    const section = () => document.querySelector('[data-repository-page]')!;
     const open = async () => {
       const button = await screen.findByRole('button', { name: 'Push' });
       button.focus();
@@ -219,7 +216,7 @@ describe('Push', () => {
 
       return pushed;
     });
-    await screen.findByText('In sync with origin');
+    await screen.findByText('Everything is committed and pushed.');
     expect(section().contains(document.activeElement)).toBe(true);
   });
 });
@@ -228,7 +225,7 @@ describe('Pull', () => {
   const stays = (reason: 'dirty' | 'busy') => ({ pull: { moved: false as const, reason } });
 
   it.each<[string, Parameters<typeof fakeBranchRemoteApi>[1], string]>([
-    ['the branch moved', {}, 'In sync with origin'],
+    ['the branch moved', {}, 'Everything is committed and pushed.'],
     ['uncommitted files', stays('dirty'), 'There are uncommitted changes. Commit or discard them.'],
     ['a branch in use', stays('busy'), 'The branch is in use. Pull when the work has finished.'],
     [
@@ -259,7 +256,8 @@ describe('Pull', () => {
 
   it('names the local integration branch it shows', async () => {
     const { integrationPulls } = renderScreen(remoteScenarios['local-main-behind']());
-    await press('Pull');
+    await press('Repository details');
+    await press('Pull main');
 
     await waitFor(() => expect(integrationPulls()).toEqual([{ branch: 'main' }]));
   });
@@ -280,14 +278,14 @@ describe('A fetch after a push that failed', () => {
     await waitFor(() => expect(screen.queryByText(HOOK)).toBeNull());
   });
 
-  it.each<[string, unknown, RemoteState['fetch'], string, string | undefined]>([
+  it.each<[string, unknown, RemoteState['fetch'], string, string | RegExp | undefined]>([
     ['answers an open question', new Error('timeout'), later, UNKNOWN, undefined],
     [
       'says why the remote is out of reach now',
       remoteRefusal(failed('auth'), 503),
       { ...later, failure: { kind: 'unreachable' } },
       'Git has no access to origin. Sign in and push again.',
-      'Cannot reach origin.',
+      /^Cannot reach origin\. Data from \S/u,
     ],
     ['leaves a refusal alone', remoteRefusal(HOOK_REFUSAL), later, '', HOOK],
   ])('on its own: %s', async (_name, pushFails, fetch, gone, stays) => {
@@ -349,16 +347,6 @@ describe('A fetch after a push that failed', () => {
 });
 
 describe('Pull and merge', () => {
-  it('counts what the remote branch does not have, also when another remote branch does', async () => {
-    renderScreen(
-      remoteOf('diverged', {
-        branch: remoteBranchOf('diverged', { ahead: 3, outgoing: { code: 0, records: 0 } }),
-      }),
-    );
-
-    expect(await screen.findByText('2 commits only on origin, 3 only here')).toBeTruthy();
-  });
-
   const openDialog = async () => {
     const open = await screen.findByRole('button', { name: 'Pull and merge' });
     await waitFor(() => expect(open).toHaveProperty('disabled', false));
@@ -386,7 +374,7 @@ describe('Pull and merge', () => {
       },
     );
     const open = await screen.findByRole('button', { name: 'Pull and merge' });
-    expect(await screen.findByText(/uncommitted file/u)).toBeTruthy();
+    expect(await screen.findByText('Commit or stash 1 file first.')).toBeTruthy();
     expect(open).toHaveProperty('disabled', true);
 
     // Seconds after the last read. No commit was made, so the checkout says nothing new.
@@ -503,23 +491,8 @@ describe('Pull and merge', () => {
     );
     const dialog = await openDialog();
 
-    expect(await dialog.findByText('Cannot reach origin. Last fetched 3 hours ago.')).toBeTruthy();
+    expect(await dialog.findByText(/^Cannot reach origin\. Data from \S/u)).toBeTruthy();
     expect(dialog.getByText(en.git.branchUpdate.blockerAgent)).toBeTruthy();
     expect(confirmOf(dialog)).toHaveProperty('disabled', true);
   });
-});
-
-it('compares with origin/main also while the remote cannot be read', async () => {
-  renderScreen(
-    remoteOf('to-push'),
-    {},
-    {
-      remote: { state: () => Promise.reject(new Error('unread')) },
-      update: {
-        status: () => Promise.resolve(statusOf(previewOf({ integration: PUBLISHED_INTEGRATION }))),
-      },
-    },
-  );
-
-  expect(await screen.findByText('Against origin/main')).toBeTruthy();
 });

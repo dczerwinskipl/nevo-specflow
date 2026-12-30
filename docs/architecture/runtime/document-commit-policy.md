@@ -225,7 +225,7 @@ published change is ONE document operation of action `workflow` (contract
     records, another operation's documents and the owner's drafts are never taken. No operation ids
     (a replayed change whose change was published before): nothing is committed and nothing is swept
     in its name (`skipped`, reason `no-operation`; the UI and the CLI say the change is recorded, no
-    commit was made, and the files are the owner's to commit from Repository).
+    commit was made, and the files are the owner's to commit on the Branch page).
   - **Agent notes (ADR 0031) and their lifecycle events (ADR 0032).** The seed also takes orphan agent notes: ledger entries under
     `.execution/notes/` whose authors are only agent Turns that hold no waiting attempt commit and
     whose operations wrote notes only (a start's commit takes them the same way). A note of a Turn
@@ -252,7 +252,7 @@ published change is ONE document operation of action `workflow` (contract
     an earlier one admitted above: an operation of another subject that wrote only that file is
     not), none of them wrote a path this commit does not take, and it forgot no older operations;
     otherwise it is held (`held.shared`, "kept uncommitted because it holds changes that are not this
-    change's own, or whose other files are not committed yet; commit it from Repository"). A Task's
+    change's own, or whose other files are not committed yet; commit it on the Branch page"). A Task's
     own run record still commits when only the shared run record is held (shared files join no
     operations). So a finish whose drafted Tasks wait with a held index,
     or whose edited file is held, keeps its run record back too: HEAD never shows the run past a step
@@ -291,7 +291,7 @@ published change is ONE document operation of action `workflow` (contract
     a subset cannot be proven: operation ids are random, and the ledger records no order between
     operations of different paths that would prove the forgotten ones apart. The automatic commit then
     commits nothing and fails `MANUAL_COMMIT_SUBSET_INVALID`, cause `closure-unprovable`, naming the
-    files and the remedy (commit all of the Specification's uncommitted files together from Repository
+    files and the remedy (commit all of the Specification's uncommitted files together on the Branch page
     or `nevo-specflow commit --spec <slug>`). The Git state stays readable (every saved file is then
     one group), and the owner's deliberate commit of the whole scope is admitted with every other
     safeguard.
@@ -308,7 +308,7 @@ published change is ONE document operation of action `workflow` (contract
     entries or an unprovable closure. Any other uncommitted workflow state is explained before action
     (the start form's blocker `owner-state-uncommitted`) and refused
     `WORKFLOW_OWNER_STATE_UNCOMMITTED`, naming the files, before anything is committed; the owner commits
-    it from Repository. The clean-baseline and attribution rules stay as strict as before.
+    it on the Branch page. The clean-baseline and attribution rules stay as strict as before.
   - While an attempt's commit waits, no workflow write of its Specification is admitted
     (`WORKFLOW_ATTEMPT_COMMIT_REQUIRED`, [agent attempts](../workflow/workflow-agent-attempts.md#while-an-attempt-commit-waits)),
     so no owner change joins the agent's entries. `commit-execution-state` is never `completed` while

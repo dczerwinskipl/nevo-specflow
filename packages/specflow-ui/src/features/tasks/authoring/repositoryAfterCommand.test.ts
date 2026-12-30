@@ -15,7 +15,7 @@ const REPOSITORY = [
 it.each([
   ['a workflow command', invalidateAfterTaskChange],
   ['a Close', invalidateAfterClose],
-])('leaves nothing the Repository page read before %s', async (_name, invalidate) => {
+])('leaves nothing the Branch page read before %s', async (_name, invalidate) => {
   const client = new QueryClient();
   const other = changeRequestKeys.list('nevo-7');
   [...REPOSITORY, other].forEach((key) => client.setQueryData([...key], {}));

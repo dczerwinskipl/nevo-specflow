@@ -112,7 +112,11 @@ export const UpdateBranch: Story = {
     await waitFor(() =>
       expect(within(canvasElement.ownerDocument.body).queryByRole('dialog')).toBeNull(),
     );
-    await expect(await canvas.findByRole('heading', { name: 'New commits in main' })).toBeVisible();
+    // Left there, the reader is at the row of what an update would bring.
+    const action = canvas.getByRole('button', { name: 'Update branch' });
+    await waitFor(() => expect(action).toHaveFocus());
+    const row = within(action.closest<HTMLElement>('[data-repository-section]')!);
+    await expect(row.getByRole('button', { name: /new commits? in\smain$/ })).toBeVisible();
   },
 };
 

@@ -615,6 +615,10 @@ Whether the resolution is right is the owner's judgement.
 - On a phone, where the changes cover the page, the line of the answer ends with "12 of 38".
 - [Jump to file](changes-viewer.md#jump-to-file) shows the state of every file, as the icon that the page has
   for it, and "Reviewed: 12 of 38".
+- A count among the changes is of the files shown there, the same number as on their files pill: those in
+  conflict, or those changed outside the conflict, included in the merge commit or not. The count under the
+  heading of the page is of the merge commit: all files in conflict, with the ones outside it that are included
+  or staged. Without files outside the conflict both are the same.
 
 A mark is the owner's word about the content on the screen. The button of a file is held until its own diff is
 on the screen and is as new as the file on the disk; a collapsed file has no button, and a large one has to be

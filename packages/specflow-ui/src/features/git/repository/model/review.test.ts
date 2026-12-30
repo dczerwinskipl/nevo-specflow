@@ -3,6 +3,7 @@ import type { ConflictFile } from '../../branch-update/statusView';
 import type { OutsideFile } from './model';
 import {
   firstOfMerge,
+  listProgress,
   nextToReview,
   reviewFiles,
   reviewProgress,
@@ -61,6 +62,9 @@ describe('the files of a merge on their way into its commit', () => {
     ]);
     // The files that nobody took in are no part of it.
     expect(reviewProgress(files)).toEqual({ done: 2, all: 7 });
+    // Each list has all of its own.
+    expect(listProgress(files, 'conflict')).toEqual({ done: 1, all: 5 });
+    expect(listProgress(files, 'outside')).toEqual({ done: 1, all: 3 });
   });
 });
 

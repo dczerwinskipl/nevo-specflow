@@ -329,9 +329,10 @@ hides them.
   follow under "SpecFlow records N", listed even while their group is closed. The file at the top of
   the viewer is marked as current.
 - **Choosing a file** closes the picker, opens the records group when needed, expands the file,
-  scrolls its header under the toolbar (on a phone, fully visible below the floating row; the last
-  files stop where the page ends, and come up as the diffs around them are read, until the reader
-  moves), reads its patch first and moves focus to the header, which
+  scrolls its header under the toolbar (on a phone, fully visible below the floating row; the first
+  file leaves the list at its beginning, with the heading in sight, and so does one that is seen whole from
+  there in a list too short to scroll it up; the last files stop where the page ends, and come up as the
+  diffs around them are read, until the reader moves), reads its patch first and moves focus to the header, which
   shows the selected-row surface for a moment. Up and Down move through rows, Home and End go to the
   first and the last (in the search field they stay with its text), Enter chooses, Esc closes and
   returns focus to the button. Only the rows near the visible part are mounted; the search and the

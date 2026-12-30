@@ -89,6 +89,22 @@ export function reviewProgress(files: readonly ReviewFile[]): {
   };
 }
 
+/**
+ * The same of one of the lists of the merge, for the changes that show it: every file there is counted,
+ * also one that is not taken in yet, so that the count is of the files on the screen.
+ */
+export function listProgress(
+  files: readonly ReviewFile[],
+  list: ReviewFile['show'],
+): { readonly done: number; readonly all: number } {
+  const inList = files.filter(({ show }) => show === list);
+
+  return {
+    done: inList.filter(({ state }) => state === 'reviewed').length,
+    all: inList.length,
+  };
+}
+
 export const isSameFile = (one: MergeFile | undefined, other: MergeFile | undefined): boolean =>
   one !== undefined && one.show === other?.show && one.item === other.item;
 

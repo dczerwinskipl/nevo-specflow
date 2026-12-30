@@ -43,9 +43,22 @@ export function onOwnMove(scroller: HTMLElement, call: () => void): () => void {
 const cardOf = ({ viewer }: ScrollFrame, path: string) =>
   viewer?.querySelector<HTMLElement>(`[data-changes-card="${CSS.escape(path)}"]`) ?? null;
 
+/** The first card of the list, whichever of its groups is the first. */
+const isFirst = ({ viewer }: ScrollFrame, card: HTMLElement) =>
+  viewer?.querySelector('[data-changes-list] li')?.contains(card) === true;
+
+/** The whole card is on the screen while the list stands at its beginning. */
+function isSeenFromTheTop(scroller: HTMLElement, card: HTMLElement): boolean {
+  const screen = scroller.getBoundingClientRect();
+  const { bottom } = card.getBoundingClientRect();
+
+  return scroller.scrollTop + bottom - screen.top <= screen.height;
+}
+
 /**
  * Brings a card's header to its place under the toolbar. `false`: the list ends before that, so the
- * card stands as high as it can for now.
+ * card stands as high as it can for now. The first card leaves the list at its beginning, with what
+ * says whose files these are above it, and so does one that is seen from there anyway in a short list.
  */
 export function scrollToCard(frame: ScrollFrame, path: string): boolean {
   const { viewer, scroller, covered } = frame;
@@ -54,16 +67,29 @@ export function scrollToCard(frame: ScrollFrame, path: string): boolean {
     return true;
   }
 
+  if (isFirst(frame, card)) {
+    scroller.scrollTop = 0;
+
+    return true;
+  }
+
   const hidden = covered();
   // One pixel past the line: the card's top border (shared with the card above) goes under it.
   const to =
     scroller.scrollTop + card.getBoundingClientRect().top - listTop(viewer, scroller, hidden) + 1;
   // On a phone the floating row comes only once the screen's header is gone: with a part of the header
-  // left there would be neither. The first file is in sight from the top too.
+  // left there would be neither.
   const place = to < hidden ? 0 : to;
   scroller.scrollTop = place;
+  if (scroller.scrollTop >= place - 1) {
+    return true;
+  }
 
-  return scroller.scrollTop >= place - 1;
+  if (isSeenFromTheTop(scroller, card)) {
+    scroller.scrollTop = 0;
+  }
+
+  return false;
 }
 
 /**

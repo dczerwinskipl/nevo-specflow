@@ -6,6 +6,7 @@ import type { Selection } from '../address';
 import { keepsWhat, phaseOf, whatHappened } from '../model/merge';
 import {
   isSameFile,
+  listProgress,
   markOf,
   nextToReview,
   reviewFiles,
@@ -37,8 +38,8 @@ interface FileAnswer {
 
 interface FileReviews {
   readonly of: (path: string) => FileReview;
-  /** How many files were read, of the ones that the merge commit takes. */
-  readonly progress: { readonly done: number; readonly all: number };
+  /** How many files of a list were read, of all that it shows. */
+  readonly progressOf: (list: MergeFile['show']) => { readonly done: number; readonly all: number };
   /** `onNext`: where the next file is shown. */
   readonly onPress: (path: string, onNext?: (next: MergeFile) => void) => void;
   /** The changes of the merge as it is now, for a screen over the page. */
@@ -194,7 +195,7 @@ export function FileReviewProvider({
         mark: state && markOf(state, conflict?.state === 'resolved'),
       };
     },
-    progress: reviewProgress(files),
+    progressOf: (list) => listProgress(files, list),
     shown: (asked) => shownFor(asked, model, { unread, texts: NO_TEXTS }),
     onPress: (path, onNext = navigation.onShow) => {
       const answer = answerOf(path);

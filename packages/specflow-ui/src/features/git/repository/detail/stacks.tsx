@@ -24,7 +24,7 @@ import type { ListName, Selection } from '../address';
 import { FullList } from '../list/FullList';
 import { listCount, listTitle } from '../list/listOf';
 import { useFileReviews } from '../merge/FileReview';
-import { MERGE_PARTS, ShowNextFile } from '../merge/MergeFileParts';
+import { ShowNextFile, mergePartsOf } from '../merge/MergeFileParts';
 import { isCommitList } from '../model/lists';
 import { modelOf, type RepositoryModel } from '../model/model';
 import { shownFor, type SelectionReads } from '../model/selection';
@@ -199,7 +199,7 @@ function MergeFilesScreen({ data }: { readonly data: ChangesScreenData }) {
         {...shown.params}
         chrome={data.chrome}
         openKey={file}
-        hostParts={MERGE_PARTS}
+        hostParts={mergePartsOf(shown.params.source)}
       />
     </ShowNextFile>
   );

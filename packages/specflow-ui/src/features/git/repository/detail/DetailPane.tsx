@@ -5,9 +5,9 @@ import { CommitHistoryPanel, useCommitHistoryTitle } from '../../branch-update/C
 import { ChangesViewer } from '../../changes/ChangesViewer';
 import { changesStack, type ChangesStackParams } from '../../changes/changesStack';
 import { useChangesTitle } from '../../changes/identity/identity';
-import { isOfMerge, sourceKey } from '../../changes/source';
+import { sourceKey } from '../../changes/source';
 import { readCheckoutAgain } from '../../read-model';
-import { MERGE_PARTS } from '../merge/MergeFileParts';
+import { mergePartsOf } from '../merge/MergeFileParts';
 import type { Shown } from '../model/selection';
 import { NothingYet, NotShown, ShownLoading } from './ShownState';
 
@@ -79,7 +79,7 @@ export function DetailBody({
           keepsFocus
           namedByHost
           onMovedBranch={onMovedBranch}
-          hostParts={isOfMerge(shown.params.source) ? MERGE_PARTS : undefined}
+          hostParts={mergePartsOf(shown.params.source)}
         />
       );
     default:

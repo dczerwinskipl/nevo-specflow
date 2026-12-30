@@ -1252,6 +1252,23 @@ describe('a merge that waits', () => {
     expect(count()?.firstElementChild?.textContent).toBe('0 of 2');
   });
 
+  it('counts beside the answer only the files on the screen', async () => {
+    open('conflict-outside', '', 'phone');
+    const row = (await section('outside')).getAllByRole('button')[0]!;
+    if (row.getAttribute('aria-expanded') !== 'true') {
+      fireEvent.click(row);
+    }
+
+    await openFile(WEEK);
+    const count = () => document.querySelector(`[data-merge-file="${WEEK}"] [data-review-count]`);
+    await waitFor(() => expect(count()?.firstElementChild?.textContent).toBe('0 of 1'));
+    const [pill] = document.querySelectorAll<HTMLElement>('[data-changes-files-pill]');
+    fireEvent.click(pill!);
+    const picker = within(await screen.findByRole('dialog', { name: 'Changed files' }));
+    expect(picker.getByText('1 file')).toBeTruthy();
+    expect(picker.getByText('Reviewed: 0 of 1')).toBeTruthy();
+  });
+
   it('leads to the files of a merge without conflicts, on a phone', async () => {
     open('merge-unconfirmed', '', 'phone');
     fireEvent.click(await screen.findByRole('button', { name: 'View merged files' }));

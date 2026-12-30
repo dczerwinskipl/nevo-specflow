@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react';
 import { Button } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../i18n/message';
+import { isOfMerge, type ChangesSource } from '../../changes/source';
 import type { HostParts } from '../../changes/viewerFrame';
 import type { MergeFile } from '../model/review';
 import { useFileReviews } from './FileReview';
@@ -16,7 +17,15 @@ export const ShowNextFile = NextFile.Provider;
  * Under each open file of a merge: why there is a choice, and the answer about this file alone, held
  * until its diff is on the screen. A file that cannot be answered for here says what it waits for.
  */
-function MergeFileFooter({ path, isRead }: { readonly path: string; readonly isRead: boolean }) {
+function MergeFileFooter({
+  list,
+  path,
+  isRead,
+}: {
+  readonly list: MergeFile['show'];
+  readonly path: string;
+  readonly isRead: boolean;
+}) {
   const { t } = useTranslation();
   const say = useMessage();
   const reviews = useFileReviews();
@@ -31,6 +40,7 @@ function MergeFileFooter({ path, isRead }: { readonly path: string; readonly isR
   // Held, the button keeps the focus: it waits for a moment.
   const isHeld = answer !== undefined && (answer.isHeld || (!answer.isReviewed && !isRead));
   const label = answer && say(answer.label);
+  const progress = reviews.progressOf(list);
 
   return (
     <div
@@ -59,8 +69,8 @@ function MergeFileFooter({ path, isRead }: { readonly path: string; readonly isR
       {answer && onNext ? (
         // Over the page, whose heading says it: here it is under the reader's eyes.
         <span className="ml-auto shrink-0 text-body-sm text-content-muted" data-review-count="">
-          <span aria-hidden="true">{t('git.page.merge.reviewCount', reviews.progress)}</span>
-          <span className="sr-only">{t('git.page.merge.reviewProgress', reviews.progress)}</span>
+          <span aria-hidden="true">{t('git.page.merge.reviewCount', progress)}</span>
+          <span className="sr-only">{t('git.page.merge.reviewProgress', progress)}</span>
         </span>
       ) : null}
     </div>
@@ -73,16 +83,23 @@ function MergeRowState({ path }: { readonly path: string }) {
   return mark ? <FileState isIconOnly mark={mark} /> : null;
 }
 
-function MergeSummary() {
+function MergeSummary({ list }: { readonly list: MergeFile['show'] }) {
   const { t } = useTranslation();
-  const progress = useFileReviews()?.progress;
+  const progress = useFileReviews()?.progressOf(list);
 
   return progress && progress.all > 0 ? t('git.page.merge.reviewProgress', progress) : null;
 }
 
-/** What the changes of a merge have beside its diffs. */
-export const MERGE_PARTS: HostParts = {
-  FileFooter: MergeFileFooter,
+const partsOf = (list: MergeFile['show']): HostParts => ({
+  FileFooter: (props) => <MergeFileFooter list={list} {...props} />,
   RowState: MergeRowState,
-  Summary: MergeSummary,
-};
+  Summary: () => <MergeSummary list={list} />,
+});
+
+// Components: made once, so that they stay the same ones.
+const CONFLICT_PARTS = partsOf('conflict');
+const OUTSIDE_PARTS = partsOf('outside');
+
+/** What the changes of a merge have beside its diffs; nothing for other changes. */
+export const mergePartsOf = (source: ChangesSource): HostParts | undefined =>
+  isOfMerge(source) ? (source.pathsOf === 'outside' ? OUTSIDE_PARTS : CONFLICT_PARTS) : undefined;

@@ -16,6 +16,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 import { sha256Hex } from '../../src/hash';
+import { readHiddenWorktreeFiles } from '../../src/workflow/checkout-git/worktree-changes/hidden';
 import { readWorktreeManifest } from '../../src/workflow/checkout-git/worktree-changes/manifest';
 import { readWorktreeFilePatches } from '../../src/workflow/checkout-git/worktree-changes/patches';
 import { symlinksAvailable } from '../support/platform';
@@ -252,6 +253,12 @@ it('keeps the content of a hidden file, and of one renamed from it, out of both 
     expect.objectContaining({ path: 'plain.txt', previousPath: '.env', hidden: true }),
   ]);
   expect(JSON.stringify(read)).not.toContain(sha256Hex('SECRET=1\nB=2\nC=3\n'));
+  // What else names the content of an uncommitted file asks this.
+  const isNeverShown = await readHiddenWorktreeFiles(root, isHidden);
+  expect(['config/.env', 'plain.txt', 'other.txt'].filter(isNeverShown)).toEqual([
+    'config/.env',
+    'plain.txt',
+  ]);
   expect(
     await readWorktreeFilePatches(
       root,

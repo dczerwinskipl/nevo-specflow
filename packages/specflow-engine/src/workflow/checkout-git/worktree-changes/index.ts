@@ -16,6 +16,8 @@ import { openCheckout, readingRepository } from '../repository-read';
 import { readWorktreeManifest } from './manifest';
 import { readWorktreeFilePatches } from './patches';
 
+export { readHiddenWorktreeFiles } from './hidden';
+
 /**
  * Every uncommitted file of the checkout of the Specification `specId` (`WorktreeChanges`), however
  * many there are. Errors: `SPEC_NOT_FOUND`, `SPEC_SOURCE_UNAVAILABLE`. A file `hidden` names on

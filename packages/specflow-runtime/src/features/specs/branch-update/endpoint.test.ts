@@ -20,7 +20,8 @@ import {
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 import Fastify from 'fastify';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -329,7 +330,14 @@ describe('branch update routes', () => {
 
   it('name the content of a file only to who may read it, and never of a hidden one', async () => {
     const root = await mkdtemp(join(tmpdir(), 'readiness-content-'));
+    await mkdir(join(root, 'private'));
     await writeFile(join(root, '.nevoignore'), 'private/\n');
+    await writeFile(join(root, 'private/was.txt'), 'a text that Git finds again\n');
+    const git = (...args: readonly string[]) => execFileSync('git', args, { cwd: root });
+    git('init', '-q');
+    git('add', '-A');
+    git('-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', 'base');
+    git('mv', 'private/was.txt', 'renamed.txt');
     const content = 'c'.repeat(64);
     const conflict = (path: string) => ({
       ...{ path, kind: 'content', resolution: 'open', content },
@@ -342,7 +350,7 @@ describe('branch update routes', () => {
       choiceRequired: [],
       acceptedAsIs: [],
       invalidAccept: [],
-      outsideChanges: [outside('.env'), outside('new.txt')],
+      outsideChanges: [outside('.env'), outside('new.txt'), outside('renamed.txt')],
       included: [outside('private/b.txt'), outside('also.txt')],
       invalidInclude: [],
       turnRunning: false,
@@ -386,7 +394,8 @@ describe('branch update routes', () => {
         // Continue is told of the same files that the reads gave without their content.
         const request = vi.mocked(continueBranchUpdate).mock.lastCall![1];
         expect(request.reviewed).toEqual(reviewed);
-        const paths = ['app.txt', 'private/a.txt', '.env', 'new.txt', 'private/b.txt', 'also.txt'];
+        const { conflicts, outsideChanges, included } = readiness;
+        const paths = [...conflicts, ...outsideChanges, ...included].map(({ path }) => path);
         unshown = paths.filter((path) => request.cannotShow?.(path));
 
         return [own.json<object>(), status.json<{ readiness: object }>().readiness];
@@ -408,23 +417,25 @@ describe('branch update routes', () => {
           ['private/a.txt', undefined],
           ['.env', undefined],
           ['new.txt', content],
+          // Listed as renamed from a hidden file, so without its content.
+          ['renamed.txt', undefined],
           ['private/b.txt', undefined],
           ['also.txt', content],
         ]);
       }
 
-      expect(unshown).toEqual(['private/a.txt', '.env', 'private/b.txt']);
+      expect(unshown).toEqual(['private/a.txt', '.env', 'renamed.txt', 'private/b.txt']);
 
       const withoutRight = [];
       for (const right of everyRight) {
         withoutRight.push(...(await read(everyRight.filter((other) => other !== right))));
-        expect(unshown).toHaveLength(6);
+        expect(unshown).toHaveLength(7);
       }
 
       // A checkout that holds the work of another Specification, which the caller may not see.
       vi.mocked(readCheckoutSpecifications).mockResolvedValue([SPEC, OTHER_SPEC]);
       withoutRight.push(...(await read(everyRight, false)));
-      expect(unshown).toHaveLength(6);
+      expect(unshown).toHaveLength(7);
       vi.mocked(readCheckoutSpecifications).mockResolvedValue([SPEC]);
       // Continue and Abort need the status also when the rules cannot be read.
       const denied = Object.assign(new Error('permission denied'), { code: 'EACCES' });
@@ -433,7 +444,7 @@ describe('branch update routes', () => {
         .mockRejectedValueOnce(denied)
         .mockRejectedValueOnce(denied);
       const withoutRules = await read(everyRight);
-      expect(unshown).toHaveLength(6);
+      expect(unshown).toHaveLength(7);
       expect(hiddenCommitPaths).toHaveBeenCalledTimes(6);
       for (const answer of [...withoutRight, ...withoutRules]) {
         expect(answer).toMatchObject({ reviewFingerprint: readiness.reviewFingerprint });

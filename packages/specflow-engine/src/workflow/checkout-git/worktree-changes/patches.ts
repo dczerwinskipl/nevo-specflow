@@ -13,12 +13,12 @@ import { filePatchOf, quoteGitName } from '../commit-changes/parse';
 import {
   inBatches,
   PATCH_CONCURRENCY,
-  pathsPairedWithHidden,
   pathspecsOf,
   readFilePatch,
 } from '../commit-changes/patches';
 import { contentOf, readHeldNow, type HeldNow } from './content';
 import { diffIndexOf, readUncommittedPaths, readWorktreeBase } from './git';
+import { hiddenWithPairs } from './hidden';
 
 /** The patch that adds a symbolic link. Git would follow one to a folder (`diff --no-index`). */
 function addedLinkPatch(path: string, target: string): string {
@@ -83,13 +83,12 @@ export async function readWorktreeFilePatches(
     );
   }
 
-  const [{ tracked, deleted, untracked }, paired] = await Promise.all([
+  const [{ tracked, deleted, untracked }, isNeverShown] = await Promise.all([
     readUncommittedPaths(root),
-    pathsPairedWithHidden(root, diffIndexOf(tree, ['-z', '--name-status']), isHidden),
+    hiddenWithPairs(root, tree, isHidden),
   ]);
   const added = new Set(untracked);
-  const hidden = (path: string | undefined) =>
-    path !== undefined && (isHidden(path) || paired.has(path));
+  const hidden = (path: string | undefined) => path !== undefined && isNeverShown(path);
   const patchOf = (path: string, previousPath: string | undefined, held: HeldNow) =>
     readFilePatch(path, request.full === true, async (options) => {
       if (!added.has(path)) {

@@ -5763,7 +5763,7 @@
     "repository": {
       "heading": "Branch",
       "upToDate": "Wszystko zacommitowane",
-      "branch": "Branch",
+      "branch": "Nazwa",
       "base": "Baza",
       "uncommitted_one": "{{count}} niezacommitowany plik",
       "uncommitted_few": "{{count}} niezacommitowane pliki",
@@ -6430,6 +6430,10 @@
         "abortedUnverified": "Merge {{target}} przerwany, ale Git nie potwierdził, że branch wrócił do {{sha}}. Sprawdź to w Gicie."
       },
       "incoming": {
+        "merging_one": "Trwa merge tego commita.",
+        "merging_few": "Trwa merge tych commitów.",
+        "merging_many": "Trwa merge tych commitów.",
+        "merging_other": "Trwa merge tych commitów.",
         "conflict_one": "Konflikt w {{count}} pliku",
         "conflict_few": "Konflikt w {{count}} plikach",
         "conflict_many": "Konflikt w {{count}} plikach",

@@ -172,6 +172,10 @@ function Incoming({ page, navigation, rows }: BranchPart) {
               {t('git.page.incoming.conflict', { count: willConflict.length })}
             </Said>
           ) : null}
+          {/* They do not wait for one more merge after this one. */}
+          {model.merge || update.isRunning ? (
+            <Note>{t('git.page.incoming.merging', { count: incoming.total })}</Note>
+          ) : null}
         </>
       }
       {...inPlace(rows, 'incoming')}
@@ -278,7 +282,8 @@ function orderOf(
     return NOTHING_SAID;
   }
 
-  const { said } = branchState(model, { isRead: !unread.has('comparison') }) ?? {};
+  const { said, changes, takenBack } =
+    branchState(model, { isRead: !unread.has('comparison') }) ?? {};
 
   return inOrder(model, {
     news: after.news,
@@ -288,6 +293,8 @@ function orderOf(
     isOld: notRead === 'old',
     saysNothingYet,
     integrated: said?.kind === 'integrated' ? said.text : undefined,
+    // With something that still waits the branch does not look finished.
+    takenBack: changes ? undefined : takenBack?.label,
   });
 }
 
@@ -329,8 +336,11 @@ export function BranchState({
           return <StateOf key={name} {...part} />;
         })}
         {order.lines.length > 0 ? (
-          <div className={cn('pb-1', names.length > 0 && 'pointer-coarse:pt-2.5')}>
+          <div className={cn('grid gap-1 pb-1', names.length > 0 && 'pointer-coarse:pt-2.5')}>
             <InOrderLine state={order} />
+            {order.takenBack ? (
+              <InOrderLine state={{ mark: 'check', lines: [order.takenBack] }} />
+            ) : null}
           </div>
         ) : null}
       </div>

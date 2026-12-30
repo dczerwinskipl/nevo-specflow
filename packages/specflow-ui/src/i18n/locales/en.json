@@ -5763,7 +5763,7 @@
     "repository": {
       "heading": "Branch",
       "upToDate": "All changes committed",
-      "branch": "Branch",
+      "branch": "Name",
       "base": "Base",
       "uncommitted_one": "{{count}} uncommitted file",
       "uncommitted_other": "{{count}} uncommitted files",
@@ -6430,6 +6430,10 @@
         "abortedUnverified": "Merge of {{target}} aborted, but Git did not confirm that the branch is back at {{sha}}. Check it in Git."
       },
       "incoming": {
+        "merging_one": "This commit is being merged.",
+        "merging_few": "These commits are being merged.",
+        "merging_many": "These commits are being merged.",
+        "merging_other": "These commits are being merged.",
         "conflict_one": "Conflict in {{count}} file",
         "conflict_few": "Conflict in {{count}} files",
         "conflict_many": "Conflict in {{count}} files",

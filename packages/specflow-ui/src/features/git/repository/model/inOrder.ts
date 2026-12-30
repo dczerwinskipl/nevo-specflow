@@ -19,6 +19,8 @@ export interface InOrder {
   /** `done`: an operation of this page ended well; `check`: it ended, and somebody has to look. */
   readonly mark: 'done' | 'check' | 'quiet';
   readonly lines: readonly Message[];
+  /** Said apart from what is in order: somebody has to look. */
+  readonly takenBack?: Message | undefined;
 }
 
 /** What needs nothing, in one line instead of an empty section each. */
@@ -30,6 +32,7 @@ export function inOrder(
     isOld,
     saysNothingYet,
     integrated,
+    takenBack,
   }: {
     readonly news?: PageNews | undefined;
     /** The last fetch succeeded, or there is nowhere to fetch from: else nobody knows what the target has. */
@@ -40,6 +43,8 @@ export function inOrder(
     readonly saysNothingYet: boolean;
     /** What of the branch the target has, when it has all of it. */
     readonly integrated?: Message | undefined;
+    /** Merged work that the target no longer has, when nothing else of the branch waits. */
+    readonly takenBack?: Message | undefined;
   },
 ): InOrder {
   const target = model.target ?? '';
@@ -101,5 +106,8 @@ export function inOrder(
         ? [message('git.page.sentence', { text: integrated })]
         : []),
     ],
+    ...(takenBack && model.files.length === 0
+      ? { takenBack: message('git.page.sentence', { text: takenBack }) }
+      : {}),
   };
 }

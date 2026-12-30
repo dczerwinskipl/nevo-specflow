@@ -586,7 +586,7 @@ Runtime stops), and its documents, Sessions and history are the demo data
   SpecFlow · 3 changed outside SpecFlow" (ADR 0029 kinds `attempt`, `saved`, `outside`). The agent's
   files are the ones the take-over dialog lists; "1 uncommitted file · 1 saved by SpecFlow" after a
   take-over is SpecFlow's own record, not the agent's work.
-  After Branch and Base, in every phase, **Pull request** says "#82 · CI running ›" and leads to the
+  After Name and Base, in every phase, **Pull request** says "#82 · CI running ›" and leads to the
   CI/CD page; it is absent without a pull request or a host that can be read. The open one is named,
   also when a newer one is merged; without an open one the newest ("#80 · Merged yesterday"). While
   the host cannot be read, its state is left out here and in Now ("#82 · Open"): the CI/CD and

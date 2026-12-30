@@ -122,11 +122,14 @@ hidden entry. [Why an action is held](#why-an-action-is-held) stands under its r
 - The row of new commits in `main` says "Conflict in 2 files" also while it is closed, and names them when it
   opens: Git tries the merge without touching the checkout, and a file in conflict can be read before
   anything is merged. When Git expects no conflict or could not find out, the open row says how many files
-  changed on both sides.
+  changed on both sides. While an update runs or waits on a conflict the row says "These commits are being
+  merged."
 
 What needs nothing is one quiet line at the end: "Everything is committed and pushed.", "The branch is up to
 date with main.", "All changes are in main." The second is said only after a fetch that succeeded, and none
-of them before its read. The line is left out while an operation is open or runs. The answer of
+of them before its read. When a pull request was merged, nothing else waits, and `main` no longer has the
+work, a second line says so with the attention icon: "main no longer has the changes from #80 in 2 files."
+The line is left out while an operation is open or runs. The answer of
 [an operation](#after-an-operation) takes the same place.
 
 ### History and changes
@@ -220,7 +223,8 @@ The Engine and the Runtime decide what can start and check it again when it does
 An operation of the page ends with its answer: its dialog closes, or says why nothing happened, and nobody
 waits for what the page reads after it. The line at the end of the status then says what was done: "Pushed 3
 commits.", "Pull finished.", "Merged main. A push updates the PR.", "Merge of main aborted. The branch is
-back at 1a2b3c4." It is always the last operation: a push or a pull after an update takes its place.
+back at 1a2b3c4." It is always the last operation: a push or a pull after an update takes its place,
+also the push that a new pull request needed.
 
 Until the new state is read, commits that were just pushed, pulled or merged are not shown as if they
 still waited, and actions that depend on it are held. **Fetch** and the changes stay available; a fetch

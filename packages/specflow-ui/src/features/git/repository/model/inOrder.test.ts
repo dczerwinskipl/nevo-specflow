@@ -62,6 +62,27 @@ describe('what the page says is in order', () => {
     ]);
   });
 
+  it('says apart that the target no longer has the merged work, unless files wait on disk', () => {
+    const takenBack = message('git.page.branch.takenBackAfter', {
+      target: 'main',
+      references: ['#80'],
+      count: 2,
+    });
+    const said = (overrides: Partial<RepositoryReads>) => {
+      const state = inOrder(modelOf(readsOf(overrides)), {
+        isFetched: true,
+        isOld: false,
+        saysNothingYet: false,
+        takenBack,
+      });
+
+      return state.takenBack && translateMessage(pl.t, state.takenBack, 'pl');
+    };
+
+    expect(said({})?.replaceAll('\u00a0', ' ')).toBe('main nie ma już zmian z #80 w 2 plikach.');
+    expect(said({ git: gitOf({ files: filesOf('a') }) })).toBeUndefined();
+  });
+
   it('says nothing while the files could not be read, or are of before an operation', () => {
     expect(linesOf({ git: undefined, areFilesRead: false })).toEqual([]);
     expect(linesOf({ areFilesRead: false })).toEqual([]);

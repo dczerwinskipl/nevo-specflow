@@ -37,8 +37,13 @@ export function registerRuntimeWebApp<RawServer extends RawServerBase>(
     }
 
     const asset = webApp.assets.get(pathname);
-    // Missing chunks must fail rather than responding with index.html and HTTP 200.
-    if (!asset && pathname.startsWith('/assets/')) {
+    // Missing chunks and Service Worker assets must fail rather than responding with index.html and HTTP 200.
+    if (
+      !asset &&
+      (pathname.startsWith('/assets/') ||
+        pathname === '/sw.js' ||
+        pathname === '/manifest.webmanifest')
+    ) {
       return reply.code(404).send({
         message: `Route GET:${pathname} not found`,
         error: 'Not Found',

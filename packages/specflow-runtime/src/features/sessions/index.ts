@@ -30,7 +30,12 @@ export type {
   SessionReference,
   SessionReferenceOwner,
 } from './reference-owner';
-export type { SessionCoordinator, TurnStartOptions } from './lifecycle/coordinator';
+export type {
+  PendingNotificationInteraction,
+  SessionCoordinator,
+  SessionNotificationContext,
+  TurnStartOptions,
+} from './lifecycle/coordinator';
 export type {
   ArtifactContent,
   ArtifactTurn,

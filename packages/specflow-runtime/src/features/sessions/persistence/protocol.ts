@@ -272,7 +272,11 @@ export type StoreCommand =
        * the provider answered it, and the registry state its request was composed against.
        */
       briefDelivery?: BriefDelivery & { basis: string };
+      /** In-process only: execution origin and initiator recorded at Turn admission. */
+      execution?: { origin: 'manual' | 'automation'; initiator?: string };
     }
+  | { op: 'notification-context'; sessionId: string; turnId?: string }
+  | { op: 'pending-notification-interactions' }
   | { op: 'dispatch-intent'; sessionId: string; turnId: string; invocationId: string }
   /** The invocation's native-stop evidence, recorded once, before the dispatch barrier. */
   | {
@@ -574,6 +578,8 @@ export interface StoredTurn {
   summary: TurnSummary;
   invocationId: string;
   cancelRequested: boolean;
+  /** Execution origin and initiator recorded at Turn admission (machine-local Runtime state). */
+  execution?: { origin: 'manual' | 'automation'; initiator?: string };
   /** The Turn ended with proof that no agent ran for it. Absent for Turns that ended before it was kept. */
   neverDispatched?: true;
   /** Read-only only because another writer held the checkout (`StoredSession.toldReadOnly`). */

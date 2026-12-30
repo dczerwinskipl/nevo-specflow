@@ -9,7 +9,7 @@ import {
   type WorkflowDependencies,
 } from '@nevo/specflow-engine';
 
-import type { EventSubscriptions } from '../../events';
+import type { EventPublisher, EventSubscriptions } from '../../events';
 import { agentStartRefusal, type AgentStepExecution } from '../agent-execution';
 import type { RequestAuthorization } from '../auth';
 import type { DecisionSessions } from '../decision-sessions';
@@ -17,6 +17,7 @@ import type { RuntimeFeature } from '../runtime-feature';
 import type { SessionEvents } from '../sessions';
 import type { ProjectIdSource } from '../specs';
 import { automationEndpoint } from './endpoint';
+import type { AutomationEvents } from './events';
 import { handleSessionEvents } from './handlers';
 import { createAutomationLoop, type AutomationLoop } from './loop';
 import { AUTOMATION_RELATIVE_DIR, createFileAutomationStore, readForDisplay } from './store';
@@ -48,8 +49,8 @@ export interface AutomationFeatureOptions {
   readonly agentStepExecution: AgentStepExecution;
   /** Carries out the decisions no step does. */
   readonly decisions: DecisionSessions;
-  /** Where Sessions say what happened to a Turn. */
-  readonly events: EventSubscriptions<SessionEvents>;
+  /** Where Sessions say what happened to a Turn, and Automation publishes standing changes. */
+  readonly events: EventSubscriptions<SessionEvents> & EventPublisher<AutomationEvents>;
   /** Settles once the agents' providers answered their first check. */
   readonly providersReady?: () => Promise<void>;
   /** Checks the agents' providers again (their own rules say how much of it runs). */
@@ -75,6 +76,27 @@ export interface AutomationFeatureOptions {
  */
 export function createAutomationFeature(options?: AutomationFeatureOptions): RuntimeFeature & {
   readonly read: (specId: string) => Promise<AutomationNow>;
+  readonly readStanding: (specId: string) => Promise<
+    | {
+        readonly specId: string;
+        readonly principal: string;
+        readonly state: AutomationState;
+        readonly pausedBy?: 'owner' | 'specification-returned';
+        readonly standing?: import('@nevo/specflow-contracts/automation').AutomationStanding;
+        readonly needsYou: readonly import('@nevo/specflow-contracts/automation').AutomationNeed[];
+      }
+    | undefined
+  >;
+  readonly listStandings: () => Promise<
+    readonly {
+      readonly specId: string;
+      readonly principal: string;
+      readonly state: AutomationState;
+      readonly pausedBy?: 'owner' | 'specification-returned';
+      readonly standing?: import('@nevo/specflow-contracts/automation').AutomationStanding;
+      readonly needsYou: readonly import('@nevo/specflow-contracts/automation').AutomationNeed[];
+    }[]
+  >;
 } {
   let loop: AutomationLoop | undefined;
   let onFailure: (error: unknown) => void = () => undefined;
@@ -90,6 +112,49 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Run
       options
         ? readAutomation(options.engine.context.project.stateRoot, specId)
         : { state: 'off', tasks: [] },
+    readStanding: async (specId) => {
+      if (!options) {
+        return undefined;
+      }
+
+      const record = await readForDisplay(createFileAutomationStore(directory), specId);
+      if (!record || typeof record === 'string') {
+        return undefined;
+      }
+
+      return {
+        specId: record.specId,
+        principal: record.principal,
+        state: record.state,
+        ...(record.pausedBy !== undefined ? { pausedBy: record.pausedBy } : {}),
+        ...(record.standing !== undefined ? { standing: record.standing } : {}),
+        needsYou: record.needsYou,
+      };
+    },
+    listStandings: async () => {
+      if (!options) {
+        return [];
+      }
+
+      const fileStore = createFileAutomationStore(directory);
+      const specIds = await fileStore.list().catch(() => []);
+      const results = [];
+      for (const specId of specIds) {
+        const record = await readForDisplay(fileStore, specId).catch(() => undefined);
+        if (record && typeof record !== 'string') {
+          results.push({
+            specId: record.specId,
+            principal: record.principal,
+            state: record.state,
+            ...(record.pausedBy !== undefined ? { pausedBy: record.pausedBy } : {}),
+            ...(record.standing !== undefined ? { standing: record.standing } : {}),
+            needsYou: record.needsYou,
+          });
+        }
+      }
+
+      return results;
+    },
     authorizationResources: [],
     register(app) {
       if (!options) {
@@ -140,6 +205,7 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Run
         authorizePrincipal: options.authorizePrincipal,
         changesDigest: (specId) => readCheckoutChangesDigest(options.engine, specId),
         gitOperation: (specId) => specificationGitOperationOf(options.engine, specId),
+        onStandingChanged: (event) => options.events.emit('automation.standing-changed', event),
         onFailure: (specId, error) =>
           app.log.warn({ err: error, specId }, 'Automation of a Specification failed'),
       });

@@ -1,8 +1,28 @@
 import type { AuthSessionResponse } from '@nevo/specflow-contracts/authentication';
-import { AccountMenu as NevoAccountMenu, MenuSeparator, ThemeMenuItems } from '@nevo/ui';
+import { AccountMenu as NevoAccountMenu, MenuItem, MenuSeparator, ThemeMenuItems } from '@nevo/ui';
+import { useNavigate } from '@tanstack/react-router';
+import { Bell } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { deletePushSubscription } from '../features/notifications/api';
+import { unsubscribeCurrentBrowser } from '../features/notifications/pushBrowser';
 import { LocaleMenuItems } from '../i18n';
+
+const CURRENT_SUBSCRIPTION_STORAGE_KEY = 'nevo-specflow.push-subscription-id';
+
+async function cleanupPushOnSignOut(): Promise<void> {
+  try {
+    const id = window.localStorage.getItem(CURRENT_SUBSCRIPTION_STORAGE_KEY);
+    if (id) {
+      await deletePushSubscription(id).catch(() => undefined);
+      window.localStorage.removeItem(CURRENT_SUBSCRIPTION_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors on sign-out.
+  }
+
+  await unsubscribeCurrentBrowser().catch(() => undefined);
+}
 
 export function AccountMenu({
   session,
@@ -12,7 +32,13 @@ export function AccountMenu({
   readonly onSignOut: () => void | Promise<void>;
 }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const userName = session.user?.name ?? t('account.localAccess');
+
+  const handleSignOut = async () => {
+    await cleanupPushOnSignOut();
+    await onSignOut();
+  };
 
   return (
     <NevoAccountMenu
@@ -22,8 +48,12 @@ export function AccountMenu({
         signOut: t('account.signOut'),
       }}
       userName={userName}
-      onSignOut={session.authenticated ? () => void onSignOut() : undefined}
+      onSignOut={session.authenticated ? () => void handleSignOut() : undefined}
     >
+      <MenuItem leadingIcon={Bell} onSelect={() => void navigate({ to: '/account/notifications' })}>
+        {t('notifications.menuItem')}
+      </MenuItem>
+      <MenuSeparator />
       <LocaleMenuItems />
       <MenuSeparator />
       <ThemeMenuItems

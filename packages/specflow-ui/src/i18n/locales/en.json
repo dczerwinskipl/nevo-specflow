@@ -8419,5 +8419,57 @@
         "noProject": "The project folder cannot be read."
       }
     }
+  },
+  "notifications": {
+    "menuItem": "Notifications",
+    "accountSettings": "Account settings",
+    "title": "Notifications",
+    "thisDevice": "Current device",
+    "otherDevices": "Other devices",
+    "deviceEnabled": "Notifications enabled",
+    "deviceNotEnabled": "Notifications disabled",
+    "deviceUnavailable": "Unavailable in this Runtime mode",
+    "deviceInsecure": "Requires HTTPS connection",
+    "deviceUnsupported": "Unsupported in this browser",
+    "deviceDenied": "Blocked in browser settings",
+    "noOtherDevices": "No other registered devices.",
+    "notifyWhen": "Notify me when",
+    "testSent": "Test notification sent.",
+    "status": {
+      "enabled": "Active",
+      "denied": "Denied",
+      "unsupported": "Unsupported",
+      "unavailable": "Unavailable"
+    },
+    "actions": {
+      "enable": "Enable notifications",
+      "disable": "Disable",
+      "sendTest": "Send test",
+      "removeDevice": "Remove device"
+    },
+    "categories": {
+      "agentAttention": "Agent needs attention",
+      "agentAttentionDescription": "Questions, permissions, and decisions",
+      "automationAttention": "Automation needs intervention",
+      "automationAttentionDescription": "Issues blocking further progress",
+      "manualStepFinished": "Manually started step finished",
+      "manualStepFinishedDescription": "Agent result is ready",
+      "automationCompleted": "Automation completed",
+      "automationCompletedDescription": "Selected work finished"
+    },
+    "warnings": {
+      "insecureContext": "Web Push requires HTTPS (or localhost). Configure Runtime TLS or Tailscale Serve to enable notifications on this address.",
+      "unsupported": "This browser does not support Web Push notifications.",
+      "denied": "Notifications are blocked in browser settings for this site. Re-enable them in site permissions to subscribe.",
+      "unavailable": "Push notifications are unavailable in this Runtime mode."
+    },
+    "errors": {
+      "loadFailed": "Could not load notification settings.",
+      "enableFailed": "Could not enable notifications on this device.",
+      "disableFailed": "Could not disable notifications on this device.",
+      "saveFailed": "Could not save notification preferences.",
+      "removeFailed": "Could not remove device.",
+      "testFailed": "Could not deliver test notification."
+    }
   }
 }

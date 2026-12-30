@@ -4,8 +4,11 @@
  * and another indentation.
  */
 
-/** How often each line, or each pair of neighbouring lines, is in a file. */
-export type Counts = ReadonlyMap<string, number>;
+/** The texts of the names of a file, most often one. */
+type Texts = readonly string[];
+
+/** How often a version of the file has each of the lines and groups of lines that matter for the work. */
+export type Seen = ReadonlyMap<string, number>;
 
 /** The lines that are not blank, with their indentation. */
 const linesOf = (text: string): readonly string[] =>
@@ -15,97 +18,152 @@ const linesOf = (text: string): readonly string[] =>
     .filter((line) => line !== '');
 
 /** The files differ in nothing but blank lines and the ends of lines. */
-export const isSameContent = (
-  some: readonly string[] | undefined,
-  others: readonly string[] | undefined,
-): boolean => JSON.stringify(some?.map(linesOf)) === JSON.stringify(others?.map(linesOf));
+export const isSameContent = (some: Texts, others: Texts): boolean =>
+  JSON.stringify(some.map(linesOf)) === JSON.stringify(others.map(linesOf));
 
-/** The pairs of neighbouring lines, the start and the end of a file included. */
-export function neighboursIn(texts: readonly string[]): Counts {
-  const pairs = new Map<string, number>();
+/** The single lines (`size` 1), or the groups of neighbours, with the start and the end of a file. */
+function countGroups(texts: Texts, size: number, isWanted?: (group: string) => boolean): Seen {
+  const counts = new Map<string, number>();
   for (const text of texts) {
-    const lines = ['', ...linesOf(text), ''];
-    for (let next = 1; next < lines.length; next += 1) {
-      const pair = `${lines[next - 1]!}\n${lines[next]!}`;
-      pairs.set(pair, (pairs.get(pair) ?? 0) + 1);
+    const lines = size === 1 ? linesOf(text) : ['', ...linesOf(text), ''];
+    for (let end = size; end <= lines.length; end += 1) {
+      const group = lines.slice(end - size, end).join('\n');
+      if (isWanted?.(group) !== false) {
+        counts.set(group, (counts.get(group) ?? 0) + 1);
+      }
     }
   }
 
-  return pairs;
+  return counts;
 }
 
-const countOf = (counts: Counts, key: string): number => counts.get(key) ?? 0;
+const countOf = (counts: Seen, group: string): number => counts.get(group) ?? 0;
+
+/** What `after` has more of than each of `before`, and what it has less of. */
+function changeOf(before: readonly Texts[], after: Texts, size: number) {
+  const counts = before.map((texts) => countGroups(texts, size));
+  const now = countGroups(after, size);
+  const most = (group: string) => Math.max(0, ...counts.map((of) => countOf(of, group)));
+  const least = (group: string) => Math.min(...counts.map((of) => countOf(of, group)));
+
+  return {
+    brought: new Map(
+      [...now]
+        .map(([group, count]) => [group, count - most(group)] as const)
+        .filter(([, more]) => more > 0),
+    ),
+    took: [...(counts[0]?.keys() ?? [])].filter((group) => countOf(now, group) < least(group)),
+    most,
+    least,
+  };
+}
 
 export class WorkPlaces {
-  /** The pairs the work brought, and how many of each. */
-  readonly #brought = new Map<string, number>();
-  /** The pairs that it took apart. */
-  readonly #took: readonly string[];
-  readonly #before: readonly Counts[];
+  /** Pairs of lines; three where the pairs are the same, as with blocks between equal lines. */
+  readonly #size: number;
+  /** The groups of neighbours the work brought, and those it took apart. */
+  readonly #groups: ReturnType<typeof changeOf>;
+  /** The lines the file has more often, and less often, with the work. */
+  readonly #lines: ReturnType<typeof changeOf>;
+  readonly #wanted: ReadonlySet<string>;
 
   /** `before`: the versions without the work. */
-  constructor(before: readonly Counts[], after: Counts) {
-    this.#before = before;
-    for (const [pair, count] of after) {
-      const more = count - this.#mostBefore(pair);
-      if (more > 0) {
-        this.#brought.set(pair, more);
-      }
-    }
-
-    this.#took = [...(before[0] ?? new Map<string, number>()).keys()].filter((pair) =>
-      before.every((counts) => countOf(after, pair) < countOf(counts, pair)),
+  constructor(before: readonly Texts[], after: Texts) {
+    const pairs = changeOf(before, after, 2);
+    this.#size = pairs.brought.size > 0 ? 2 : 3;
+    this.#groups = this.#size === 2 ? pairs : changeOf(before, after, 3);
+    this.#lines = changeOf(before, after, 1);
+    this.#wanted = new Set(
+      [this.#groups, this.#lines].flatMap(({ brought, took }) => [...brought.keys(), ...took]),
     );
   }
 
+  /** What {@link isGone} and the others need to know of a version. */
+  look(texts: Texts): Seen {
+    const isWanted = (group: string) => this.#wanted.has(group);
+
+    return new Map([
+      ...countGroups(texts, 1, isWanted),
+      ...countGroups(texts, this.#size, isWanted),
+    ]);
+  }
+
   /** `head` has something of the work: more than was there before, or more than `tip` has. */
-  isIn(head: Counts, tip: Counts): boolean {
+  isIn(head: Seen, tip: Seen): boolean {
+    const { brought, most } = this.#groups;
+    const lines = this.#lines;
+
     return (
-      this.#brought.size === 0 ||
-      [...this.#brought.keys()].some(
-        (pair) => countOf(head, pair) > Math.min(this.#mostBefore(pair), countOf(tip, pair)),
+      brought.size === 0 ||
+      [...brought.keys()].some(
+        (group) => countOf(head, group) > Math.min(most(group), countOf(tip, group)),
+      ) ||
+      // Where others changed what stands around it.
+      [...lines.brought.keys()].some(
+        (line) => countOf(head, line) > Math.max(lines.most(line), countOf(tip, line)),
+      ) ||
+      lines.took.some(
+        (line) => countOf(head, line) < Math.min(lines.least(line), countOf(tip, line)),
       )
     );
   }
 
   /** A place of the work is in `head`, and in `tip` it is as it was before. */
-  isUndone(head: Counts, tip: Counts): boolean {
+  isUndone(head: Seen, tip: Seen): boolean {
+    const { took } = this.#groups;
+
     return (
-      [...this.#brought.keys()].some((pair) => countOf(head, pair) > countOf(tip, pair)) &&
-      this.#took.some((pair) => countOf(head, pair) < countOf(tip, pair))
+      this.#missing(head, tip).length > 0 &&
+      took.some((group) => countOf(head, group) < countOf(tip, group))
+    );
+  }
+
+  /** `tip` has less of a line that the work brought, and not its place either, whatever is there now. */
+  isTakenBack(head: Seen, tip: Seen): boolean {
+    const lines = new Set(this.#missing(head, tip).flatMap((group) => group.split('\n')));
+
+    return [...this.#lines.brought.keys()].some(
+      (line) => lines.has(line) && countOf(head, line) > countOf(tip, line),
     );
   }
 
   /**
-   * Whether nothing of the work was left in one of `versions`, the first as it landed, and it did not
-   * come back since. A pair counts at most as often as the work brought it, so an equal one of others
-   * does not hide that it went. `undefined`: the work has the same pairs in another order, and what a
-   * later change did to them cannot be told.
+   * Whether a change of the integration branch left nothing of the work in the file, and it did not come
+   * back since. `versions`: the first is the file as the work left it on its branch. A group counts at
+   * most as often as the work brought it, so an equal one of others does not hide that it went. A change
+   * of only the lines around the work takes nothing back: one that does has fewer of its lines, or puts
+   * old neighbours together again. `undefined`: not even groups of three show the work.
    */
-  isGone(versions: readonly Counts[]): boolean | undefined {
-    if (this.#brought.size === 0) {
-      return versions.length > 1 ? undefined : false;
+  isGone(versions: readonly Seen[]): boolean | undefined {
+    const { brought, took } = this.#groups;
+    if (brought.size === 0) {
+      return undefined;
     }
 
-    const left = new Map<string, number>();
+    const left = new Map(brought);
     let isGone = false;
-    for (const [index, counts] of versions.entries()) {
-      for (const [pair, most] of this.#brought) {
-        const now = countOf(counts, pair);
-        const by =
-          index === 0 ? now - this.#mostBefore(pair) : now - countOf(versions[index - 1]!, pair);
-        left.set(pair, Math.max(0, Math.min(most, (left.get(pair) ?? 0) + by)));
+    for (const [index, seen] of versions.entries()) {
+      const before = versions[index - 1] ?? seen;
+      const by = (group: string) => countOf(seen, group) - countOf(before, group);
+      for (const [group, most] of brought) {
+        left.set(group, Math.max(0, Math.min(most, left.get(group)! + by(group))));
       }
 
       const found = [...left.values()].filter((count) => count > 0).length;
-      // One pair can be there by chance.
-      isGone = isGone ? found * 2 <= this.#brought.size : found === 0;
+      const isTaken =
+        [...this.#lines.brought.keys()].some((line) => by(line) < 0) ||
+        [...this.#lines.took, ...took].some((group) => by(group) > 0);
+      // Less than half can be there by chance.
+      isGone = isGone ? found * 2 < brought.size : found === 0 && isTaken;
     }
 
     return isGone;
   }
 
-  #mostBefore(pair: string): number {
-    return Math.max(0, ...this.#before.map((counts) => countOf(counts, pair)));
+  /** The groups of the work that `tip` has less of than `head`. */
+  #missing(head: Seen, tip: Seen): readonly string[] {
+    return [...this.#groups.brought.keys()].filter(
+      (group) => countOf(head, group) > countOf(tip, group),
+    );
   }
 }

@@ -1,0 +1,51 @@
+kind: workflow
+schemaVersion: 1
+id: plan-execute-review
+version: 1
+title: Plan, execute, review
+description: A minimal Specification workflow with no Tasks. Plan the change, carry it out, review it; a failed review goes back to execution with its feedback.
+subject: specification
+entryStep: plan
+steps:
+  - id: plan
+    kind: work
+    title: Plan
+    executors: [agent, human]
+    archetype: spec-writer
+    purpose: A short plan the owner agrees with.
+    transitions:
+      - id: planned
+        label: Planned
+        to: { step: execute }
+        continuation: auto
+  - id: execute
+    kind: work
+    title: Execute
+    executors: [agent, human]
+    archetype: implementer
+    purpose: The planned change, done.
+    transitions:
+      - id: done
+        label: Done
+        to: { step: review }
+        continuation: auto
+  - id: review
+    kind: work
+    title: Review
+    executors: [agent, human]
+    archetype: reviewer
+    transitions:
+      - id: approved
+        label: Approved
+        result: pass
+        to: { terminal: completed }
+      - id: changes-requested
+        label: Changes requested
+        result: fail
+        to: { step: execute }
+        feedback: required
+        continuation: auto
+    purpose: The change does what the plan says.
+returns:
+  - step: plan
+    label: Back to the plan

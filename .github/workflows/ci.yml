@@ -62,6 +62,11 @@ jobs:
       - name: Quality gate
         run: pnpm check:quality
 
+      # Brand package freshness: text outputs compared in memory, binaries via the input-hash
+      # manifest. Renders nothing, so no browser is needed.
+      - name: Brand package check
+        run: pnpm brand:check
+
       - name: Resolved version
         run: pnpm version:print
 

@@ -1,0 +1,520 @@
+<!-- Generated from brand.json by tools/brand/build.mjs — do not edit. -->
+
+# Nevo SpecFlow — brand reference
+
+Version 0.2.0, 2026-12-12. Source of truth: `brand.json`. Product facts: `product-context.md`. Tokens: `tokens/`. Logos: `logos/`. Screenshots: `screenshots/`. Icons: `icons/`. Fonts: `fonts/`.
+
+## How to read this file
+
+Approved rules (observed facts and owner decisions) are binding: the logo files, the core palette, Inter and the logo usage rules (clear space, minimum sizes, allowed backgrounds, don'ts). Design recommendations (layout, type sizes, the slanted edge, planes) are starting points that leave room for design judgement. The brand book shows both without labels; this file marks which is which.
+
+- `approved: observed` Observed in the product: documented from the Nevo SpecFlow repository (code, docs, README) as it is today, with its source. An approved rule.
+- `approved: owner decision` Owner decision: decided by the owner on the date shown. An approved rule.
+- `recommendation` Design recommendation: guidance for layout, type sizes and communication material. Follow it by default; deviate when the format or the content gives a reason. Not an owner decision and not wired into the product.
+
+Source paths next to a fact (packages/…, docs/…, README.md, assets/brand/…) are files in the Nevo SpecFlow repository. They are not part of this package and are only needed to verify the fact.
+
+Terms: a background (ground) is the full background colour of a page or image; a plane is a flat colour shape on the ground; an area is part of a page.
+
+## Identity
+
+- **Name:** Nevo SpecFlow `approved: observed` — `docs/architecture/decisions/0008-product-naming-and-surfaces.md:43`
+- **Written lockup:** nevo SpecFlow `approved: observed` — `docs/architecture/decisions/0008-product-naming-and-surfaces.md:103`
+- **Tagline:** "Spec-driven development with configurable workflows." `approved: observed` — `README.md:9`
+- **Description:** Nevo SpecFlow runs development workflows defined in your Git repository. Its Engine records where each Specification and Task stands, applies the repository's rules, and coordinates work across people and coding agents. That execution state persists across agent sessions. You host Nevo SpecFlow yourself and interact with the project through a browser workbench and a CLI. `approved: observed` — `README.md:11`
+
+What the product does, its workflows and vocabulary: `product-context.md` (generated from the repository).
+
+**Workflows are configurable.** Each repository defines its own workflow steps, who may execute them, transitions, returns and escalations. The standard Specification and Task workflows are the starting points Nevo SpecFlow installs: describe them as examples ("in the standard Specification workflow, …"), never as how Nevo SpecFlow works. product-context.md separates what the Engine does for every workflow from what a definition chooses.
+
+### Principles
+
+- **Human-led.** The repository owner makes scope and architecture decisions; agents propose options with a recommendation and implement approved work. `approved: observed` — `docs/product/specflow/overview.md:30`, `docs/product/specflow/overview.md:31`
+- **Spec-anchored.** Every non-trivial change is anchored to a Specification. `approved: observed` — `docs/product/specflow/overview.md:34`
+- **Tool-enforced and deterministic.** The workflow runs through commands with stable, machine-readable output. `approved: observed` — `docs/product/specflow/overview.md:37`
+- **Vendor-neutral.** Agents use the workflow through thin adapters over one source of truth, so it is not tied to a single agent tool. `approved: observed` — `docs/product/specflow/overview.md:40`
+- **Self-hosted, stored in Git.** Workflow definitions are stored in the Git repository with the code, and Nevo SpecFlow is self-hosted. `approved: observed` — `README.md:61`, `README.md:11`
+
+### Personality `recommendation`
+
+The voice is calm, plain, specific, honest about limits. Avoid hype, wordplay, alarm, vagueness.
+
+### Audience
+
+- **Repository owner (monitor & steer).** Sees the state of active Specifications, separates what requires attention from what is ready, and takes the owner action. `approved: observed` — `docs/product/specflow/ui/personas.md:22`
+- **Reviewer.** Reads the Specification against the implementation and inspects the change; may not be the owner. `approved: observed` — `docs/product/specflow/ui/personas.md:34`
+
+### Naming
+
+- Product prose and branding use Nevo SpecFlow as the formal product name. `approved: observed` — `docs/product/shared/vocabulary.md:42`
+- The executable is nevo-specflow; never introduce nevo-spec. `approved: observed` — `docs/product/shared/vocabulary.md:49`
+- Product and brand names are never translated. `approved: observed` — `docs/product/shared/localization.md:29`
+- Do not use the slogan "Interfaces built together": it belongs to Nevo UI, not to Nevo SpecFlow. `approved: owner decision` (2026-12-11)
+
+| Term | Meaning | Kind |
+| --- | --- | --- |
+| Nevo SpecFlow | The product as a whole. | `approved: observed` `docs/product/shared/vocabulary.md:30` |
+| Nevo SpecFlow CLI | The command-line interface. | `approved: observed` `docs/product/shared/vocabulary.md:31` |
+| nevo-specflow | The installed executable. | `approved: observed` `docs/product/shared/vocabulary.md:32` |
+| Nevo SpecFlow Runtime | The long-lived local runtime. | `approved: observed` `docs/product/shared/vocabulary.md:33` |
+| Nevo SpecFlow UI | The interactive product UI. | `approved: observed` `docs/product/shared/vocabulary.md:34` |
+| Nevo UI | The reusable design system, not the product UI. | `approved: observed` `docs/product/shared/vocabulary.md:35` |
+
+## Brand architecture `recommendation`
+
+A minimal two-layer model that covers only what exists today. It sets no rules for future products.
+
+- **Nevo family (shared):** the N mark geometry; the "nevo" wordmark; Inter; the visual language (composition, the slanted edge, full colour grounds); the voice principles; neutral ink and paper; the mark palette as the default Nevo palette.
+- **Nevo SpecFlow (product):** the product name in the lockup; the product colour Azure (the "SpecFlow" word); the tagline; product screenshots; the domain vocabulary.
+
+- The mark palette is parametric in code: it is derived from a core colour and an optional secondary colour. `approved: observed` — `packages/specflow-ui/src/brand/nevo/palette.ts:14`, `packages/specflow-ui/src/brand/nevo/palette.ts:15`
+- Future products under the Nevo family can reuse Nevo UI and the Nevo mark, so a product accent may differ in future. No rule is set for that now. `approved: observed` — `docs/architecture/decisions/0008-product-naming-and-surfaces.md:118`
+
+## Colour
+
+Four separate layers. Only the first two are brand identity. There are no target colour proportions; see Visual language for full grounds.
+
+### 1. Brand colours `approved: observed`
+
+Official and fixed. The values are measured from the mark: the README logo SVG and the palette the product derives from two base colours. The colour names are design recommendations.
+
+| Name | Hex | OKLCH | Role | Kind |
+| --- | --- | --- | --- | --- |
+| Nevo Blue | #2b6bff | oklch(57.9% 0.230 263.3) | Primary base colour of the mark palette; the top-left end of the ribbon; the default product action colour; the information colour in communication (main path, active element). | `approved: observed` (name `recommendation`) |
+| Azure | #00aff1 | oklch(71.1% 0.150 234.6) | Middle of the ribbon; the "SpecFlow" word. | `approved: observed` (name `recommendation`) |
+| Cyan | #21d7e8 | oklch(80.4% 0.133 205.3) | Secondary base colour of the mark palette; the bottom-right end of the ribbon. | `approved: observed` (name `recommendation`) |
+| Deep Blue | #2548ac | oklch(44.0% 0.165 265.3) | Top of the upright bands. | `approved: observed` (name `recommendation`) |
+| Steel Teal | #277aa5 | oklch(55.0% 0.102 236.0) | Middle of the upright bands. | `approved: observed` (name `recommendation`) |
+| Teal | #39a8b3 | oklch(67.4% 0.099 204.6) | Bottom of the upright bands. | `approved: observed` (name `recommendation`) |
+| Ink | #071827 | oklch(20.3% 0.038 247.1) | The "nevo" word on light grounds; text on light grounds. | `approved: observed` (name `recommendation`) |
+| Night | #011322 | oklch(18.0% 0.041 243.3) | The fold shadow; the darkest brand neutral; dark grounds. | `approved: observed` (name `recommendation`) |
+| Snow | #f7fafc | oklch(98.3% 0.004 236.5) | The "nevo" word on dark grounds; text on dark grounds. | `approved: observed` (name `recommendation`) |
+
+- **Brand gradient:** Nevo Blue 1 → Azure 0.49666 → Cyan 0. From the bottom-right (Cyan) to the top-left (Nevo Blue), along the diagonal of the mark field. `approved: observed` — `assets/brand/nevo-specflow-repository-light.svg:6`
+- **Mark band gradient:** Deep Blue 0 → Steel Teal 0.5 → Teal 1. Top to bottom along each upright band. `approved: observed` — `assets/brand/nevo-specflow-repository-light.svg:2`
+- The product derives the mark palette from two base colours, Nevo Blue (primary) and Cyan (secondary). The build checks that the derived palette matches the brand colours above. `approved: observed` — `packages/specflow-ui/src/brand/nevo/palette.ts:175`
+
+### 2. Product colour (Nevo SpecFlow)
+
+| Name | Hex | OKLCH | Role | Kind |
+| --- | --- | --- | --- | --- |
+| SpecFlow Azure | #00aff1 | oklch(71.1% 0.150 234.6) | The primary product colour: the "SpecFlow" word in the lockup. | `approved: observed` |
+| Azure on light (AA) | #017eaf | oklch(56.0% 0.118 234.7) | Variant of the "SpecFlow" word in communication lockups on light backgrounds (Paper, Snow, Mist); passes 4.5:1 on white. Use it for that word only: it is not a palette colour, and not a colour for other text, shapes or backgrounds. | `recommendation` |
+
+- Azure stays the product colour of the "SpecFlow" word. The light-background variant only darkens it, at the same OKLCH hue (234.6), so the word also reads as text on white. The product's own light lockup keeps Azure. `recommendation`
+
+### 3. Product UI palette (reference) `approved: observed`
+
+Configurable tokens owned by @nevo/ui; shown for reference, not brand definitions. Read from `packages/nevo-ui/src/design-system/themes.ts` (`themePalettes`).
+
+| UI role | Light | Dark |
+| --- | --- | --- |
+| canvas | #f0f1f3 | #151618 |
+| surface | #fbfbfc | #202124 |
+| surface-raised | #ffffff | #292b2e |
+| content-primary | #24272d | #f0f0f2 |
+| content-secondary | #555a63 | #b3b5bb |
+| content-muted | #636973 | #a0a3ab |
+| content-link | #275cae | #9abfff |
+| status-info | #2563eb | #60a5fa |
+| status-success | #23745b | #82d1ac |
+| status-attention | #946018 | #e0b775 |
+| status-danger | #c62828 | #f87171 |
+
+- The in-app brand and action colour is configurable at runtime (brandScopeStyle). `approved: observed` — `docs/design-system/implementation/theming.md:138`, `docs/design-system/implementation/theming.md:151`
+- Changing the in-app brand colour never changes the brand identity. `approved: owner decision` (2026-12-11)
+- UI tokens are not brand colours: do not use them in communication artwork except where the communication palette names them (Mist, secondary text, state colours). `recommendation`
+
+### 4. Communication palette `recommendation`
+
+For diagrams, slides and marketing. Built only from brand colours and neutrals; no new hues.
+
+| Name | Group, theme | Hex | OKLCH | Role |
+| --- | --- | --- | --- | --- |
+| Paper | ground, light | #ffffff | oklch(100.0% 0.000 0.0) | Main light ground. |
+| Mist | ground, light | #f0f1f3 | oklch(95.8% 0.003 264.5) | Secondary light ground and panels; equals the UI light canvas. |
+| Night | ground, dark | #011322 | oklch(18.0% 0.041 243.3) | Main dark ground. |
+| Ink | ground, dark | #071827 | oklch(20.3% 0.038 247.1) | Alternative dark ground. |
+| Night Surface | ground, dark | #0e2434 | oklch(25.1% 0.041 242.4) | One raised step above Night on dark backgrounds (nodes, cards). Derived: Night + 0.07 OKLCH lightness. |
+| Ink text | text, light | #071827 | oklch(20.3% 0.038 247.1) | Primary text on light grounds. |
+| Slate text | text, light | #555a63 | oklch(46.6% 0.016 262.3) | Secondary text on light grounds; equals the UI light content-secondary. |
+| Snow text | text, dark | #f7fafc | oklch(98.3% 0.004 236.5) | Primary text on dark grounds. |
+| Fog text | text, dark | #b3b5bb | oklch(77.3% 0.009 271.3) | Secondary text on dark grounds; equals the UI dark content-secondary. |
+| Line | line, light | #d7dadc | oklch(88.7% 0.004 236.5) | Hairlines and dividers on light grounds (decorative, no contrast requirement). |
+| Line strong | line, light | #838c93 | oklch(63.5% 0.015 241.1) | Diagram strokes and arrows on light grounds (3:1 non-text). |
+| Line (dark) | line, dark | #283845 | oklch(33.2% 0.031 243.4) | Hairlines and dividers on dark grounds (decorative). |
+| Line strong (dark) | line, dark | #636f79 | oklch(53.5% 0.021 243.2) | Diagram strokes and arrows on dark grounds (3:1 non-text). |
+| Highlight | highlight, both | #2b6bff | oklch(57.9% 0.230 263.3) | The information colour: a main path, an active or key node, one emphasised word on light grounds. Repeat it when it means the same thing; explain it in a legend. |
+| Highlight text (dark) | highlight, dark | #00aff1 | oklch(71.1% 0.150 234.6) | Highlight colour for text on Night and Ink (7.5:1 and 7.2:1). On Deep Blue it passes for large text only (3.2:1), and on Nevo Blue it fails (1.8:1), so use Snow or white there. |
+
+- **Series (fixed order):** Nevo Blue, Teal, Deep Blue, Cyan, Steel Teal. Use the series colours in this fixed order. Use at most four series colours in one graphic; keep the fifth in reserve to replace a colour that clashes with the ground. For more categories, use shape or direct labels. A series colour below 3:1 against its ground never stands alone: label it directly or outline it in the text colour.
+- **States:** Success, attention and danger reuse the product status colours of the matching theme, and only for state. Light: success #23745b, attention #946018, danger #c62828. Dark: success #82d1ac, attention #e0b775, danger #f87171.
+- Colour is used by function and intensity. Information encoding (the main path, an active or selected element, a type of relation) may use Nevo Blue and the series colours consistently and repeatedly, explained by a legend. A decorative accent (a brand gradient plane, a hero shape) appears at most once per composition. Everything without a meaning stays in text, line and ground colours. `recommendation`
+- No colours outside brand colours, neutrals and the product status colours. `recommendation`
+- Logotypes are exempt from WCAG text contrast. The product's light lockup sets "SpecFlow" in Azure on white. `recommendation`
+
+#### Verified contrast (WCAG 2)
+
+| Foreground | Background | Use | Ratio | Minimum |
+| --- | --- | --- | --- | --- |
+| Ink #071827 | Paper #ffffff | text | 17.96:1 | 4.5:1 |
+| Ink #071827 | Mist #f0f1f3 | text | 15.90:1 | 4.5:1 |
+| Slate text #555a63 | Paper #ffffff | text | 6.93:1 | 4.5:1 |
+| Slate text #555a63 | Mist #f0f1f3 | text | 6.13:1 | 4.5:1 |
+| Nevo Blue #2b6bff | Paper #ffffff | text | 4.52:1 | 4.5:1 |
+| Nevo Blue #2b6bff | Mist #f0f1f3 | large text | 4.00:1 | 3:1 |
+| Paper #ffffff | Nevo Blue #2b6bff | text | 4.52:1 | 4.5:1 |
+| Azure on light (AA) #017eaf | Paper #ffffff | text | 4.56:1 | 4.5:1 |
+| Azure on light (AA) #017eaf | Mist #f0f1f3 | large text | 4.04:1 | 3:1 |
+| Line strong #838c93 | Paper #ffffff | graphics | 3.42:1 | 3:1 |
+| Line strong #838c93 | Mist #f0f1f3 | graphics | 3.03:1 | 3:1 |
+| Snow #f7fafc | Night #011322 | text | 17.93:1 | 4.5:1 |
+| Snow #f7fafc | Ink #071827 | text | 17.14:1 | 4.5:1 |
+| Snow #f7fafc | Night Surface #0e2434 | text | 15.17:1 | 4.5:1 |
+| Fog text #b3b5bb | Night #011322 | text | 9.17:1 | 4.5:1 |
+| Azure #00aff1 | Night #011322 | text | 7.52:1 | 4.5:1 |
+| Azure #00aff1 | Ink #071827 | text | 7.19:1 | 4.5:1 |
+| Snow #f7fafc | Deep Blue #2548ac | text | 7.70:1 | 4.5:1 |
+| Cyan #21d7e8 | Deep Blue #2548ac | text | 4.59:1 | 4.5:1 |
+| Azure #00aff1 | Deep Blue #2548ac | large text | 3.23:1 | 3:1 |
+| Snow #f7fafc | Nevo Blue #2b6bff | large text | 4.31:1 | 3:1 |
+| Azure #00aff1 | Nevo Blue #2b6bff | not for text | 1.81:1 | fails, below 3:1 |
+| Nevo Blue #2b6bff | Night #011322 | graphics | 4.16:1 | 3:1 |
+| Line strong (dark) #636f79 | Night #011322 | graphics | 3.65:1 | 3:1 |
+| Line strong (dark) #636f79 | Night Surface #0e2434 | graphics | 3.09:1 | 3:1 |
+
+Series colours against each ground (below 3:1 needs a direct label or an outline):
+
+| Series | Paper | Mist | Night | Ink | Night Surface |
+| --- | --- | --- | --- | --- | --- |
+| Nevo Blue | 4.52:1 | 4.00:1 | 4.16:1 | 3.98:1 | 3.52:1 |
+| Teal | 2.83:1 (below 3:1) | 2.50:1 (below 3:1) | 6.64:1 | 6.35:1 | 5.62:1 |
+| Deep Blue | 8.07:1 | 7.14:1 | 2.33:1 (below 3:1) | 2.23:1 (below 3:1) | 1.97:1 (below 3:1) |
+| Cyan | 1.76:1 (below 3:1) | 1.55:1 (below 3:1) | 10.69:1 | 10.22:1 | 9.05:1 |
+| Steel Teal | 4.76:1 | 4.21:1 | 3.95:1 | 3.78:1 | 3.34:1 |
+
+## Logo
+
+### Mark `approved: observed`
+
+Three bands: two upright bands and a diagonal ribbon that connects them, with fold shadows where the ribbon passes (left band darkened at the top, right band at the bottom). Field 188 × 176; fold shadow opacity 0.8 (left) and 0.16 (right). Geometry read from `packages/specflow-ui/src/brand/nevo/NevoMark.tsx` (`nevoMarkGeometry`).
+
+- Brand (gradient) `approved: observed` — `packages/specflow-ui/src/brand/nevo/NevoMark.tsx:21`
+- Monochrome (one colour, the silhouette without fold shadows) `approved: observed` — `packages/specflow-ui/src/brand/nevo/NevoMark.tsx:98`
+- Composition: Mark `approved: observed` — `packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx:22`
+- Composition: Horizontal lockup `approved: observed` — `packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx:23`
+- Composition: Stacked lockup `approved: observed` — `packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx:24`
+- Composition: Signature: the lockup with a line for a slogan; the product uses it with that line empty. `approved: observed` — `packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx:25`
+- Repository branding uses the horizontal lockup; the standalone mark is used where a square icon or avatar is required. `approved: observed` — `docs/architecture/decisions/0008-product-naming-and-surfaces.md:106`
+
+### Wordmark `approved: owner decision`
+
+**Nunito 900** for "nevo" and **Inter 500** for "SpecFlow" (owner decision, 2026-12-11). All lettering is outlined, so no font is needed to use the logo.
+
+Licence notes: These summarise the public vendor pages below and are not legal advice. Check the current terms before shipping a logo. [SIL Open Font License FAQ](https://openfontlicense.org/ofl-faq/), [Microsoft typography font FAQ](https://learn.microsoft.com/en-us/typography/fonts/font-faq), [Arial Rounded MT (Microsoft font list)](https://learn.microsoft.com/en-us/typography/font-list/arial-rounded-mt), [Monotype / MyFonts licensing FAQ](https://www.myfonts.com/pages/faq?id=408).
+
+- Geometry `approved: observed`: The README lockup: the mark is 176 units tall, both words are set at 68 units with the baseline 104 units below the top of the mark, "nevo" starts 44 units after the mark's right edge, and "SpecFlow" starts 170 units after "nevo" — a word gap of 0.24 em after the Trebuchet MS Bold fallback (advance 153.6 units at 68). — `assets/brand/nevo-specflow-repository-light.svg:7`, `assets/brand/nevo-specflow-repository-light.svg:7`
+- "nevo" is scaled so that its x-height equals the x-height of "SpecFlow"; both words share one baseline. `approved: owner decision`
+- Stacked: The product's stacked lockup sets the wordmark at 0.48 × the visible mark height (size lg: text-2xl, 24 px, under a 64 px mark box whose visible mark is 176/224 of it). `approved: observed`
+
+### Files
+
+| File | Composition | Variant | Kind |
+| --- | --- | --- | --- |
+| logos/mark-colour.svg | mark | Colour (every allowed ground) | `approved: observed` |
+| logos/mark-mono-ink.svg | mark | Monochrome Ink | `approved: owner decision` |
+| logos/mark-mono-white.svg | mark | Monochrome white | `approved: owner decision` |
+| logos/horizontal-colour-on-light.svg | horizontal | Colour, light ground (product today) | `approved: observed` |
+| logos/horizontal-colour-on-light-accessible.svg | horizontal | Colour, light ground, accessible | `recommendation` |
+| logos/horizontal-colour-on-dark.svg | horizontal | Colour, dark ground | `approved: observed` |
+| logos/horizontal-mono-ink.svg | horizontal | Monochrome Ink | `approved: owner decision` |
+| logos/horizontal-mono-white.svg | horizontal | Monochrome white | `approved: owner decision` |
+| logos/stacked-colour-on-light.svg | stacked | Colour, light ground (product today) | `approved: observed` |
+| logos/stacked-colour-on-light-accessible.svg | stacked | Colour, light ground, accessible | `recommendation` |
+| logos/stacked-colour-on-dark.svg | stacked | Colour, dark ground | `approved: observed` |
+| logos/stacked-mono-ink.svg | stacked | Monochrome Ink | `approved: owner decision` |
+| logos/stacked-mono-white.svg | stacked | Monochrome white | `approved: owner decision` |
+
+PNG exports: `logos/png/<name>@{1,2,4}x.png`; 1x heights: mark 64 px, horizontal 64 px, stacked 160 px.
+
+### Usage
+
+- Keep clear space of one band width on every side of the mark or lockup (the band is 56 of the mark's 188 units, about 0.3 × the mark width). `approved: owner decision` (2026-12-12)
+- Minimum sizes: mark 16 px tall on screen; horizontal lockup with a 20 px tall mark. `approved: owner decision` (2026-12-12)
+- Allowed grounds: Paper, Mist, Night and Ink for every variant made for them; Nevo Blue only for the monochrome white variant. Never place the gradient mark on Nevo Blue or on busy imagery; over a screenshot or a gradient, put the logo on a solid Paper or Night scrim. `approved: owner decision` (2026-12-12)
+- In the product, the mark is used at 20, 32 and 64 px; the horizontal lockup pairs a 20, 28 or 42 px mark with a 14, 16 or 24 px wordmark. `approved: observed` — `packages/specflow-ui/src/brand/nevo/NevoMark.tsx:9`, `packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx:94`, `packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx:95`
+
+Don't `approved: owner decision`:
+
+- Recolour the bands or the ribbon
+- Stretch or squash
+- Rotate
+- Outline the mark or the words
+- Add effects, glows or shadows
+- Place the gradient mark on a low-contrast or busy ground
+- Retype the wordmark in another font
+- Set "nevo" and "SpecFlow" in other weights or sizes than specified
+- Separate the words or change their order
+
+## Typography
+
+- **Inter** (SIL OFL 1.1) for the product UI: every screen of the app. `approved: observed` — `packages/nevo-ui/src/design-system.css:27`, `packages/nevo-ui/src/design-system/fonts.css:6`. Font files: `fonts/`.
+- Use Inter also for documentation graphics and all communication: slides, diagrams, announcements and this book. `approved: owner decision` (2026-12-12)
+- In the app lockup, "SpecFlow" is set in Segoe UI Variable Display today (Aptos Display, then Inter as fallbacks). The brand wordmark sets it in Inter 500 (owner decision 2026-12-11); this package does not change the app. `approved: observed` — `packages/specflow-ui/src/brand/nevo/NevoBrandLogo.tsx:168`
+- UI mono stack (code samples): `'SFMono-Regular', Consolas, 'Liberation Mono', monospace`.
+- There is no monospace brand face. Code samples use the product's mono stack, --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace. Where those fonts are missing, the output falls back to the system monospace font. Do not add a font file. `recommendation`
+- Headings and titles in sentence case, left-aligned. `approved: observed` — `docs/design-system/principles/information-hierarchy.md:80`
+
+### Communication scale `recommendation`
+
+The base scale, for documents, web pages and the brand book. Sizes and line heights in px at 100%. Slides, social cards and diagrams use larger sizes: see the recommended ranges per format.
+
+| Style | Size / line | Weight | Tracking | Note |
+| --- | --- | --- | --- | --- |
+| statement | 144/148 | 600 | -0.04em | For a few words on a statement slide or cover. Does not replace Display. |
+| display | 64/72 | 700 | -0.02em |  |
+| title | 40/48 | 600 | -0.015em |  |
+| heading | 28/36 | 600 | -0.01em |  |
+| lead | 20/30 | 400 | 0 |  |
+| body | 16/24 | 400 | 0 |  |
+| caption | 13/18 | 500 | 0 |  |
+| label | 12/16 | 600 | 0.12em | uppercase, = --text-section-label |
+
+### Type sizes per format `recommendation`
+
+The base scale is for documents; other formats scale it to their viewing distance. Ranges are starting points in px at the format's native size, not hard limits.
+
+**Slides, 1920 × 1080** (px)
+
+| Element | Size |
+| --- | --- |
+| Statement | 144 |
+| Cover title | 96–136 |
+| Slide title | 56–72 |
+| Running text and lists | 32–42 |
+| Dense slides (tables, layers): running text | 24–28 |
+| Labels, captions, sources | 24–28 |
+
+Slides shown on a large screen need running text of about 32–42 px. Dense slides, such as tables or security layers, may use 24–28 px for body text. No projected text is smaller than 22 px. Smaller text is for labels and sources.
+
+**Social cards, 1200 × 675 and 1080 × 1080** (px)
+
+| Element | Size |
+| --- | --- |
+| Headline | 56–88 |
+| Supporting line | 26–34 |
+| Labels | 18–22 |
+
+Cards are seen small in a feed: one headline, one supporting line.
+
+**Diagrams** (px)
+
+| Element | Size |
+| --- | --- |
+| Documentation, shown at 100%: node titles | 15–18 |
+| Documentation: labels and legend | 12–14 |
+| Presentation, 1920 × 1080: node titles | 32–40 |
+| Presentation: labels and legend | 24–28 |
+
+Check the size at which the diagram will be shown, not the size of the source file.
+
+**Documents and web pages** (px)
+
+| Element | Size |
+| --- | --- |
+| Body | 14–16 |
+| Lead | 18–22 |
+| Headings | 24–40 |
+| Captions | 12–13 |
+
+### Product UI scale (reference) `approved: observed`
+
+Read from `packages/nevo-ui/src/design-system.css`.
+
+| Token | Size | Line height | Weight | Tracking |
+| --- | --- | --- | --- | --- |
+| --text-title-lg | 20px | 28px | 600 | -0.01em |
+| --text-title-md | 16px | 24px | 600 | -0.005em |
+| --text-title-sm | 14px | 20px | 600 | 0 |
+| --text-body-lg | 15px | 24px | 400 | 0 |
+| --text-body-md | 14px | 20px | 400 | 0 |
+| --text-body-sm | 12px | 16px | 400 | 0 |
+| --text-label-md | 13px | 18px | 600 | 0 |
+| --text-label-sm | 12px | 16px | 600 | 0 |
+| --text-section-title | 18px | 24px | 600 | -0.005em |
+| --text-section-label | 12px | 16px | 600 | 0.12em |
+| --text-code-md | 13px | 20px | 400 | 0 |
+
+Radii: control-inline 4px, control 6px, composite 12px, surface 16px.
+
+## Iconography
+
+- Lucide (lucide-react 1.87.0), outline icons. `approved: observed` — `packages/specflow-ui/package.json:38`
+- Product icon sizes: sm 14px, md 18px, lg 48px, xl 80px `approved: observed` (read from `packages/nevo-ui/src/design-system.css`).
+- In communication, draw icons on a 24 px grid with a 2 px stroke and round caps and joins (the Lucide defaults). `recommendation`
+- An icon takes the text colour, or Nevo Blue when it carries the same meaning as the Nevo Blue elements around it. Never multi-coloured. `recommendation`
+- Icons support labels; they do not replace them. State uses colour and shape together. `recommendation`
+- Type uses shape; state uses colour. `approved: observed` — `docs/design-system/principles/ui-ux-guidelines.md:99`
+
+## Visual language
+
+Nevo SpecFlow layouts use large areas of flat colour, a slanted edge between them, a large difference in type size, and the full brand palette. None of these is required; use them where they help the content.
+
+- **Slanted edge.** Where a layout uses a slanted edge, tilt it about 20° from vertical. 15–30° is acceptable; avoid 45° and steep angles. Use the slanted edge to divide a page into areas, to separate a dark area from a light one, or to frame an image or a screenshot. Make it part of the layout from the start. `recommendation`
+  - A large colour plane that takes one side of a cover, an opener or a slide.
+  - A slanted boundary between a light area and a dark area.
+  - A plane that runs off the page at one or two edges.
+  - Two overlapping planes in neighbouring colours (for example Deep Blue and the brand gradient).
+  - A slanted mask for a screenshot, an illustration or a colour field.
+- **Placement.** A plane can sit on the left or the right, or start at the top or the bottom edge. Vary the placement between pages and slides instead of repeating one layout. `recommendation`
+- **Backgrounds.** Most pages are light. Use a full dark or Nevo Blue background for covers, chapter openers and statement slides. The brand gradient (Nevo Blue → Azure → Cyan) may fill a large plane as part of the composition. Do not use it as a glow, a text fill or a wash behind text. There are no target colour proportions. Judge the balance on the page itself: a light page should not look empty, and a dark page should not look heavy. `recommendation`
+- **Margins.** The base margin is 64 px at 1920 px wide; scale it with the canvas width. Use larger margins when the layout or the format needs them. `recommendation` Place elements on an 8 px grid at 1920 × 1080. `recommendation`
+- **Visual styles.** The three visual styles share the logo, palette and type; they differ in how freely the layout is composed. `recommendation`
+  - **Functional** (Diagrams, architecture, technical documentation): Accuracy and legibility come first. Do not add slanted planes to a diagram. A colour may repeat when it always means the same thing, and the legend says what that is.
+  - **Editorial** (The brand book, presentations, articles, training material): Layouts built from type, asymmetry and differences in size, with the page divided into clear areas. Use planes and full-colour grounds on openers and selected pages.
+  - **Expressive** (Covers, marketing, announcements, brand material): More freedom with colour, gradients, large planes and type. Each piece still makes one point, and every claim must be true.
+  - Keep slanted planes and gradients out of diagrams. Marketing pieces do not need a legend or a fixed node style.
+
+Composition `recommendation`:
+
+- Align elements vertically and horizontally. A slanted edge is the one exception.
+- Use few elements and size each one. Leave space empty instead of filling it.
+- Make the main message clearly larger than everything else. A difference in size works better than adding elements.
+- Left-aligned Inter, sentence case. One message per slide or card.
+- Light and dark pages in one document use the same margins, type and palette, so they look like one publication.
+
+Illustration `recommendation`: Prefer real product screenshots, diagrams that explain the subject, and abstract layouts of flat planes in the brand palette. Avoid people and mascots, 3D renders and stock photos, neon, glow and lens effects, purple gradients, robots or "AI brain" imagery.
+
+Avoid `recommendation`:
+
+- Deforming, stretching or taking apart the N, or rebuilding the logo as decoration.
+- Wide white stripes or random separators as a motif; repeated parallel stripes; heavy ribbons.
+- State rails, progress bars or workflow steps used as ornament. Show a workflow only when it is the information the reader needs.
+- A large Lucide icon as the main illustration.
+- Card, panel or dashboard aesthetics in communication material.
+- Geometric shapes that have no role in the composition.
+- Neon, glow and effects that look like generic AI graphics.
+
+## Diagrams
+
+- Documentation Mermaid source carries no decorative styling; the renderer takes its colours from the tokens. `approved: observed` — `docs/engineering/shared/code-organization.md:500`
+- Flat shapes: diagram blocks carry no shadows. `approved: observed` — `packages/nevo-ui/src/components/content/MarkdownDocument/mermaidDiagram.ts:84`
+- Designed diagrams `recommendation`: For documentation and presentation diagrams drawn outside Mermaid.
+  - A documentation diagram is complete and exact; a presentation diagram may leave out detail but must not change the meaning.
+  - Show the main path first and clearly; returns and exceptions are visibly secondary (thinner, dashed or muted) and labelled with their condition.
+  - Name who acts at each step (person, agent, or either) and where a person must decide or accept.
+  - Nevo Blue marks one meaning per diagram (for example the main path), and the legend names it.
+  - Flat shapes, no shadows. Node titles in Inter 600, labels in Inter 400.
+  - Draw a workflow from its definition, never from memory, and name it in the title or caption (for example "the standard Specification workflow"): workflows are configured per repository.
+
+## Product screenshots `approved: observed`
+
+Real product imagery. The screenshots are captured from the real app with demo data; screenshots/provenance.json records the capture date, the app version and the source commit.
+
+Captured 2026-12-14 from Nevo SpecFlow UI (nevo-specflow start --demo, demo data), app version 0.0.0, source commit `a2b27f423` (2026-12-11, "feat(ui): specification and task overview redesign (#357)"). Captured from the real app (nevo-specflow start --demo) at device scale 2 by tools/brand/capture-screenshots.mjs. Replace them by capturing again, never by editing.
+
+| File | Shows | Theme | Size |
+| --- | --- | --- | --- |
+| `screenshots/specifications-light.png` | The Specifications screen with demo data: Specifications grouped by Requires attention, In progress and Not started, with their workflow step and Task progress. | light | 1440 × 900 at 2x |
+| `screenshots/specifications-dark.png` | The same screen in the dark theme. | dark | 1440 × 900 at 2x |
+| `screenshots/overview-light.png` | The Specification overview of a demo Specification waiting for its Tasks: the current step, Task progress, the Tasks ready to run with agent, and its documents. | light | 1440 × 900 at 2x |
+| `screenshots/overview-dark.png` | The same screen in the dark theme. | dark | 1440 × 900 at 2x |
+| `screenshots/overview-now-light.png` | Only the block with the current step: Waiting for Tasks, Task progress, the next Tasks with Run with agent, and the last completed result. | light | cropped |
+| `screenshots/specification-work-dark.png` | Only the work groups of a demo Specification with items that require attention: Needs you, In progress and Next. | dark | cropped |
+| `screenshots/task-review-ready.png` | The Return to the Specification context Task of UI-1234, ready for Review, in the dark theme. | dark | 1440 × 900 at 2x |
+
+### Using and cropping screenshots `recommendation`
+
+- Use only the real, current screenshots in this folder, or new ones captured the same way. Never invent, redraw or mock up an app screen.
+- Cropping is fine when it keeps the meaning: a crop may show one part of a screen (a block, a group, a row) as long as nothing in it becomes false or misleading without the part that was cut off.
+- Do not cut through text, numbers or a control, and do not crop a status away from the item it belongs to.
+- Do not change anything inside a screenshot (text, counts, states, colours); scale and crop only.
+- Show a screenshot large enough to read. A tight crop shown large is better than a full window reduced until its text is unreadable.
+- Place a screenshot on a calm ground, optionally with a hairline or a slanted mask. No device mock-ups, perspective, shadows or a second window frame.
+- Say that the screen shows demo data wherever the data could be taken for real.
+- Check the date and commit in provenance.json before use; capture again after the screen was redesigned.
+
+## Voice and tone
+
+- Sentence case for titles and labels. `approved: observed` — `docs/product/specflow/ui/interaction-model.md:401`
+- Action labels carry no trailing ellipsis; only status text for work in flight may end with one (Saving…). `approved: observed` — `docs/design-system/principles/ui-ux-guidelines.md:181`, `docs/design-system/principles/ui-ux-guidelines.md:184`
+- Waiting is not attention: passive waiting is shown calmly; alert styling is reserved for what needs the person. `approved: observed` — `docs/product/specflow/ui/ai-session-ux.md:41`
+- Give the reason in plain words with the action, never a vague "not available now". `approved: observed` — `docs/product/specflow/specification-creation.md:179`, `docs/product/specflow/specification-creation.md:183`
+- Errors say what happened, what was (or was not) created, and the next action. `approved: observed` — `docs/product/specflow/specification-create-admission-and-errors.md:72`, `packages/specflow-ui/src/i18n/locales/en.json:680`
+- The action is "Run with agent", never "Ask agent". `approved: observed` — `docs/architecture/decisions/0026-agent-step-execution.md:77`
+- One concept has one term. `approved: observed` — `docs/product/shared/localization.md:90`
+- No exclamation marks. The English UI catalogue has none. `approved: observed` — verified: `packages/specflow-ui/src/i18n/locales/en.json` has no "!"
+- State limitations plainly, as the README does. `approved: observed` — `README.md:126`, `README.md:151`
+
+### Writing style `recommendation`
+
+- Let a heading name its subject. Example: "Workflow configuration", not a slogan about defining your own process.
+- Describe concrete capabilities and behaviour. Example: "Review can return the Task to Implement with feedback."
+- Avoid giving software human traits. Example: "The Engine applies the transition", not "the workflow asks people".
+- No slogans, rhetorical contrasts or dramatic fragments. Example: Not "Your X. Your Y.", "X, reimagined" or "Not just X, but Y".
+
+### Product terminology
+
+How to name the product and its objects in communication.
+
+- Use the product's terms for its objects, with their meaning: Specification, Task, workflow, step, review, gate, attempt, Session, owner, agent. One concept has one term. `approved: observed` — `docs/product/shared/vocabulary.md:24`
+- In communication, capitalise Specification and Task, as the README does. The UI writes them in lowercase; do not copy that into marketing. `recommendation`
+- A Specification is not a ticket, story, epic or "change". In the UI, Changes names the Git diff view of a Specification, not a unit of work. `approved: observed` — `docs/product/shared/vocabulary.md:80`
+- Call the application Nevo SpecFlow UI and the backend Nevo SpecFlow Runtime (UI and Runtime when the context is clear). "Dashboard" may name a screen, never the product; "server" is not the name of the backend. `approved: observed` — `docs/product/shared/vocabulary.md:44`, `docs/product/shared/vocabulary.md:46`
+- Name a screen as the UI names it: Specifications, Specification overview, New specification, or a Session by its title. `approved: observed` — `docs/product/shared/vocabulary.md:85`
+- Say who acts. The owner decides scope and direction; agents propose options with a recommendation and implement approved work. Who may do each step (a person, an agent or either) is set by the workflow definition, so describe it for the workflow you show. Do not call agents autonomous. `approved: observed` — `docs/product/specflow/overview.md:30`, `docs/product/specflow/overview.md:31`
+- Workflows are configurable. Every step, executor, transition, return and escalation is defined per workflow in YAML in each repository; the standard Specification and Task workflows are the definitions Nevo SpecFlow installs as starting points. Present them as examples ("in the standard Specification workflow, …"), never as how Nevo SpecFlow works. Separate what the Engine does for every workflow from what a definition chooses; product-context.md shows both. `approved: observed` — `README.md:61`, `docs/architecture/workflow/workflow-definitions-and-gates.md:138`
+
+### Vocabulary `recommendation`
+
+- Use: Specification, Task, workflow, step, review, gate, attempt, owner, agent, Run with agent, Git repository.
+- Avoid: revolutionary, magic, effortless, supercharge, 10x, "AI-powered" as a headline, "autonomous" for agents that need approval, Ask agent, dashboard (as the product name), server (as the name of the backend), nevo-spec.
+
+### Tone by channel `recommendation`
+
+- **Product** (UI and documentation): Plain and exact, in sentence case. The existing UI copy rules apply. Example: "Changes were requested in review of the session cookie Task. Its next Implement attempt is ready to start."
+- **Announcement** (Release notes and social posts): Shorter and less formal than product copy, without hype or exclamation marks. Start with the concrete outcome. Example: "Agents can now leave notes. When an agent finds an issue outside its Task, or has an idea, it adds a note to the Specification's Notes page."
+- Announcements use the same product terms as the UI and the docs. Only the sentence around a term may be shorter.
+
+## Applications `recommendation`
+
+Reference examples in examples/ show the identity applied to real material. They are examples, not templates: keep the logo, palette, type and rules, and compose each piece for its content.
+
+- Communication material uses the brand identity and does not imitate app chrome, sidebars or dashboards. Show the product with real screenshots.
+- Every claim must be true. Draw workflow and architecture diagrams from the repository, not from memory; product-context.md holds the facts.
+- Every slide or card must make a point. Do not make a piece only to show a colour, a type size or a plane.
+- Mark a feature that is planned, in progress or not verified with a status tag: an outline tag with an uppercase small label, coloured by function. Planned is neutral (Slate text on light grounds, Fog text on dark). In progress uses Nevo Blue on light grounds and Azure on dark. Not verified uses the attention state colour of the matching theme (light #946018, dark #e0b775). All of these pass 4.5:1 on Paper, Mist, Night and Ink. A tag never replaces honest wording: say in the text what is planned or unverified.
+
+- **Presentations.** Use a different kind of slide for each job: a cover, a statement slide for one short message, content slides with real material (a screenshot, a list, a comparison) and diagram slides. Slides do not need to share one layout or have numbers.
+- **Feature announcements.** Announce one specific feature. Depending on the topic, use a real screenshot or a crop of it, a diagram of what changed, or a type-only layout with the brand's planes and colours. Do not fill space with unrelated workflow steps or icons.
+- **Diagrams.** Diagrams belong to the functional style: legibility, a clear hierarchy and a legend come first. A presentation diagram may simplify the documentation diagram but must not change what it says.
+
+Reference examples (attach them to AI image prompts as style references):
+
+- [presentation-cover-a-product.png](examples/presentation-cover-a-product.png): Presentation cover A: product overview
+- [presentation-cover-b-value.png](examples/presentation-cover-b-value.png): Presentation cover B: value
+- [presentation-cover-c-showcase.png](examples/presentation-cover-c-showcase.png): Presentation cover C: product demo
+- [presentation-1-where.png](examples/presentation-1-where.png): Presentation: problem and solution
+- [presentation-2-compare.png](examples/presentation-2-compare.png): Presentation: comparison slide
+- [presentation-3-overview.png](examples/presentation-3-overview.png): Presentation: product slide with a screenshot
+- [presentation-4-return.png](examples/presentation-4-return.png): Presentation: conceptual diagram
+- [presentation-5-yaml.png](examples/presentation-5-yaml.png): Presentation: technical slide with YAML
+- [presentation-6-start.png](examples/presentation-6-start.png): Presentation: closing slide
+- [announcement-overview-social.png](examples/announcement-overview-social.png): Feature announcement: social card with a screenshot crop
+- [announcement-run-with-agent-square.png](examples/announcement-run-with-agent-square.png): Feature announcement: square post
+- [diagram-workflow-definitions-light.png](examples/diagram-workflow-definitions-light.png): Workflow definition in YAML
+- [diagram-process-light.png](examples/diagram-process-light.png): Example: the standard Specification and Task workflows
+- [diagram-architecture-light.png](examples/diagram-architecture-light.png): Nevo SpecFlow architecture
+- [diagram-workflow-definitions-dark.png](examples/diagram-workflow-definitions-dark.png): Workflow definition in YAML
+- [diagram-process-dark.png](examples/diagram-process-dark.png): Example: the standard Specification and Task workflows
+- [diagram-architecture-dark.png](examples/diagram-architecture-dark.png): Nevo SpecFlow architecture
+
+Brand book: [nevo-specflow-brand-book.html](book/nevo-specflow-brand-book.html) (open in a browser; fonts and images are inside the file) and [nevo-specflow-brand-book.pdf](book/nevo-specflow-brand-book.pdf), one 1440 × 900 page per sheet.
+
+Icons `recommendation`: Favicon and app icons; not wired into the product. Files: `icons/favicon.svg`, `icons/favicon-16.png`, `icons/favicon-32.png`, `icons/apple-touch-icon-180.png`, `icons/app-icon-512.png`, `icons/app-icon-1024.png`, `icons/app-icon-light-512.png`, `icons/app-icon-light-1024.png`.
+
+## Owner decisions on the logo
+
+- **Wordmark typeface** `approved: owner decision` (2026-12-11): Nunito 900 for "nevo" and Inter 500 for "SpecFlow".
+- **Stacked lockup proportion** `approved: owner decision` (2026-12-11): Keep the existing stacked proportion (see Wordmark).
+- **Mark size in the horizontal lockup** `approved: owner decision` (2026-12-11): Keep the existing horizontal proportion: the mark stays at the product's size next to the wordmark (no smaller mark).

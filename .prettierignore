@@ -22,3 +22,15 @@ pnpm-lock.yaml
 packages/specflow-engine/definitions/
 # The same seeds as installed into this repository by `nevo-specflow init`
 .nevo/definitions/
+
+# Brand package outputs, owned by tools/brand/build.mjs (`pnpm brand:check` verifies them)
+assets/brand/nevo-specflow-brand/BRAND.md
+assets/brand/nevo-specflow-brand/ai-image-guide.md
+assets/brand/nevo-specflow-brand/tokens/
+assets/brand/nevo-specflow-brand/fonts/
+assets/brand/nevo-specflow-brand/book/
+assets/brand/nevo-specflow-brand/SKILL.md
+assets/brand/nevo-specflow-brand/product-context.md
+assets/brand/nevo-specflow-brand/product-context.json
+assets/brand/nevo-specflow-brand/build-manifest.json
+assets/brand/nevo-specflow-brand/screenshots/

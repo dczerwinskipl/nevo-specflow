@@ -181,8 +181,7 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
         const { specId } = request.params;
         const { branch, integration, ...checkout } = await branchOf(current, specId);
         const isClosed = 'isClosed' in checkout;
-        // When nobody can tell, nothing is offered either.
-        const isOffering = !isClosed && !(await current.isBeingClosed(specId).catch(() => true));
+        const isOffering = !isClosed && !(await current.isBeingClosed(specId));
         const read = branch === undefined ? {} : await host.ofBranch(branch);
         const changes = read.value?.changes ?? [];
         const [create, behind, ranges] = isClosed

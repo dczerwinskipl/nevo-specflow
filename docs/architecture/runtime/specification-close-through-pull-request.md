@@ -170,7 +170,7 @@ a host that SpecFlow can read, only the journal goes, and a pull request there s
 
 While the Specification is held, its workflow can be read and not changed. Until the local integration branch
 has the archive, nobody creates, readies or merges a pull request of the branch through SpecFlow either
-(`CHANGE_REQUEST_BUSY`): the Close settles the open one itself.
+(`CHANGE_REQUEST_BUSY`, `reason: closing`): the Close settles the open one itself.
 
 ## The local integration branch
 

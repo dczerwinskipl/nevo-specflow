@@ -148,15 +148,24 @@ it('are refused while the Specification is being closed, before the host is aske
   source.isBeingClosed.mockResolvedValue(true);
 
   for (const response of [await create(), await ready(), await merge()]) {
-    expect([response.statusCode, response.json<{ code: string }>().code]).toEqual([
+    expect([response.statusCode, response.json()]).toEqual([
       409,
-      'CHANGE_REQUEST_BUSY',
+      { error: 'CHANGE_REQUEST_BUSY', code: 'CHANGE_REQUEST_BUSY', reason: 'closing' },
     ]);
   }
 
   expect(source.host).not.toHaveBeenCalled();
-  expect(host.merge).not.toHaveBeenCalled();
   expect((await form()).json()).toEqual({ status: 'available', provider, readAt });
+
+  // Cancelled: every one gets to the host again.
+  source.isBeingClosed.mockResolvedValue(false);
+  const failure = { kind: 'timeout' } as const;
+  host.ofBranch.mockResolvedValue({ failure });
+  host.markReady.mockResolvedValue({ ok: false, failure });
+  host.details.mockResolvedValue({ failure });
+  for (const response of [await create(), await ready(), await merge()]) {
+    expect([response.statusCode, response.json()]).toMatchObject([200, { failure }]);
+  }
 });
 
 describe('the form of a new pull request', () => {

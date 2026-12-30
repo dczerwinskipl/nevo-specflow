@@ -29,11 +29,11 @@ const referenceOf = ({
 /** Refused before the host was asked for a pull request. Commits pushed before that stay there. */
 export class CreationRefusedError extends Error {
   readonly code: 'CHANGE_REQUEST_BUSY' | 'CHANGE_REQUEST_STALE' | 'CHANGE_REQUEST_UNAVAILABLE';
-  readonly reason: 'fork' | 'pull-first' | HostingUnavailableReason | undefined;
+  readonly reason: 'closing' | 'fork' | 'pull-first' | HostingUnavailableReason | undefined;
 
   /**
-   * `CHANGE_REQUEST_BUSY`: another request creates one of the branch already, or the Specification is
-   * being closed. `reason` is for
+   * `CHANGE_REQUEST_BUSY`: another request creates one of the branch already, or with the `reason`
+   * `closing` the Specification is being closed. Any other `reason` is for
    * `CHANGE_REQUEST_UNAVAILABLE`.
    */
   constructor(

@@ -105,8 +105,9 @@ export interface ChangeRequestSource {
   /** The branch a Specification that is closed now was made on; `undefined`: `branchOf` tells it. */
   closedBranchOf(specId: string): Promise<ChangeRequestBranch | undefined>;
   /**
-   * From the start of a Close until it is cancelled or the Specification is closed. SpecFlow alone
-   * settles the change requests of the branch then.
+   * From the start of a Close until it is cancelled or over. SpecFlow alone settles the change requests
+   * of the branch then. `false` also when that cannot be read: a damaged journal, which can be of any
+   * Specification, must not keep somebody from a merge that a Close only makes needless.
    */
   isBeingClosed(specId: string): Promise<boolean>;
   /** Commits of the integration branch that its branch does not have, as of the last fetch. */
@@ -233,7 +234,7 @@ export function createEngineChangeRequestSource(
         ? undefined
         : { branch, ...(integration !== undefined ? { integration } : {}) };
     },
-    isBeingClosed: (specId) => closeInProgress(engine, specId),
+    isBeingClosed: (specId) => closeInProgress(engine, specId).catch(() => false),
     behind: (specId) => readCommitsBehind(engine, specId),
     ranges: (specId, changes) =>
       readProposedRanges(

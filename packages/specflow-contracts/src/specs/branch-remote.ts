@@ -276,6 +276,10 @@ export const BranchRemoteErrorSchema = Type.Object(
     error: Type.String(),
     code: Type.String(),
     message: Type.Optional(Type.String()),
+    /**
+     * With `CHANGE_REQUEST_BUSY`: `closing` while the Specification is being closed; absent while another
+     * request writes. With `CHANGE_REQUEST_UNAVAILABLE`: why none can be created.
+     */
     reason: Type.Optional(Type.String()),
     blocker: Type.Optional(RepositoryBlockerSchema),
     blockers: Type.Optional(Type.Array(BranchUpdateBlockerSchema)),

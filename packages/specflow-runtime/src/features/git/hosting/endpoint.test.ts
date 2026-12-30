@@ -152,12 +152,9 @@ describe('the pull requests of a Specification', () => {
     expect((await appFor(may).inject(LIST)).statusCode).toBe(422);
   });
 
-  it.each<[string, () => Promise<boolean>]>([
-    ['it is being closed', () => Promise.resolve(true)],
-    ['nobody can tell', () => Promise.reject(new Error('unreadable'))],
-  ])('are shown and offer nothing when %s', async (_name, closing) => {
+  it('are shown and offer nothing while the Specification is being closed', async () => {
     vi.mocked(readClosingsOf).mockResolvedValue({});
-    vi.mocked(closeInProgress).mockImplementation(closing);
+    vi.mocked(closeInProgress).mockResolvedValue(true);
     vi.mocked(readNewChangeRequest).mockResolvedValue('available');
     answers(list([pull([], { state: 'MERGED', closedAt: '2026-12-30T08:10:00Z' })]));
     const may = [...DEVELOPER, 'spec.push-branch', 'spec.merge-change-request'];
@@ -170,8 +167,10 @@ describe('the pull requests of a Specification', () => {
     expect(shown).not.toHaveProperty('create');
   });
 
-  it('are offered as for any open Specification after it was opened again', async () => {
+  it('are offered after it was opened again, also when the Closes cannot be read', async () => {
     vi.mocked(readClosingsOf).mockResolvedValue({});
+    // A damaged journal of any Specification.
+    vi.mocked(closeInProgress).mockRejectedValue(new Error('CLOSE_JOURNAL_CORRUPT'));
     vi.mocked(readNewChangeRequest).mockResolvedValue('available');
     answers(list([pull([], { state: 'MERGED', closedAt: '2026-12-30T08:10:00Z' })]));
     const may = [...DEVELOPER, 'spec.push-branch', 'spec.merge-change-request'];

@@ -170,11 +170,11 @@ it('answers 202, tells everybody how it stands, and goes on after a restart whil
     expect([checked.status, checked.body.filesNotUsed], checked.text).toEqual([202, true]);
 
     // SpecFlow closes the open one of the branch itself, so nobody merges it meanwhile.
-    const merged = await first.owner<{ code: string }>(
+    const merged = await first.owner<{ reason: string }>(
       `/api/specs/${specId}/change-requests/81/merge`,
       { headCommit: 'a'.repeat(40), base: 'main', via: 'merge', method: 'merge' },
     );
-    expect([merged.status, merged.body.code]).toEqual([409, 'CHANGE_REQUEST_BUSY']);
+    expect([merged.status, merged.body.reason]).toEqual([409, 'closing']);
 
     const { status, body } = await first.guest<SpecificationClosingRead>(closingUrl);
     expect([status, body.closing?.step]).toEqual([200, 'waiting']);

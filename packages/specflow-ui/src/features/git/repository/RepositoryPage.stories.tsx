@@ -1,3 +1,4 @@
+import { expect, waitFor, within } from 'storybook/test';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { pageStates } from './pageStates.stories-support';
 import { RepositoryPageStory } from './RepositoryPage.stories-support';
@@ -67,3 +68,22 @@ export const MergedWithNewerWork: Story = { args: { state: 'after-merge' } };
 export const MergedWithNewerWorkOnPhone: Story = { ...MergedWithNewerWork, ...onPhone };
 export const Merged: Story = { args: { state: 'merged-all' } };
 export const MergedOnPhone: Story = { ...Merged, ...onPhone };
+
+/** The paths of an open list are shortened: none of them pushes an action under the changes. */
+export const LongPathsKeepTheActions: Story = {
+  tags: ['contract'],
+  args: { state: 'scale-all', locale: 'en' },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const commit = await canvas.findByRole('button', { name: 'Commit' }, { timeout: 10000 });
+    const page = canvasElement.querySelector('[data-repository-page]')!;
+    const row = within(commit.closest<HTMLElement>('[data-repository-section]')!);
+    const name = row.getByRole('button', { name: /uncommitted files$/ });
+    if (name.getAttribute('aria-expanded') !== 'true') {
+      await userEvent.click(name);
+    }
+
+    await waitFor(() => expect(row.getAllByRole('button').length).toBeGreaterThan(2));
+    const { right } = page.getBoundingClientRect();
+    await expect(commit.getBoundingClientRect().right).toBeLessThanOrEqual(right + 1);
+  },
+};

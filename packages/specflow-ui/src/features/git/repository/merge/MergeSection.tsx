@@ -284,7 +284,7 @@ function Outside({ merge, view, page, navigation, rows, shown }: ListProps) {
       {/* The next row stands as close as to a closed one. */}
       <div className="-mb-3 [&>:last-child]:pb-0">
         {merge.canAnswer ? (
-          <div className="-mt-1 grid gap-1">
+          <div className="-mt-1 grid gap-1 pointer-coarse:-mt-3">
             {outside.length > left.staged ? <Note>{t('git.page.merge.outsideHint')}</Note> : null}
             {left.staged > 0 ? (
               <Note>

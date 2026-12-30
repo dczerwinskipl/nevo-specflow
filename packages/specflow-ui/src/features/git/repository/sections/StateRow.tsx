@@ -3,7 +3,10 @@ import { Collapsible, cn } from '@nevo/ui';
 import { HeldReason, SectionActionButton, type SectionAction } from './Section';
 
 const NAME =
-  'min-h-8 min-w-0 flex-1 py-1 text-body-sm text-content-primary pointer-coarse:min-h-11 pointer-coarse:text-body-md';
+  'min-h-8 min-w-0 flex-1 py-1 text-body-sm text-content-primary pointer-coarse:min-h-11 pointer-coarse:py-3 pointer-coarse:text-body-md';
+
+/** On touch what stands under the row comes up into it, and the row keeps its 44 px above it. */
+const LINE = 'relative flex min-w-0 items-center gap-1.5';
 
 /** In line with the name of a row, after its chevron. */
 export const UNDER_NAME = 'pl-5.5';
@@ -38,9 +41,9 @@ export function StateRow({
   const isCurrent = isMarked && !isOpen;
 
   return (
-    <div data-repository-section={marker}>
+    <div className="min-w-0" data-repository-section={marker}>
       <Collapsible isExpanded={isOpen} onExpandedChange={onToggle} className="-ml-2.5">
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div className={LINE}>
           <Collapsible.Trigger
             className={cn(NAME, action && 'pr-0', isCurrent && 'bg-surface-selected')}
             {...(isCurrent ? { 'aria-current': true } : {})}
@@ -66,8 +69,8 @@ export function PlainRow({
   const reasonId = `repository-${marker}-reason`;
 
   return (
-    <div data-repository-section={marker}>
-      <div className="flex min-w-0 items-center gap-1.5">
+    <div className="min-w-0" data-repository-section={marker}>
+      <div className={LINE}>
         <span className={cn(NAME, UNDER_NAME, 'flex items-center')}>{label}</span>
         {action ? <SectionActionButton action={action} reasonId={reasonId} /> : null}
       </div>
@@ -87,7 +90,7 @@ const Under = ({
   readonly lead: ReactNode;
   readonly className: string;
 }) => (
-  <div className={cn('grid gap-2 pb-1 empty:hidden', className)}>
+  <div className={cn('grid min-w-0 gap-2 pb-1 empty:hidden pointer-coarse:-mt-2', className)}>
     <HeldReason action={action} id={reasonId} />
     {lead}
   </div>

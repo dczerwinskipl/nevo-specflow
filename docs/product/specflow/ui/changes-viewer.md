@@ -139,14 +139,18 @@ longer on the list" ([States](#states)).
   change under them. When it cannot be read again it stays, and the line says "As of 22:14, not
   refreshed" ("Stan z 22:14, nie odświeżono"). In a narrow toolbar the time stands alone beside
   Refresh ("22:14"), with the attention icon after a failed refresh; the whole line is its tooltip
-  and spoken text. Under 440 px of viewer width the row leaves the counts to Jump to file.
+  and spoken text. Under 440 px of viewer width the row leaves the counts to Jump to file, and under
+  380 px Full width moves into ⋯, so that the clock stays whole; of a list read before today the day
+  is cut first.
 - **A file that changed after the list was read** says so on its card alone: "This file changed
   after the list was read." with **Refresh**. The others keep their diffs. Each patch is asked for
   the content the list was read with, so a list and a diff from two moments are never mixed.
 - **After Refresh** only the files whose content changed are read again. Another commit made
   meanwhile reads the whole list again by itself, because every diff has another base then. The
-  owner's expanded and collapsed cards stay as they were; a file that is new on the list starts as
-  any other card.
+  owner's expanded and collapsed cards stay as they were, and so do the file being read, its place
+  and the focus. Whether the cards start expanded was decided when the list was first shown (Initial
+  expansion): a list that grows past the limits does not collapse, one that shrinks below them does
+  not expand, and a file that is new on the list starts by the same decision.
 - **A file the Runtime lists and does not open** (behind a linked folder, or with a name that is not
   UTF-8) says "The diff of this file is not available."; nothing is known of its change.
 - **A repository inside the checkout** is one entry with its folder's name: "This is another Git
@@ -267,8 +271,10 @@ into the floating navigation.
   src/Old/Name.cs" ("Copied from …").
 - **Initial expansion:** every section starts expanded while the commit has at most 50 non-record
   files and at most 3 000 changed lines in them (large files left out, they show Load diff);
-  otherwise only the first. The owner's toggles are kept while the tab or screen lives, for the
-  uncommitted files and a conflict of each Specification apart.
+  otherwise only the first. This is decided when the list is first shown and kept, as the owner's
+  toggles are, while the tab or screen lives, for the uncommitted files and a conflict of each
+  Specification apart. When the one file that started expanded leaves the list, the first one is
+  expanded in its place.
 - **SpecFlow records group:** the grouped-list header band with "SpecFlow records" and its count. It
   starts closed, and open only when the commit changed nothing else (a quiet line then says "Only
   SpecFlow records changed."). Its files are never read while it is closed.

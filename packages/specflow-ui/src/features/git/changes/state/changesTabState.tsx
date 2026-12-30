@@ -4,6 +4,7 @@ import {
   useKeyedStoreValue,
   type KeyedStore,
 } from '../../../../shared/state/keyedStore';
+import type { CardsStart } from '../list/listModel';
 import type { RendererGeometry } from '../loading/rendererWindow';
 
 /**
@@ -12,6 +13,11 @@ import type { RendererGeometry } from '../loading/rendererWindow';
  * same visit comes back as it was left.
  */
 export interface ChangesTabState {
+  /**
+   * How the list's cards started when it was first shown. Kept while it is read again: a list that
+   * grows past the limit must not collapse the file being read.
+   */
+  readonly start?: CardsStart;
   /** The cards the owner expanded (`true`) or collapsed; every other one is as it starts. */
   readonly toggles?: ReadonlyMap<string, boolean>;
   /** The SpecFlow records group; `undefined`: closed, open when the commit has only records. */

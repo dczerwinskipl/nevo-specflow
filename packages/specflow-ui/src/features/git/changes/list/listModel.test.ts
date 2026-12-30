@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fakeChangedFile } from '../api.stories-support';
-import { changesListModel, compareTreeOrder, expandedCards, initialExpanded } from './listModel';
+import { cardsStart, changesListModel, compareTreeOrder, expandedCards } from './listModel';
 
 describe('the list order', () => {
   it('goes depth first, a level’s folders before its files, each by name', () => {
@@ -36,28 +36,20 @@ describe('the list order', () => {
   });
 });
 
-describe('the initial expansion', () => {
-  const files = (count: number, lines: number) =>
+describe('how the cards start', () => {
+  const files = (count: number, lines: number, from = 0) =>
     Array.from({ length: count }, (_, index) =>
-      fakeChangedFile(`src/f${String(index).padStart(3, '0')}.ts`, {
+      fakeChangedFile(`src/f${String(from + index).padStart(3, '0')}.ts`, {
         additions: lines,
         deletions: 0,
       }),
     );
+  const FIRST = { only: 'src/f000.ts' };
 
-  it('expands every card up to 50 files and 3 000 lines', () => {
-    const model = changesListModel(files(50, 60));
-    expect(initialExpanded(model).size).toBe(50);
-  });
-
-  it('expands only the first card above 50 files', () => {
-    const model = changesListModel(files(51, 1));
-    expect([...initialExpanded(model)]).toEqual(['src/f000.ts']);
-  });
-
-  it('expands only the first card above 3 000 lines', () => {
-    const model = changesListModel(files(4, 801));
-    expect([...initialExpanded(model)]).toEqual(['src/f000.ts']);
+  it('is expanded up to 50 files and 3 000 lines, and the first card alone above', () => {
+    expect(cardsStart(changesListModel(files(50, 60)))).toBe('expanded');
+    expect(cardsStart(changesListModel(files(51, 1)))).toEqual(FIRST);
+    expect(cardsStart(changesListModel(files(4, 801)))).toEqual(FIRST);
   });
 
   it('leaves a large file’s lines out of the count', () => {
@@ -65,26 +57,41 @@ describe('the initial expansion', () => {
       fakeChangedFile('pnpm-lock.yaml', { additions: 4000, deletions: 210 }),
       fakeChangedFile('src/a.ts'),
     ]);
-    expect(initialExpanded(model).size).toBe(2);
+    expect(cardsStart(model)).toBe('expanded');
   });
 
-  it('keeps what the owner toggled and starts every other card as a new one', () => {
+  it('is kept for a list read again, longer or shorter', () => {
+    expect(cardsStart(changesListModel(files(60, 1)), 'expanded')).toBe('expanded');
+    expect(cardsStart(changesListModel(files(4, 801)), 'expanded')).toBe('expanded');
+    // The one that started expanded, not the file that is first now.
+    const kept = { only: 'src/f020.ts' };
+    expect(cardsStart(changesListModel(files(48, 1)), kept)).toBe(kept);
+    expect(cardsStart(changesListModel([]), kept)).toBe(kept);
+  });
+
+  it('opens the first card once the one that started expanded left the list', () => {
+    expect(cardsStart(changesListModel(files(48, 1, 1)), FIRST)).toEqual({ only: 'src/f001.ts' });
+  });
+
+  it('gives way to what the owner toggled', () => {
     const toggles = new Map([
       ['src/f000.ts', false],
       ['specs/active/x/tasks/index.yaml', true],
     ]);
     const model = changesListModel(files(3, 1));
-    expect([...expandedCards(model, toggles)].sort()).toEqual([
+    expect([...expandedCards(model, 'expanded', toggles)].sort()).toEqual([
       'specs/active/x/tasks/index.yaml',
       'src/f001.ts',
       'src/f002.ts',
     ]);
+    expect([...expandedCards(model, FIRST, toggles)]).toEqual(['specs/active/x/tasks/index.yaml']);
   });
 
   it('never expands a record', () => {
     const model = changesListModel([
       fakeChangedFile('specs/active/x/tasks/index.yaml', { kind: 'specflow-record' }),
     ]);
-    expect(initialExpanded(model).size).toBe(0);
+    expect(cardsStart(model)).toBeUndefined();
+    expect(expandedCards(model, 'expanded', new Map()).size).toBe(0);
   });
 });

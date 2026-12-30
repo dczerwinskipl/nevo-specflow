@@ -55,30 +55,48 @@ export function changesListModel(files: readonly ChangedFile[]): ChangesListMode
 }
 
 /**
- * The cards that start expanded: every non-record card while the commit has at
- * most 50 of them and 3 000 changed lines (a large file shows Load diff, not its lines, so it does
- * not count); above either only the first. The records' cards start collapsed.
+ * How the cards of a list start: all of them expanded, or only one, by its path. The SpecFlow
+ * records start collapsed either way.
  */
-export function initialExpanded(model: ChangesListModel): ReadonlySet<string> {
+export type CardsStart = 'expanded' | { readonly only: string };
+
+/**
+ * Decided for the first list that is shown: expanded up to {@link INITIAL_EXPANDED_FILES} files and
+ * {@link INITIAL_EXPANDED_LINES} changed lines (large files, which show Load diff, do not count),
+ * else its first file alone. A list read again keeps what was decided (`kept`), whatever its length
+ * is now: the file being read must not collapse. The one file that started expanded passes that on
+ * to the first file only when it left the list. `undefined`: a list without files.
+ */
+export function cardsStart(model: ChangesListModel, kept?: CardsStart): CardsStart | undefined {
+  const [first] = model.code;
+  if (!first) {
+    return kept;
+  }
+
+  if (kept) {
+    return kept === 'expanded' || model.code.some((file) => file.path === kept.only)
+      ? kept
+      : { only: first.path };
+  }
+
   const lines = model.code
     .filter((file) => !isLargeFile(file))
     .reduce((sum, file) => sum + file.additions + file.deletions, 0);
-  if (model.code.length <= INITIAL_EXPANDED_FILES && lines <= INITIAL_EXPANDED_LINES) {
-    return new Set(model.code.map((file) => file.path));
-  }
 
-  return new Set(model.code.slice(0, 1).map((file) => file.path));
+  return model.code.length <= INITIAL_EXPANDED_FILES && lines <= INITIAL_EXPANDED_LINES
+    ? 'expanded'
+    : { only: first.path };
 }
 
-/**
- * The expanded cards: what the owner chose for a card, else how it starts. Only the choices are
- * kept, so a file that is new after a refresh starts as any other.
- */
+/** The expanded cards: what the owner chose for a card, else how the list started. */
 export function expandedCards(
   model: ChangesListModel,
+  start: CardsStart | undefined,
   toggles: ReadonlyMap<string, boolean>,
 ): ReadonlySet<string> {
-  const expanded = new Set(initialExpanded(model));
+  const expanded = new Set(
+    start === 'expanded' ? model.code.map((file) => file.path) : start ? [start.only] : [],
+  );
   for (const [path, on] of toggles) {
     if (on) {
       expanded.add(path);

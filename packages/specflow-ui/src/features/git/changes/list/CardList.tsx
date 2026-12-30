@@ -58,6 +58,7 @@ export function CardList({
     },
     [files, heights, layout],
   );
+  const keys = useMemo(() => files.map((file) => file.path), [files]);
   const elementOf = useCallback(
     (index: number) => heights.elementOf(files[index]?.path ?? ''),
     [files, heights],
@@ -77,6 +78,7 @@ export function CardList({
     list,
     elementOf,
     target: targetIndex,
+    keys,
     beforeMove: anchoring.record,
   });
   useLayoutEffect(() => anchoring.followResizes(remeasure), [anchoring, remeasure]);

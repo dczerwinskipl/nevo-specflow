@@ -27,7 +27,7 @@ import { CardList, type CardTarget } from './CardList';
 import { cardAtTop } from './cardNavigation';
 import type { DiffPresentation } from './FileBody';
 import { FileMenuProvider } from './FileMenu';
-import { changesListModel, expandedCards, type ChangesListModel } from './listModel';
+import { cardsStart, changesListModel, expandedCards, type ChangesListModel } from './listModel';
 import { PathFitProvider, usePathFit } from './pathFit';
 
 const NO_FILES: ReadonlySet<string> = new Set();
@@ -72,7 +72,8 @@ export function LoadedList({
   const model: ChangesListModel = useMemo(() => changesListModel(manifest.files), [manifest]);
   const [tab, updateTab] = useChangesTabState(sourceKey(source));
   const toggles = tab.toggles ?? NO_TOGGLES;
-  const expanded = useMemo(() => expandedCards(model, toggles), [model, toggles]);
+  const start = useMemo(() => cardsStart(model, tab.start), [model, tab.start]);
+  const expanded = useMemo(() => expandedCards(model, start, toggles), [model, start, toggles]);
   const recordsOpen = tab.recordsOpen ?? model.onlyRecords;
   const loaded = tab.loaded ?? NO_FILES;
   const files = useMemo(
@@ -89,6 +90,12 @@ export function LoadedList({
     geometry: tab.geometry,
     onMovedBranch,
   });
+  // How the first list started stays with the tab, for the lists read after it.
+  useEffect(() => {
+    if (start) {
+      updateTab((current) => (current.start === start ? current : { ...current, start }));
+    }
+  }, [start, updateTab]);
   // The window's measurements stay with the tab: shown again, its placeholders keep their heights
   // before the workspace puts the scroll offset back.
   useEffect(() => {

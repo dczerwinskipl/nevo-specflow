@@ -176,19 +176,25 @@ function InApp({
   );
 }
 
-/** The viewer of the Repository page; `show` gives the same viewer other props. */
+/**
+ * The viewer of the Repository page; `show` gives the same viewer other props, `showAgain` opens it
+ * in another visit, which knows nothing of the first one's state.
+ */
 function renderShown(api: CommitChangesApi, props: ChangesViewerProps) {
   const client = createSpecFlowQueryClient();
-  const tree = (shown: ChangesViewerProps) => (
+  const tree = (shown: ChangesViewerProps, visit = 1) => (
     <InApp api={api} client={client}>
-      <ChangesViewerStateProvider>
+      <ChangesViewerStateProvider key={visit}>
         <ChangesViewer namedByHost {...shown} />
       </ChangesViewerStateProvider>
     </InApp>
   );
   const view = render(tree(props));
 
-  return { show: (shown: ChangesViewerProps) => view.rerender(tree(shown)) };
+  return {
+    show: (shown: ChangesViewerProps) => view.rerender(tree(shown)),
+    showAgain: () => view.rerender(tree(props, 2)),
+  };
 }
 
 const toggle = (path: string) =>
@@ -832,6 +838,76 @@ describe('the Changes viewer', () => {
 
       await waitFor(() => expect(toggle('src/c.ts')).not.toBeNull());
       expect(expandedPaths()).toEqual(['src/b.ts', 'src/c.ts']);
+    });
+
+    describe('once Refresh takes the list over or under 50 files', () => {
+      const FEW = manyFiles(48);
+      // Twelve new files, which the list puts before the ones being read.
+      const MANY = [
+        ...manyFiles(12).map((file) => ({ ...file, path: file.path.replace('src/', 'app/') })),
+        ...FEW,
+      ];
+      const viewer = () => document.querySelector<HTMLElement>('[data-changes-viewer]')!;
+      const topOf = (path: string) =>
+        document.querySelector(`[data-changes-card="${path}"]`)?.getBoundingClientRect().top;
+      const collapsed = () =>
+        document.querySelectorAll('[data-changes-file-toggle][aria-expanded="false"]').length;
+
+      /** Shows `first`, then puts the reader and the focus at `path`; `now` is what Refresh reads. */
+      async function reading(
+        path: string,
+        first: readonly CommitChangedFile[],
+        now: readonly CommitChangedFile[],
+      ) {
+        laidOut = true;
+        const api = createFakeCommitChangesApi({ commits: {}, worktree: () => fakeWorktree(now) });
+        vi.spyOn(api, 'worktreeManifest').mockResolvedValueOnce(fakeWorktree(first));
+        const shown = renderShown(api, uncommitted);
+        await waitFor(() => expect(expandedPaths()).not.toHaveLength(0));
+        const refresh = await screen.findByRole('button', { name: 'Refresh' });
+        await waitFor(() => expect(refresh.hasAttribute('disabled')).toBe(false));
+        viewer().scrollTop = first.findIndex((file) => file.path === path) * 39;
+        fireEvent.scroll(viewer());
+        await waitFor(() => expect(topOf(path)).toBeCloseTo(0));
+        toggle(path)!.focus();
+
+        return { ...shown, refresh };
+      }
+
+      it('keeps every card open, and the reader and the focus where they were', async () => {
+        const { refresh } = await reading('src/f40.ts', FEW, MANY);
+        const read = toggle('src/f40.ts');
+
+        fireEvent.click(refresh);
+
+        await waitFor(() => expect(screen.getByText('60 files')).toBeTruthy());
+        await waitFor(() => expect(topOf('src/f40.ts')).toBeCloseTo(0));
+        expect(collapsed()).toBe(0);
+        expect(toggle('src/f40.ts')).toBe(read);
+        expect(document.activeElement).toBe(read);
+      });
+
+      it('keeps the cards closed that were, and the first one open', async () => {
+        const { refresh } = await reading('app/f00.ts', MANY, [...MANY.slice(0, 2), ...FEW]);
+        expect(expandedPaths()).toEqual(['app/f00.ts']);
+
+        fireEvent.click(refresh);
+
+        await waitFor(() => expect(screen.getByText('50 files')).toBeTruthy());
+        expect(expandedPaths()).toEqual(['app/f00.ts']);
+        expect(document.activeElement).toBe(toggle('app/f00.ts'));
+      });
+
+      it('decides afresh in another visit', async () => {
+        const { refresh, showAgain } = await reading('src/f40.ts', FEW, MANY);
+        fireEvent.click(refresh);
+        await waitFor(() => expect(screen.getByText('60 files')).toBeTruthy());
+        expect(collapsed()).toBe(0);
+
+        showAgain();
+
+        await waitFor(() => expect(expandedPaths()).toEqual(['app/f00.ts']));
+      });
     });
 
     it('keeps the toggles of each Specification apart', async () => {

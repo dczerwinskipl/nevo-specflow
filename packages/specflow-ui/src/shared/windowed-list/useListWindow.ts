@@ -29,6 +29,12 @@ export interface ListWindowOptions {
   readonly elementOf: (index: number) => Element | null;
   /** A row to mount wherever it is (a jump to it), with the rows it will be shown among. */
   readonly target?: number | undefined;
+  /**
+   * The rows' keys, in their order; keep the array while the rows are the same. With them a list
+   * read again keeps its mounted rows mounted where they are now, so that the caller can put what
+   * the reader looks at back in place. Without them other rows are mounted at the old places.
+   */
+  readonly keys?: readonly string[] | undefined;
   /** Right before the mounted rows change because the reader scrolled. */
   readonly beforeMove?: (() => void) | undefined;
 }
@@ -46,6 +52,21 @@ interface Mounted extends RowRange {
   /** Rows out of the range that the reader uses, and their neighbours. */
   readonly held: readonly number[];
   readonly view: number;
+  /** The keys of the rows it was made for. */
+  readonly keys: readonly string[] | undefined;
+}
+
+/** The rows mounted in `mounted`, at their places among `keys`. */
+function followKeys(mounted: Mounted, keys: readonly string[] | undefined): Mounted {
+  const before = mounted.keys;
+  if (!before || !keys || before === keys) {
+    return mounted;
+  }
+
+  const kept = new Set([...rows(mounted), ...mounted.held].map((index) => before[index]));
+  const held = keys.flatMap((key, index) => (kept.has(key) ? [index] : []));
+
+  return { ...mounted, start: 0, end: 0, held, keys };
 }
 
 const sameRows = (one: Mounted, other: Mounted) =>
@@ -67,12 +88,14 @@ const sameRows = (one: Mounted, other: Mounted) =>
  * (`aria-posinset`, `aria-setsize` on the row).
  */
 export function useListWindow(options: ListWindowOptions): ListWindow {
-  const { count, heightOf, scroller, list, target } = options;
-  const [mounted, setMounted] = useState<Mounted>(() => ({
+  const { count, heightOf, scroller, list, target, keys } = options;
+  const [made, setMounted] = useState<Mounted>(() => ({
     ...nextRange(count, heightOf, { above: 0, view: UNMEASURED_VIEW }, { start: 0, end: 0 }),
     held: [],
     view: UNMEASURED_VIEW,
+    keys,
   }));
+  const mounted = useMemo(() => followKeys(made, keys), [made, keys]);
   const latest = useRef({ options, mounted });
   const reach = useRef<Reach>({ from: Infinity, to: -Infinity });
 
@@ -110,6 +133,7 @@ export function useListWindow(options: ListWindowOptions): ListWindow {
       start: next.start,
       end: next.end,
       view,
+      keys: options.keys,
       held: [...held]
         .filter((index) => index < next.start || index >= next.end)
         .sort((left, right) => left - right),

@@ -511,7 +511,7 @@ describe('a Close through a pull request, on the Overview', () => {
   const ALONE = 'You can dismiss this dialog. SpecFlow finishes by itself.';
 
   it.each([
-    ['ci-silent', 'CI did not start'],
+    ['ci-silent', 'has no CI results'],
     ['ci-failed', 'CI failed'],
   ] as const)(
     'does not say in the dialog that it goes on alone once it stopped: %s',
@@ -685,7 +685,7 @@ describe('a Close through a pull request, on the Overview', () => {
 
     it.each<[ClosingScenario, string[]]>([
       ['ci-running', ['PR #83 with the archive is waiting for CI > host']],
-      ['ci-silent', ['PR #83 with the archive: CI did not start', '*Open PR #83']],
+      ['ci-silent', ['PR #83 with the archive has no CI results', '*Open PR #83']],
       ['ci-failed', ['PR #83 with the archive: CI failed', '*Open PR #83']],
       ['cancelling', ['The closing is being cancelled']],
     ])('is alone in Now, and nothing else can be started: %s', async (closing, said) => {

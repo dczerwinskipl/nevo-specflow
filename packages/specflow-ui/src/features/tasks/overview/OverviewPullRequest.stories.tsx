@@ -108,7 +108,7 @@ export const CloseStopped: Story = {
   ...visual,
   args: { pullRequest: 'merged-now', closing: 'ci-failed' },
 };
-/** No check of the archive runs, for example behind a path filter. */
+/** No check of the archive ran, or one waits for a person. */
 export const CloseSilentCi: Story = {
   args: { pullRequest: 'merged-now', closing: 'ci-silent' },
 };

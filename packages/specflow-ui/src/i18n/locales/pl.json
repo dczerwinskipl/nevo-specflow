@@ -5855,7 +5855,7 @@
         "push-refused": "Push archiwum się nie udał",
         "request-refused": "{{host}} nie utworzył pull requestu z archiwum",
         "ci-running": "{{request}} czeka na CI",
-        "ci-silent": "CI w {{request}} nie ruszyło",
+        "ci-silent": "{{request}} nie ma wyników CI",
         "ci-failed": "CI w {{request}} nie przeszło",
         "ci-unknown": "Nie da się odczytać CI w {{request}}",
         "review": "{{request}} czeka na review",

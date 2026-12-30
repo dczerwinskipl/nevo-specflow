@@ -8223,5 +8223,48 @@
         "noProject": "Nie można odczytać folderu projektu."
       }
     }
+  },
+  "notifications": {
+    "menuItem": "Powiadomienia…",
+    "title": "Powiadomienia",
+    "description": "Zarządzaj powiadomieniami Web Push na tym urządzeniu i dla Twojego konta.",
+    "thisDevice": "To urządzenie",
+    "otherDevices": "Inne urządzenia",
+    "deviceEnabled": "Powiadomienia włączone",
+    "notifyWhen": "Powiadamiaj mnie, gdy",
+    "testSent": "Wysłano powiadomienie testowe.",
+    "status": {
+      "enabled": "Włączone",
+      "disabled": "Wyłączone",
+      "denied": "Zablokowane",
+      "unsupported": "Niewspierane",
+      "unavailable": "Niedostępne"
+    },
+    "actions": {
+      "enable": "Włącz na tym urządzeniu",
+      "disable": "Wyłącz",
+      "sendTest": "Wyślij testowe",
+      "removeDevice": "Usuń urządzenie"
+    },
+    "categories": {
+      "agentAttention": "Agent potrzebuje mojej uwagi",
+      "automationAttention": "Automatyzacja wymaga interwencji",
+      "manualStepFinished": "Ręcznie uruchomiony krok się zakończył",
+      "automationCompleted": "Automatyzacja zakończyła pracę"
+    },
+    "warnings": {
+      "insecureContext": "Web Push wymaga połączenia HTTPS (lub localhost). Skonfiguruj TLS w Runtime albo Tailscale Serve, aby włączyć powiadomienia pod tym adresem.",
+      "unsupported": "Ta przeglądarka nie obsługuje powiadomień Web Push.",
+      "denied": "Powiadomienia są zablokowane w ustawieniach przeglądarki dla tej witryny. Odblokuj je w uprawnieniach strony, aby zasubskrybować.",
+      "unavailable": "Powiadomienia push są niedostępne w tym trybie Runtime."
+    },
+    "errors": {
+      "loadFailed": "Nie udało się wczytać ustawień powiadomień.",
+      "enableFailed": "Nie udało się włączyć powiadomień na tym urządzeniu.",
+      "disableFailed": "Nie udało się wyłączyć powiadomień na tym urządzeniu.",
+      "saveFailed": "Nie udało się zapisać preferencji powiadomień.",
+      "removeFailed": "Nie udało się usunąć urządzenia.",
+      "testFailed": "Nie udało się dostarczyć powiadomienia testowego."
+    }
   }
 }

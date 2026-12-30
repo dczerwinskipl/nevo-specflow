@@ -1,0 +1,58 @@
+import type { EventHandler } from '../../../events';
+import type { SessionEvents, SessionNotificationContext } from '../../sessions';
+import type { NotificationDeliveryWorker } from '../delivery';
+import { classifyManualStepFinishedNotification } from '../policy';
+import {
+  canPrincipalViewSession,
+  resolveNotificationPrincipals,
+  type NotificationAuthorizationDependencies,
+} from '../recipients';
+
+export function onTurnEnded(deps: {
+  readonly getSessionContext: (
+    sessionId: string,
+    turnId?: string,
+  ) => Promise<SessionNotificationContext | undefined>;
+  readonly hasSettledAttemptResult?: (
+    specId: string | undefined,
+    attemptId: string,
+  ) => Promise<boolean>;
+  readonly authz: NotificationAuthorizationDependencies;
+  readonly worker: NotificationDeliveryWorker;
+}): EventHandler<SessionEvents['session.turn-ended']> {
+  return async (event) => {
+    if (event.outcome === 'unknown' || event.outcome !== 'completed') {
+      return;
+    }
+
+    const ctx = await deps.getSessionContext(event.sessionId, event.turnId).catch(() => undefined);
+    if (!ctx?.turn) {
+      return;
+    }
+
+    const hasSettledResult =
+      event.attemptId && deps.hasSettledAttemptResult
+        ? await deps.hasSettledAttemptResult(event.specId, event.attemptId).catch(() => false)
+        : false;
+
+    const decision = classifyManualStepFinishedNotification({
+      sessionId: event.sessionId,
+      turnId: event.turnId,
+      ...(event.attemptId ? { attemptId: event.attemptId } : {}),
+      ...(event.specId ? { specId: event.specId } : {}),
+      outcome: event.outcome,
+      ...(ctx.turn.execution?.origin ? { executionOrigin: ctx.turn.execution.origin } : {}),
+      hasSettledResult,
+    });
+    if (!decision) {
+      return;
+    }
+
+    const principals = resolveNotificationPrincipals(deps.authz, ctx.turn.execution?.initiator);
+    for (const principal of principals) {
+      if (canPrincipalViewSession(deps.authz, principal, event.sessionId, event.specId)) {
+        deps.worker.enqueueAndDeliver(principal, decision);
+      }
+    }
+  };
+}

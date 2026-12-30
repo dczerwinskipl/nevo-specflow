@@ -83,7 +83,11 @@ import {
   openProjectDocumentLookup,
   type DocsFeatureDependencies,
 } from '../features/docs';
-import { createAutomationFeature } from '../features/automation';
+import { createAutomationFeature, type AutomationEvents } from '../features/automation';
+import {
+  createNotificationsFeature,
+  type NotificationsFeatureOptions,
+} from '../features/notifications';
 import {
   createDecisionSessionsFeature,
   createUnavailableDecisionSessionsFeature,
@@ -159,6 +163,9 @@ export interface RuntimeAppDependencies {
   };
   readonly auth?: AuthFeatureDependencies;
   readonly specs?: SpecsFeatureDependencies;
+  readonly notifications?: Partial<
+    Pick<NotificationsFeatureOptions, 'store' | 'transport' | 'now' | 'reconciliationIntervalMs'>
+  >;
   readonly webApp?: RuntimeWebApp;
   /** Generic long-running operation progress (SSE). Injectable for tests. */
   readonly operations?: {
@@ -319,7 +326,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
         })
       : undefined;
   // What happened, said by the feature that owns it to whoever reacts; each owner types its events.
-  const events = createEventBus<SessionEvents>({
+  const events = createEventBus<SessionEvents & AutomationEvents>({
     onFailure: ({ type, handler, error }) =>
       app.log.warn({ err: error, event: type, handler }, 'An event handler failed'),
   });
@@ -760,6 +767,29 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       projectId,
     }),
     docsFeature,
+    createNotificationsFeature(
+      mode === 'project' && engine && !demo
+        ? {
+            stateRoot: engine.context.project.stateRoot,
+            events,
+            authz: {
+              authMode: config.authentication.mode,
+              ...(config.authentication.localUserId
+                ? { localUserId: config.authentication.localUserId }
+                : {}),
+              projectId,
+              authorizePrincipal: (principal) => principals.authorize?.(principal),
+            },
+            ownsNotifications: () => sessionsHolder.runtime?.coordinator !== undefined,
+            getSessionContext: async (sessionId, turnId) =>
+              sessionsHolder.runtime?.coordinator?.notificationContext(sessionId, turnId),
+            listPendingInteractions: async () =>
+              (await sessionsHolder.runtime?.coordinator?.pendingNotificationInteractions()) ?? [],
+            readAutomation: (specId) => automation.readStanding(specId),
+            ...(dependencies.notifications ?? {}),
+          }
+        : undefined,
+    ),
   ];
 
   const authFeature = createAuthFeature({

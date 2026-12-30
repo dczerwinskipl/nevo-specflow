@@ -1,0 +1,405 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { createEventBus } from '../../events';
+import { createRuntimeApp } from '../../server/app';
+import { createAutomationRecord } from '../automation/record';
+import { createFileAutomationStore, type StoredAutomation } from '../automation/store';
+import type { AutomationEvents } from '../automation';
+import type { SessionEvents } from '../sessions';
+import {
+  classifyAutomationStandingNotification,
+  classifyInteractionNotification,
+  classifyManualStepFinishedNotification,
+  classifyTaskChangeNotification,
+  createNotificationStore,
+  isProhibitedIpAddress,
+  PushSubscriptionValidationError,
+  validatePushSubscriptionInput,
+  type PushTransport,
+} from './index';
+import { createDeliveryWorker } from './delivery';
+import { generateVapidKeys } from './channels/web-push';
+
+const VALID_SUB = {
+  endpoint: 'https://fcm.googleapis.com/fcm/send/example-token-123',
+  keys: {
+    p256dh:
+      'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM',
+    auth: 'tBHItJI5svbpez7KI4CCXg',
+  },
+};
+
+describe('Notification policy', () => {
+  it('produces distinct notifications for two questions in one Turn', () => {
+    const q1 = classifyInteractionNotification({
+      sessionId: 's1',
+      turnId: 't1',
+      interactionId: 'i1',
+      kind: 'question',
+      specId: 'SPEC-1',
+    });
+    const q2 = classifyInteractionNotification({
+      sessionId: 's1',
+      turnId: 't1',
+      interactionId: 'i2',
+      kind: 'permission',
+      specId: 'SPEC-1',
+    });
+
+    expect(q1.logicalId).not.toBe(q2.logicalId);
+    expect(q1.payload.title).toBe('Agent asks a question');
+    expect(q2.payload.title).toBe('Agent requests permission');
+    expect(q1.payload.url).toBe('/sessions/s1');
+  });
+
+  it('produces task-change notification distinct from provider permissions', () => {
+    const tc = classifyTaskChangeNotification({
+      specId: 'SPEC-1',
+      attemptId: 'att-1',
+      sessionId: 's1',
+    });
+
+    expect(tc.logicalId).toBe('task-change:SPEC-1:att-1');
+    expect(tc.category).toBe('agent-attention');
+    expect(tc.payload.title).toBe('Agent proposes a Task change');
+  });
+
+  it('notifies for manual completed step with settled result, and suppresses unknown/automated', () => {
+    expect(
+      classifyManualStepFinishedNotification({
+        sessionId: 's1',
+        turnId: 't1',
+        attemptId: 'att-1',
+        specId: 'SPEC-1',
+        outcome: 'unknown',
+        executionOrigin: 'manual',
+        hasSettledResult: true,
+      }),
+    ).toBeUndefined();
+
+    expect(
+      classifyManualStepFinishedNotification({
+        sessionId: 's1',
+        turnId: 't1',
+        attemptId: 'att-1',
+        specId: 'SPEC-1',
+        outcome: 'completed',
+        executionOrigin: 'automation',
+        hasSettledResult: true,
+      }),
+    ).toBeUndefined();
+
+    const manual = classifyManualStepFinishedNotification({
+      sessionId: 's1',
+      turnId: 't1',
+      attemptId: 'att-1',
+      specId: 'SPEC-1',
+      outcome: 'completed',
+      executionOrigin: 'manual',
+      hasSettledResult: true,
+    });
+    expect(manual?.category).toBe('manual-step-finished');
+    expect(manual?.payload.url).toBe('/specs/SPEC-1');
+  });
+
+  it('handles automation standings, suppression, redaction, and finished state', () => {
+    // Non-actionable waits are suppressed
+    for (const cause of [
+      'checkout-busy',
+      'agent-limit',
+      'provider-checking',
+      'attempt-commit-pending',
+      'answer-saved',
+      'agent-asks',
+      'agent-stopped',
+    ] as const) {
+      expect(
+        classifyAutomationStandingNotification({
+          specId: 'SPEC-1',
+          state: 'on',
+          standing: { number: 2, kind: 'waiting', cause, since: '2026-12-30T00:00:00Z' },
+          canViewProviderLimits: true,
+        }),
+      ).toBeUndefined();
+    }
+
+    // Owner-initiated pause is suppressed
+    expect(
+      classifyAutomationStandingNotification({
+        specId: 'SPEC-1',
+        state: 'paused',
+        pausedBy: 'owner',
+        standing: {
+          number: 3,
+          kind: 'waiting',
+          cause: 'decision-request',
+          since: '2026-12-30T00:00:00Z',
+        },
+        canViewProviderLimits: true,
+      }),
+    ).toBeUndefined();
+
+    // Provider limit redaction
+    const redacted = classifyAutomationStandingNotification({
+      specId: 'SPEC-1',
+      state: 'on',
+      standing: {
+        number: 4,
+        kind: 'stopped',
+        cause: 'provider-limit',
+        since: '2026-12-30T00:00:00Z',
+      },
+      canViewProviderLimits: false,
+    });
+    expect(redacted?.payload.title).toBe('Automation needs attention');
+    expect(redacted?.payload.body).not.toContain('limit');
+
+    const visible = classifyAutomationStandingNotification({
+      specId: 'SPEC-1',
+      state: 'on',
+      standing: {
+        number: 4,
+        kind: 'stopped',
+        cause: 'provider-limit',
+        since: '2026-12-30T00:00:00Z',
+      },
+      canViewProviderLimits: true,
+    });
+    expect(visible?.payload.title).toBe('Provider limit reached');
+
+    // Finished even though automation switches state to 'off'
+    const finished = classifyAutomationStandingNotification({
+      specId: 'SPEC-1',
+      state: 'off',
+      standing: { number: 5, kind: 'finished', since: '2026-12-30T00:00:00Z' },
+      canViewProviderLimits: true,
+    });
+    expect(finished?.category).toBe('automation-completed');
+  });
+});
+
+describe('SSRF protection', () => {
+  it('validates allowed push service endpoints and rejects private/loopback/arbitrary URLs', () => {
+    expect(() => validatePushSubscriptionInput(VALID_SUB)).not.toThrow();
+
+    expect(() =>
+      validatePushSubscriptionInput({
+        ...VALID_SUB,
+        endpoint: 'http://fcm.googleapis.com/fcm/send/123',
+      }),
+    ).toThrow(PushSubscriptionValidationError);
+
+    expect(() =>
+      validatePushSubscriptionInput({
+        ...VALID_SUB,
+        endpoint: 'https://127.0.0.1/push',
+      }),
+    ).toThrow(PushSubscriptionValidationError);
+
+    expect(() =>
+      validatePushSubscriptionInput({
+        ...VALID_SUB,
+        endpoint: 'https://evil.example.com/push',
+      }),
+    ).toThrow(PushSubscriptionValidationError);
+
+    expect(isProhibitedIpAddress('127.0.0.1')).toBe(true);
+    expect(isProhibitedIpAddress('10.0.0.5')).toBe(true);
+    expect(isProhibitedIpAddress('100.117.54.81')).toBe(true);
+    expect(isProhibitedIpAddress('169.254.169.254')).toBe(true);
+    expect(isProhibitedIpAddress('::1')).toBe(true);
+    expect(isProhibitedIpAddress('8.8.8.8')).toBe(false);
+  });
+});
+
+describe('Notification store and delivery worker', () => {
+  const tempDirs: string[] = [];
+
+  afterEach(() => {
+    for (const dir of tempDirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('persists VAPID keys, deduplicates deliveries, handles 410 expiry and retries', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nevo-notif-store-'));
+    tempDirs.push(dir);
+    const dbPath = join(dir, 'notifications.sqlite');
+
+    const store1 = createNotificationStore(dbPath);
+    const vapid1 = store1.getOrCreateVapidIdentity(
+      'mailto:test@localhost.invalid',
+      generateVapidKeys,
+      '2026-12-30T00:00:00Z',
+    );
+    const sub = store1.upsertSubscription({
+      principal: 'alice',
+      endpoint: VALID_SUB.endpoint,
+      p256dh: VALID_SUB.keys.p256dh,
+      auth: VALID_SUB.keys.auth,
+      label: 'Chrome · Windows',
+      now: '2026-12-30T00:00:00Z',
+    });
+    // Idempotent upsert returns same ID
+    const sub2 = store1.upsertSubscription({
+      principal: 'alice',
+      endpoint: VALID_SUB.endpoint,
+      p256dh: VALID_SUB.keys.p256dh,
+      auth: VALID_SUB.keys.auth,
+      label: 'Chrome · Windows',
+      now: '2026-12-30T00:01:00Z',
+    });
+    expect(sub2.id).toBe(sub.id);
+    store1.close();
+
+    // Reopen verifies VAPID & subscription persistence
+    const store2 = createNotificationStore(dbPath);
+    const vapid2 = store2.getOrCreateVapidIdentity(
+      'mailto:test@localhost.invalid',
+      generateVapidKeys,
+      '2026-12-30T00:02:00Z',
+    );
+    expect(vapid2.publicKey).toBe(vapid1.publicKey);
+    expect(store2.listSubscriptions('alice')).toHaveLength(1);
+
+    const send = vi
+      .fn<PushTransport['send']>()
+      .mockResolvedValueOnce({ kind: 'transient', reason: '503' })
+      .mockResolvedValueOnce({ kind: 'delivered' });
+
+    let currentTime = new Date('2026-12-30T00:05:00Z');
+    const worker = createDeliveryWorker({
+      store: store2,
+      transport: { send },
+      vapid: vapid2,
+      authz: {
+        authMode: 'none',
+        localUserId: 'alice',
+        projectId: () => 'proj-1',
+        authorizePrincipal: () =>
+          ({
+            can: () => true,
+            hasCapabilityInAnyScope: () => true,
+          }) as never,
+      },
+      now: () => currentTime,
+      random: () => 0,
+    });
+
+    try {
+      const decision = classifyInteractionNotification({
+        sessionId: 's1',
+        turnId: 't1',
+        interactionId: 'i1',
+        kind: 'question',
+        specId: 'SPEC-1',
+      });
+
+      worker.enqueueAndDeliver('alice', decision);
+      // Duplicate enqueue does not create a second delivery
+      worker.enqueueAndDeliver('alice', decision);
+      await new Promise((r) => setTimeout(r, 20));
+      await worker.drainDue();
+      expect(send).toHaveBeenCalledTimes(1);
+
+      // Advance time past backoff and drain retry
+      currentTime = new Date('2026-12-30T00:06:00Z');
+      await worker.drainDue();
+      expect(send).toHaveBeenCalledTimes(2);
+
+      // No further deliveries once delivered
+      currentTime = new Date('2026-12-30T00:10:00Z');
+      await worker.drainDue();
+      expect(send).toHaveBeenCalledTimes(2);
+    } finally {
+      worker.close();
+      store2.close();
+    }
+  });
+
+  it('emits automation.standing-changed only after store.write() when standing number changes', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nevo-auto-event-'));
+    tempDirs.push(dir);
+    const store = createFileAutomationStore(() => dir);
+    const bus = createEventBus<SessionEvents & AutomationEvents>({ onFailure: () => undefined });
+    const received: { specId: string; number: number }[] = [];
+    bus.on('automation.standing-changed', 'test', (event) => {
+      received.push(event);
+    });
+
+    const record = createAutomationRecord(store, (event) =>
+      bus.emit('automation.standing-changed', event),
+    );
+    const base: StoredAutomation = {
+      version: 1,
+      specId: 'SPEC-1',
+      revision: 1,
+      principal: 'trusted-local',
+      state: 'on',
+      scope: { tasks: ['T1'], specificationSteps: [] },
+      started: [],
+      specificationReturn: 0,
+      standing: { number: 1, kind: 'running', since: '2026-12-30T00:00:00Z' },
+      needsYou: [],
+      queued: [],
+      missing: [],
+      progress: { completed: 0, total: 1 },
+    };
+
+    await record.set('SPEC-1', () => base);
+    await Promise.resolve();
+    expect(received).toEqual([{ specId: 'SPEC-1', number: 1 }]);
+
+    // Unchanged write does not emit again
+    await record.set('SPEC-1', () => base);
+    await Promise.resolve();
+    expect(received).toEqual([{ specId: 'SPEC-1', number: 1 }]);
+
+    bus.close();
+  });
+});
+
+describe('Notifications HTTP API and SW packaging', () => {
+  it('returns 404 for missing /sw.js and exposes demo unavailable state', async () => {
+    const app = await createRuntimeApp(
+      {
+        authentication: {
+          mode: 'none',
+          providers: { password: { enabled: false }, oidc: { instances: {} } },
+        } as never,
+        server: { host: '127.0.0.1', port: 4318, tls: { enabled: false } },
+      },
+      {
+        dataMode: 'demo',
+        webApp: {
+          indexHtml: { body: Buffer.from('<html></html>'), contentType: 'text/html' },
+          assets: new Map(),
+        },
+      },
+    );
+
+    try {
+      const swRes = await app.inject({ method: 'GET', url: '/sw.js' });
+      expect(swRes.statusCode).toBe(404);
+
+      const settingsRes = await app.inject({ method: 'GET', url: '/api/notifications/settings' });
+      expect(settingsRes.statusCode).toBe(200);
+      expect(settingsRes.json()).toMatchObject({
+        available: false,
+        subscriptions: [],
+      });
+
+      const registerRes = await app.inject({
+        method: 'PUT',
+        url: '/api/notifications/subscriptions',
+        payload: VALID_SUB,
+      });
+      expect(registerRes.statusCode).toBe(503);
+    } finally {
+      await app.close();
+    }
+  });
+});

@@ -335,6 +335,7 @@ export function createStarter({
     ...(model !== undefined ? { model } : {}),
     ...(effort !== undefined ? { effort } : {}),
     asRecommended: true,
+    executionOrigin: 'automation',
     // A start takes seconds; the owner may pause, switch off or choose again until it is recorded.
     stillWanted: async () => {
       if (!(await mayGoOn(record)) || !authorized(record)) {

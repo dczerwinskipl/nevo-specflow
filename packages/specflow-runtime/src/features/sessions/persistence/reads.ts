@@ -1,6 +1,7 @@
 import {
   PROVIDER_LIMIT_REASON,
   type ConversationEntry,
+  type Interaction,
   type SessionChange,
   type ToolActionSummary,
   type WorkSummary,
@@ -186,6 +187,71 @@ export function createSessionReads({
             : event;
         }),
       };
+    }
+
+    if (c.op === 'notification-context') {
+      const s = session(c.sessionId);
+      const t = c.turnId
+        ? (() => {
+            const row = get(
+              'SELECT data FROM turns WHERE id=? AND session=?',
+              c.turnId,
+              c.sessionId,
+            );
+
+            return row ? decode<StoredTurn>(row) : undefined;
+          })()
+        : undefined;
+      const pendingRows = all(
+        "SELECT data FROM interactions WHERE session=? AND state='pending' ORDER BY ordinal ASC",
+        c.sessionId,
+      );
+      const pendingInteractions = pendingRows.map((r) => {
+        const i = decode<Interaction>(r);
+
+        return {
+          interactionId: i.interactionId,
+          turnId: i.turnId,
+          kind: i.kind === 'permission' ? ('permission' as const) : ('question' as const),
+        };
+      });
+
+      return {
+        sessionId: c.sessionId,
+        ...(s.snapshot.session.title ? { title: s.snapshot.session.title } : {}),
+        ...(t
+          ? {
+              turn: {
+                turnId: t.summary.turnId,
+                ...(t.summary.state !== 'active' && t.summary.state !== 'unknown'
+                  ? { outcome: t.summary.state }
+                  : {}),
+                ...(t.summary.error?.reason !== undefined
+                  ? { errorReason: t.summary.error.reason }
+                  : {}),
+                ...(t.execution ? { execution: t.execution } : {}),
+              },
+            }
+          : {}),
+        pendingInteractions,
+      };
+    }
+
+    if (c.op === 'pending-notification-interactions') {
+      const rows = all(
+        "SELECT session, data FROM interactions WHERE state='pending' ORDER BY ordinal ASC LIMIT 200",
+      ) as unknown as { session: string; data: string }[];
+
+      return rows.map((r) => {
+        const i = JSON.parse(r.data) as Interaction;
+
+        return {
+          sessionId: r.session,
+          turnId: i.turnId,
+          interactionId: i.interactionId,
+          kind: i.kind === 'permission' ? ('permission' as const) : ('question' as const),
+        };
+      });
     }
 
     return fail('SESSION_INPUT_INVALID', 'Unknown store command.');

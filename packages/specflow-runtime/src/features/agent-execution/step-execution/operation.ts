@@ -199,6 +199,8 @@ export interface AgentStepExecutionRequest {
    * ends the request with that error, and no attempt, Session or Turn is made. Only automation has one.
    */
   readonly stillWanted?: () => Promise<void>;
+  /** Explicit execution origin recorded at Turn admission (defaults to 'automation' if stillWanted is set, else 'manual'). */
+  readonly executionOrigin?: 'manual' | 'automation';
 }
 
 const NO_RECORD =
@@ -2554,6 +2556,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           agentAttempt: { attemptId: bound.attemptId },
           // Only for this Turn.
           agentPermissions: { allow: permissions.allow },
+          executionOrigin:
+            request.executionOrigin ?? (request.stillWanted ? 'automation' : 'manual'),
           // The request is SpecFlow's brief, marked so a client shows it as such (the agent's
           // message is unchanged).
           origin: {

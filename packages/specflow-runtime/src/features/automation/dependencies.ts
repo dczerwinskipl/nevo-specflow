@@ -3,6 +3,7 @@ import type { UnfinishedGitOperation } from '@nevo/specflow-engine';
 import type { AgentStepExecution } from '../agent-execution';
 import type { RequestAuthorization } from '../auth';
 import type { DecisionSessions } from '../decision-sessions';
+import type { AutomationStandingChanged } from './events';
 import type { judgeRefusal } from './start';
 import type { AutomationStore } from './store';
 import type { AutomationViews } from './view';
@@ -37,6 +38,7 @@ export interface AutomationLoopDependencies {
    * one that is known not to be ready, and nobody may have a page open that reads them.
    */
   readonly recheckProviders?: () => void;
+  readonly onStandingChanged?: (event: AutomationStandingChanged) => void;
   readonly onFailure: (specId: string, error: unknown) => void;
   readonly now?: () => Date;
   /** Test seam: how long after a look that found a hold it looks again. */

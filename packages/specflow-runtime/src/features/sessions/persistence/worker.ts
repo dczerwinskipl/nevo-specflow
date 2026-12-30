@@ -1298,6 +1298,7 @@ export async function runSessionWorker(): Promise<void> {
           invocationId,
           ...(c.effectBinding ? { effectBinding: c.effectBinding } : {}),
           cancelRequested: false,
+          ...(c.execution ? { execution: c.execution } : {}),
           ...(c.readOnlyFallback ? { readOnlyFallback: true } : {}),
           work: emptyWorkAggregate(),
           summary: {

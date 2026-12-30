@@ -8223,5 +8223,48 @@
         "noProject": "The project folder cannot be read."
       }
     }
+  },
+  "notifications": {
+    "menuItem": "Notifications…",
+    "title": "Notifications",
+    "description": "Manage Web Push notifications for this device and your account.",
+    "thisDevice": "This device",
+    "otherDevices": "Other devices",
+    "deviceEnabled": "Notifications enabled",
+    "notifyWhen": "Notify me when",
+    "testSent": "Test notification sent.",
+    "status": {
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "denied": "Denied",
+      "unsupported": "Unsupported",
+      "unavailable": "Unavailable"
+    },
+    "actions": {
+      "enable": "Enable on this device",
+      "disable": "Disable",
+      "sendTest": "Send test",
+      "removeDevice": "Remove device"
+    },
+    "categories": {
+      "agentAttention": "Agent needs my attention",
+      "automationAttention": "Automation requires intervention",
+      "manualStepFinished": "Manually started step finished",
+      "automationCompleted": "Automation completed work"
+    },
+    "warnings": {
+      "insecureContext": "Web Push requires HTTPS (or localhost). Configure Runtime TLS or Tailscale Serve to enable notifications on this address.",
+      "unsupported": "This browser does not support Web Push notifications.",
+      "denied": "Notifications are blocked in browser settings for this site. Re-enable them in site permissions to subscribe.",
+      "unavailable": "Push notifications are unavailable in this Runtime mode."
+    },
+    "errors": {
+      "loadFailed": "Could not load notification settings.",
+      "enableFailed": "Could not enable notifications on this device.",
+      "disableFailed": "Could not disable notifications on this device.",
+      "saveFailed": "Could not save notification preferences.",
+      "removeFailed": "Could not remove device.",
+      "testFailed": "Could not deliver test notification."
+    }
   }
 }

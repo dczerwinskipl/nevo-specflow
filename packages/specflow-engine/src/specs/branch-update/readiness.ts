@@ -338,6 +338,8 @@ export async function assess(
           outside: outsideDigests,
           // What Git makes of the files: also their mode, a submodule's commit, a changed filter.
           entries: entries && committed.map((path) => [path, entries.get(path) ?? null]),
+          // Somebody staged one anew, though Continue stages the file whatever is there.
+          index: committed.map((path) => [path, index.get(path) ?? outsideIndex.get(path) ?? null]),
           include: [...includeSet].sort(),
           accepted: acceptedAsIs,
         }),

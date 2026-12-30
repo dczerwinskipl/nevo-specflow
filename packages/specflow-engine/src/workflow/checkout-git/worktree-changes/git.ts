@@ -98,22 +98,3 @@ export async function readTrackedChanges(
 
   return parseDiffIndex(compared).filter(({ path }) => tracked.has(path));
 }
-
-/**
- * The files of the last commit that the checkout holds unchanged: those the manifest of the
- * uncommitted files does not list.
- */
-export async function readUnchangedFiles(root: string): Promise<ReadonlySet<string>> {
-  const { tree } = await readWorktreeBase(root);
-  const uncommitted = readUncommittedPaths(root);
-  const [{ unmerged, untracked }, changed, files] = await Promise.all([
-    uncommitted,
-    readTrackedChanges(root, tree, uncommitted),
-    readGit(root, ['ls-tree', '-r', '-z', '--name-only', '--full-tree', tree], {
-      maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES,
-    }),
-  ]);
-  const listed = new Set([...changed.map(({ path }) => path), ...unmerged, ...untracked]);
-
-  return new Set(files.split('\0').filter((path) => path !== '' && !listed.has(path)));
-}

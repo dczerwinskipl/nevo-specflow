@@ -136,20 +136,26 @@ evidence and ledger heads. Any update has to keep those SHAs valid.
    The fingerprint is checked as well: it covers what `not-shown` cannot. A client confirms with the
    versions of the list it rendered, not with those of the readiness it reads before sending.
 
-   **What is confirmed is what Git would commit.** The bytes alone do not say it, and predicting it with
-   `git hash-object` was wrong in both directions: it knows neither the index nor the entries `git add`
-   leaves as they are. So the Engine asks Git: it runs the `git add` of Continue on a copy of the index,
-   with the objects in a temporary folder, and reads the mode and the object of every file of the review
-   from the copy. They are part of the fingerprint. After staging, the Engine compares them with the index
-   entries the merge commit takes, and asks once more for the files as they are then. So a changed
-   executable bit, a moved submodule, a changed filter or line-end setting, and an entry somebody replaced in
-   the index all refuse. A file whose changes Git was told to overlook (`--assume-unchanged`) is read
-   anew in the copy, because the owner sees the file, and Continue then refuses the older version Git
-   would commit. The repository, its index and the checkout are not written. The configured clean filters
-   run, as they do for `git status` and the diffs of these files; one that writes its own files (Git LFS)
-   does so here too. Git is asked only once no marker is left and no agent works in the checkout, and for
-   30 seconds at most, the same as for staging. Without its answer the merge is not `ready` and Continue
-   refuses (`staging-failed`). Abort asks nothing of this.
+   **What is shown, what is confirmed and what is committed are the same.** The page shows the file on
+   disk, so Continue stages what Git makes of that file, whatever the index already holds for it.
+   `git add` alone does not do this: it keeps the entry of a file with the length and times it was staged
+   with, and of one Git was told to overlook (`--assume-unchanged`). The Engine first writes the same
+   entries again without their times, and `git add` then reads every file. An entry staged without
+   its clean filter is therefore staged again with it.
+
+   Before the owner confirms, the Engine runs the same commands on a copy of the index, with the objects
+   in a temporary folder, and reads the mode and the object of every file of the review from it. Git
+   itself answers, so filters, line ends, the executable bit, links and submodules need no rules here.
+   The fingerprint holds the result, and the entries the index has now. After staging, the Engine
+   compares the entries the merge commit takes with the confirmed ones and looks at the files once more.
+   So a changed executable bit, a moved submodule, a changed filter or line-end setting and an entry
+   somebody replaced after the review all refuse. `unchanged` means that the result is the entry of the
+   last commit. The repository, its index and the checkout are not written before Continue. The
+   configured clean filters run, as they do for `git status` and the diffs of these files; one that
+   writes its own files (Git LFS) does so here too. Git is asked only once no marker is left and no agent
+   works in the checkout, and for 30 seconds at most, the same as for staging. Without its answer the
+   merge is not `ready` and Continue refuses (`staging-failed`). Abort asks nothing of this. A filter that
+   gives another result each time can never be confirmed: such a merge is concluded with `git commit`.
 
    A file taken out of the index alone (`git rm --cached`) is deleted by the merge and stays on disk. It
    is confirmed as `absent`. The list of uncommitted files says the same: the file is a deletion without a

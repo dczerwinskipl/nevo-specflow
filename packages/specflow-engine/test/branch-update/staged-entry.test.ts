@@ -65,7 +65,7 @@ async function repositoryFiles(): Promise<Record<string, string>> {
 }
 
 it('answers what git add then stages, and writes nothing', async () => {
-  const names = ['deleted.txt', 'flagged.txt', 'folder', 'kept.txt', 'raw.txt'];
+  const names = ['deleted.txt', 'flagged.txt', 'folder', 'kept.txt', 'raw.txt', 'timed.txt'];
   await write({
     ...Object.fromEntries(names.map((name) => [name, 'line\n'])),
     '.gitattributes': 'upper.txt filter=upper\nraw.txt filter=upper\n',
@@ -80,10 +80,16 @@ it('answers what git add then stages, and writes nothing', async () => {
   git(root, 'config', 'filter.upper.clean', 'tr a-z A-Z');
   git(root, 'config', 'core.autocrlf', 'true');
   git(root, 'config', 'core.splitIndex', 'true');
-  // Staged without the filter, with the times of the file: git add does not look at it again.
-  await write({ 'raw.txt': 'secret\n' });
-  await utimes(join(root, 'raw.txt'), 1_700_000_000, 1_700_000_000);
-  git(root, '-c', 'filter.upper.clean=cat', 'add', '--', 'raw.txt');
+  git(root, 'config', 'core.trustctime', 'false');
+  // Staged without the filter, and staged with another text of the same length and time: git add alone
+  // would look at neither again.
+  const longAgo = (path: string) => utimes(join(root, path), 1_700_000_000, 1_700_000_000);
+  await write({ 'raw.txt': 'secret\n', 'timed.txt': 'EVIL\n' });
+  await longAgo('raw.txt');
+  await longAgo('timed.txt');
+  git(root, '-c', 'filter.upper.clean=cat', 'add', '--', 'raw.txt', 'timed.txt');
+  await write({ 'timed.txt': 'GOOD\n' });
+  await longAgo('timed.txt');
   git(root, 'update-index', '--assume-unchanged', 'flagged.txt');
   await write({
     'flagged.txt': 'overlooked\n',
@@ -114,15 +120,14 @@ it('answers what git add then stages, and writes nothing', async () => {
       .update(`blob ${String(text.length)}\0${text}`)
       .digest('hex');
   expect(['deleted.txt', 'folder'].map(object)).toEqual([undefined, undefined]);
-  expect(['raw.txt', 'upper.txt', 'flagged.txt'].map(object)).toEqual(
-    ['secret\n', 'RESOLVED\r\n', 'overlooked\n'].map(blob),
+  expect(['raw.txt', 'upper.txt', 'flagged.txt', 'timed.txt'].map(object)).toEqual(
+    ['SECRET\n', 'RESOLVED\r\n', 'overlooked\n', 'GOOD\n'].map(blob),
   );
   expect(answered?.get('sub')).toEqual({
     mode: '160000',
     object: git(join(root, 'sub'), 'rev-parse', 'HEAD'),
   });
 
-  git(root, 'update-index', '--no-assume-unchanged', 'flagged.txt');
   await stageExactly(root, paths);
   expect(answered).toEqual(await readIndexEntries(root, paths));
 }, 120_000);

@@ -291,8 +291,9 @@ removed from this branch earlier can come back."
 
 The open pull request of the Specification's branch, or the one that ended last, as the Git host has it
 ("Merge request" on GitLab). Its title opens its changes beside the page. When its commits are not
-in this repository, the pane says so and links to its page on the host. The others are behind **Earlier PRs**
-near the end of the page.
+in this repository, the pane says so and links to its page on the host. One that brings nothing any more has no
+changes to show: the pane says "All of the work is already in main" with the same link. The others are behind
+**Earlier PRs** near the end of the page.
 
 Under the title of an open one stands what can be known without opening anything:
 
@@ -323,6 +324,10 @@ Under the title of an open one stands what can be known without opening anything
 | not yet the commit that was just pushed              | "Checking the PR…", then "This is the PR before the push.", in place of CI and of the numbers                          |
 | another commit than origin, without a push from here | "The PR status is about another commit than origin. Fetch to read it again.", or "Checking the PR…" while a fetch runs |
 
+When all of the work is in the integration branch and the open pull request goes there, the second part is "All of
+the work is already in main", whatever the host says against a merge. One into another branch keeps its own
+state, and [Branch status](#branch-status) says that everything is integrated.
+
 The read has the number of checks that passed and of all of them, not of the failed ones, because the rest can
 still run. The names of failed checks are on the CI/CD page. What it leaves out is said only when both the files and
 the remote were read: one half alone would look like all of it.
@@ -336,32 +341,38 @@ beside the heading when it is the next step.
 
 ### The next step
 
-An open pull request has at most one next step, the first of these that applies:
+It is [the next action](specification-overview.md#actions-of-finished-work) of the branch, by the same rule as in
+**Now**. An open pull request has at most one, the first of these that applies:
 
-| What is there                                                                         | What is offered                 |
-| ------------------------------------------------------------------------------------- | ------------------------------- |
-| an agent, an update or another Git operation works                                    | nothing: the page says it above |
-| uncommitted files                                                                     | "Next step: Commit"             |
-| the branch and its own one on the remote both have new commits                        | "Next step: Pull and merge"     |
-| commits with code that the pull request leaves out                                    | "Next step: Push"               |
-| a conflict with `main`, or a branch behind it                                         | "Next step: Update branch"      |
-| CI that runs, waits, has not started or failed                                        | the button **Open CI/CD**       |
-| a missing review, a draft, a stack or another thing that only the host or people end  | the button **Open PR**, to host |
-| nothing missing, and the user may merge                                               | the button **Merge…**           |
-| a merge queue, a merge set on the host, the host still checking, no right in SpecFlow | nothing                         |
+| What is there                                                                         | What is offered                  |
+| ------------------------------------------------------------------------------------- | -------------------------------- |
+| a Close goes on, or an agent, an update or another Git operation works                | nothing: Now or the page says it |
+| uncommitted files                                                                     | "Next step: Commit"              |
+| the host or the remote could not be read                                              | nothing: the page says it above  |
+| all of the work is in the integration branch, and its branch on the remote has more   | "Next step: Pull"                |
+| all of the work is in the integration branch                                          | "Next step: Close specification" |
+| the branch and its own one on the remote both have new commits                        | "Next step: Pull and merge"      |
+| commits with code that the pull request leaves out                                    | "Next step: Push"                |
+| a conflict with `main`, or a branch behind it                                         | "Next step: Update branch"       |
+| CI that runs, waits, has not started or failed                                        | the button **Open CI/CD**        |
+| a missing review, a draft, a stack or another thing that only the host or people end  | the button **Open PR**, to host  |
+| nothing missing, and the user may merge                                               | the button **Merge…**            |
+| a merge queue, a merge set on the host, the host still checking, no right in SpecFlow | nothing                          |
 
 - "Next step: …" is a link to the button of that name in [Branch status](#branch-status). It moves the focus
   there and starts nothing, so one step has one button. When that button is held there is no link: its row says
   why. When the host knows of commits in `main` that the last fetch did not bring, the link says Fetch.
-- What only the host can say does not count while it answers about another commit or does not answer, or when
-  the last read of the pull requests failed.
+- "Next step: Close specification" leads to the Overview, where the button is. It is named only once the
+  workflow has ended. SpecFlow does not ask for another merge then: the Close
+  [closes the pull request](specification-overview.md#a-closed-specification).
+- What only the host can say does not count while it answers about another commit.
 - **Merge…** opens the same confirmation as on the [CI/CD page](specification-ci.md). When the host allows the
   merge although something else comes first, it is a text action beside **Open CI/CD**: what the pull request
   leaves out never blocks a merge, and the confirmation names it. While that is not known, because the branch is
   read again after an operation or that read failed, the text action is held and an open confirmation says so.
 - While a merge runs, or nobody knows how it ended, that is said in the place of the lines under CI, and there is
   no next step.
-- The step does not depend on the Tasks. This page is about the branch; **Now** names the next Task.
+- No other step depends on the Tasks. This page is about the branch; **Now** names the next Task.
 
 One that ended says how: "Merged yesterday", "Closed today", or "Merged into `release/1.4`" for another
 branch than the integration one. Work that is newer than it is "It leaves out 1 commit." The commits that a

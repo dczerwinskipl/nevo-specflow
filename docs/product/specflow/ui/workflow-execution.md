@@ -663,6 +663,10 @@ The outcomes:
   footer, on top when stacked) unless a problem above says otherwise. It reads the preview anew (Checking,
   then the new outcome).
 
+- **Not everything is integrated** (`notIntegrated`, a project that merges through pull requests): the status
+  says why, for example "PR #82 is not merged" or "7 commits are not in main", and when it can be closed. The
+  one button is [the next action](specification-overview.md#actions-of-finished-work) that Now has, so the two
+  never name different ones. The missing commits are behind **Show**.
 - **Agent work whose commit failed:** a row with **Retry commit** (see [Close: agent work whose commit
   failed](#close-agent-work-whose-commit-failed)).
 - **Held by uncommitted files SpecFlow wrote** (`DOCUMENT_COMMITS_PENDING`, `commit-uncommitted`, from
@@ -684,6 +688,18 @@ The outcomes:
   Specification was abandoned (the reason and "Recorded as not delivered." behind it), and the discarded
   agent work the Close deletes. Last are the [files not in Git](#files-of-the-worktree), when there is
   something to decide. The footer has **Cancel** and **Close specification**.
+- **Ready, through a pull request:** the status is "PR #82 is merged", or "All of the work is already in main"
+  when it got there another way. Its line says that the archive goes into the integration branch through a pull
+  request of its own, which SpecFlow merges when CI and the rules of the repository allow it; for a host that
+  SpecFlow cannot ask, that a person merges it. The rows are the same. When a pull request of the branch is still
+  open, the first one is "PR #82 will be closed" with **Open PR**.
+- **It goes on** (through a pull request): the title is "Closing the specification", and the content is what
+  [Now shows](specification-overview.md#a-close-that-goes-on), with its button when somebody has to act. **Dismiss**
+  leaves it: SpecFlow goes on.
+- **It is closed** (through a pull request, while the dialog is open): the title is "The Specification is closed"
+  and the status "The archive is in main". When the pull request of the work did not close, a row says so, with
+  **Open PR**: "PR #82 stays open: it has new commits" with the warning icon, or "PR #82 is not confirmed as
+  closed".
 - **Closing:** the ready content stays, read-only; the button reads **Closing…**, or **Removing…** when it only
   removes the worktree (`aria-busy`), and Cancel is off. Neither Escape nor the close button closes the dialog while a request runs. The answer shows at
   once, without waiting for the lists to be read again. A completed Close opens the archive list.
@@ -749,6 +765,9 @@ the archived Specification:
     stash its changes.
   - `mergeState` is `pending`: "The merge is not finished". Finish it in Git.
   - no `mergeState`: "The merge cannot be confirmed".
+- After a Close through a pull request the local integration branch can stay behind, for example "The local copy
+  of main has 2 unpushed commits". The line under it says what to do, the files are behind **Show files**, and the
+  action is **Check again**. SpecFlow also looks again by itself.
 - On the Overview an agent that stopped the action is a note under the message. The note goes when the
   Overview's own read of its Sessions shows that the agent ended.
 

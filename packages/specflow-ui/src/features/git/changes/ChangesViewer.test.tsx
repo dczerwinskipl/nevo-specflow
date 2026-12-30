@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
 import { ThemeProvider } from '@nevo/ui';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
+import { NearIntersectionObserver } from '../../../../test-support/app/NearIntersectionObserver';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
@@ -38,25 +39,6 @@ vi.mock('@nevo/ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/ui')>()),
   useAppContentScrollOwner: () => scrollOwner,
 }));
-
-/* The list's viewport watcher: every observed card body is near at once (jsdom has no layout). */
-class NearIntersectionObserver {
-  constructor(private readonly callback: IntersectionObserverCallback) {}
-  observe(target: Element) {
-    queueMicrotask(() =>
-      this.callback(
-        [{ isIntersecting: true, target } as unknown as IntersectionObserverEntry],
-        this as unknown as IntersectionObserver,
-      ),
-    );
-  }
-  unobserve() {
-    return undefined;
-  }
-  disconnect() {
-    return undefined;
-  }
-}
 
 /** The viewer's width as its `ResizeObserver` reads it. */
 let viewerWidth = 800;
@@ -1047,7 +1029,7 @@ describe('the Changes viewer', () => {
         tip: 'c'.repeat(40),
         paths: ['src/a.ts'],
       },
-      identity: { kind: 'conflict', target: 'main', state: 'markers' },
+      identity: { kind: 'conflict', target: 'main' },
     };
 
     it('names both versions, without counts, and never beside each other', async () => {

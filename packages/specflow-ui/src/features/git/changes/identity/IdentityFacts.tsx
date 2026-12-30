@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CommitChanges } from '@nevo/specflow-contracts/documents';
 import { Icon, Skeleton, cn } from '@nevo/ui';
-import { translateMessage } from '../../../../i18n/message';
 import { CopyableIdentifier } from '../../../../shared/clipboard/CopyableIdentifier';
 import { productIcons } from '../../../../shared/product-icons';
 import { Counts } from '../list/fileParts';
@@ -114,11 +113,6 @@ export function IdentityFacts({
         <span className="min-w-0 [overflow-wrap:anywhere]">{identity.detail}</span>
       ) : null}
       {counts}
-      {identity.kind === 'conflict' && identity.note ? (
-        <span className="min-w-0 [overflow-wrap:anywhere]">
-          {translateMessage(t, identity.note)}
-        </span>
-      ) : null}
       {freshness ? <Freshness freshness={freshness} /> : null}
       {identity.kind === 'attempt' && identity.workInProgress ? (
         <span className="inline-flex items-center gap-1 text-status-attention">

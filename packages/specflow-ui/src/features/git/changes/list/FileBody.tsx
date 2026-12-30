@@ -9,6 +9,7 @@ import { StaleFileError, isMovedBranch } from '../loading/patchReader';
 import { isTypeChange } from '../loading/patchNeed';
 import { typeChangeAsOneSection } from '../loading/typeChangePatch';
 import { isNestedRepository } from './pathShortening';
+import type { FileFooter } from '../viewerFrame';
 import { useFilePatch, type FileHydration } from '../loading/useFileHydration';
 import { SKELETON_BAR, estimatedDiffRows, expectedDiffHeight } from '../loading/skeleton';
 import { TextAction } from '../../../../shared/actions';
@@ -146,6 +147,10 @@ function lineOf(file: ChangedFile, t: TFunction, locale?: string) {
     return t('git.changes.patchMissing');
   }
 
+  if (file.unchanged) {
+    return t('git.changes.sameFile');
+  }
+
   if (file.binary) {
     const sizes = [file.oldSize, file.newSize]
       .filter((size): size is number => size !== undefined)
@@ -200,6 +205,7 @@ export function FileBody({
   hydration,
   presentation,
   onLoadDiff,
+  footer: Footer,
 }: {
   readonly file: ChangedFile;
   readonly loaded: boolean;
@@ -207,6 +213,7 @@ export function FileBody({
   readonly hydration: FileHydration;
   readonly presentation: DiffPresentation;
   readonly onLoadDiff: () => void;
+  readonly footer: FileFooter | undefined;
 }) {
   const { t, i18n } = useTranslation();
   const { need, query, ref, near } = useFilePatch(hydration, file, loaded);
@@ -370,10 +377,21 @@ export function FileBody({
       </Typography>
     ) : null;
 
+  // A file without a diff says so in its place; one that Load diff would show was not shown yet.
+  const isRead =
+    need === 'none' ||
+    (near &&
+      !query.isError &&
+      query.data !== undefined &&
+      (query.data.state !== 'too-large' || query.data.limit === 'hard'));
+
   return (
-    <div ref={ref} className="min-w-0" data-changes-body={file.path}>
-      {origin}
-      {body}
-    </div>
+    <>
+      <div ref={ref} className="min-w-0" data-changes-body={file.path}>
+        {origin}
+        {body}
+      </div>
+      {Footer ? <Footer path={file.path} isRead={isRead} /> : null}
+    </>
   );
 }

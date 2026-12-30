@@ -1,4 +1,4 @@
-import { CheckboxField, Icon, cn } from '@nevo/ui';
+import { CheckboxField, Icon } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../i18n/message';
 import { FileRow } from '../../changes/list/FileRow';
@@ -75,14 +75,11 @@ export function ConflictRow({
   file,
   status,
   answer: { isChosen, isReviewed: wasRead, onChange, isFinal = false },
-  isInList = false,
   ...entry
 }: RowEntry & {
   readonly file: ConflictFile;
   readonly status: PageFile['status'];
   readonly answer: FileAnswer;
-  /** In the list in full, whose lines have one height each: the sentence is cut to one line. */
-  readonly isInList?: boolean;
 }) {
   const { t } = useTranslation();
   const say = useMessage();
@@ -114,15 +111,11 @@ export function ConflictRow({
     return row;
   }
 
-  const text = say(happened);
-
   return (
     <div className="pb-3">
       {row}
       <div className="px-2">
-        <div className={cn(isInList && '[&>p]:truncate')} title={isInList ? text : undefined}>
-          <Note>{text}</Note>
-        </div>
+        <Note>{say(happened)}</Note>
         {onChange ? (
           <Choice
             path={path}
@@ -142,20 +135,18 @@ export function OutsideRow({
   file: { path, change },
   status,
   answer: { isChosen, isReviewed, onChange, isFinal = false },
-  isInFolder = false,
   ...entry
 }: RowEntry & {
   readonly file: OutsideFile;
   readonly status: PageFile['status'];
   readonly answer: FileAnswer;
-  readonly isInFolder?: boolean;
 }) {
   const { t } = useTranslation();
   const isStaged = change === 'staged';
 
   return (
     <div className="pb-2">
-      <FileRow opensScreen isInFolder={isInFolder} file={{ path, status }} {...entry}>
+      <FileRow opensScreen file={{ path, status }} {...entry}>
         {isStaged ? (
           <span className="shrink-0 text-body-sm text-content-secondary">
             {t('git.page.merge.state.staged')}

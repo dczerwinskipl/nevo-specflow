@@ -64,7 +64,7 @@ describe('the files of a merge on their way into its commit', () => {
   });
 });
 
-describe('the next file to read', () => {
+describe('the next file to answer for', () => {
   const next = (states: readonly ReviewState[], after?: number) =>
     nextToReview(
       states.map((state, index) => file(String(index), state)),
@@ -74,7 +74,9 @@ describe('the next file to read', () => {
   it.each([
     ['the first one at the beginning', ['reviewed', 'ready', 'ready'], undefined, '1'],
     ['the one after it', ['ready', 'ready', 'ready'], 1, '2'],
-    ['over what is not resolved', ['ready', 'open', 'choice', 'left', 'ready'], 0, '4'],
+    ['over what waits for somebody else', ['ready', 'open', 'staged', 'ready'], 0, '3'],
+    ['also one with a choice', ['ready', 'choice', 'ready'], 0, '1'],
+    ['also one that is not taken in', ['ready', 'reviewed', 'left'], 0, '2'],
     ['from the beginning, after the end', ['ready', 'reviewed', 'ready'], 2, '0'],
     ['none, when it was the last one', ['reviewed', 'ready', 'open'], 1, undefined],
   ] as const)('is %s', (_which, states, after, item) => {

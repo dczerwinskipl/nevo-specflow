@@ -1,18 +1,10 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
-import { Button, Icon, cn, useSecondaryNavigation } from '@nevo/ui';
+import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { Button, Icon, useSecondaryNavigation } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { message, useMessage, type Message } from '../../../../i18n/message';
 import { useAnnouncer } from '../../../../shared/a11y/useAnnouncer';
-import type { ShownFiles } from '../../changes/viewerFrame';
-import { keepsWhat, phaseOf } from '../model/merge';
+import type { Selection } from '../address';
+import { keepsWhat, phaseOf, whatHappened } from '../model/merge';
 import {
   isSameFile,
   nextToReview,
@@ -24,32 +16,39 @@ import { shownFor, type SelectionReads, type Shown } from '../model/selection';
 import type { RepositoryPageState } from '../page/useRepositoryPage';
 import type { RepositorySelection } from '../page/repositorySelection';
 
-/** What stands beside the diff of a file that somebody reviews. */
+/** What stands under the diff of a file of the merge. */
 interface FileReview {
+  /** Why Git asks for a choice. */
+  readonly happened?: Message | undefined;
+  /** Absent while there is nothing to answer, or for somebody who may only look. */
+  readonly answer?: FileAnswer | undefined;
+}
+
+interface FileAnswer {
   readonly isReviewed: boolean;
   /** What a press does: marks the file, keeps it, takes it in, or takes the mark back. */
   readonly label: Message;
-  /** The diff is not on the screen yet, or the files are not the owner's now. */
+  /** The files are not the owner's now, or the changes are not the ones the merge has. */
   readonly isHeld: boolean;
-  readonly done: number;
-  readonly all: number;
 }
 
 interface FileReviews {
-  /** The file beside the page. */
-  readonly current: MergeFile | undefined;
-  readonly of: (file: MergeFile) => FileReview | undefined;
-  /** `onNext`: where the next file is shown; without it, beside the page. */
-  readonly onPress: (file: MergeFile, onNext?: (next: MergeFile) => void) => void;
-  readonly onShown: (file: MergeFile, files: ShownFiles | undefined) => void;
-  /** The changes of a file as the merge has it now, for a screen over the page. */
-  readonly shown: (file: MergeFile) => Shown;
+  readonly of: (path: string) => FileReview;
+  /** `onNext`: where the next file is shown. */
+  readonly onPress: (path: string, onNext?: (next: MergeFile) => void) => void;
+  /** The changes of the merge as it is now, for a screen over the page. */
+  readonly shown: (selection: Selection) => Shown;
 }
 
 const Context = createContext<FileReviews | null>(null);
 
 /** The review of the merge the page shows; `null` where there is no page. */
 export const useFileReviews = (): FileReviews | null => useContext(Context);
+
+const NextFile = createContext<((next: MergeFile) => void) | undefined>(undefined);
+
+/** A screen over the page goes to the next file itself; without it, the choice of the page changes. */
+export const ShowNextFile = NextFile.Provider;
 
 /** Only the changes are asked for, not how a commit of them is called. */
 const NO_TEXTS: SelectionReads['texts'] = { unpushed: '', origin: '', commitDetail: () => '' };
@@ -92,29 +91,47 @@ function usePressedKey() {
 const FRAMES = 60;
 
 /**
- * Focus on the button of the conflict, or on its place in the heading until it can be pressed. A key
- * that is still down would press it: that one ends the merge.
+ * Focus on what `find` answers, or on its place until it is there and can be pressed. Not while a key
+ * is down, which would press it.
  */
-function focusMergeAction(key: { readonly current: PressedKey }, frames = FRAMES) {
+function focusSoon(
+  key: { readonly current: PressedKey },
+  find: () => { readonly place?: HTMLElement | null; readonly control?: HTMLElement | null },
+  frames = FRAMES,
+) {
   if (key.current.isDown) {
-    requestAnimationFrame(() => focusMergeAction(key, frames));
+    requestAnimationFrame(() => focusSoon(key, find, frames));
 
     return;
   }
 
-  const place = document.querySelector<HTMLElement>(
-    '[data-repository-section="conflict"] [data-section-action]',
-  );
-  const button = place?.querySelector<HTMLElement>('button:not(:disabled)');
-  (button ?? place)?.focus();
-  if (frames > 0 && (!button || document.activeElement !== button)) {
-    requestAnimationFrame(() => focusMergeAction(key, frames - 1));
+  const { control, place } = find();
+  (control ?? place)?.focus({ preventScroll: true });
+  if (frames > 0 && (!control || document.activeElement !== control)) {
+    requestAnimationFrame(() => focusSoon(key, find, frames - 1));
   }
 }
 
+/** The button of the conflict: it ends the merge. */
+function mergeAction() {
+  const place = document.querySelector<HTMLElement>(
+    '[data-repository-section="conflict"] [data-section-action]',
+  );
+
+  return { place, control: place?.querySelector<HTMLElement>('button:not(:disabled)') ?? null };
+}
+
+/** The header of a file among the changes, as Jump to file focuses it. */
+const headerOf = (path: string) => ({
+  control:
+    [...document.querySelectorAll<HTMLElement>('[data-changes-file-toggle]')].find(
+      ({ dataset }) => dataset.changesFileToggle === path,
+    ) ?? null,
+});
+
 /**
- * One owner of going through the files of a merge that waits, one diff after another: what can be
- * marked, what comes next, and where the focus goes at the end.
+ * One owner of going through the files of a merge that waits: what can be marked, what comes next, and
+ * where the focus goes.
  */
 export function FileReviewProvider({
   page,
@@ -127,17 +144,12 @@ export function FileReviewProvider({
 }) {
   const { model, unread, update, mergeDiff } = page;
   const { merge } = model;
-  const { navigation, isSplit, list } = selection;
+  const { navigation, isSplit } = selection;
   const view = update.view?.kind === 'merge' ? update.view : undefined;
   const say = useMessage();
   const { announce, region } = useAnnouncer();
   const stack = useSecondaryNavigation();
   const key = usePressedKey();
-  const [onScreen, setOnScreen] = useState<
-    { readonly file: MergeFile; readonly files: ShownFiles } | undefined
-  >(undefined);
-  // Marked, and still beside the page until the next one takes its place: its button does not change.
-  const [left, setLeft] = useState<MergeFile | undefined>(undefined);
 
   const files = merge && view ? reviewFiles(merge, view) : [];
   const isWaiting =
@@ -148,16 +160,16 @@ export function FileReviewProvider({
     view.busy === true;
   const canReview = merge?.canAnswer === true && model.canViewWorktree;
 
-  const of = (file: MergeFile): FileReview | undefined => {
-    const state = files.find((one) => isSameFile(one, file))?.state;
+  const fileOf = (path: string) => files.find(({ item }) => item === path);
+
+  const answerOf = (path: string): FileAnswer | undefined => {
+    const state = fileOf(path)?.state;
     if (!canReview || state === undefined || state === 'open' || state === 'staged') {
       return undefined;
     }
 
-    const isLeft = isSameFile(left, file);
-    const isReviewed = state === 'reviewed' && !isLeft;
-    const conflict = merge?.conflicts.find(({ path }) => path === file.item);
-    const isOnScreen = isSameFile(onScreen?.file, file) && onScreen?.files === 'shown';
+    const isReviewed = state === 'reviewed';
+    const conflict = merge?.conflicts.find((file) => file.path === path);
 
     return {
       isReviewed,
@@ -166,33 +178,27 @@ export function FileReviewProvider({
         : state === 'choice' && conflict
           ? keepsWhat(conflict)
           : message(state === 'left' ? 'git.page.merge.include' : 'git.page.merge.markReviewed'),
-      isHeld:
-        isWaiting ||
-        isLeft ||
-        (!isReviewed && (!isOnScreen || mergeDiff.shownOf(file.item) === undefined)),
-      ...reviewProgress(files),
+      isHeld: isWaiting || (!isReviewed && mergeDiff.shownOf(path) === undefined),
     };
   };
 
   const reviews: FileReviews = {
-    current: currentOf(),
-    of,
-    shown: ({ show, item }) => shownFor({ show, item }, model, { unread, texts: NO_TEXTS }),
-    onShown: (file, shown) => {
-      setOnScreen(shown && { file, files: shown });
-      if (shown && !isSameFile(left, file)) {
-        setLeft(undefined);
-      }
+    of: (path) => {
+      const conflict = merge?.conflicts.find((file) => file.path === path);
+
+      return { happened: conflict && whatHappened(conflict), answer: answerOf(path) };
     },
-    onPress: (file, onNext = showBeside) => {
-      const review = of(file);
-      const shown = mergeDiff.shownOf(file.item);
-      if (!review || review.isHeld || key.current.isRepeating) {
+    shown: (asked) => shownFor(asked, model, { unread, texts: NO_TEXTS }),
+    onPress: (path, onNext = navigation.onShow) => {
+      const answer = answerOf(path);
+      const file = fileOf(path);
+      const shown = mergeDiff.shownOf(path);
+      if (!file || !answer || answer.isHeld || key.current.isRepeating) {
         return;
       }
 
-      if (review.isReviewed) {
-        update.actions.onUndoReview([file.item]);
+      if (answer.isReviewed) {
+        takeBack(file);
 
         return;
       }
@@ -201,10 +207,10 @@ export function FileReviewProvider({
         return;
       }
 
-      const state = files.find((one) => isSameFile(one, file))?.state;
+      const { state } = file;
       update.actions.onReview([
         {
-          path: file.item,
+          path,
           shown,
           chosen: state === 'choice' ? 'accepted' : state === 'left' ? 'included' : undefined,
         },
@@ -214,18 +220,19 @@ export function FileReviewProvider({
         files.map((one) => (isSameFile(one, file) ? { ...one, state: 'reviewed' } : one)),
       );
       if (next) {
-        setLeft(file);
         announce(
           say(
             message('git.page.merge.reviewedNext', {
-              file: nameOf(file.item),
+              file: nameOf(path),
               next: nameOf(next.item),
               index: done + 1,
-              all,
+              // One that is not taken in yet does not count until it is.
+              all: Math.max(all, done + 1),
             }),
           ),
         );
         onNext(next);
+        focusSoon(key, () => headerOf(next.item));
       } else {
         announce(say(message('git.page.merge.reviewProgress', { done, all })));
         void end();
@@ -240,17 +247,16 @@ export function FileReviewProvider({
     </Context.Provider>
   );
 
-  function currentOf(): MergeFile | undefined {
-    const { show, item = show === 'conflict' ? merge?.conflicts[0]?.path : undefined } =
-      navigation.selected ?? {};
-
-    return merge && item !== undefined && (show === 'conflict' || show === 'outside')
-      ? { show, item }
-      : undefined;
-  }
-
-  function showBeside(next: MergeFile) {
-    navigation.onShow({ ...next, ...(list?.name === next.show ? { list: list.name } : {}) });
+  /** The whole answer: a version that was kept or a file that was taken in is not chosen any more. */
+  function takeBack({ show, item }: MergeFile) {
+    const { onInclude, onAccept, onUndoReview } = update.actions;
+    if (show === 'outside') {
+      onInclude(item, false);
+    } else if (view?.accepted.has(item)) {
+      onAccept(item, false);
+    } else {
+      onUndoReview([item]);
+    }
   }
 
   /** Every file was read: what is next to do is on the page. */
@@ -258,120 +264,67 @@ export function FileReviewProvider({
     if (!isSplit) {
       await stack.close();
       // The workspace gives the focus back to what opened the screen: after that.
-      requestAnimationFrame(() => requestAnimationFrame(() => focusMergeAction(key)));
+      requestAnimationFrame(() => requestAnimationFrame(() => focusSoon(key, mergeAction)));
 
       return;
     }
 
-    if (list && !list.isBeside) {
-      list.onBack();
-    }
-
-    requestAnimationFrame(() => focusMergeAction(key));
+    requestAnimationFrame(() => focusSoon(key, mergeAction));
   }
 }
 
-const ReviewedMark = () => {
-  const { t } = useTranslation();
-
-  return (
-    <span className="flex shrink-0 items-center gap-1.5">
-      <Icon name="circle-check" size="sm" className="text-status-success" />
-      {t('git.page.merge.state.reviewed')}
-    </span>
-  );
-};
-
-function ReviewButton({
-  review: { label, isHeld },
-  onPress,
-  className,
-}: {
-  readonly review: FileReview;
-  readonly onPress: () => void;
-  readonly className?: string;
-}) {
-  const say = useMessage();
-
-  // Held, it keeps the focus: it waits for a moment, and the next press is the next file.
-  return (
-    <Button
-      size="sm"
-      variant="secondary"
-      className={cn('shrink-0', className)}
-      aria-disabled={isHeld || undefined}
-      // The button stays and the file changes under it: a double click is one answer, about one file.
-      onClick={({ detail }) => (detail > 1 ? undefined : onPress())}
-      data-review-file=""
-    >
-      {say(label)}
-    </Button>
-  );
-}
-
-/** At the end of the pane's header: how far the review is, and the file that is open. */
-export function ReviewInHeader() {
-  const { t } = useTranslation();
-  const reviews = useFileReviews();
-  const { current } = reviews ?? {};
-  const review = current && reviews?.of(current);
-
-  return review ? (
-    // Beside a long button and a narrow pane the words wrap under the edge, and never the button: how
-    // far the review is stands on the page too. The padding is the room of the focus ring.
-    <div className="-m-1.5 flex h-11 min-w-min shrink-[999] flex-wrap-reverse content-end items-center justify-end gap-3 overflow-hidden p-1.5 text-body-sm text-content-secondary">
-      {review.isReviewed ? (
-        <ReviewedMark />
-      ) : (
-        <span className="shrink-0 tabular-nums">
-          {t('git.page.merge.reviewProgress', { done: review.done, all: review.all })}
-        </span>
-      )}
-      <ReviewButton review={review} onPress={() => reviews?.onPress(current)} />
-    </div>
-  ) : null;
-}
-
 /**
- * After the diff of a file. The changes say here whether they are on the screen; on a phone, whose
- * header has no room for it, the button stands here too.
+ * Under each open file of a merge: why there is a choice, and the answer about this file alone, held
+ * until its diff is on the screen.
  */
-export function ReviewAfterFile({
-  file,
-  files,
-  onNext,
+export function MergeFileFooter({
+  path,
+  isRead,
 }: {
-  readonly file: MergeFile;
-  readonly files: ShownFiles;
-  /** On a phone: the screen shows the next file in its place. */
-  readonly onNext?: (next: MergeFile) => void;
+  readonly path: string;
+  readonly isRead: boolean;
 }) {
   const { t } = useTranslation();
+  const say = useMessage();
   const reviews = useFileReviews();
-  const { show, item } = file;
-  const say = useEffectEvent((shown: ShownFiles | undefined) => reviews?.onShown(file, shown));
-  useEffect(() => {
-    say(files);
+  const onNext = useContext(NextFile);
+  const { happened, answer } = reviews?.of(path) ?? {};
+  if (!happened && !answer) {
+    return null;
+  }
 
-    return () => say(undefined);
-  }, [show, item, files]);
+  // Held, the button keeps the focus: it waits for a moment.
+  const isHeld = answer !== undefined && (answer.isHeld || (!answer.isReviewed && !isRead));
 
-  const review = onNext && reviews?.of(file);
-
-  return review ? (
-    <div className="grid justify-items-start gap-1 px-4 pt-4 pb-6 text-body-md text-content-secondary">
-      {review.isReviewed ? (
-        <ReviewedMark />
-      ) : (
-        <span className="tabular-nums">
-          {t('git.page.merge.reviewProgress', { done: review.done, all: review.all })}
-        </span>
-      )}
-      <ReviewButton
-        review={review}
-        onPress={() => reviews?.onPress(file, onNext)}
-        className="pointer-coarse:min-h-11"
-      />
+  return (
+    <div
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border-subtle px-4 py-3 text-body-sm text-content-secondary pointer-coarse:text-body-md"
+      data-merge-file={path}
+    >
+      {happened ? <p className="w-full">{say(happened)}</p> : null}
+      {answer ? (
+        <>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="shrink-0 pointer-coarse:min-h-11"
+            aria-disabled={isHeld || undefined}
+            // A double click is one answer.
+            onClick={({ detail }) =>
+              detail > 1 || isHeld ? undefined : reviews?.onPress(path, onNext)
+            }
+            data-review-file=""
+          >
+            {say(answer.label)}
+          </Button>
+          {answer.isReviewed ? (
+            <span className="flex shrink-0 items-center gap-1.5">
+              <Icon name="circle-check" size="sm" className="text-status-success" />
+              {t('git.page.merge.state.reviewed')}
+            </span>
+          ) : null}
+        </>
+      ) : null}
     </div>
-  ) : null;
+  );
 }

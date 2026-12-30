@@ -1,34 +1,23 @@
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  AppContent,
-  AppWorkspaceBody,
-  WorkspaceHeader,
-  WorkspaceHeaderIdentity,
-  useSecondaryNavigation,
-} from '@nevo/ui';
+import { AppContent, AppWorkspaceBody, WorkspaceHeader, useSecondaryNavigation } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { CommitHistoryPanel, useCommitHistoryTitle } from '../../branch-update/CommitHistoryPanel';
 import { ChangesViewer } from '../../changes/ChangesViewer';
 import { changesStack, type ChangesStackParams } from '../../changes/changesStack';
 import { useChangesTitle } from '../../changes/identity/identity';
-import { sourceKey } from '../../changes/source';
+import { sourceKey, type ChangesSource } from '../../changes/source';
 import { readCheckoutAgain } from '../../read-model';
-import { ReviewAfterFile, ReviewInHeader, useFileReviews } from '../merge/FileReview';
+import { MergeFileFooter } from '../merge/FileReview';
 import type { Shown } from '../model/selection';
 import { NothingYet, NotShown, ShownLoading } from './ShownState';
 
 const ChangesHeading = ({ identity }: Pick<ChangesStackParams, 'identity'>) => (
-  <WorkspaceHeader
-    title={useChangesTitle(identity)}
-    // Its own content: a text among the header's actions is always the filled button.
-    identityContent={
-      <div className="flex min-w-0 items-center justify-between gap-3">
-        <WorkspaceHeaderIdentity headingLevel={2} title={useChangesTitle(identity)} />
-        <ReviewInHeader />
-      </div>
-    }
-  />
+  <WorkspaceHeader headingLevel={2} title={useChangesTitle(identity)} />
 );
+
+/** The files of a merge that waits: each is answered for on its own. */
+const isOfMerge = (source: ChangesSource) =>
+  source.kind === 'worktree' && source.pathsOf !== undefined;
 
 const HistoryHeading = ({ specId }: { readonly specId: string }) => (
   <WorkspaceHeader headingLevel={2} title={useCommitHistoryTitle(specId)} />
@@ -67,7 +56,6 @@ export function DetailBody({
   readonly onMovedBranch: () => void;
 }) {
   const stack = useSecondaryNavigation();
-  const reviewed = useFileReviews()?.current;
   const client = useQueryClient();
   switch (shown.kind) {
     case 'loading':
@@ -95,7 +83,7 @@ export function DetailBody({
           keepsFocus
           namedByHost
           onMovedBranch={onMovedBranch}
-          afterFiles={reviewed && ((files) => <ReviewAfterFile file={reviewed} files={files} />)}
+          fileFooter={isOfMerge(shown.params.source) ? MergeFileFooter : undefined}
         />
       );
     default:

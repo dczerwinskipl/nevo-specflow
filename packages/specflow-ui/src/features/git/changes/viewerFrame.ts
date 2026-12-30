@@ -1,3 +1,4 @@
+import type { ComponentType } from 'react';
 import type { ChangesIdentity } from './identity/identity';
 import type { ChangesSource } from './source';
 import type { ChangesToolbarActionsProps } from './toolbar/ChangesHead';
@@ -7,8 +8,11 @@ import type { ChangesChrome } from './toolbar/stackedChrome';
 /** One code line (`text-code-md`'s line height, 1.25rem), in px. */
 export const CODE_LINE_HEIGHT = 20;
 
-/** Whether the files of the source are on the screen, each with its diff or why it has none. */
-export type ShownFiles = 'reading' | 'shown' | 'unread';
+/**
+ * What the host has under each open file. `isRead`: its diff, or why it has none, stands above it on
+ * the screen. A component of its own, so that it alone follows what the host knows.
+ */
+export type FileFooter = ComponentType<{ readonly path: string; readonly isRead: boolean }>;
 
 /**
  * The viewer's element, the element that scrolls it (itself, or a stacked layout's page) and how

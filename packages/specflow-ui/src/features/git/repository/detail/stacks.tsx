@@ -4,7 +4,6 @@ import {
   AppWorkspaceBody,
   WorkspaceHeaderIdentity,
   defineSecondaryStack,
-  useAppContentScrollOwner,
   useSecondaryNavigation,
   useSecondaryStack,
   type SecondaryData,
@@ -24,10 +23,9 @@ import {
 import type { ListName, Selection } from '../address';
 import { FullList } from '../list/FullList';
 import { listCount, listTitle } from '../list/listOf';
-import { ReviewAfterFile, useFileReviews } from '../merge/FileReview';
+import { MergeFileFooter, ShowNextFile, useFileReviews } from '../merge/FileReview';
 import { isCommitList } from '../model/lists';
 import { modelOf, type RepositoryModel } from '../model/model';
-import type { MergeFile } from '../model/review';
 import { shownFor, type SelectionReads } from '../model/selection';
 import { useRepositoryReads } from '../reads/useRepositoryReads';
 import { useListPlace } from '../state/listPlace';
@@ -106,7 +104,7 @@ function ListScreen({ data: { specId, model, unread, list } }: { readonly data: 
   );
 }
 
-/** A list of commits, or of the files of a merge, as a screen of its own on a phone (`overThePage`). */
+/** A list of commits, or of names without their changes, as a screen of its own on a phone (`overThePage`). */
 export const listStack = defineSecondaryStack<ListParams, ListData, ListPages>({
   id: 'repository-list',
   initial: 'list',
@@ -174,18 +172,14 @@ export const notShownStack = defineSecondaryStack<
   },
 });
 
-/** One file of the merge, as `openAboveThePage` was asked for it. */
-const fileOf = ({ source, identity }: ChangesStackParams): MergeFile => ({
-  show: identity.kind === 'conflict' ? 'conflict' : 'outside',
-  item: ('paths' in source ? source.paths?.[0] : undefined) ?? '',
-});
-
-function MergeFileScreen({ data }: { readonly data: ChangesScreenData }) {
+function MergeFilesScreen({ data }: { readonly data: ChangesScreenData }) {
   const client = useQueryClient();
   const reviews = useFileReviews();
-  const scroller = useAppContentScrollOwner()?.element;
-  // The next file takes the place of the last one: Back leads to where the first was opened.
-  const [file, setFile] = useState(() => fileOf(data));
+  // The next file can be of the other list: Back leads to where the first was opened.
+  const [file, setFile] = useState<Selection>(() => ({
+    show: data.identity.kind === 'conflict' ? 'conflict' : 'outside',
+    ...(data.initialPath === undefined ? {} : { item: data.initialPath }),
+  }));
   const shown = reviews?.shown(file);
   if (shown?.kind !== 'changes') {
     return shown && isNotThere(shown) ? (
@@ -199,50 +193,48 @@ function MergeFileScreen({ data }: { readonly data: ChangesScreenData }) {
   }
 
   return (
-    <ChangesViewer
-      {...shown.params}
-      chrome={data.chrome}
-      openKey={file}
-      afterFiles={(files) => (
-        <ReviewAfterFile
-          file={file}
-          files={files}
-          onNext={(next) => {
-            setFile(next);
-            scroller?.scrollTo({ top: 0 });
-          }}
-        />
-      )}
-    />
+    <ShowNextFile value={setFile}>
+      <ChangesViewer
+        {...shown.params}
+        chrome={data.chrome}
+        openKey={file}
+        fileFooter={MergeFileFooter}
+      />
+    </ShowNextFile>
   );
 }
 
-/** The files of a merge that waits, one after another in one screen: what was read is marked there. */
-const mergeFileStack = defineSecondaryStack<
+/** The files of a merge that waits, as the merge has them now: the review goes on under them. */
+const mergeFilesStack = defineSecondaryStack<
   ChangesStackParams,
   ChangesScreenData,
   { changes: Record<never, never> }
 >({
   ...changesStack,
-  id: 'repository-merge-file',
+  id: 'repository-merge-files',
   screens: {
     changes: {
       ...changesStack.screens.changes,
       get title() {
         return changesStack.screens.changes.title;
       },
-      component: MergeFileScreen,
+      component: MergeFilesScreen,
     },
   },
 });
 
 /** `open`: over the page, or over the list that the file or the commit was chosen in. */
 export function openAboveThePage(
-  open: (above: typeof changesStack | typeof mergeFileStack, params: ChangesStackParams) => unknown,
+  open: (
+    above: typeof changesStack | typeof mergeFilesStack,
+    params: ChangesStackParams,
+  ) => unknown,
   { merge }: RepositoryModel,
-  { show, item }: Selection,
+  { show }: Selection,
   params: ChangesStackParams,
 ) {
-  const isMergeFile = merge && item !== undefined && (show === 'conflict' || show === 'outside');
-  void open(isMergeFile ? mergeFileStack : changesStack, params);
+  void open(
+    merge && (show === 'conflict' || show === 'outside') ? mergeFilesStack : changesStack,
+    params,
+  );
 }

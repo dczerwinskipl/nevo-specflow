@@ -48,6 +48,11 @@ export interface RangeChangesSource extends FilteredSource {
 export interface WorktreeChangesSource extends FilteredSource {
   readonly kind: 'worktree';
   readonly specId: string;
+  /**
+   * Names `paths` where the host's list changes while it is read (the files of a merge): the source
+   * stays the same one, and the reader's place with it.
+   */
+  readonly pathsOf?: string;
 }
 
 /**
@@ -105,6 +110,10 @@ export function sourceKey(source: ChangesSource): string {
   const { paths } = source;
   if (!paths) {
     return key;
+  }
+
+  if (source.kind === 'worktree' && source.pathsOf) {
+    return `${key}:${source.pathsOf}`;
   }
 
   return `${key}:${paths.length === 1 ? paths[0] : `${String(paths.length)}-${digest(paths)}`}`;

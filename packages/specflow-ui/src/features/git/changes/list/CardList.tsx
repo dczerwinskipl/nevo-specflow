@@ -3,7 +3,7 @@ import type { ChangedFile } from '../api';
 import { useListWindow } from '../../../../shared/windowed-list';
 import type { ScrollAnchoring } from '../loading/scrollAnchoring';
 import type { FileHydration } from '../loading/useFileHydration';
-import type { ScrollFrame } from '../viewerFrame';
+import type { FileFooter, ScrollFrame } from '../viewerFrame';
 import type { CardHeights, CardLayout } from './cardHeights';
 import { revealCard } from './cardNavigation';
 import { FileSection } from './FileSection';
@@ -35,6 +35,7 @@ export function CardList({
   onRevealed,
   onToggle,
   onLoadDiff,
+  fileFooter,
 }: {
   readonly files: readonly ChangedFile[];
   readonly label: string;
@@ -49,6 +50,7 @@ export function CardList({
   readonly onRevealed: () => void;
   readonly onToggle: (file: ChangedFile) => void;
   readonly onLoadDiff: (file: ChangedFile) => void;
+  readonly fileFooter: FileFooter | undefined;
 }) {
   const [list, setList] = useState<HTMLUListElement | null>(null);
   const heightOf = useCallback(
@@ -133,6 +135,7 @@ export function CardList({
             presentation={layout.presentation}
             onToggle={onToggle}
             onLoadDiff={onLoadDiff}
+            fileFooter={fileFooter}
             heights={heights}
             anchoring={anchoring}
           />

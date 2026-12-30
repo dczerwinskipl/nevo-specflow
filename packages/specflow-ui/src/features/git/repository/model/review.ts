@@ -61,14 +61,16 @@ export function reviewProgress(files: readonly ReviewFile[]): {
 export const isSameFile = (one: MergeFile | undefined, other: MergeFile | undefined): boolean =>
   one !== undefined && one.show === other?.show && one.item === other.item;
 
-/** The next file to read after this one: to the end of the list, then from its beginning. */
+const WAITS: readonly ReviewState[] = ['ready', 'choice', 'left'];
+
+/** The next file that waits for an answer: to the end of the list, then from its beginning. */
 export function nextToReview(
   files: readonly ReviewFile[],
   after?: MergeFile,
 ): MergeFile | undefined {
   const at = files.findIndex((file) => isSameFile(file, after));
   const next = [...files.slice(at + 1), ...files.slice(0, at + 1)].find(
-    (file) => file.state === 'ready' && !isSameFile(file, after),
+    (file) => WAITS.includes(file.state) && !isSameFile(file, after),
   );
 
   return next && { show: next.show, item: next.item };

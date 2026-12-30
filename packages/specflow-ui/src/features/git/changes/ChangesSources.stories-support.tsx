@@ -144,7 +144,7 @@ export interface SourceStoryArgs {
 
 function shown({ show }: SourceStoryArgs): { source: ChangesSource; identity: ChangesIdentity } {
   const worktree = { kind: 'worktree', specId: SPEC } as const;
-  const conflict = { kind: 'conflict', target: 'main', state: 'markers' } as const;
+  const conflict = { kind: 'conflict', target: 'main' } as const;
   const uncommitted = { kind: 'worktree', view: 'uncommitted' } as const;
   switch (show) {
     case 'uncommitted':

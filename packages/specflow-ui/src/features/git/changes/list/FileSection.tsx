@@ -7,6 +7,7 @@ import { copyText } from '../../../../shared/clipboard/copyText';
 import type { ScrollAnchoring } from '../loading/scrollAnchoring';
 import { CHANGES_FILE_HEADER_TOP } from '../toolbar/toolbarFrame';
 import type { FileHydration } from '../loading/useFileHydration';
+import type { FileFooter } from '../viewerFrame';
 import type { CardHeights } from './cardHeights';
 import { FileBody, type DiffPresentation } from './FileBody';
 import { FileMenuButton } from './FileMenu';
@@ -98,6 +99,8 @@ export interface FileSectionProps {
   readonly presentation: DiffPresentation;
   readonly onToggle: (file: ChangedFile) => void;
   readonly onLoadDiff: (file: ChangedFile) => void;
+  /** See `ChangesViewerProps.fileFooter`. */
+  readonly fileFooter: FileFooter | undefined;
   /** The list knows the card's height while it is mounted, and keeps what is read in place. */
   readonly heights: CardHeights;
   readonly anchoring: ScrollAnchoring;
@@ -121,6 +124,7 @@ export const FileSection = memo(function FileSection({
   presentation,
   onToggle,
   onLoadDiff,
+  fileFooter,
   heights,
   anchoring,
 }: FileSectionProps) {
@@ -162,6 +166,7 @@ export const FileSection = memo(function FileSection({
           hydration={hydration}
           presentation={presentation}
           onLoadDiff={() => onLoadDiff(file)}
+          footer={fileFooter}
         />
       ) : null}
     </li>

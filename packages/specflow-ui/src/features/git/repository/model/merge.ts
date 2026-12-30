@@ -109,8 +109,8 @@ const upTo = (limit: number, isPlain: readonly boolean[]): number =>
   isPlain.length - limit === 1 && isPlain[limit] === true ? isPlain.length : limit;
 
 /**
- * How many rows of its two lists an open merge shows on the page. The rest is in the list in full,
- * so that dozens of files do not push the pull request and the branch off the screen.
+ * How many rows of its two lists an open merge shows on the page. The rest is among the changes, so
+ * that dozens of files do not push the pull request and the branch off the screen.
  */
 export function mergeRows(
   { conflicts, outside }: Pick<OpenMerge, 'conflicts' | 'outside'>,

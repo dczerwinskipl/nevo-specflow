@@ -21,13 +21,12 @@ import { sourceKey, type ChangesSource } from '../source';
 import { useChangesTabState, type ChangesTabState } from '../state/changesTabState';
 import { listTop } from '../toolbar/toolbarFrame';
 import { ViewerHead } from '../toolbar/ViewerHead';
-import { CODE_LINE_HEIGHT, type ShownFiles, type ViewerFrame } from '../viewerFrame';
+import { CODE_LINE_HEIGHT, type FileFooter, type ViewerFrame } from '../viewerFrame';
 import { CardHeights, type CardLayout } from './cardHeights';
 import { CardList, type CardTarget } from './CardList';
 import { cardAtTop } from './cardNavigation';
 import type { DiffPresentation } from './FileBody';
 import { FileMenuProvider } from './FileMenu';
-import { FilesOnScreen } from './FilesOnScreen';
 import { cardsStart, changesListModel, expandedCards, type ChangesListModel } from './listModel';
 import { PathFitProvider, usePathFit } from './pathFit';
 
@@ -53,7 +52,7 @@ export function LoadedList({
   keepsFocus,
   conflictWith,
   onMovedBranch,
-  onScreen,
+  fileFooter,
 }: {
   readonly source: ChangesSource;
   readonly manifest: ChangesManifest;
@@ -68,8 +67,7 @@ export function LoadedList({
   /** See `DiffPresentation.conflictWith`. */
   readonly conflictWith?: string | undefined;
   readonly onMovedBranch?: (() => void) | undefined;
-  /** The host has something after the files: it is told whether they are on the screen. */
-  readonly onScreen?: ((shown: ShownFiles) => void) | undefined;
+  readonly fileFooter?: FileFooter | undefined;
 }) {
   const { t } = useTranslation();
   const { viewer, scroller, covered } = frame;
@@ -279,6 +277,7 @@ export function LoadedList({
     onRevealed,
     onToggle: toggle,
     onLoadDiff: loadDiff,
+    fileFooter,
   };
 
   return (
@@ -350,17 +349,8 @@ export function LoadedList({
             ) : null}
           </PathFitProvider>
         </FileMenuProvider>
-        {onScreen ? (
-          <FilesOnScreen
-            files={files}
-            loaded={loaded}
-            reader={hydration.reader}
-            onChange={onScreen}
-          />
-        ) : (
-          // Room to bring the last card's header under the toolbar.
-          <div aria-hidden="true" className="h-24" />
-        )}
+        {/* Room to bring the last card's header under the toolbar. */}
+        <div aria-hidden="true" className="h-24" />
       </div>
     </div>
   );

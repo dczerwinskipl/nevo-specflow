@@ -403,21 +403,16 @@ describe('of a merge that waits', () => {
   };
 
   it.each([
-    ['content', 'open', 'markers', undefined],
-    ['content', 'resolved', 'resolved', undefined],
-    ['rename', 'choice-required', 'choice', 'git.page.merge.happened.renamed'],
-    ['binary', 'choice-required', 'choice', 'git.page.merge.happened.binary'],
-  ] as const)('names a file by what it is: %s, %s', (kind, resolution, state, note) => {
+    ['content', 'open', ['src/a.ts']],
+    ['content', 'resolved', []],
+    ['rename', 'choice-required', []],
+  ] as const)('says which files hold both versions: %s, %s', (kind, resolution, withMarkers) => {
     expect(show({ show: 'conflict', item: 'src/a.ts' }, merge({ kind, resolution }))).toMatchObject(
       {
         params: {
           source: { kind: 'worktree', paths: ['src/a.ts'] },
-          identity: {
-            kind: 'conflict',
-            target: 'main',
-            state,
-            ...(note && { note: { key: note } }),
-          },
+          identity: { kind: 'conflict', target: 'main', withMarkers },
+          initialPath: 'src/a.ts',
         },
       },
     );

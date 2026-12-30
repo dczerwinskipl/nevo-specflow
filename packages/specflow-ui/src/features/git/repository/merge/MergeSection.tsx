@@ -72,13 +72,17 @@ export function MergeSection({ refusal, ...part }: Props) {
     conflicts: unreadFirst(merge.conflicts, view.reviewed),
     outside: unreadFirst(merge.outside, view.reviewed),
   };
-  const shown = mergeRows(ordered, {
-    left,
-    isOneColumn: !navigation.isSplit,
-    isOutsideOpen: rows.isOpen('outside'),
-    linesAbove: [refusal, phase !== 'agent' && isStopped, isWhole, !merge.canAnswer].filter(Boolean)
-      .length,
-  });
+  // The rest is among the changes; for somebody who may not see them there is only the page.
+  const shown = canOpenFiles
+    ? mergeRows(ordered, {
+        left,
+        isOneColumn: !navigation.isSplit,
+        isOutsideOpen: rows.isOpen('outside'),
+        linesAbove: [refusal, phase !== 'agent' && isStopped, isWhole, !merge.canAnswer].filter(
+          Boolean,
+        ).length,
+      })
+    : { conflicts: merge.conflicts.length, outside: merge.outside.length };
 
   return (
     <Section
@@ -307,8 +311,8 @@ function Conflicts({ merge, view, page, navigation, files, shown }: ListProps<Co
           />
         ))}
       </div>
-      {shown < conflicts.length && navigation.beside !== 'conflict' ? (
-        <More list="conflict" onPress={() => navigation.onShow({ list: 'conflict' })}>
+      {shown < conflicts.length ? (
+        <More list="conflict" onPress={() => navigation.onShow({ show: 'conflict' })}>
           {t('git.page.showAll', { count: conflicts.length })}
         </More>
       ) : null}
@@ -325,7 +329,7 @@ function Outside({ merge, view, page, navigation, rows, files, shown }: ListProp
   }
 
   const status = statusOf(page.model);
-  const isCut = shown < outside.length && navigation.beside !== 'outside';
+  const isCut = shown < outside.length;
 
   const left = leftOf(merge, view);
   // Above the panel and not in it: the panel cuts what comes up to the heading.
@@ -370,7 +374,7 @@ function Outside({ merge, view, page, navigation, rows, files, shown }: ListProp
           ))}
         </div>
         {isCut ? (
-          <More list="outside" onPress={() => navigation.onShow({ list: 'outside' })}>
+          <More list="outside" onPress={() => navigation.onShow({ show: 'outside' })}>
             {t('git.page.showAll', { count: outside.length })}
           </More>
         ) : null}

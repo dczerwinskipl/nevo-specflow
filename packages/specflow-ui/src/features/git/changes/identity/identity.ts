@@ -70,18 +70,16 @@ export interface WorktreeChangesIdentity {
   readonly view: 'uncommitted' | 'outside-conflict';
 }
 
-/** Files of a conflict: one that merging would make, or one of a merge that waits in the checkout. */
+/** The files of a conflict: ones that merging would make, or the ones of a merge that waits. */
 export interface ConflictChangesIdentity {
   readonly kind: 'conflict';
   /** What is merged into the branch, as the host names it ("main"). */
   readonly target: string;
   /**
-   * `markers`: both versions are in the files, which the viewer reads as versions, not as added
-   * lines, so it counts none; `choice`: Git left one version and asks which to keep; `resolved`.
+   * The files with both versions in them, which the viewer reads as versions, not as added lines, so
+   * it does not count them. Absent: all of them.
    */
-  readonly state: 'markers' | 'choice' | 'resolved';
-  /** What happened to the file, for a screen that shows it without the list that says so. */
-  readonly note?: Message | undefined;
+  readonly withMarkers?: readonly string[];
 }
 
 /**
@@ -124,9 +122,7 @@ function titleOf(identity: ChangesIdentity): Message | string {
         ? message('git.changes.uncommittedTitle')
         : message('git.changes.outsideConflictTitle');
     case 'conflict':
-      return identity.state === 'resolved'
-        ? message('git.changes.conflictResolvedTitle')
-        : message('git.changes.conflictTitle', { target: identity.target });
+      return message('git.changes.conflictTitle', { target: identity.target });
   }
 }
 

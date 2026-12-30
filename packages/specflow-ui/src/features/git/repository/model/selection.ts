@@ -1,9 +1,8 @@
 import type { ChangeRequest } from '@nevo/specflow-contracts/specs';
 import type { ChangesStackParams } from '../../changes/changesStack';
-import type { ChangesIdentity, ConflictChangesIdentity } from '../../changes/identity/identity';
+import type { ChangesIdentity } from '../../changes/identity/identity';
 import type { ChangesSource } from '../../changes/source';
 import type { BranchCommit } from '../../branch-update/api';
-import type { ConflictFile } from '../../branch-update/statusView';
 import { TAKEN_BACK, type ListName, type Selection } from '../address';
 import { branchState } from './integration';
 import { isCommitList, isFolded } from './lists';
@@ -17,7 +16,6 @@ import {
   type PageFile,
   type RepositoryModel,
 } from './model';
-import { whatHappened } from './merge';
 import { isOfOtherCommit } from './pulls';
 import type { MergeFile } from './review';
 import { baseOfCommits } from './ranges';
@@ -243,16 +241,15 @@ export function selectionOf(
 
 /**
  * The Changes viewer has all files of a set, with its own picker and search, so a list of files opens
- * as their changes. A list stays one of commits, of the files of an open merge, each of which is
- * answered for, and of the names somebody may see without the changes.
+ * as their changes. A list stays one of commits, and of the names somebody may see without the
+ * changes.
  */
 export function withoutFileList({ list, ...asked }: Selection, model: RepositoryModel): Selection {
   if (!list) {
     return asked;
   }
 
-  const isAnswered = model.merge !== undefined && (list === 'conflict' || list === 'outside');
-  if (isCommitList(list) || isAnswered || !canOpen(model, { show: list })) {
+  if (isCommitList(list) || !canOpen(model, { show: list })) {
     return { ...asked, list };
   }
 
@@ -264,16 +261,10 @@ export function longListOf(
   model: RepositoryModel,
   { show, item }: Selection,
 ): ListName | undefined {
-  if (show === 'commit') {
-    return (['unpushed', 'origin', 'incoming'] as const).find(
-      (list) => isFolded(model[list].total) && model[list].first.some(({ sha }) => sha === item),
-    );
-  }
-
-  return model.merge && (show === 'conflict' || show === 'outside')
-    ? isFolded(knownPaths(model, show).length)
-      ? show
-      : undefined
+  return show === 'commit'
+    ? (['unpushed', 'origin', 'incoming'] as const).find(
+        (list) => isFolded(model[list].total) && model[list].first.some(({ sha }) => sha === item),
+      )
     : undefined;
 }
 
@@ -323,10 +314,7 @@ const range = (
 ): Shown =>
   changes({ kind: 'range', specId, base, head, ...(paths ? { paths } : {}) }, identity, file);
 
-/**
- * The changes a selection stands for, from what is read: always all files of a set, at the chosen one.
- * Only the files of an open merge stand alone, because each of them is reviewed.
- */
+/** The changes a selection stands for, from what is read: always all files of a set, at the chosen one. */
 export function shownFor(
   selection: Selection | 'loading',
   model: RepositoryModel,
@@ -376,15 +364,16 @@ export function shownFor(
 
     case 'outside': {
       const outside = knownPaths(model, 'outside');
-      const paths = item === undefined ? outside : outside.filter((path) => path === item);
+      const isListed = item === undefined ? outside.length > 0 : outside.includes(item);
 
       return unread.has('branch')
         ? LOADING
-        : paths.length === 0
+        : !isListed
           ? gone('outside')
           : changes(
-              { kind: 'worktree', specId, paths },
+              { kind: 'worktree', specId, paths: outside, pathsOf: 'outside' },
               { kind: 'worktree', view: 'outside-conflict' },
+              item,
             );
     }
 
@@ -502,14 +491,6 @@ function incomingChanges(
       : range(specId, mergeBase, tip, identity, file);
 }
 
-/** Of a file of a merge, how the viewer reads it. */
-const CONFLICT_STATES = {
-  open: 'markers',
-  'choice-required': 'choice',
-  accepted: 'choice',
-  resolved: 'resolved',
-} as const satisfies Record<ConflictFile['state'], ConflictChangesIdentity['state']>;
-
 function conflict(
   model: RepositoryModel,
   item: string | undefined,
@@ -517,21 +498,22 @@ function conflict(
 ): Shown {
   const { specId, merge, willConflict, head, tip } = model;
   if (merge) {
-    const file = item === undefined ? undefined : merge.conflicts.find(({ path }) => path === item);
+    const paths = merge.conflicts.map(({ path }) => path);
+    const isListed = item === undefined ? paths.length > 0 : paths.includes(item);
 
-    return file
-      ? changes(
-          { kind: 'worktree', specId, paths: [file.path] },
+    return !isListed
+      ? gone('conflict')
+      : changes(
+          { kind: 'worktree', specId, paths, pathsOf: 'conflict' },
           {
             kind: 'conflict',
             target: merge.target,
-            state: CONFLICT_STATES[file.state],
-            note: whatHappened(file),
+            withMarkers: merge.conflicts
+              .filter(({ state }) => state === 'open')
+              .map(({ path }) => path),
           },
-        )
-      : item === undefined && merge.conflicts.length > 0
-        ? conflict(model, merge.conflicts[0]!.path, unread)
-        : gone('conflict');
+          item,
+        );
   }
 
   if (unread.has('branch') || unread.has('comparison')) {
@@ -544,7 +526,7 @@ function conflict(
     ? gone('conflict')
     : changes(
         { kind: 'conflict', specId, head, tip, paths: willConflict },
-        { kind: 'conflict', target: model.target ?? '', state: 'markers' },
+        { kind: 'conflict', target: model.target ?? '' },
         item,
       );
 }

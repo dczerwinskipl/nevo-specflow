@@ -4,7 +4,6 @@ import { useMessage } from '../../../../i18n/message';
 import { useCoarsePointer } from '../../../../shared/pointer/useCoarsePointer';
 import { FileList, useFileList } from '../../changes/list/FileList';
 import { FileRow, fileRowHeight } from '../../changes/list/FileRow';
-import { MergeFileList } from '../merge/MergeFileList';
 import { isCommitList } from '../model/lists';
 import { canOpen, type PageFile } from '../model/model';
 import { useCommitList } from '../reads/commitLists';
@@ -23,16 +22,9 @@ const SEARCH_AFTER_MS = 250;
  * one file or commit after the other can be read without losing the list; on a phone it is a screen.
  */
 export function FullList(props: FullListProps) {
-  const { list, model } = props;
-  if (isCommitList(list)) {
-    return <Commits {...props} list={list} />;
-  }
+  const { list } = props;
 
-  return model.merge && (list === 'conflict' || list === 'outside') ? (
-    <MergeFileList {...props} list={list} merge={model.merge} />
-  ) : (
-    <Names {...props} />
-  );
+  return isCommitList(list) ? <Commits {...props} list={list} /> : <Names {...props} />;
 }
 
 function Commits(

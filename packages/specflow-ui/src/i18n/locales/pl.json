@@ -6353,7 +6353,6 @@
       "uncommittedTitle": "Niezacommitowane pliki",
       "outsideConflictTitle": "Zmienione poza konfliktem",
       "conflictTitle": "Konflikt z {{target}}",
-      "conflictResolvedTitle": "Rozwiązany konflikt",
       "conflictOurs": "Twój branch",
       "conflictBase": "Merge base",
       "conflictMoved": "Branch zmienił się po sprawdzeniu konfliktu.",
@@ -6366,9 +6365,7 @@
       "goneTitle": "Tego pliku nie ma już na liście",
       "goneUncommittedDescription": "Został zacommitowany albo zmiany cofnięto. Wybierz inny plik lub commit.",
       "goneDescription": "Wybierz inny plik lub commit.",
-      "sameFileTitle": "Ten plik jest taki sam jak w ostatnim commicie",
-      "sameFileDescription": "Merge commit go nie zmieni.",
-      "sameFileChoice": "Jeśli zostawisz tę wersję, merge commit nie zmieni pliku."
+      "sameFile": "Ten plik jest taki sam jak w ostatnim commicie."
     },
     "remote": {
       "fetch": "Fetch",
@@ -6849,9 +6846,7 @@
         "unpushed": "Zmiany w niewypchniętych commitach",
         "origin": "Nowe zmiany na {{remote}}",
         "conflict": "Konflikt z {{target}}",
-        "merge": "Merge z {{target}}",
-        "branch": "Zmiany względem {{target}}",
-        "pull": "Zmiany w {{reference}}"
+        "merge": "Merge z {{target}}"
       },
       "nothingYet": "Nie ma jeszcze zmian",
       "nothingYetText": "Zobaczysz je tutaj, gdy Ty albo agent zmienicie pliki.",

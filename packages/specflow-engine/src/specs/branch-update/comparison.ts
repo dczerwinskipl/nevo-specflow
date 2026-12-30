@@ -3,14 +3,18 @@
  * content are two answers: the commits are counted, and whether their work is missing is decided by a
  * simulated merge. `unknown` is the answer whenever `integrated` could be wrong.
  */
+import { readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+
 import type { SpecFlowEngine } from '../../application';
 import { askGitOnce } from '../../git/ask-once';
-import { runSharedWork } from '../../git/client-read';
+import { SharedRead } from '../../git/client-read';
 import { supportsAttrSource } from '../../git/attr-source';
 import { GitCapabilityError } from '../../git/errors';
 import { executeGit, PATH_LIST_MAX_OUTPUT_BYTES } from '../../git/process';
 import { gitExecutableIdentity } from '../../git/process-shared';
-import { withScratchObjects } from '../../git/scratch-objects';
+import { withScratchObjects, type ScratchOptions } from '../../git/scratch-objects';
 import { ENGINE_EMAIL } from '../../version-control/commits/git-adapter';
 import { fixedRepositoryIdentity } from '../../version-control/git/fixed-answers';
 import { KEEP_ADDED_FILES_IN_PLACE } from '../../version-control/git/integration-scratch';
@@ -51,15 +55,11 @@ import {
   hasHead,
   isWithoutHead,
   mergesIn,
-  movedSince,
-  readLostWork,
   readMergedChanges,
   sharedPart,
   sideOfUpdate,
   SIMULATION_TIMEOUT_MS,
-  touchedPaths,
   updateOf,
-  type LostWork,
   type MergedChange,
   type MergedChanges,
   type MergedFacts,
@@ -68,6 +68,7 @@ import {
 } from './merged-changes';
 import { branchUpdateError } from './model';
 import { recordDirectoriesOf, resolveBranchUpdateTarget } from './target';
+import { hasOwnWorkMissing, readWorkFate, type WorkFate } from './work-fate';
 
 /** Everything the answer depends on, apart from the Git configuration. */
 export interface ComparedBranch {
@@ -83,9 +84,21 @@ export interface ComparedBranch {
 
 type Compared = Omit<BranchComparison, 'head' | 'tip'>;
 
+/** A read starts no program of the repository. */
+export const COMPARING: ScratchOptions = { runsFilters: false };
+
 /** Most results kept; the ones not used for longest go first. */
 const KEPT_MAX = 50;
-const kept = new Map<string, Promise<Compared>>();
+/** Git may work again soon, but the next read does not wait for the same deadline. */
+const KEPT_FAILURE_MS = 60_000;
+
+interface Kept {
+  readonly work: SharedRead<Compared>;
+  /** When it is worth asking again. */
+  until: number;
+}
+
+const kept = new Map<string, Kept>();
 
 /**
  * How the branch of `specId` stands against its integration branch as of the last fetch. `merged`: its
@@ -129,39 +142,43 @@ export async function readConflictPatches(
   const { root } = branch;
   const isHidden = await hidden(root);
 
-  return withScratchObjects(root, async () => {
-    const merge = (await hasMergeProgram(root))
-      ? undefined
-      : await simulateUpdate(branch, updateToRun(await mergedInto(branch)));
-    if (merge === undefined || 'failed' in merge) {
-      throw branchUpdateError('BRANCH_UPDATE_BLOCKED', 'The merge cannot be simulated.', {
-        reason: 'merge-not-simulated',
-      });
-    }
+  return withScratchObjects(
+    root,
+    async () => {
+      const merge = (await hasMergeProgram(root))
+        ? undefined
+        : await simulateUpdate(branch, updateToRun(await mergedOf(branch)));
+      if (merge === undefined || 'failed' in merge) {
+        throw branchUpdateError('BRANCH_UPDATE_BLOCKED', 'The merge cannot be simulated.', {
+          reason: 'merge-not-simulated',
+        });
+      }
 
-    const { tree } = merge;
-    const compare = ['-z', '--name-status'];
-    const paired = await pathsPairedWithHidden(root, diffTreeOf(tree, head, compare), isHidden);
+      const { tree } = merge;
+      const compare = ['-z', '--name-status'];
+      const paired = await pathsPairedWithHidden(root, diffTreeOf(tree, head, compare), isHidden);
 
-    return {
-      head,
-      tip,
-      files: await inBatches(paths, PATCH_CONCURRENCY, async (path) =>
-        isHidden(path) || paired.has(path)
-          ? { path, state: 'missing' as const }
-          : readFilePatch(path, full, async (options) => {
-              const command = [...diffTreeOf(tree, head, ['-p', '-U3']), '--'];
-              const output = await readGit(
-                root,
-                [...command, ...pathspecsOf(path, undefined)],
-                options,
-              );
+      return {
+        head,
+        tip,
+        files: await inBatches(paths, PATCH_CONCURRENCY, async (path) =>
+          isHidden(path) || paired.has(path)
+            ? { path, state: 'missing' as const }
+            : readFilePatch(path, full, async (options) => {
+                const command = [...diffTreeOf(tree, head, ['-p', '-U3']), '--'];
+                const output = await readGit(
+                  root,
+                  [...command, ...pathspecsOf(path, undefined)],
+                  options,
+                );
 
-              return filePatchOf(output, path, undefined);
-            }),
-      ),
-    };
-  });
+                return filePatchOf(output, path, undefined);
+              }),
+        ),
+      };
+    },
+    COMPARING,
+  );
 }
 
 async function comparedBranch(
@@ -202,52 +219,54 @@ async function comparedBranch(
   };
 }
 
-/** {@link compareBranch}, once for the same commits and facts: also for several clients at a time. */
+/**
+ * {@link compareBranch}, once for the same commits and facts, also for several clients at a time: the
+ * work goes on while one of them waits for it.
+ */
 async function compareOnce(branch: ComparedBranch): Promise<Compared> {
-  const { root, ...facts } = branch;
-  const repository = await fixedRepositoryIdentity(root);
-  const compare = () =>
-    runSharedWork(() => askGitOnce(() => withScratchObjects(root, () => compareBranch(branch))));
+  const { root, merged, ...facts } = branch;
+  const start = () =>
+    new SharedRead(() =>
+      askGitOnce(() => withScratchObjects(root, () => compareBranch(branch), COMPARING)),
+    );
+  const [repository, settings, heads] = await Promise.all([
+    fixedRepositoryIdentity(root),
+    mergeInputsOf(root),
+    // Read before the work: a commit that arrives meanwhile makes another key and never this answer old.
+    merged === 'unknown' ? [] : Promise.all(merged.map((change) => hasHead(root, change))),
+  ]);
   if (repository === undefined) {
-    return compare();
+    return start().result();
   }
 
   // A result has only ids of commits both branches have, so nothing in it can go missing.
-  const key = JSON.stringify([
-    repository,
-    gitExecutableIdentity(),
-    await mergeSettings(root),
-    facts,
-  ]);
-  const known = kept.get(key);
+  const key = JSON.stringify([repository, gitExecutableIdentity(), settings, merged, heads, facts]);
+  let known = kept.get(key);
+  if (known === undefined || known.work.isAbandoned || known.until <= Date.now()) {
+    const added: Kept = { work: start(), until: Infinity };
+    known = added;
+    const forget = () => kept.get(key) === added && kept.delete(key);
+    added.work.settled.then((result) => {
+      if (hasFailed(result)) {
+        added.until = Date.now() + KEPT_FAILURE_MS;
+      }
+    }, forget);
+  }
+
   kept.delete(key);
-  const compared = known ?? compare();
-  kept.set(key, compared);
+  kept.set(key, known);
   if (kept.size > KEPT_MAX) {
     kept.delete(kept.keys().next().value!);
   }
 
-  if (known === undefined) {
-    const forget = () => kept.get(key) === compared && kept.delete(key);
-    // Later another answer is possible: Git may work again, or the missing commits be fetched.
-    compared.then(
-      async (result) => (isLasting(result) && (await hasAllHeads(branch))) || forget(),
-      forget,
-    );
-  }
-
-  return compared;
+  return known.work.result();
 }
 
-const isLasting = ({ conflicts, integration }: Compared): boolean =>
-  !('reason' in conflicts && conflicts.reason === 'failed') &&
-  !('reason' in integration && integration.reason === 'failed');
+const hasFailed = ({ conflicts, integration }: Compared): boolean =>
+  ('reason' in conflicts && conflicts.reason === 'failed') ||
+  ('reason' in integration && integration.reason === 'failed');
 
-const hasAllHeads = async ({ root, merged }: ComparedBranch): Promise<boolean> =>
-  merged === 'unknown' ||
-  (await Promise.all(merged.map((change) => hasHead(root, change)))).every(Boolean);
-
-/** Compares two commits. Makes objects: run it in `withScratchObjects`. */
+/** Compares two commits. Makes objects: run it in `withScratchObjects` with {@link COMPARING}. */
 export async function compareBranch(branch: ComparedBranch): Promise<Compared> {
   const { root, head, integration } = branch;
   const tip = integration.commit;
@@ -278,21 +297,19 @@ export async function compareBranch(branch: ComparedBranch): Promise<Compared> {
     };
   }
 
+  let conflicts: PredictedConflicts = unknown('failed');
   try {
-    const merged = await mergedInto(branch);
+    const merged = await mergedOf(branch);
     const update = updateToRun(merged);
     const merge = await simulateUpdate(branch, update);
+    conflicts = conflictsOf(merge);
 
-    return {
-      commits,
-      conflicts: conflictsOf(merge),
-      integration: (await canApplyAgain(root, tip))
-        ? await readIntegration(branch, base, merged, { update, merge })
-        : unknown('git-too-old'),
-    };
+    return (await canApplyAgain(root, tip))
+      ? { commits, conflicts, ...(await readIntegration(branch, base, merged, { update, merge })) }
+      : { commits, conflicts, integration: unknown('git-too-old') };
   } catch (error) {
     if (error instanceof GitCapabilityError) {
-      return { commits, conflicts: unknown('failed'), integration: unknown('failed') };
+      return { commits, conflicts, integration: unknown('failed') };
     }
 
     throw error;
@@ -336,15 +353,14 @@ async function readIntegration(
   base: string,
   merged: MergedChanges | undefined,
   ran: { readonly update: MergedUpdate | undefined; readonly merge: Simulated },
-): Promise<BranchIntegration> {
+): Promise<Pick<Compared, 'integration' | 'changedLater'>> {
   const { root, head, integration } = branch;
   const tip = integration.commit;
-  const known = knownOf(branch);
   const isRecord = isRecordIn(branch);
   const reason =
     branch.merged === 'unknown'
       ? ('host-unread' as const)
-      : (await isWithoutHead(root, head, integration, known))
+      : (await isWithoutHead(root, head, integration, branch.merged))
         ? ('merged-commits-missing' as const)
         : merged?.unsure === true
           ? ('history-rewritten' as const)
@@ -356,144 +372,199 @@ async function readIntegration(
       : await updateOf(root, isRecord, base, await treeOf(root, tip));
   const merge = update === ran.update ? ran.merge : await simulateUpdate(branch, update);
   if ('failed' in merge || (!merge.isClean && merge.conflicts.length === 0)) {
-    return { state: 'unknown', reason: 'failed' };
+    return { integration: { state: 'unknown', reason: 'failed' } };
   }
 
   const changed = [...merge.conflicts, ...(await changedPaths(root, tip, merge.tree))].filter(
     (path) => !isRecord(path),
   );
   if (reason !== undefined && changed.length > 0) {
-    return { state: 'unknown', reason };
+    return { integration: { state: 'unknown', reason } };
   }
 
-  if (
-    changed.length === 0 &&
-    (await mergesIn(root, integration, known)).length === 0 &&
-    !(await isProof(branch))
-  ) {
-    return { state: 'unknown', reason: reason ?? 'merged-without-request' };
+  // Of the merges the branch has learned of, a merge shows nothing any more.
+  const works = await readWorks(branch, merged);
+  const gone = works.filter(({ fate }) => fate.gone.size > 0);
+  if (changed.length === 0 && gone.length === 0 && (await hasUnnamedWork(branch, works))) {
+    return { integration: { state: 'unknown', reason: reason ?? 'merged-without-request' } };
   }
 
-  return integrationOf(update.base, changed, await readTakenBack(branch, merged));
-}
-
-/**
- * Whether it is enough that a merge brings nothing, when no change request says what was merged. It is
- * when none of the work was in the merge base already: what `tip` lost of that is not seen. So the branch
- * started on a commit of the integration branch itself and took nothing from it since, or all files it
- * changed are the same there.
- */
-async function isProof({ root, head, integration }: ComparedBranch): Promise<boolean> {
-  const tip = integration.commit;
-  // Of a branch that was merged: as it stood before that merge.
-  const own = await mergeOf(root, head, tip);
-  if (own === undefined && (await isAncestor(root, head, tip))) {
-    return true;
-  }
-
-  const before = own === undefined ? tip : (await resolveCommit(root, `${own}^`))!;
-  const base = await mergeBase(root, before, head);
-  if (base === undefined || (await mergeOf(root, base, before)) !== undefined) {
-    return false;
-  }
-
-  const listed = await gitRead(root, ['rev-list', '--boundary', head, `^${before}`], {
-    maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES,
-  });
-  const boundary = listed.split('\n').filter((line) => line.startsWith('-'));
-  if (boundary.every((line) => line === `-${base}`)) {
-    return true;
-  }
-
-  const [touched, differs] = await Promise.all([
-    touchedPaths(root, before, head),
-    changedPaths(root, head, tip),
-  ]);
-
-  return !differs.some((path) => touched.has(path));
-}
-
-/** Merged work that `tip` no longer has and the branch does. */
-async function readTakenBack(
-  branch: ComparedBranch,
-  merged: MergedChanges | undefined,
-): Promise<LostWork | undefined> {
-  const { root, head, integration } = branch;
-  const commit = integration.commit;
-  const learned: MergedChange[] = [];
-  for (const change of await mergesIn(root, integration, knownOf(branch))) {
-    if (await isAncestor(root, change.mergeCommit, head)) {
-      learned.push(change);
-    }
-  }
-
-  const lost = await readLostWork(root, { head, commit, isRecord: isRecordIn(branch) }, learned);
-  const pending = merged?.takenBack;
-  const [first] = merged?.changes ?? [];
-  if (pending === undefined || first === undefined) {
-    return lost;
-  }
-
-  const [differs, moved, start] = await Promise.all([
-    changedPaths(root, head, commit),
-    movedSince(root, merged!.changes, commit),
-    mergeBase(root, `${first.mergeCommit}^`, first.headCommit),
-  ]);
-  // The branch itself can have dropped the work, too.
-  const isHere = new Set(differs);
-  const paths = pending.paths.filter((path) => isHere.has(path) && !moved.has(path));
-  if (paths.length === 0) {
-    return lost;
-  }
+  const takenBack = {
+    references: gone.flatMap(({ change }) => change.reference || []),
+    base: gone[0]?.start ?? base,
+    paths: gone.flatMap(({ fate }) => [...fate.gone]),
+  };
+  const changedLater = works.flatMap(({ change: { reference }, fate }) =>
+    fate.changed.size === 0
+      ? []
+      : [{ ...(reference === '' ? {} : { reference }), files: fate.changed.size }],
+  );
 
   return {
-    // Only Git knows of a merge without a name.
-    references: [...(lost?.references ?? []), ...pending.references.filter(Boolean)],
-    base: lost?.base ?? start ?? head,
-    paths: [...(lost?.paths ?? []), ...paths],
+    integration: integrationOf(update.base, changed, gone.length > 0 ? takenBack : undefined),
+    ...(changedLater.length > 0 ? { changedLater } : {}),
   };
 }
 
-/**
- * The merged changes of the branch. Of a branch that `tip` has completely the merge itself is one of
- * them, also when no host knows it: what is reverted after it is not a change for Git any more.
- */
-async function mergedInto(branch: ComparedBranch): Promise<MergedChanges | undefined> {
-  const { root, head, integration } = branch;
-  const known = knownOf(branch);
-  const own = await mergeOf(root, head, integration.commit);
-  const merged =
-    own === undefined || known.some(({ mergeCommit }) => mergeCommit === own)
-      ? known
-      : [...known, { reference: '', headCommit: head, mergeCommit: own, base: integration.branch }];
+/** A merge of the branch, and what became of its work. */
+interface Work {
+  readonly change: MergedChange;
+  readonly start: string;
+  readonly fate: WorkFate;
+}
 
-  return readMergedChanges(root, { head, integration, merged, isRecord: isRecordIn(branch) });
+/** The merges that brought work of this branch to `tip`, oldest first. */
+async function readWorks(
+  branch: ComparedBranch,
+  merged: MergedChanges | undefined,
+): Promise<readonly Work[]> {
+  const { root, head, integration } = branch;
+  const tip = integration.commit;
+  // Found by their content when a rebase replaced the commits.
+  const learning = new Set(merged?.changes.map(({ mergeCommit }) => mergeCommit));
+  const works: Work[] = [];
+  const all = [...knownOf(branch), ...(await mergesByGit(branch))];
+  for (const change of await mergesIn(root, integration, all)) {
+    const { headCommit: last, mergeCommit } = change;
+    const before = await resolveCommit(root, `${mergeCommit}^`);
+    const isOwn =
+      // Else it is of an older branch of the same name.
+      learning.has(mergeCommit) || (await sharedPart(root, head, change)) !== undefined;
+    const start =
+      before !== undefined && isOwn && (await hasHead(root, change))
+        ? await mergeBase(root, before, last)
+        : undefined;
+    if (start !== undefined) {
+      const landed = (await mergeOf(root, mergeCommit, tip)) ?? mergeCommit;
+      const work = { start, last, landed };
+      const fate = await readWorkFate(root, { head, tip }, work, isRecordIn(branch));
+      works.push({ change, start, fate });
+    }
+  }
+
+  return works;
 }
 
 /**
- * The merge that brought `head` to `tip`: the oldest commit of its first parents that has it.
- * `undefined`: `tip` does not have it, or was itself at `head`.
+ * The merges of the branch that only Git knows: of its own line of commits the ones `tip` has, but not
+ * on its own line. A merge commit brought them, and no name of it is known.
  */
-async function mergeOf(root: string, head: string, tip: string): Promise<string | undefined> {
-  if (!(await isAncestor(root, head, tip))) {
+async function mergesByGit(branch: ComparedBranch): Promise<readonly MergedChange[]> {
+  const { root, head, integration } = branch;
+  const known = new Set(knownOf(branch).map(({ mergeCommit }) => mergeCommit));
+  const found: MergedChange[] = [];
+  let before: string | undefined = integration.commit;
+  while (before !== undefined) {
+    const shared = await lastSharedOf(root, head, before);
+    const merge = shared && (await mergeOf(root, shared, before));
+    if (merge === undefined) {
+      break;
+    }
+
+    if (!known.has(merge)) {
+      found.push({
+        reference: '',
+        headCommit: shared!,
+        mergeCommit: merge,
+        base: integration.branch,
+      });
+    }
+
+    before = await resolveCommit(root, `${merge}^`);
+  }
+
+  return found;
+}
+
+/** The newest commit on the own line of `head` that `other` has. */
+async function lastSharedOf(
+  root: string,
+  head: string,
+  other: string,
+): Promise<string | undefined> {
+  const own = await commitsOf(root, ['--first-parent', head, `^${other}`]);
+
+  return own.length === 0 ? head : resolveCommit(root, `${own.at(-1)!}^`);
+}
+
+/**
+ * Whether the branch has work of its own that `tip` does not have, in files that no known merge brought.
+ * When a merge brings nothing for them, `tip` had that work and the branch learned of it, so it can have
+ * been taken back since. Where the branch still stands on the commit it started from, the merge itself
+ * is proof.
+ */
+async function hasUnnamedWork(branch: ComparedBranch, works: readonly Work[]): Promise<boolean> {
+  const { root, head, integration } = branch;
+  const tip = integration.commit;
+  const isRecord = isRecordIn(branch);
+  const isNamed = (path: string) => works.some(({ fate }) => fate.paths.has(path));
+  const open = new Set(
+    (await changedPaths(root, head, tip)).filter((path) => !isRecord(path) && !isNamed(path)),
+  );
+  if (open.size === 0) {
+    return false;
+  }
+
+  const lasts = new Set(works.map(({ change }) => change.headCommit));
+  const ranges = [{ from: tip, to: head }];
+  for (const { change } of works) {
+    if (await isAncestor(root, change.headCommit, tip)) {
+      ranges.push({ from: `${change.mergeCommit}^`, to: change.headCommit });
+    }
+  }
+
+  const partly: typeof ranges = [];
+  for (const range of ranges) {
+    const { from, to } = range;
+    const boundary = (await commitsOf(root, ['--boundary', to, `^${from}`]))
+      .filter((line) => line.startsWith('-'))
+      .map((line) => line.slice(1));
+    const [only] = boundary;
+    const isWhole =
+      boundary.length === 0 ||
+      (boundary.length === 1 &&
+        (lasts.has(only!) || (await mergeOf(root, only!, tip)) === undefined));
+    if (!isWhole) {
+      partly.push(range);
+    }
+  }
+
+  return hasOwnWorkMissing(root, { head, tip }, partly, open);
+}
+
+/** What the host says was merged, as an update takes it into account. */
+const mergedOf = (branch: ComparedBranch): Promise<MergedChanges | undefined> =>
+  readMergedChanges(branch.root, {
+    head: branch.head,
+    integration: branch.integration,
+    merged: knownOf(branch),
+    isRecord: isRecordIn(branch),
+  });
+
+/**
+ * The merge that brought `commit` to `tip`: the oldest commit of its first parents that has it.
+ * `undefined`: `tip` does not have it, or was itself at `commit`.
+ */
+async function mergeOf(root: string, commit: string, tip: string): Promise<string | undefined> {
+  if (!(await isAncestor(root, commit, tip))) {
     return undefined;
   }
 
-  const list = async (option: string) =>
-    (
-      await gitRead(root, ['rev-list', '--topo-order', option, tip, `^${head}`], {
-        maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES,
-      })
-    )
-      .split('\n')
-      .filter(Boolean);
-  const [own, descendants] = await Promise.all([list('--first-parent'), list('--ancestry-path')]);
+  const [own, descendants] = await Promise.all([
+    commitsOf(root, ['--topo-order', '--first-parent', tip, `^${commit}`]),
+    commitsOf(root, ['--topo-order', '--ancestry-path', tip, `^${commit}`]),
+  ]);
   const has = new Set(descendants);
-  const oldest = own.findLast((commit) => has.has(commit));
+  const oldest = own.findLast((candidate) => has.has(candidate));
   const before = oldest && (await resolveCommit(root, `${oldest}^`));
 
-  return before === undefined || (await isAncestor(root, head, before)) ? undefined : oldest;
+  return before === undefined || (await isAncestor(root, commit, before)) ? undefined : oldest;
 }
+
+const commitsOf = async (root: string, args: readonly string[]): Promise<readonly string[]> =>
+  (await gitRead(root, ['rev-list', ...args], { maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES }))
+    .split('\n')
+    .filter(Boolean);
 
 /** What Update branch would merge, or for work that was taken back what it offers first. */
 const updateToRun = (merged: MergedChanges | undefined): MergedUpdate | undefined =>
@@ -562,7 +633,11 @@ function conflictsOf(merge: Simulated): PredictedConflicts {
 function integrationOf(
   base: string,
   changed: readonly string[],
-  takenBack?: LostWork,
+  takenBack?: {
+    readonly references: string[];
+    readonly base: string;
+    readonly paths: readonly string[];
+  },
 ): BranchIntegration {
   const list = listOf([...changed, ...(takenBack?.paths ?? [])]);
 
@@ -575,7 +650,7 @@ function integrationOf(
         ...(takenBack !== undefined
           ? {
               takenBack: {
-                references: [...takenBack.references],
+                references: takenBack.references,
                 base: takenBack.base,
                 ...listOf(takenBack.paths),
               },
@@ -598,7 +673,29 @@ const isRecordIn =
   (path: string): boolean =>
     recordDirectories.some((directory) => path.startsWith(`${directory}/`));
 
-/** The settings a merge depends on, as Git gives them: `merge.<name>.<setting>` and its value. */
+/**
+ * What a merge depends on apart from its commits: the settings as Git gives them
+ * (`merge.<name>.<setting>` and its value), and the attributes files outside the commits.
+ */
+async function mergeInputsOf(root: string): Promise<readonly (string | undefined)[]> {
+  const [settings, own, ofUser] = await Promise.all([
+    mergeSettings(root),
+    gitRead(root, ['rev-parse', '--git-path', 'info/attributes']),
+    executeGit(root, ['config', '--type=path', '--get', 'core.attributesFile']),
+  ]);
+  const shared = process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config');
+  const files = [
+    resolve(root, own.trim()),
+    ofUser.exitCode === 0 ? resolve(root, ofUser.stdout.trim()) : join(shared, 'git', 'attributes'),
+  ];
+
+  return [settings, ...(await Promise.all(files.map(readIfThere)))];
+}
+
+/** `undefined`: there is none, or nobody can read it, Git included. */
+const readIfThere = (path: string): Promise<string | undefined> =>
+  readFile(path, 'utf8').catch(() => undefined);
+
 async function mergeSettings(root: string): Promise<string> {
   const listed = await executeGit(root, ['config', '-z', '--get-regexp', '^(merge|diff\\.rename)']);
 

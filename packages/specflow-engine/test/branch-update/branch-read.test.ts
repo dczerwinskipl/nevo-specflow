@@ -317,6 +317,11 @@ describe('reads of a branch', { timeout: 120_000 }, () => {
     });
     const again = await gitOf(compare);
     expect(again.filter((command) => /merge-tree|rev-list/u.test(command))).toEqual([]);
+    // Attributes that are in no commit decide the merge, too.
+    const attributes = git(work, 'rev-parse', '--git-path', 'info/attributes');
+    await writeFile(join(work, attributes), 'clash.txt merge=union\n');
+    expect((await compare()).conflicts).toMatchObject({ paths: ['secret.env'], total: 1 });
+    await rm(join(work, attributes));
 
     const { head, tip } = comparison;
     const patches = (request: { readonly head: string }) =>
@@ -345,6 +350,56 @@ describe('reads of a branch', { timeout: 120_000 }, () => {
     git(work, 'branch', '-q', '-D', 'theirs');
     git(work, 'push', '-q', '-f', 'origin', `${main}:refs/heads/main`);
     git(work, 'fetch', '-q', 'origin');
+  });
+
+  it('compare for as long as one of the clients waits', async () => {
+    const { engine, specId, work, merged, merge } = project;
+    // Without one the tip is in the branch, and nothing has to be merged.
+    await merge();
+    const compare = (read: ClientRead) =>
+      runClientRead(read, () => runBranchRead(() => readBranchComparison(engine, specId, merged)));
+    /** Reads for two clients, of which `leaving` leave in the middle of it. */
+    const readBoth = async (leaving: readonly number[]) => {
+      const clients = [new ClientRead(), new ClientRead()];
+      commands = [];
+      const leave = () => {
+        if (commands.filter((command) => command.includes('merge-tree')).length === 1) {
+          leaving.forEach((index) => clients[index]!.leave());
+        }
+      };
+
+      subscribe('nevo.specflow.engine.git-process', leave);
+      try {
+        return await Promise.allSettled(clients.map(compare));
+      } finally {
+        unsubscribe('nevo.specflow.engine.git-process', leave);
+      }
+    };
+
+    await put(work, 'one-left.txt', 'one\n');
+    const [first, second] = await readBoth([0]);
+    expect(first).toMatchObject({ status: 'rejected', reason: { name: 'ClientLeftError' } });
+    expect(second).toMatchObject({
+      status: 'fulfilled',
+      value: { head: git(work, 'rev-parse', 'HEAD'), integration: { state: 'changes' } },
+    });
+    const whole = commands.length;
+
+    await put(work, 'both-left.txt', 'both\n');
+    for (const result of await readBoth([0, 1])) {
+      expect(result).toMatchObject({ status: 'rejected', reason: { name: 'ClientLeftError' } });
+    }
+
+    // Long enough for the rest of it, and for a rejection that nobody handles to fail the run.
+    const atLeave = commands.length;
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    expect(commands.length).toBe(atLeave);
+    expect(atLeave).toBeLessThan(whole);
+    // Nobody gets the read that was given up.
+    expect(await compare(new ClientRead())).toMatchObject({
+      head: git(work, 'rev-parse', 'HEAD'),
+      conflicts: { state: 'none' },
+    });
   });
 
   // Last: what it makes the reads keep is wrong.

@@ -542,14 +542,6 @@ export async function touchedPaths(
   return new Set(listed.split('\0').map((path) => path.replace(/^\n/u, '')));
 }
 
-/** Work of merged change requests that `integration` lost after `head` had got it from there. */
-export interface LostWork {
-  readonly references: readonly string[];
-  /** Where the work of the first of them started. */
-  readonly base: string;
-  readonly paths: readonly string[];
-}
-
 /** The merged change requests that `integration` has, oldest first. */
 export async function mergesIn(
   root: string,
@@ -573,90 +565,6 @@ export async function mergesIn(
     .flat()
     .sort((a, b) => a.age - b.age)
     .map(({ change }) => change);
-}
-
-/**
- * {@link readMergedChanges} asks about work whose merge the branch still has to learn of. This is the
- * rest: the branch has the merge (`learned`), and the integration branch took the work back later. Git
- * then sees nothing to merge, although only the branch has the work. A file counts when a whole place
- * of the work is gone, not when somebody edited it, and when `head` still has that place.
- */
-export async function readLostWork(
-  root: string,
-  { head, commit, isRecord }: { readonly head: string; readonly commit: string } & Records,
-  learned: readonly MergedChange[],
-): Promise<LostWork | undefined> {
-  const differs = new Set(await changedPaths(root, head, commit));
-  const found = await mapBounded(learned, READ_GIT_CONCURRENCY, async (change) => {
-    const { mergeCommit, headCommit, reference } = change;
-    const before = await resolveCommit(root, `${mergeCommit}^`);
-    if (before === undefined) {
-      return [];
-    }
-
-    const start = (await hasHead(root, change))
-      ? await mergeBase(root, before, headCommit)
-      : undefined;
-    const work =
-      start === undefined ? { base: before, last: mergeCommit } : { base: start, last: headCommit };
-    const own = (await changedPaths(root, work.base, work.last)).filter(
-      (path) => !isRecord(path) && differs.has(path),
-    );
-    if (own.length === 0) {
-      return [];
-    }
-
-    const [gone, goneHere] = await Promise.all([
-      goneFrom(root, commit, work),
-      goneFrom(root, head, work),
-    ]);
-    const lost = own.filter((path) => gone.has(path) && !goneHere.has(path));
-    const moved = lost.length === 0 ? undefined : await movedSince(root, [change], commit);
-    const paths = lost.filter((path) => moved?.has(path) !== true);
-
-    return paths.length === 0 ? [] : [{ reference, base: work.base, paths }];
-  });
-  const lost = found.flat();
-  const [first] = lost;
-
-  return (
-    first && {
-      references: lost.map(({ reference }) => reference),
-      base: first.base,
-      paths: [...new Set(lost.flatMap(({ paths }) => paths))].sort(),
-    }
-  );
-}
-
-/**
- * The files `commit` has under another name than each merge brought them. Work in a file it added is not
- * gone with the name, which applying it again cannot see ({@link applyAgain}).
- */
-export async function movedSince(
-  root: string,
-  merges: readonly MergedChange[],
-  commit: string,
-): Promise<ReadonlySet<string>> {
-  const command = ['diff', '--name-status', '-z', '--find-renames', '--diff-filter=R'];
-  const listed = await mapBounded(merges, READ_GIT_CONCURRENCY, ({ mergeCommit }) =>
-    gitRead(root, [...command, '--no-ext-diff', mergeCommit, commit], {
-      maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES,
-    }),
-  );
-
-  // Of each three fields the second is the old name.
-  return new Set(listed.flatMap((text) => text.split('\0').filter((_, index) => index % 3 === 1)));
-}
-
-/** The files that applying `work` again to `onto` brings back something in. */
-async function goneFrom(
-  root: string,
-  onto: string,
-  work: Pick<Work, 'base' | 'last'>,
-): Promise<ReadonlySet<string>> {
-  const again = await applyAgain(root, onto, work, ['-X', 'ours']);
-
-  return new Set(again === undefined ? [] : await changedPaths(root, onto, again.tree));
 }
 
 /** Whether two ranges of commits, each `[from, to]`, change a file in common that `isCounted`. */

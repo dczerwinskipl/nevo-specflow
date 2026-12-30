@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { askGitOnce } from '../../src/git/ask-once';
 import { withScratchObjects } from '../../src/git/scratch-objects';
-import { compareBranch } from '../../src/specs/branch-update/comparison';
+import { compareBranch, COMPARING } from '../../src/specs/branch-update/comparison';
 import type { MergedChange, MergedFacts } from '../../src/specs/branch-update/merged-changes';
 import { git } from '../support/git-project';
 import { removeRepositories, repository, text, WORK, type Files } from '../support/merged-work';
@@ -25,15 +25,18 @@ type Repository = Awaited<ReturnType<typeof repository>>;
 
 const compare = ({ root }: Repository, merged: MergedFacts) =>
   askGitOnce(() =>
-    withScratchObjects(root, () =>
-      compareBranch({
-        root,
-        head: git(root, 'rev-parse', 'work'),
-        integration: { branch: 'main', commit: git(root, 'rev-parse', 'main') },
-        merged,
-        recordDirectories: ['specs/active/one'],
-        archived: false,
-      }),
+    withScratchObjects(
+      root,
+      () =>
+        compareBranch({
+          root,
+          head: git(root, 'rev-parse', 'work'),
+          integration: { branch: 'main', commit: git(root, 'rev-parse', 'main') },
+          merged,
+          recordDirectories: ['specs/active/one'],
+          archived: false,
+        }),
+      COMPARING,
     ),
   );
 
@@ -67,6 +70,8 @@ describe('work of the branch that main has', { timeout: 60_000 }, () => {
       commits: { total: 2, merged: [{ reference: '#1', count: 1 }], rest: 1 },
       conflicts: { state: 'none' },
       integration: INTEGRATED,
+      // One of the two lines in a.txt.
+      changedLater: [{ reference: '#1', files: 1 }],
     });
     // By Git alone the same branch conflicts, and it cannot be told why.
     expect(await compare(f, 'unknown')).toMatchObject({
@@ -94,6 +99,22 @@ describe('work of the branch that main has', { timeout: 60_000 }, () => {
     await later.f.commit('main', { 'new.txt': null, 'moved.txt': WORK['new.txt'] });
     expect((await compare(later.f, [later.change])).integration).toEqual(INTEGRATED);
   });
+
+  it.each([true, false])(
+    'is integrated when others changed a part of it later (updated: %s)',
+    async (isUpdated) => {
+      const { f, change } = await squashed();
+      if (isUpdated) {
+        update(f);
+      }
+
+      await f.commit('main', { 'a.txt': text({ 15: 'work too' }), 'new.txt': 'one\nthree\n' });
+      expect(await compare(f, [change])).toMatchObject({
+        integration: INTEGRATED,
+        changedLater: [{ reference: '#1', files: 2 }],
+      });
+    },
+  );
 
   it('is integrated when its commits change nothing together', async () => {
     const f = await repository();
@@ -138,7 +159,7 @@ describe('work of the branch that main does not have', { timeout: 60_000 }, () =
     const { f, change } = await squashed();
     await f.commit('main', { 'a.txt': text({ 3: 'main', 15: 'work too' }) });
     await f.commit('work', own);
-    expect(await compare(f, [change])).toEqual({
+    expect(await compare(f, [change])).toMatchObject({
       commits: { total: 2, merged: [{ reference: '#1', count: 1 }], rest: 1 },
       conflicts: { state: 'none' },
       integration: { state: 'changes', base: change.headCommit, paths: ['own.txt'], total: 1 },
@@ -245,7 +266,7 @@ describe('work of the branch that main does not have', { timeout: 60_000 }, () =
     });
   });
 
-  it('is not known when main lost a part before the branch was updated and no host names it', async () => {
+  it('is the work of a merge commit that was reverted before a later squash', async () => {
     const f = await repository();
     await f.commit('work', WORK);
     const first = f.merge('merge');
@@ -254,12 +275,98 @@ describe('work of the branch that main does not have', { timeout: 60_000 }, () =
     const second = f.merge('squash');
 
     // A merge brings nothing, because for Git main has seen the reverted commit.
-    expect((await compare(f, [])).integration).toEqual({
+    for (const [facts, references] of [
+      [[], []],
+      ['unknown', []],
+      [[first, second], ['#1']],
+    ] as const) {
+      expect((await compare(f, facts)).integration).toMatchObject({
+        takenBack: { references, paths: ['a.txt', 'new.txt'] },
+      });
+    }
+  });
+
+  /** The branch gets the merge first, or never. */
+  const both = [
+    ['updated', update],
+    ['not updated', () => undefined],
+  ] as const;
+
+  it.each(both)('is a squash that was reverted under another name (%s)', async (_, learn) => {
+    const revert = ({ revert: undo }: Repository) => undo('HEAD');
+    const renamed = { 'a.txt': null, 'b.txt': text() };
+    for (const steps of [
+      [revert, ({ commit }: Repository) => commit('main', renamed)],
+      [
+        ({ commit }: Repository) =>
+          commit('main', {
+            ...renamed,
+            'b.txt': WORK['a.txt'],
+            'new.txt': null,
+            'moved.txt': WORK['new.txt'],
+          }),
+        ({ commit }: Repository) => commit('main', { 'b.txt': text(), 'moved.txt': null }),
+      ],
+    ]) {
+      const { f, change } = await squashed();
+      learn(f);
+      for (const step of steps) {
+        await step(f);
+      }
+
+      expect((await compare(f, [change])).integration).toMatchObject({
+        state: 'changes',
+        takenBack: { paths: ['a.txt', 'new.txt'], total: 2 },
+      });
+    }
+  });
+
+  it.each(both)('is a reverted squash with something else in its place (%s)', async (_, learn) => {
+    const { f, change } = await squashed();
+    learn(f);
+    f.revert('HEAD');
+    await f.commit('main', { 'a.txt': text({ 3: 'else', 15: 'else too' }), 'new.txt': 'else\n' });
+
+    expect((await compare(f, [change])).integration).toMatchObject({
+      state: 'changes',
+      takenBack: { references: ['#1'], paths: ['a.txt', 'new.txt'] },
+    });
+  });
+
+  it('is not known when a second merge has no name, and was reverted', async () => {
+    const { f, change } = await squashed();
+    await f.commit('work', own);
+    f.merge('squash');
+    update(f);
+    f.revert('HEAD');
+
+    expect((await compare(f, [change])).integration).toEqual({
       state: 'unknown',
       reason: 'merged-without-request',
     });
-    expect((await compare(f, [first, second])).integration).toMatchObject({
-      takenBack: { references: ['#1'], paths: ['a.txt', 'new.txt'] },
+  });
+
+  it('is not known when the branch it started on was squashed and reverted', async () => {
+    const f = await repository();
+    // The work of the other branch, whose merge no request of this branch names.
+    await f.commit('work', WORK);
+    f.merge('squash');
+    const squash = git(f.root, 'rev-parse', 'main');
+    update(f);
+    await f.commit('work', own);
+    const second = f.merge('squash');
+    // Others changed its files, and its lines are all there: also in one Git shows no lines of.
+    await f.commit('main', {
+      '.gitattributes': 'a.txt -diff\n',
+      'a.txt': text({ 3: 'work', 9: 'main', 15: 'work too' }),
+    });
+    expect((await compare(f, [second])).integration).toEqual(INTEGRATED);
+
+    f.revert(squash);
+
+    expect((await compare(f, [second])).integration).toEqual({
+      state: 'unknown',
+      reason: 'merged-without-request',
     });
   });
 
@@ -275,7 +382,15 @@ describe('work of the branch that main does not have', { timeout: 60_000 }, () =
   });
 });
 
-it('starts no merge program of the repository', { timeout: 60_000 }, async () => {
+it('starts no program of the repository', { timeout: 60_000 }, async () => {
+  const filtered = await repository({ '.gitattributes': 'a.txt filter=own\n' });
+  await filtered.commit('work', { 'a.txt': text({ 3: 'work' }) });
+  await filtered.commit('main', { 'a.txt': text({ 15: 'main' }) });
+  git(filtered.root, 'config', 'merge.renormalize', 'true');
+  git(filtered.root, 'config', 'filter.own.clean', 'touch started; cat');
+  expect(await compare(filtered, [])).toMatchObject({ conflicts: { state: 'none' } });
+  expect(await readdir(filtered.root)).not.toContain('started');
+
   const f = await repository({ '.gitattributes': 'a.txt merge=ours\n' });
   git(f.root, 'config', 'merge.ours.driver', 'true');
   await f.commit('work', { 'a.txt': WORK['a.txt'] });

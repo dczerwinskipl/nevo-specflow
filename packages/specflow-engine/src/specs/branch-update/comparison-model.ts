@@ -52,6 +52,7 @@ export interface BranchComparison {
   readonly conflicts: PredictedConflicts;
   readonly commits: BranchHistoryCounts;
   readonly integration: BranchIntegration;
+  readonly changedLater?: { readonly reference?: string; readonly files: number }[];
 }
 
 export interface ConflictPatchesRequest {

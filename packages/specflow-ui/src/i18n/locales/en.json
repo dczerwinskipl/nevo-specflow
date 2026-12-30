@@ -6358,7 +6358,9 @@
         "merge": "You are not allowed to finish the merge. The project owner grants it.",
         "commit": "You don't have the right to commit. The project owner grants it.",
         "view": "You have no access to the changes",
-        "viewText": "The project owner grants access to the repository."
+        "viewText": "The project owner grants access to the repository.",
+        "worktree": "You have no access to the contents of uncommitted files",
+        "worktreeText": "The project owner grants it."
       },
       "needsRemote": {
         "push": "No remote is configured. Add one in Git: git remote add.",
@@ -6586,6 +6588,7 @@
         "filesAndMore_other": "{{files}} and {{count}} more",
         "reviewed": "The resolved files are reviewed",
         "notChecked": "SpecFlow only checks for conflict markers. You judge the code.",
+        "reviewInEditor": "You cannot open these files here, so review them in your editor. SpecFlow only checks for conflict markers.",
         "willFinish": "SpecFlow stages the resolved files and creates the merge commit. You push separately.",
         "finish": "Finish merge",
         "finishing": "Finishing the merge…"

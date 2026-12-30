@@ -1,5 +1,9 @@
 import type { GitOperation } from '@nevo/specflow-contracts/documents';
-import type { BranchUpdateOperation, ContinueReadiness } from '@nevo/specflow-contracts/specs';
+import type {
+  BranchUpdateOperation,
+  ContinueReadiness,
+  ReviewedFile,
+} from '@nevo/specflow-contracts/specs';
 import type { BranchUpdateAbortReport } from './api';
 
 export type ConflictKind = BranchUpdateOperation['conflicts'][number]['kind'];
@@ -104,7 +108,8 @@ export interface MergeActions {
   readonly onCheckAgain: () => void;
   readonly onInclude: (path: string, included: boolean) => void;
   readonly onAccept: (path: string, accepted: boolean) => void;
-  readonly onReviewed: (reviewed: boolean) => void;
+  /** What the page shows of each file, confirmed as reviewed; `undefined` takes it back. */
+  readonly onReviewed: (shown: readonly ReviewedFile[] | undefined) => void;
   /** Reads again what Continue needs. */
   readonly onReadAgain: () => void;
 }

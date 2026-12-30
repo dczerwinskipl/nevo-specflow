@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { ContinueReadiness } from '@nevo/specflow-contracts/specs';
+import type { ContinueReadiness, ReviewedFile } from '@nevo/specflow-contracts/specs';
 import type { ContinueChoice } from './api';
 import { useMergeAnswers } from './mergeAnswers';
 import { useContinueReadiness } from './queries';
@@ -12,14 +12,16 @@ export interface MergeReview {
   readonly isRechecking: boolean;
   /** That read failed. */
   readonly isUnread: boolean;
-  readonly isReviewed: boolean;
+  /** What was shown of each file when the owner confirmed it; absent without a confirmation that holds. */
+  readonly reviewed: readonly ReviewedFile[] | undefined;
   /** Reviewed, and other now: the files that changed since, none when it is not known which. */
   readonly changed: readonly string[] | undefined;
   readonly onInclude: (path: string, isIncluded: boolean) => void;
   readonly onAccept: (path: string, isAccepted: boolean) => void;
-  readonly onReviewed: (isReviewed: boolean) => void;
-  /** The Engine refused Continue because the reviewed files are not the ones there. */
-  readonly onRefused: () => void;
+  /** What the page shows of each file, confirmed; `undefined` takes it back. */
+  readonly onReviewed: (shown: readonly ReviewedFile[] | undefined) => void;
+  /** The Engine refused Continue: these reviewed files are not the ones there. */
+  readonly onRefused: (paths: readonly string[]) => void;
   /** Reads again what Continue needs for the owner's choice, if there is one. */
   readonly readAgain: () => void;
 }
@@ -65,21 +67,30 @@ export function useMergeReview(
   const isSame =
     readiness !== undefined &&
     reviewed?.fingerprint === readiness.reviewFingerprint &&
-    !reviewed.isRefused;
+    reviewed.refused === undefined;
 
   return {
     choice,
     readiness,
     isRechecking,
     isUnread,
-    isReviewed: isSame,
+    reviewed: isSame ? reviewed.shown : undefined,
     changed:
       reviewed && readiness && !isSame && !isRechecking
-        ? changedSince(reviewed.files, filesOfReadiness(readiness))
+        ? [
+            ...new Set([
+              ...changedSince(reviewed.files, filesOfReadiness(readiness)),
+              ...(reviewed.refused ?? []),
+            ]),
+          ].sort()
         : undefined,
     onInclude: answers.onInclude,
     onAccept: answers.onAccept,
-    onReviewed: (isReviewed) => answers.onReviewed(isReviewed ? readiness : undefined),
+    onReviewed: (shown) => {
+      if (readiness) {
+        answers.onReviewed(readiness, shown);
+      }
+    },
     onRefused: answers.onRefused,
     readAgain: () => {
       if (isChosen) {

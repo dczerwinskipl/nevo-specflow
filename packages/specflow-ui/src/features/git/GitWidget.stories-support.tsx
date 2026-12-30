@@ -124,6 +124,7 @@ function stateOf(git: GitWidgetCase): CheckoutGitState {
   return {
     git: 'on',
     canCommit: true,
+    canViewWorktree: true,
     branch: BRANCH,
     base: 'main',
     revision: `revision-${git}`,

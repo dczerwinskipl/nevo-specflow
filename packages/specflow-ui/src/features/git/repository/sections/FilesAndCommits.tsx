@@ -106,7 +106,7 @@ function CommitRows({
           {t('git.page.showAll', { count: total })}
         </More>
       ) : null}
-      {total > 1 && first.length > 0 && navigation.canView ? (
+      {total > 1 && first.length > 0 && navigation.canOpen({ show: list }) ? (
         <LabelRow
           icon={productIcons.changes}
           label={t('git.page.allChanges')}
@@ -275,7 +275,7 @@ export function Incoming({ page, navigation, shown }: SectionProps) {
               // It opens all the changes at that file, so their row is the marked one.
               selected={false}
               onOpen={
-                navigation.canView
+                navigation.canOpen({ show: 'incoming' })
                   ? () => navigation.onShow({ show: 'incoming', file: path })
                   : undefined
               }
@@ -294,7 +294,7 @@ export function Incoming({ page, navigation, shown }: SectionProps) {
             selected={navigation.beside === 'incoming'}
             onOpen={() => navigation.onShow({ list: 'incoming' })}
           />
-          {navigation.canView ? (
+          {navigation.canOpen({ show: 'incoming' }) ? (
             <LabelRow
               icon={productIcons.changes}
               label={t('git.page.allChanges')}

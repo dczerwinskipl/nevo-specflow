@@ -6358,7 +6358,9 @@
         "merge": "Nie masz uprawnienia do dokończenia merge. Nadaje je właściciel projektu.",
         "commit": "Nie masz uprawnienia do commita. Nadaje je właściciel projektu.",
         "view": "Nie masz dostępu do zmian",
-        "viewText": "Dostęp do repozytorium nadaje właściciel projektu."
+        "viewText": "Dostęp do repozytorium nadaje właściciel projektu.",
+        "worktree": "Nie masz dostępu do treści niezacommitowanych plików",
+        "worktreeText": "Nadaje go właściciel projektu."
       },
       "needsRemote": {
         "push": "Nie skonfigurowano remote. Dodasz go w Gicie: git remote add.",
@@ -6586,6 +6588,7 @@
         "filesAndMore_other": "{{files}} i {{count}} inne",
         "reviewed": "Rozwiązane pliki są przejrzane",
         "notChecked": "SpecFlow sprawdza tylko, czy zostały znaczniki konfliktu. Kod oceniasz Ty.",
+        "reviewInEditor": "Nie możesz tu otworzyć tych plików, więc przejrzyj je w edytorze. SpecFlow sprawdza tylko, czy zostały znaczniki konfliktu.",
         "willFinish": "SpecFlow doda rozwiązane pliki i utworzy merge commit. Push zrobisz osobno.",
         "finish": "Dokończ merge",
         "finishing": "Kończenie merge…"

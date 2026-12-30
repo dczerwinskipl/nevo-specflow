@@ -616,7 +616,9 @@ export const branchUpdateScenarios = {
     openOf(
       operationOf({ resolvers: [resolver] }),
       readinessOf(CONFLICTS, 'all', {
-        outsideChanges: [{ path: 'src/Persistence/OutboxWriter.cs', change: 'modified' }],
+        outsideChanges: [
+          { path: 'src/Persistence/OutboxWriter.cs', change: 'modified', present: true },
+        ],
       }),
     ),
   /** The text conflicts resolved; the binary, delete/modify and rename ones wait for a choice. */
@@ -648,7 +650,9 @@ export const branchUpdateScenarios = {
     openOf(
       operationOf({ resolvers: [resolver] }),
       readinessOf(CONFLICTS, 'all', {
-        outsideChanges: [{ path: 'src/Persistence/OutboxWriter.cs', change: 'staged' }],
+        outsideChanges: [
+          { path: 'src/Persistence/OutboxWriter.cs', change: 'staged', present: true },
+        ],
       }),
     ),
   rerere: () =>
@@ -1253,6 +1257,7 @@ const checkoutOf = (branches: BranchUpdateApi): CheckoutGitApi => ({
     return {
       git: 'on',
       canCommit: true,
+      canViewWorktree: true,
       branch,
       revision: 'r1',
       files: waiting.map((path) => ({ path, status: 'M', kind: 'outside' })),

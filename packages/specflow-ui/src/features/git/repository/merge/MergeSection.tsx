@@ -60,12 +60,18 @@ export function MergeSection({ merge, view, page, navigation, shown, refusal }: 
             label={t('git.page.merge.reviewed')}
             checked={view.reviewed || isFinishing}
             disabled={!finish.canReview}
-            onChange={actions.onReviewed}
+            onChange={(isReviewed) => actions.onReviewed(isReviewed ? mergeDiff.files : undefined)}
           />
           {isFinishing ? null : (
             // The row of the tick is as high as a finger needs: its sentence still belongs to it.
             <div className="pointer-coarse:-mt-2">
-              <Note>{t('git.page.merge.notChecked')}</Note>
+              <Note>
+                {t(
+                  page.model.canViewWorktree
+                    ? 'git.page.merge.notChecked'
+                    : 'git.page.merge.reviewInEditor',
+                )}
+              </Note>
             </div>
           )}
         </div>

@@ -9,6 +9,7 @@ const SPEC = 'nevo-6';
 const checkout = (revision: string): CheckoutGitState => ({
   git: 'on',
   canCommit: true,
+  canViewWorktree: true,
   branch: 'feature/nevo-6',
   revision,
   files: [],

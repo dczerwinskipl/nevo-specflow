@@ -18,6 +18,7 @@ type File = On['files'][number];
 const state = (files: readonly File[]): CheckoutGitState => ({
   git: 'on',
   canCommit: true,
+  canViewWorktree: true,
   branch: 'feature/sso',
   revision: 'r1',
   files: [...files],

@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { manyPaths, pageStates, type PageStateName } from './pageStates.stories-support';
+import type { BranchUpdateCall } from '../branch-update/BranchUpdate.stories-support';
 import { SPEC, shaOf } from './reads.stories-support';
 import {
   RepositoryPageStory,
@@ -274,6 +275,54 @@ describe('somebody who may not see the changes', () => {
     open('viewer');
 
     await waitFor(() => expect(marked()).toEqual([expect.stringMatching(/^149\s+commits in/)]));
+  });
+});
+
+describe('somebody who may not read the uncommitted files', () => {
+  const CLOSED = 'You have no access to the contents of uncommitted files';
+
+  it('reads their names, opens the commits, and is told once why a file does not open', async () => {
+    const page = open('closed-files');
+
+    const files = await section('uncommitted');
+    expect(files.getByTitle('src/booking/SlotPicker.tsx')).toBeTruthy();
+    expect(files.queryByRole('button', { name: /SlotPicker/ })).toBeNull();
+    // The page opens with what can be read.
+    await waitFor(() => expect(marked()).toEqual([expect.stringContaining(LATEST)]));
+    expect(screen.queryByText(CLOSED)).toBeNull();
+    fireEvent.click(
+      await (await section('branch')).findByRole('button', { name: /changed in these commits/ }),
+    );
+    await waitFor(() => expect(page.search().get('show')).toBe('branch'));
+    cleanup();
+
+    open('closed-files', 'show=uncommitted&item=src%2Fbooking%2FSlotPicker.tsx');
+    expect(await screen.findByText(CLOSED)).toBeTruthy();
+    expect(screen.queryByText(/Couldn't|Git did not answer/)).toBeNull();
+  });
+
+  it('reviews a merge in the editor', async () => {
+    const calls: BranchUpdateCall[] = [];
+    open('conflict-closed-files', '', 'desktop', { calls });
+
+    const merge = await section('conflict');
+    expect(merge.getByTitle('src/booking/api.ts')).toBeTruthy();
+    expect(merge.queryByRole('button', { name: /api\.ts/ })).toBeNull();
+    expect(merge.getByText(/review them in your editor/)).toBeTruthy();
+    const reviewed = merge.getByRole<HTMLButtonElement>('checkbox');
+    await waitFor(() => expect(reviewed.disabled).toBe(false));
+    fireEvent.click(reviewed);
+    const finish = merge.getByRole<HTMLButtonElement>('button', { name: 'Finish merge' });
+    await waitFor(() => expect(finish.disabled).toBe(false));
+    fireEvent.click(finish);
+
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]!.input).toMatchObject({
+      reviewed: [
+        { path: 'src/booking/api.ts', shown: 'not-shown' },
+        { path: 'src/app/routes.tsx', shown: 'not-shown' },
+      ],
+    });
   });
 });
 
@@ -591,6 +640,62 @@ describe('a merge that waits', () => {
       expect((await box(REVIEWED)).getAttribute('aria-checked')).toBe('false');
     },
   );
+
+  it('sends what the page showed of every file when it was confirmed', async () => {
+    const calls: BranchUpdateCall[] = [];
+    const shown = 'a'.repeat(64);
+    open('conflict-outside', '', 'desktop', {
+      calls,
+      disk: {
+        files: new Map([
+          ['src/booking/week.ts', shown],
+          ['src/app/routes.tsx', undefined],
+        ]),
+        unchanged: new Set(['src/booking/api.ts']),
+      },
+    });
+    fireEvent.click(await box(INCLUDE));
+    await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
+    fireEvent.click(await box(REVIEWED));
+    await waitFor(() => expect(finish().disabled).toBe(false));
+    fireEvent.click(finish());
+
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]!.input).toMatchObject({
+      include: ['src/booking/week.ts'],
+      reviewed: [
+        { path: 'src/booking/api.ts', shown: 'unchanged' },
+        { path: 'src/app/routes.tsx', shown: 'absent' },
+        { path: 'src/booking/week.ts', shown },
+      ],
+    });
+  });
+
+  it('names the files of which the Engine found another content, and asks for them again', async () => {
+    open('conflict-resolved', '', 'desktop', {
+      refuse: {
+        continue: {
+          error: 'The reviewed files changed.',
+          code: 'BRANCH_UPDATE_CONTINUE_BLOCKED',
+          reason: 'review-stale',
+          paths: ['src/booking/api.ts'],
+        },
+      },
+    });
+    await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
+    fireEvent.click(await box(REVIEWED));
+    await waitFor(() => expect(finish().disabled).toBe(false));
+    fireEvent.click(finish());
+
+    expect(
+      await screen.findByText('api.ts changed after the review. Review it again.'),
+    ).toBeTruthy();
+    expect((await box(REVIEWED)).getAttribute('aria-checked')).toBe('false');
+    expect(finish().disabled).toBe(true);
+    await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
+    fireEvent.click(await box(REVIEWED));
+    await waitFor(() => expect(finish().disabled).toBe(false));
+  });
 
   it('keeps an answer given in the list in full, also on the page', async () => {
     open('scale-conflict', 'list=outside');

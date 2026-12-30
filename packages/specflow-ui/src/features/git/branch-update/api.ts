@@ -15,6 +15,7 @@ import type {
   BranchUpdateStatusView,
   ContinueReadiness,
   TakenBackChoice,
+  ReviewedFile,
 } from '@nevo/specflow-contracts/specs';
 import { isApiError, isReplacedRepository, type ApiTransport } from '../../../api';
 
@@ -72,6 +73,7 @@ export interface BranchUpdateApi {
       readonly reviewFingerprint: string;
       readonly include: readonly string[];
       readonly acceptedAsIs: readonly string[];
+      readonly reviewed: readonly ReviewedFile[];
     },
   ): Promise<BranchUpdateOperation>;
   abort(

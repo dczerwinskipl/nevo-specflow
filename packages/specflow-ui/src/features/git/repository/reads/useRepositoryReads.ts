@@ -74,10 +74,9 @@ export function useRepositoryReads(specId: string): PageReads {
   const hasNoRemote = remote.data?.remote === null;
   const own = useBranchCommits(specId, hasNoRemote && ahead > 0);
   const checkout = git.state;
-  const worktree = useSourceFiles(
-    specId,
-    checkout?.incompleteCause ? { kind: 'worktree', specId } : undefined,
-  );
+  // The list that names every file also says what they hold: it takes the right to read them.
+  const isListRead = checkout?.incompleteCause !== undefined && checkout.canViewWorktree;
+  const worktree = useSourceFiles(specId, isListRead ? { kind: 'worktree', specId } : undefined);
   const listed = worktree.files ?? checkout?.files;
   const files = useMemo(() => listed && inTreeOrder(listed), [listed]);
 
@@ -94,7 +93,7 @@ export function useRepositoryReads(specId: string): PageReads {
   // Not `isPending`: one that failed is pending again with its next read, and what the page shows
   // without it stays.
   const unread = new Set<'files' | 'branch' | 'pulls' | 'comparison'>();
-  if (!git.isFetched || (checkout?.incompleteCause && !worktree.files && !worktree.isFailed)) {
+  if (!git.isFetched || (isListRead && !worktree.files && !worktree.isFailed)) {
     unread.add('files');
   }
 
@@ -179,7 +178,7 @@ export function useRepositoryReads(specId: string): PageReads {
         void read.refetch();
       }
 
-      if (checkout?.incompleteCause) {
+      if (isListRead) {
         worktree.readAgain();
       }
 

@@ -56,8 +56,8 @@ describe('who acts on a merge', () => {
 
 describe('what the end of a merge waits for', () => {
   const choice = file('src/logo.png', { kind: 'binary', state: 'choice-required' });
-  const changed: OutsideFile = { path: 'src/c.ts', change: 'modified' };
-  const staged: OutsideFile = { path: 'src/d.ts', change: 'staged' };
+  const changed: OutsideFile = { path: 'src/c.ts', change: 'modified', present: true };
+  const staged: OutsideFile = { path: 'src/d.ts', change: 'staged', present: true };
 
   it('is nothing once the files shown are reviewed', () => {
     expect(finish()).toEqual({ action: { kind: 'ready' }, canReview: true });

@@ -65,8 +65,32 @@ describe('without the right to see changes', () => {
       { show: 'branch' },
       { show: 'incoming' },
     ] as const) {
-      expect(show(asked, { ...dirty, ...pulls, status })).toEqual({ kind: 'no-right' });
+      expect(show(asked, { ...dirty, ...pulls, status })).toEqual({
+        kind: 'no-right',
+        what: 'repository',
+      });
     }
+  });
+});
+
+describe('without the right to read uncommitted files', () => {
+  const closed = {
+    git: gitOf({ files: filesOf('src/a.ts', 'src/b.ts'), canViewWorktree: false }),
+  };
+
+  it('opens with the next thing that can be read', () => {
+    expect(select({}, { ...closed, ...toPush })).toEqual({ show: 'unpushed' });
+    expect(select({}, { ...closed, requests: requestsOf([pullOf()]) })).toMatchObject({
+      show: 'pull',
+    });
+  });
+
+  it('says why a file does not open, and opens commits as before', () => {
+    expect(show({ show: 'uncommitted', item: 'src/a.ts' }, closed)).toEqual({
+      kind: 'no-right',
+      what: 'worktree',
+    });
+    expect(show({ show: 'unpushed' }, { ...closed, ...toPush }).kind).toBe('changes');
   });
 });
 

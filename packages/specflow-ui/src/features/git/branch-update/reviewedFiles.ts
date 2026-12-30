@@ -1,12 +1,12 @@
-import type { ContinueReadiness } from '@nevo/specflow-contracts/specs';
+import type { ContinueReadiness, ReviewedFile } from '@nevo/specflow-contracts/specs';
 
 /** What a file of the merge held; `content` is absent where the Runtime does not say it. */
-interface ReviewedFile {
+interface HeldFile {
   readonly content: string | undefined;
   readonly isThere: boolean;
 }
 
-export type ReviewedFiles = ReadonlyMap<string, ReviewedFile>;
+export type ReviewedFiles = ReadonlyMap<string, HeldFile>;
 
 /** Every file that a merge commit made now would take its content from. */
 export const filesOfReadiness = ({
@@ -14,14 +14,11 @@ export const filesOfReadiness = ({
   included,
   outsideChanges,
 }: Pick<ContinueReadiness, 'conflicts' | 'included' | 'outsideChanges'>): ReviewedFiles =>
-  new Map([
-    ...conflicts.map(
+  new Map(
+    [...conflicts, ...included, ...outsideChanges].map(
       ({ path, content, present }) => [path, { content, isThere: present }] as const,
     ),
-    ...[...included, ...outsideChanges].map(
-      ({ path, content }) => [path, { content, isThere: true }] as const,
-    ),
-  ]);
+  );
 
 /**
  * The files that are not what they were when they were reviewed, as far as it is known: a content
@@ -58,4 +55,35 @@ export function isSameFiles(one: ReviewedFiles, other: ReviewedFiles): boolean {
       return found?.isThere === isThere && found.content === content;
     })
   );
+}
+
+/** The content of each file as the page lists it; `unreadable`: the reader may not see it. */
+export type ListedContents = ReadonlyMap<string, string | undefined> | 'unreadable';
+
+/**
+ * What the page shows of every file of the review, which goes with the owner's confirmation: always
+ * the content of the list its diffs come from, never the one of the merge. `undefined` when the list
+ * has another content of some file: then the page does not show what would be confirmed.
+ */
+export function shownFiles(
+  { conflicts, included }: Pick<ContinueReadiness, 'conflicts' | 'included'>,
+  listed: ListedContents,
+): readonly ReviewedFile[] | undefined {
+  const files: ReviewedFile[] = [];
+  for (const { path, content, present } of [...conflicts, ...included]) {
+    const shown = !present
+      ? 'absent'
+      : content === undefined || listed === 'unreadable'
+        ? 'not-shown'
+        : listed.has(path)
+          ? listed.get(path)
+          : 'unchanged';
+    if (shown === undefined) {
+      return undefined;
+    }
+
+    files.push({ path, shown });
+  }
+
+  return files;
 }

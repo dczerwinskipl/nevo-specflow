@@ -97,6 +97,11 @@ const KEEPS = [
   'Keep the version that is in the worktree now: src/Identity/Providers/Saml/EnterpriseSamlProvider.cs',
 ];
 const box = (name: string) => screen.findByRole<HTMLButtonElement>('checkbox', { name });
+/** Confirms the review, once the page shows what it is about. */
+const review = async () => {
+  await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
+  fireEvent.click(await box(REVIEWED));
+};
 
 /** Every file is resolved, and nothing changed outside the conflict. */
 const resolvedOperation = (): BranchUpdateStatusView => {
@@ -529,8 +534,7 @@ describe('the branch update of the Repository page', () => {
       expect(screen.getByText(/Include or undo the changes outside the conflict/)).toBeTruthy();
 
       fireEvent.click(include);
-      await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
-      fireEvent.click(await box(REVIEWED));
+      await review();
       await waitFor(() => expect(finish().disabled).toBe(false));
 
       fireEvent.click(include);
@@ -540,7 +544,7 @@ describe('the branch update of the Repository page', () => {
       expect(await isTicked()).toBe(false);
       expect(finish().disabled).toBe(true);
 
-      fireEvent.click(await box(REVIEWED));
+      await review();
       await waitFor(() => expect(finish().disabled).toBe(false));
       fireEvent.click(finish());
       expect(await screen.findByText('Merged main.')).toBeTruthy();
@@ -551,6 +555,14 @@ describe('the branch update of the Repository page', () => {
             reviewFingerprint: '221'.repeat(64).slice(0, 64),
             include: ['src/Persistence/OutboxWriter.cs'],
             acceptedAsIs: [],
+            reviewed: expect.arrayContaining([
+              {
+                path: 'src/Persistence/Inbox.cs',
+                shown: expect.stringMatching(/^[0-9a-f]{64}$/) as string,
+              },
+              { path: 'src/Identity/LegacyTokenStore.cs', shown: 'absent' },
+              { path: 'src/Persistence/OutboxWriter.cs', shown: 'not-shown' },
+            ]) as unknown,
           },
         },
       ]);
@@ -559,7 +571,7 @@ describe('the branch update of the Repository page', () => {
     it('falls once somebody changes a resolved file, and names the file', async () => {
       const control: { write?: (path: string) => void } = {};
       renderPanel(resolvedOperation(), {}, false, undefined, undefined, control);
-      fireEvent.click(await box(REVIEWED));
+      await review();
       await waitFor(() => expect(finish().disabled).toBe(false));
 
       control.write?.('src/Persistence/Inbox.cs');
@@ -570,7 +582,7 @@ describe('the branch update of the Repository page', () => {
       expect(await isTicked()).toBe(false);
       expect(finish().disabled).toBe(true);
 
-      fireEvent.click(await box(REVIEWED));
+      await review();
       await waitFor(() => expect(finish().disabled).toBe(false));
     });
 
@@ -590,7 +602,7 @@ describe('the branch update of the Repository page', () => {
         undefined,
         control,
       );
-      fireEvent.click(await box(REVIEWED));
+      await review();
       await waitFor(() => expect(finish().disabled).toBe(false));
       control.write?.('src/Persistence/Outbox.cs');
       fireEvent.click(finish());
@@ -602,7 +614,7 @@ describe('the branch update of the Repository page', () => {
       expect(screen.queryByRole('alert')).toBeNull();
       expect(calls).toHaveLength(1);
 
-      fireEvent.click(await box(REVIEWED));
+      await review();
       await waitFor(() => expect(finish().disabled).toBe(false));
       fireEvent.click(finish());
       expect(await screen.findByText('Merged main.')).toBeTruthy();
@@ -644,16 +656,14 @@ describe('the branch update of the Repository page', () => {
       fireEvent.click(await box(name));
     }
 
-    await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
-    fireEvent.click(await box(REVIEWED));
+    await review();
     await waitFor(async () => expect((await continueButton()).disabled).toBe(false));
     // Meanwhile the image is staged in the editor; the Continue is refused and the status read again.
     control.stage?.('docs/assets/sign-in-flow.png');
     fireEvent.click(await continueButton());
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: KEEPS[0]! })).toBeNull());
 
-    await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
-    fireEvent.click(await box(REVIEWED));
+    await review();
     await waitFor(async () => expect((await continueButton()).disabled).toBe(false));
     fireEvent.click(await continueButton());
     expect(await screen.findByText('Merged main.')).toBeTruthy();
@@ -679,7 +689,7 @@ describe('the branch update of the Repository page', () => {
     }
 
     expect(await screen.findByText(/Confirm that they were reviewed/)).toBeTruthy();
-    fireEvent.click(await box(REVIEWED));
+    await review();
     await waitFor(async () => expect((await continueButton()).disabled).toBe(false));
     fireEvent.click(await continueButton());
 
@@ -827,7 +837,7 @@ describe('the branch update of the Repository page', () => {
         code: 'BRANCH_UPDATE_ABORT_BLOCKED',
         reason: 'confirmation-required',
         resolved: ['src/Persistence/Inbox.cs'],
-        outside: [{ path: 'notes.md', change: 'modified' }],
+        outside: [{ path: 'notes.md', change: 'modified', present: true }],
       },
     });
     fireEvent.click(await button('Abort merge…'));
@@ -848,7 +858,7 @@ describe('the branch update of the Repository page', () => {
 
   it('sends Continue once however often it is pressed while it runs', async () => {
     const calls = renderPanel(resolvedOperation());
-    fireEvent.click(await box(REVIEWED));
+    await review();
     const continueButton = (await button(FINISH)) as HTMLButtonElement;
     await waitFor(() => expect(continueButton.disabled).toBe(false));
     fireEvent.click(continueButton);

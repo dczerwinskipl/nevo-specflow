@@ -52,7 +52,7 @@ function LeftOutFact({
           {index > 0 ? ` ${t('git.page.pulls.and')} ` : null}
           {/* On touch only text: they are in the sections above, and two links would overlap. */}
           <span className="hidden pointer-coarse:inline">{say(text)}</span>
-          {show && navigation.canView ? (
+          {show && navigation.canOpen(show) ? (
             <TextAction className="pointer-coarse:hidden" onClick={() => navigation.onShow(show)}>
               {say(text)}
             </TextAction>

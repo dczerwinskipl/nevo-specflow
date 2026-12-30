@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readinessOf } from './BranchUpdate.stories-support';
-import { changedSince, filesOfReadiness, isSameFiles } from './reviewedFiles';
+import { changedSince, filesOfReadiness, isSameFiles, shownFiles } from './reviewedFiles';
 
 const ONE = '1'.repeat(64);
 const TWO = '2'.repeat(64);
@@ -16,7 +16,9 @@ const files = (conflict: { content?: string; present?: boolean }, included?: str
     })),
     outsideChanges: [],
     included:
-      included === undefined ? [] : [{ path: 'src/b.ts', change: 'modified', content: included }],
+      included === undefined
+        ? []
+        : [{ path: 'src/b.ts', change: 'modified', present: true, content: included }],
   });
 };
 
@@ -49,5 +51,37 @@ describe('two readings of one merge', () => {
   ])('%s', (_what, one, other, isSame) => {
     expect(isSameFiles(one, other)).toBe(isSame);
     expect(isSameFiles(other, one)).toBe(isSame);
+  });
+});
+
+describe('what the page showed of a file', () => {
+  const ofFile = (file: { content?: string; present?: boolean }) => {
+    const { conflicts } = readinessOf([{ path: 'src/a.ts', kind: 'content' }], 'all');
+
+    return {
+      conflicts: conflicts.map(({ content: _content, ...state }) => ({ ...state, ...file })),
+      included: [],
+    };
+  };
+
+  const listed = (content?: string) => new Map([['src/a.ts', content]]);
+
+  it.each([
+    ['is the content of its list', { content: ONE }, listed(ONE), ONE],
+    ['is never the content of the merge', { content: TWO }, listed(ONE), ONE],
+    ['is that it was deleted', { present: false }, listed(), 'absent'],
+    ['is no change, when the list does not name it', { content: ONE }, new Map(), 'unchanged'],
+    ['is nothing, when nobody names its content', {}, listed(), 'not-shown'],
+    ['is nothing without the right to read it', {}, 'unreadable', 'not-shown'],
+    [
+      'is nothing to confirm, when the list could not open it',
+      { content: ONE },
+      listed(),
+      undefined,
+    ],
+  ] as const)('%s', (_what, file, list, shown) => {
+    expect(shownFiles(ofFile(file), list)).toEqual(
+      shown === undefined ? undefined : [{ path: 'src/a.ts', shown }],
+    );
   });
 });

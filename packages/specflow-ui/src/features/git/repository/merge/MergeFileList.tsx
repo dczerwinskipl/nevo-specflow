@@ -5,11 +5,12 @@ import { useCoarsePointer } from '../../../../shared/pointer/useCoarsePointer';
 import { WindowedRows, useRowKeys, type WindowedRow } from '../../../../shared/windowed-list';
 import { useMergeAnswers } from '../../branch-update/mergeAnswers';
 import type { ConflictFile } from '../../branch-update/statusView';
+import type { Selection } from '../address';
 import { FolderName, byFolder, folderRow, useListScroller, type FileLine } from '../list/folders';
 import { ListFrame, isChosen, type FullListProps } from '../list/ListFrame';
 import { listTitle } from '../list/listOf';
 import { whatHappened } from '../model/merge';
-import type { OpenMerge, OutsideFile } from '../model/model';
+import { canOpen, type OpenMerge, type OutsideFile } from '../model/model';
 import { Note } from '../sections/Section';
 import { ConflictRow, OutsideRow } from './MergeFileRows';
 
@@ -74,11 +75,11 @@ export function MergeFileList({
   );
   const { focus, onKeyDown } = useRowKeys(rows);
   const entryOf = (path: string) => {
-    const to = { show: list, item: path };
+    const to: Selection = { show: list, item: path };
 
     return {
       selected: isChosen(selected, to),
-      onOpen: model.canView ? () => onShow({ ...to, list }, { query }) : undefined,
+      onOpen: canOpen(model, to) ? () => onShow({ ...to, list }, { query }) : undefined,
     };
   };
 

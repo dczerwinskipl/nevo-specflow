@@ -57,14 +57,12 @@ export function NotShown({
 }) {
   const { t } = useTranslation();
   if (shown.kind === 'no-right') {
-    return (
-      <EmptyState
-        variant="pane"
-        icon={Lock}
-        title={t('git.page.noRight.view')}
-        description={t('git.page.noRight.viewText')}
-      />
-    );
+    const [title, description] =
+      shown.what === 'worktree'
+        ? [t('git.page.noRight.worktree'), t('git.page.noRight.worktreeText')]
+        : [t('git.page.noRight.view'), t('git.page.noRight.viewText')];
+
+    return <EmptyState variant="pane" icon={Lock} title={title} description={description} />;
   }
 
   if (shown.kind === 'unread') {

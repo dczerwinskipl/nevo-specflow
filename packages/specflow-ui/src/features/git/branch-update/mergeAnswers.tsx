@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import type { ContinueReadiness } from '@nevo/specflow-contracts/specs';
+import type { ContinueReadiness, ReviewedFile } from '@nevo/specflow-contracts/specs';
 import {
   createKeyedStore,
   useKeyedStoreValue,
@@ -11,8 +11,10 @@ import { filesOfReadiness, type ReviewedFiles } from './reviewedFiles';
 export interface Reviewed {
   readonly fingerprint: string;
   readonly files: ReviewedFiles;
-  /** The Engine found other content than this one: it is not a review of what is there. */
-  readonly isRefused?: true;
+  /** What the page showed of them then; it is what the Engine compares with the merge. */
+  readonly shown: readonly ReviewedFile[];
+  /** The Engine found other content in these files: it is not a review of what is there. */
+  readonly refused?: readonly string[];
 }
 
 /** The owner's part in one stopped merge. */
@@ -68,18 +70,19 @@ export function useMergeAnswers(operationId: string | undefined) {
         accepted: withPath(current.accepted, path, isAccepted),
         reviewed: undefined,
       })),
-    onReviewed: (readiness: ContinueReadiness | undefined) =>
+    onReviewed: (readiness: ContinueReadiness, shown: readonly ReviewedFile[] | undefined) =>
       change((current) => ({
         ...current,
-        reviewed: readiness && {
+        reviewed: shown && {
           fingerprint: readiness.reviewFingerprint,
           files: filesOfReadiness(readiness),
+          shown,
         },
       })),
-    onRefused: () =>
+    onRefused: (paths: readonly string[]) =>
       change((current) => ({
         ...current,
-        reviewed: current.reviewed && { ...current.reviewed, isRefused: true },
+        reviewed: current.reviewed && { ...current.reviewed, refused: paths },
       })),
   };
 }

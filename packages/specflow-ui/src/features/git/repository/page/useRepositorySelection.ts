@@ -7,7 +7,7 @@ import { aboveThePage, listKey, listStack, notShownStack } from '../detail/stack
 import { isNotThere } from '../detail/ShownState';
 import { useShown } from '../detail/useShown';
 import { isCompared, isFolded } from '../model/lists';
-import { openPullOf, type PageFile, type RepositoryModel } from '../model/model';
+import { canOpen, openPullOf, type PageFile, type RepositoryModel } from '../model/model';
 import { firstOfList, longListOf, selectionOf, type Shown } from '../model/selection';
 import { useSourceFiles } from '../reads/sourceFiles';
 import type { PageReads } from '../reads/useRepositoryReads';
@@ -241,7 +241,7 @@ export function useRepositorySelection(
     navigation: {
       selected: isSplit && selection !== 'loading' ? selection : undefined,
       beside,
-      canView: model.canView,
+      canOpen: (to) => canOpen(model, to),
       onShow: (next) => {
         if (!isSplit) {
           setPressed(next);

@@ -289,7 +289,7 @@ export function useBranchUpdate(
       accepted: new Set(choice.accept),
       rechecking: review.isRechecking,
       isUnread: review.isUnread,
-      reviewed: review.isReviewed,
+      reviewed: review.reviewed !== undefined,
       changed: review.changed,
       isFinishing: commands.continue.isPending,
       busy: commands.abort.isPending || commands.stopAndAbort.isPending || isWaiting,
@@ -345,7 +345,8 @@ export function useBranchUpdate(
       gitOperation,
       onResolveWithAgent: () => openDialog('resolve'),
       onContinue: () => {
-        if (!operationId || !readiness || review.isRechecking || !review.isReviewed) {
+        const { reviewed } = review;
+        if (!operationId || !readiness || review.isRechecking || !reviewed) {
           return;
         }
 
@@ -356,6 +357,7 @@ export function useBranchUpdate(
             reviewFingerprint: readiness.reviewFingerprint,
             include: choice.include,
             acceptedAsIs: choice.accept,
+            reviewed,
           },
           {
             onSuccess: (result) => {
@@ -364,11 +366,11 @@ export function useBranchUpdate(
               }
             },
             onError: (error) => {
-              const { reason } = branchUpdateRefusal(error) ?? {};
+              const { reason, paths } = branchUpdateRefusal(error) ?? {};
               // What is there is not what the page showed: it is read again after every answer, and
               // the page then says itself what is left to do.
               if (reason !== undefined && OUTDATED_REASONS.has(reason)) {
-                review.onRefused();
+                review.onRefused(reason === 'review-stale' ? (paths ?? []) : []);
               } else {
                 setRefusal(refusalOf(error));
               }

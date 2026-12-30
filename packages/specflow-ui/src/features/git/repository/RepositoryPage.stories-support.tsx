@@ -1,6 +1,6 @@
 import type { AuthSessionResponse } from '@nevo/specflow-contracts/authentication';
 import type { CommitFilePatch } from '@nevo/specflow-contracts/documents';
-import type { ContinueReadiness } from '@nevo/specflow-contracts/specs';
+import type { BranchUpdateErrorBody, ContinueReadiness } from '@nevo/specflow-contracts/specs';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider, type RouterHistory } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -20,6 +20,7 @@ import type { BranchUpdateApi } from '../branch-update/api';
 import type { BranchRemoteApi } from '../read-model';
 import {
   fakeBranchUpdateApi,
+  type BranchUpdateCall,
   PROVIDERS,
   stoppedSession,
 } from '../branch-update/BranchUpdate.stories-support';
@@ -72,6 +73,8 @@ const FEW = [
 export interface MergeDisk {
   /** The content by path, `undefined` for a deleted file; one that is not named never changes. */
   readonly files: Map<string, string | undefined>;
+  /** These are the same as in the last commit: the list of uncommitted files does not name them. */
+  readonly unchanged?: ReadonlySet<string>;
   /** The list of uncommitted files waits for this. */
   listAfter?: Promise<void>;
 }
@@ -123,6 +126,9 @@ function changesApi(state: PageState, disk?: MergeDisk): CommitChangesApi {
 
   const isHeld = state.holds?.includes('files');
   const onDisk = (state.git?.files ?? []).map(({ path }) => path);
+  const merge = state.status?.kind === 'operation' ? state.status.readiness : undefined;
+  const isDeleted = (path: string) =>
+    merge?.conflicts.some((file) => file.path === path && !file.present) === true;
 
   return {
     manifest: (_spec, sha) => Promise.resolve({ ...filesOf(sha), sha }),
@@ -136,13 +142,23 @@ function changesApi(state: PageState, disk?: MergeDisk): CommitChangesApi {
         return never();
       }
 
+      if (state.git?.canViewWorktree === false) {
+        throw new Error('The page asked for files that this person may not read');
+      }
+
       await disk?.listAfter;
 
       return fakeWorktree(
-        onDisk.map((path) => ({
-          path,
-          content: disk?.files.has(path) ? disk.files.get(path) : FIRST,
-        })),
+        onDisk
+          .filter((path) => !disk?.unchanged?.has(path))
+          .map((path) => ({
+            path,
+            content: disk?.files.has(path)
+              ? disk.files.get(path)
+              : isDeleted(path)
+                ? undefined
+                : FIRST,
+          })),
       );
     },
     worktreePatches: (_spec, { files }) =>
@@ -171,6 +187,10 @@ export interface RepositoryPageStoryProps {
   readonly disk?: MergeDisk;
   /** The next update stops at conflicts. */
   readonly updateStops?: boolean;
+  /** Receives every command of a branch update. */
+  readonly calls?: BranchUpdateCall[];
+  /** Commands that the Engine refuses once. */
+  readonly refuse?: Partial<Record<string, BranchUpdateErrorBody>>;
 }
 
 function createApplication({
@@ -205,6 +225,8 @@ function createApplication({
     hasCheckout: true,
   });
   const answers = fakeBranchUpdateApi(status!, {
+    ...(props.calls ? { calls: props.calls } : {}),
+    ...(props.refuse ? { refuse: props.refuse } : {}),
     commits: lists?.branch ?? chain(comparison?.commits.total ?? 0),
     ...(lists ? { lists } : {}),
     ...(comparison ? { comparison: () => comparison } : {}),

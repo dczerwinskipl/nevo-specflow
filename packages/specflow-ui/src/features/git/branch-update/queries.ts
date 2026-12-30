@@ -260,6 +260,7 @@ export function useBranchUpdateCommands(specId: string) {
             reviewFingerprint: input.reviewFingerprint,
             include: input.include,
             acceptedAsIs: input.acceptedAsIs,
+            reviewed: input.reviewed,
           }),
         ),
       onSettled: (result) =>

@@ -44,10 +44,10 @@ describe('whether two reads know the same content', () => {
     expect(isOtherContent(filesAt(status), listAt(list))).toBe(isOther);
   });
 
-  it('is not another one where the list does not name it, or has no such file', () => {
+  it('is another one where the list could not open it, and not where it has no such file', () => {
     expect(
       isOtherContent(filesAt(at('1')), fakeWorktree([{ path: PATH, content: undefined }])),
-    ).toBe(false);
+    ).toBe(true);
     expect(isOtherContent(filesAt(at('1')), { files: [] })).toBe(false);
   });
 });
@@ -68,10 +68,13 @@ describe('the changes beside a merge that waits', () => {
     );
     const mergeAt = (ofStatus?: ContinueReadiness, confirmed = ofStatus) =>
       ofStatus && confirmed && { ofStatus, confirmed };
-    const hook = renderHook(({ merge }) => useMergeDiff(SPEC, merge, readStatus), {
-      wrapper,
-      initialProps: { merge: mergeAt(first) },
-    });
+    const hook = renderHook(
+      ({ merge }) => useMergeDiff(SPEC, merge, { canRead: true, readMerge: readStatus }),
+      {
+        wrapper,
+        initialProps: { merge: mergeAt(first) },
+      },
+    );
 
     return {
       client,

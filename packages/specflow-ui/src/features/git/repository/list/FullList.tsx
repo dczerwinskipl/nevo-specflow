@@ -6,6 +6,7 @@ import { productIcons } from '../../../../shared/product-icons';
 import type { Selection } from '../address';
 import { MergeFileList } from '../merge/MergeFileList';
 import { isCommitList, isCompared } from '../model/lists';
+import { canOpen } from '../model/model';
 import { useCommitList } from '../reads/commitLists';
 import { LabelRow } from '../sections/Row';
 import { Note } from '../sections/Section';
@@ -54,7 +55,9 @@ function Commits(props: FullListProps & { readonly list: 'unpushed' | 'origin' |
 
           return {
             selected: isChosen(selected, to),
-            onOpen: model.canView ? () => onShow({ ...to, list }, { query, commit }) : undefined,
+            onOpen: canOpen(model, to)
+              ? () => onShow({ ...to, list }, { query, commit })
+              : undefined,
           };
         }}
       />
@@ -78,7 +81,7 @@ function Files(props: FullListProps) {
   const whole: Selection = { show: list, ...(item === undefined ? {} : { item }) };
   const entry = (to: Selection) => ({
     selected: isChosen(selected, to),
-    onOpen: model.canView ? () => onShow({ ...to, list }, { query }) : undefined,
+    onOpen: canOpen(model, to) ? () => onShow({ ...to, list }, { query }) : undefined,
   });
 
   return (

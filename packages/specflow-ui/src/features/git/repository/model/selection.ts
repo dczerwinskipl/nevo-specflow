@@ -7,6 +7,7 @@ import { TAKEN_BACK, type ListName, type Selection } from '../address';
 import { branchState } from './integration';
 import { isCommitList, isCompared, isFolded } from './lists';
 import {
+  canOpen,
   isUntouched,
   isWhole,
   openPullOf,
@@ -46,8 +47,8 @@ export type Shown =
   | { readonly kind: 'history' }
   /** The commits of a pull request are not in this repository. */
   | { readonly kind: 'pull-unreadable'; readonly url: string }
-  /** Changes that this person may not see. */
-  | { readonly kind: 'no-right' }
+  /** Changes that this person may not see; `worktree`: only those of uncommitted files. */
+  | { readonly kind: 'no-right'; readonly what: 'repository' | 'worktree' }
   /** What the address asks for is not there any more; `conflict`, `outside`: a file of a merge. */
   | {
       readonly kind: 'gone';
@@ -128,19 +129,20 @@ export function firstSelection(
     return isUntouched(model) ? { show: 'branch' } : { show: 'history' };
   }
 
-  if (merge) {
+  // The files on the disk can be closed to somebody who may read the commits.
+  if (merge && model.canViewWorktree) {
     const [next] = merge.conflicts;
 
     // Without one, Git solved them all from what it remembers: the merged files are what to read.
     return next ? { show: 'conflict', item: next.path } : { show: 'uncommitted' };
   }
 
-  if (files[0]) {
+  if (files[0] && model.canViewWorktree) {
     return { show: 'uncommitted', item: files[0].path };
   }
 
   // Of an update that SpecFlow lost sight of, what it left on the disk is the thing to read.
-  if (held.length > 0) {
+  if (held.length > 0 && model.canViewWorktree) {
     return { show: 'uncommitted' };
   }
 
@@ -297,8 +299,15 @@ export function shownFor(
   const { show, item, file } = selection;
   const { specId, target = '', head } = model;
   const headRef = model.branch ?? '';
-  if (!model.canView && show !== 'history') {
-    return isUntouched(model) ? { kind: 'nothing' } : { kind: 'no-right' };
+  // Whether the files on the disk may be read is known with them.
+  if (model.merge && (show === 'conflict' || show === 'outside') && unread.has('files')) {
+    return LOADING;
+  }
+
+  if (!canOpen(model, selection)) {
+    return isUntouched(model)
+      ? { kind: 'nothing' }
+      : { kind: 'no-right', what: model.canView ? 'worktree' : 'repository' };
   }
 
   const one = isListed ? (path: string) => [path] : undefined;

@@ -1,15 +1,22 @@
 import { useEffect, useEffectEvent } from 'react';
-import type { ContinueReadiness } from '@nevo/specflow-contracts/specs';
+import type { ContinueReadiness, ReviewedFile } from '@nevo/specflow-contracts/specs';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAppServices } from '../../../../app/useAppServices';
 import { readSourceManifest, type ChangesManifest } from '../../changes/api';
-import { filesOfReadiness, isSameFiles } from '../../branch-update/reviewedFiles';
+import { filesOfReadiness, isSameFiles, shownFiles } from '../../branch-update/reviewedFiles';
 import { UNCOMMITTED } from '../../read-model';
 import { commitChangesKeys, retryOnceOnServerFailure } from '../../changes/queries';
 import type { ShownDiff } from '../model/merge';
 
 /** The part of the readiness that says what the files hold. */
 export type MergeFiles = Pick<ContinueReadiness, 'conflicts' | 'outsideChanges' | 'included'>;
+
+export interface MergeDiff {
+  readonly shown: ShownDiff;
+  /** What the page shows of every file of the review, while that is what the merge has. */
+  readonly files: readonly ReviewedFile[] | undefined;
+  readonly readAgain: () => void;
+}
 
 /** A merge that waits, as the page has read it. */
 export interface WaitingMerge {
@@ -19,21 +26,23 @@ export interface WaitingMerge {
   readonly confirmed: ContinueReadiness;
 }
 
+const contentsOf = ({ files }: Pick<ChangesManifest, 'files'>) =>
+  new Map(files.map(({ path, content }) => [path, content]));
+
 /**
- * Whether a file of the merge is known to hold something else than what the changes were read from.
- * A content that one of the two does not name is neither the same nor another one.
+ * Whether a file of the merge holds something else than what the changes were read from. A content
+ * that the merge does not name is not known, and a file that is not listed has no changes.
  */
 export function isOtherContent(
   { conflicts, outsideChanges, included }: MergeFiles,
   manifest: Pick<ChangesManifest, 'files'>,
 ): boolean {
-  const shown = new Map(manifest.files.map(({ path, content }) => [path, content]));
+  const shown = contentsOf(manifest);
 
-  return [...conflicts, ...outsideChanges, ...included].some(({ path, content }) => {
-    const read = shown.get(path);
-
-    return content !== undefined && read !== undefined && content !== read;
-  });
+  return [...conflicts, ...outsideChanges, ...included].some(
+    ({ path, content, present }) =>
+      shown.has(path) && (content !== undefined || !present) && content !== shown.get(path),
+  );
 }
 
 /**
@@ -44,9 +53,19 @@ export function isOtherContent(
 export function useMergeDiff(
   specId: string,
   merge: WaitingMerge | undefined,
-  /** Reads the merge again: it can be the older one of the two. */
-  readMerge: () => void,
-): { readonly shown: ShownDiff; readonly readAgain: () => void } {
+  {
+    canRead,
+    readMerge,
+  }: {
+    /**
+     * Without the right to read the files there are no changes: they are reviewed in an editor.
+     * `undefined`: it is not known yet.
+     */
+    readonly canRead: boolean | undefined;
+    /** Reads the merge again: it can be the older one of the two. */
+    readonly readMerge: () => void;
+  },
+): MergeDiff {
   const { commitChangesApi } = useAppServices();
   const client = useQueryClient();
   const queryKey = commitChangesKeys.manifest(specId, UNCOMMITTED);
@@ -54,7 +73,7 @@ export function useMergeDiff(
     queryKey,
     queryFn: ({ signal }) =>
       readSourceManifest(commitChangesApi, { kind: 'worktree', specId }, signal),
-    enabled: merge !== undefined,
+    enabled: canRead === true && merge !== undefined,
     staleTime: Infinity,
     retry: retryOnceOnServerFailure,
   });
@@ -104,15 +123,22 @@ export function useMergeDiff(
     }
   }, [isMergeOld, dataUpdatedAt]);
 
-  return { shown: shownDiff(), readAgain };
+  const shown = shownDiff();
+  const listed = canRead === false ? 'unreadable' : data && contentsOf(data);
+
+  return {
+    shown,
+    files: confirmed && listed && shown === 'current' ? shownFiles(confirmed, listed) : undefined,
+    readAgain,
+  };
 
   function shownDiff(): ShownDiff {
-    if (merge === undefined) {
+    if (merge === undefined || canRead === false) {
       return 'current';
     }
 
     if (data === undefined) {
-      return isFetching ? 'loading' : 'unread';
+      return isFetching || canRead === undefined ? 'loading' : 'unread';
     }
 
     return !isOther && !isSplit && !isStale ? 'current' : isFetching ? 'reading' : 'behind';

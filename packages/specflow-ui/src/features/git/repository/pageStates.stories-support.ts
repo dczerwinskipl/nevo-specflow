@@ -269,6 +269,7 @@ function mergeState({
         outsideChanges: outside.map(({ path, change }) => ({
           path,
           change: change ?? ('modified' as const),
+          present: true,
           content: '1'.repeat(64),
         })),
         ...readiness,
@@ -462,6 +463,33 @@ export const pageStates = {
       status: statusOf(previewOf({ ahead: 149, behind: 3 }), false),
       requests: { ...without(), can: NO_HOST_RIGHTS },
     }),
+  /** May read the repository, and not what its uncommitted files hold. */
+  'closed-files': () => {
+    const state = stateOf({ ...everything, requests: without() });
+
+    return { ...state, git: { ...state.git!, canViewWorktree: false } };
+  },
+  'conflict-closed-files': () => {
+    const state = mergeState();
+    const { status } = state;
+    const named = status?.kind === 'operation' ? status.readiness : undefined;
+
+    return {
+      ...state,
+      git: { ...state.git!, canViewWorktree: false },
+      ...(status?.kind === 'operation' && named
+        ? {
+            status: {
+              ...status,
+              readiness: {
+                ...named,
+                conflicts: named.conflicts.map(({ content: _content, ...file }) => file),
+              },
+            },
+          }
+        : {}),
+    };
+  },
   /** May see the Specification, and nothing of its repository. */
   viewer: () => {
     const state = stateOf({ ...everything, requests: { ...without(), can: NO_HOST_RIGHTS } });

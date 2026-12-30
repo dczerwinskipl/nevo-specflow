@@ -13,6 +13,7 @@ import type { BranchCommit, BranchCommitPage, BranchCommitRange } from '../../br
 import { conflictFiles } from '../../branch-update/branchUpdateView';
 import { sourceName, targetName } from '../../branch-update/source';
 import type { ConflictFile } from '../../branch-update/statusView';
+import type { Selection } from '../address';
 
 export type GitOn = Extract<CheckoutGitState, { git: 'on' }>;
 export type PullRequestList = Extract<SpecChangeRequests, { status: 'available' }>;
@@ -59,6 +60,8 @@ export interface RepositoryModel {
   readonly specId: string;
   /** Whether this person may open changes. Without it the files and commits are names. */
   readonly canView: boolean;
+  /** Whether they may also read what the uncommitted files hold, which is a right of its own. */
+  readonly canViewWorktree: boolean;
   readonly branch: string | undefined;
   readonly head: string | undefined;
   /** The integration branch: `main`, and as it was read: `origin/main`. */
@@ -106,6 +109,25 @@ export interface RepositoryModel {
   readonly arePullsRead: boolean;
   /** Where SpecFlow asks for no pull requests: `none`, there is no remote; `other`, not GitHub. */
   readonly pullHost: 'none' | 'other' | undefined;
+}
+
+/** Whether what stands in the page opens; otherwise its row only names it. */
+export function canOpen(
+  { canView, canViewWorktree, merge }: RepositoryModel,
+  { show }: Pick<Selection, 'show'>,
+): boolean {
+  switch (show) {
+    case 'history':
+      return true;
+    case 'uncommitted':
+    case 'outside':
+      return canViewWorktree;
+    // Before the update it is a comparison of commits, and after it the files on the disk.
+    case 'conflict':
+      return merge ? canViewWorktree : canView;
+    default:
+      return canView;
+  }
 }
 
 /** An update that stopped on conflicts. */
@@ -196,6 +218,7 @@ export function modelOf(reads: RepositoryReads): RepositoryModel {
   return {
     specId: reads.specId,
     canView: status?.canCompare !== false,
+    canViewWorktree: status?.canCompare !== false && git?.canViewWorktree !== false,
     branch: git?.branch ?? preview?.branch ?? operation?.branch ?? branch?.name,
     head,
     target: integration?.branch ?? (remote?.remote ? remote.integration?.branch : undefined),

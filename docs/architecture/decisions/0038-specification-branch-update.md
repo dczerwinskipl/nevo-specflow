@@ -141,7 +141,8 @@ evidence and ledger heads. Any update has to keep those SHAs valid.
    `git add` alone does not do this: it keeps the entry of a file with the length and times it was staged
    with, and of one Git was told to overlook (`--assume-unchanged`). The Engine first writes the same
    entries again without their times, and `git add` then reads every file. An entry staged without
-   its clean filter is therefore staged again with it.
+   its clean filter is therefore staged again with it. The patches on the page trust the index in the
+   same way, so those of staged files are read with a copy of the index prepared like this.
 
    Before the owner confirms, the Engine runs the same commands on a copy of the index, with the objects
    in a temporary folder, and reads the mode and the object of every file of the review from it. Git

@@ -9,12 +9,10 @@ import {
   readIndexEntries,
   stageExactly,
   STAGE_TIMEOUT_MS,
+  WHOLE_INDEX,
   withIndexCopy,
   type IndexEntry,
 } from './git';
-
-/** A new shared index would be written to the repository, whatever index a command uses. */
-const WHOLE_INDEX = ['-c', 'core.splitIndex=false'] as const;
 
 /**
  * The index entry that {@link stageExactly} would make now of each of `paths`; a path without one would

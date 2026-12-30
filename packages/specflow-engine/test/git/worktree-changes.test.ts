@@ -155,6 +155,39 @@ it('compares every uncommitted file with the last commit, and writes nothing', a
   expect(await readFile(join(root, '.git/index'))).toEqual(index);
 }, 60_000);
 
+it('shows a staged file as it is on disk, also where Git takes it for the staged one', async () => {
+  const when = new Date('2026-01-01T00:00:00Z');
+  const writeAt = async (path: string, content: string) => {
+    await write(path, content);
+    await utimes(join(root, path), when, when);
+  };
+
+  git('config', 'core.trustctime', 'false');
+  // Git reads the staged object only where the file would be converted.
+  git('config', 'core.autocrlf', 'true');
+  await writeAt('mod.txt', 'EVIL\n');
+  await writeAt('added.txt', 'EVIL\n');
+  await write('same.txt', 'EVIL\n');
+  git('add', '-A');
+  git('update-index', '--assume-unchanged', 'same.txt');
+  await writeAt('mod.txt', 'GOOD\n');
+  await writeAt('added.txt', 'GOOD\n');
+  await write('same.txt', 'GOOD, and longer\n');
+  expect(git('diff', '--name-only')).toBe('');
+  const index = await readFile(join(root, '.git/index'));
+
+  const read = await manifest();
+  const shown = await patches(read, ['mod.txt', 'added.txt', 'same.txt']);
+
+  for (const patch of shown) {
+    expect(textOf(patch)).toContain('+GOOD');
+    expect(textOf(patch)).not.toContain('EVIL');
+  }
+
+  expect(fileOf(read, 'mod.txt').content).toBe(sha256Hex('GOOD\n'));
+  expect(await readFile(join(root, '.git/index'))).toEqual(index);
+});
+
 it('answers a file that changed since as stale alone, and all of them after a commit', async () => {
   await write('mod.txt', 'a\nB\nc\n');
   await write('added.txt', 'new\n');

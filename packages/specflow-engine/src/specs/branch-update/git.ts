@@ -522,6 +522,49 @@ export async function withIndexCopy<T>(
   }
 }
 
+/** A new shared index would be written to the repository, whatever index a command uses. */
+export const WHOLE_INDEX = ['-c', 'core.splitIndex=false'] as const;
+
+/**
+ * Runs `work` with the environment that makes Git compare each of `paths` as it is on disk, also a file
+ * {@link stageExactly} names that Git would take from the index. Nothing of the repository is written.
+ */
+export const withFilesReadAnew = <T>(
+  root: string,
+  paths: readonly string[],
+  work: (env?: { readonly GIT_INDEX_FILE: string }) => Promise<T>,
+): Promise<T> =>
+  paths.length === 0
+    ? work()
+    : withIndexCopy(root, async (env) => {
+        await forgetFileTimes(await readIndexRecords(root, paths, env), async (args, stdin) => {
+          const written = await executeGit(root, [...WHOLE_INDEX, ...args], { env, stdin });
+          if (written.exitCode !== 0) {
+            throw failed(args, written);
+          }
+        });
+
+        return work(env);
+      });
+
+/**
+ * Writes the same entries again: they have no times then, so Git compares their files. `S`
+ * (skip-worktree) stays as it is: the checkout does not have to hold such a file, and `git add`
+ * refuses it.
+ */
+async function forgetFileTimes(
+  indexed: readonly IndexRecord[],
+  write: (args: readonly string[], stdin: string) => Promise<void>,
+): Promise<void> {
+  const settled = indexed.filter(({ stage, tag }) => stage === '0' && tag !== 'S');
+  if (settled.length > 0) {
+    await write(
+      ['update-index', '-z', '--index-info'],
+      settled.map(({ mode, object, path }) => `${mode} ${object} 0\t${path}\0`).join(''),
+    );
+  }
+}
+
 /**
  * The tree of the index with `excluded` left out (the conflict set C: its unmerged entries cannot be
  * written): built in a copy of the index. Writes tree objects.
@@ -719,16 +762,7 @@ export async function stageExactly(
     return;
   }
 
-  // The same entry written again has no times, so `git add` compares the file. `S` (skip-worktree) stays
-  // as it is: Git refuses such a file, which the checkout does not have to hold.
-  const settled = indexed.filter(({ stage: at, tag }) => at === '0' && tag !== 'S');
-  if (settled.length > 0) {
-    await stage(
-      ['update-index', '-z', '--index-info'],
-      settled.map(({ mode, object, path }) => `${mode} ${object} 0\t${path}\0`).join(''),
-    );
-  }
-
+  await forgetFileTimes(indexed, stage);
   await withPathspecFile(staged, (fileArguments) =>
     stage(['--literal-pathspecs', 'add', '--all', ...fileArguments]),
   );

@@ -71,6 +71,7 @@ function setUp(granted: readonly string[] = DEVELOPER) {
   };
   const source = {
     host: vi.fn<ChangeRequestSource['host']>(() => Promise.resolve(host)),
+    closedBranchOf: () => Promise.resolve(undefined),
     branchOf: vi.fn<ChangeRequestSource['branchOf']>(() =>
       Promise.resolve({ branch: 'feature/a', integration: 'main' }),
     ),

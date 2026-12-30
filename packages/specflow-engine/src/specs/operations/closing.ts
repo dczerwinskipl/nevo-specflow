@@ -93,10 +93,39 @@ function stepOf({ stage, request }: CloseJournal): ClosingStep {
 }
 
 /** Every one of the project. */
-export async function listClosings(engine: SpecFlowEngine): Promise<readonly PublicClosing[]> {
-  return (await listCloseJournals(engine.context)).flatMap((journal) => {
-    const closing = projectClosing(journal);
+export const listClosings = async (engine: SpecFlowEngine): Promise<readonly PublicClosing[]> =>
+  (await readClosings(engine)).closings;
 
-    return closing === undefined ? [] : [closing];
-  });
+/** A Specification that was closed through a change request, also after its Close is over. */
+export interface ClosedSpecification {
+  readonly specId: string;
+  /** Since when the integration branch of the remote has the archive. */
+  readonly closedAt: string;
+  /** The branch it was made on; its worktree may be gone. */
+  readonly branch?: string;
+  readonly integration?: string;
+}
+
+/** The Closes through a change request as their journals tell them: those that go on, and what they closed. */
+export async function readClosings(engine: SpecFlowEngine): Promise<{
+  readonly closings: readonly PublicClosing[];
+  readonly closed: readonly ClosedSpecification[];
+}> {
+  const journals = await listCloseJournals(engine.context);
+
+  return {
+    closings: journals.flatMap((journal) => projectClosing(journal) ?? []),
+    closed: journals.flatMap(({ stage, plan, request }) =>
+      request?.merged === undefined || !isCloseEffective(stage) || plan.gitOff
+        ? []
+        : [
+            {
+              specId: plan.specId,
+              closedAt: request.merged.at,
+              ...(plan.source.branch !== undefined ? { branch: plan.source.branch } : {}),
+              ...(plan.targetBranch !== undefined ? { integration: plan.targetBranch } : {}),
+            },
+          ],
+    ),
+  };
 }

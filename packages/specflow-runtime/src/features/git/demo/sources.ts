@@ -161,6 +161,7 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
 
         return ownBranch(checkout);
       },
+      closedBranchOf: () => Promise.resolve(undefined),
       behind: () => Promise.resolve(undefined),
       // An open one is of the branch as it is; the demo has no commits of a merged one.
       ranges: (_specId, changes) =>

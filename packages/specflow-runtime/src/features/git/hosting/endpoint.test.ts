@@ -3,6 +3,7 @@ import {
   listChangeRequestBranches,
   readBranchRemoteState,
   readChangeRequestBranch,
+  readClosings,
   readCommitsBehind,
   readNewChangeRequest,
   readProjectHosting,
@@ -20,6 +21,7 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   listChangeRequestBranches: vi.fn(),
   readBranchRemoteState: vi.fn(),
   readChangeRequestBranch: vi.fn(),
+  readClosings: vi.fn(),
   readCommitsBehind: vi.fn(),
   readNewChangeRequest: vi.fn(),
   readProjectHosting: vi.fn(),
@@ -115,6 +117,32 @@ describe('the pull requests of a Specification', () => {
         },
       ],
     });
+  });
+
+  it('are still those of its branch once the Specification is closed and has no worktree', async () => {
+    const unavailable = new BranchUpdateError('BRANCH_UPDATE_UNAVAILABLE', 'It is archived.');
+    vi.mocked(readChangeRequestBranch).mockRejectedValue(unavailable);
+    vi.mocked(readCommitsBehind).mockRejectedValue(unavailable);
+    const closed = { specId: SPEC, closedAt: '2026-12-30T08:10:00Z', branch: 'feature/a' };
+    vi.mocked(readClosings).mockResolvedValue({
+      closings: [],
+      closed: [{ ...closed, integration: 'main' }],
+    });
+    answers(list([pull([])]));
+    const may = [...DEVELOPER, 'spec.push-branch', 'spec.merge-change-request'];
+    const response = await appFor(may).inject(LIST);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      integration: 'main',
+      can: { push: false, merge: false },
+      changeRequests: [{ number: 540 }],
+    });
+    expect(response.json()).not.toHaveProperty('create');
+
+    // Any other archived one has none to ask for.
+    vi.mocked(readClosings).mockResolvedValue({ closings: [], closed: [] });
+    expect((await appFor(may).inject(LIST)).statusCode).toBe(422);
   });
 
   it('link to the host alone when their commits cannot be read here', async () => {

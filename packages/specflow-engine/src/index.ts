@@ -500,6 +500,8 @@ export {
 export {
   listClosings,
   projectClosing,
+  readClosings,
+  type ClosedSpecification,
   type ClosingStep,
   type PublicClosing,
 } from './specs/operations/closing';

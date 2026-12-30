@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   advanceClosing,
   listClosings,
+  readClosings,
   withCheckoutQuiescence,
   withClosing,
   type SpecFlowEngine,
@@ -424,6 +425,15 @@ describe('a whole Close through a change request', () => {
     git(work, 'checkout', '-q', '--', 'code.txt');
     expect(await look()).toMatchObject({ status: 'completed' });
     expect(await shown()).toBeUndefined();
+    // Where and when it was closed stays.
+    expect((await readClosings(engine)).closed).toEqual([
+      {
+        specId: spec.specId,
+        closedAt: expect.any(String) as string,
+        branch,
+        integration: 'main',
+      },
+    ]);
     expect(existsSync(work)).toBe(false);
     expect(host.calls).toEqual([]);
   });

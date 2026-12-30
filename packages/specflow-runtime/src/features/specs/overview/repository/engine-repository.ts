@@ -2,10 +2,12 @@ import { createHash } from 'node:crypto';
 import {
   readCanonicalSpecSources,
   type CanonicalSpecSource,
+  type ClosedSpecification,
   type PublicClosing,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 
+import type { ReadClosings } from '../../closing/closings';
 import { SpecsReadError } from '../../read/error';
 import type {
   ArchivedSpecRecord,
@@ -72,11 +74,12 @@ export function createEngineSpecsOverviewRepository(
   engine: SpecFlowEngine,
   execution?: OverviewExecution,
   /** `undefined`: they cannot be read. */
-  closings?: () => Promise<ReadonlyMap<string, PublicClosing> | undefined>,
+  closings?: () => Promise<ReadClosings | undefined>,
 ): SpecsOverviewRepository {
   async function read(isVisibleSpec?: (specId: string) => boolean) {
     // First: one that is over by the time the sources are read is in the archive there.
-    const closing = closings ? await closings() : new Map<string, PublicClosing>();
+    const closing = closings && (await closings());
+    const isUnreadable = closings !== undefined && closing === undefined;
     const discovered = await readCanonicalSpecSources(engine, isVisibleSpec);
     // The existing Overview DTO cannot represent unavailable canonical rows.
     // Fail closed with typed 503 instead of silently losing a bound Spec.
@@ -103,11 +106,14 @@ export function createEngineSpecsOverviewRepository(
     const executions: ReadonlyMap<string, OverviewExecutionRead> =
       (await execution?.(available.map((item) => item.specId))) ?? new Map();
     const projected = available.map((item) =>
-      project(item, executions.get(item.specId), closing?.get(item.specId)),
+      project(item, executions.get(item.specId), {
+        closing: closing?.closings.get(item.specId),
+        closed: closing?.closed.get(item.specId),
+      }),
     );
-    const unreadable = closing === undefined ? { closingsUnreadable: true as const } : {};
+    const unreadable = isUnreadable ? { closingsUnreadable: true as const } : {};
     const revision = createHash('sha256')
-      .update(JSON.stringify(closing === undefined ? [projected, unreadable] : projected))
+      .update(JSON.stringify(isUnreadable ? [projected, unreadable] : projected))
       .digest('hex');
 
     return { items: projected, shared: { revision, ...unreadable } };
@@ -140,7 +146,13 @@ export function createEngineSpecsOverviewRepository(
 function project(
   item: Extract<CanonicalSpecSource, { status: 'available' }>,
   read: OverviewExecutionRead | undefined,
-  closing: PublicClosing | undefined,
+  {
+    closing,
+    closed,
+  }: {
+    readonly closing: PublicClosing | undefined;
+    readonly closed: ClosedSpecification | undefined;
+  },
 ) {
   const spec = item.specification;
   const execution = read?.kind === 'read' ? read : null;
@@ -172,7 +184,7 @@ function project(
   };
   const archive: ArchivedSpecRecord = {
     ...common,
-    ...(closing?.closedAt !== undefined ? { archivedAt: closing.closedAt } : {}),
+    ...(closed ? { archivedAt: closed.closedAt } : {}),
   };
 
   return {

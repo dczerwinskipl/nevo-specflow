@@ -120,6 +120,21 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
     ...(failure !== undefined ? { failure } : {}),
   });
 
+  /** A closed Specification may have no worktree any more: its pull requests are still of its branch. */
+  async function branchOf(current: ChangeRequestSource, specId: string) {
+    try {
+      return await current.branchOf(specId);
+    } catch (error) {
+      const branch =
+        branchUpdateRefusal(error) && (await current.closedBranchOf(specId).catch(() => undefined));
+      if (!branch) {
+        throw error;
+      }
+
+      return { ...branch, isClosed: true };
+    }
+  }
+
   async function answer<T>(
     reply: FastifyReply,
     action: (source: ChangeRequestSource) => Promise<T | undefined>,
@@ -156,7 +171,7 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
         tags: ['Specifications'],
         summary: "Read the pull requests of a Specification's branch",
         description:
-          "The pull requests from the branch of the Specification's checkout, newest first (at most 20, none from forks), read from the Git host of the project's remote. `status: unavailable` with a `reason` when there is no supported host; nothing is sent then. `ci` is the result of the checks that count: the required ones, or all of them in a repository that requires none. A host that cannot be read is 200 with `failure` and what was read before, as of `readAt`. An answer is repeated for 15 seconds. `create` says whether a new pull request makes sense: `available`, `agent-working` (it needs a push first, which waits for the agent), `update-first` (the branch does not have the merge of an earlier pull request yet, and it has new work or that is not known), `pull-first` (the remote has commits of the branch that are not here) or `nothing-new` (no code to propose, or none after the merged one); it is absent when any of the branch is open, whatever its base is, while the branch is rebased, when a push could not send it, in a fork, for a caller without `spec.push-branch`, and with `failure`. `behind` counts the commits of `integration` that the branch does not have, as of the last fetch. `headCommit` of a pull request is its newest commit at the host, and `range` what it brings (from where it left its base branch to that commit), for `/api/specs/{specId}/git/compare/{base}/{head}/changes`: only when both commits are in this repository and readable there, as nothing is fetched. `can` says what the caller may do with them. Needs `spec.view`, and `repository.view` at the project scope `{projectId}`. A Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
+          "The pull requests from the branch of the Specification's checkout, newest first (at most 20, none from forks), read from the Git host of the project's remote. `status: unavailable` with a `reason` when there is no supported host; nothing is sent then. `ci` is the result of the checks that count: the required ones, or all of them in a repository that requires none. A host that cannot be read is 200 with `failure` and what was read before, as of `readAt`. An answer is repeated for 15 seconds. `create` says whether a new pull request makes sense: `available`, `agent-working` (it needs a push first, which waits for the agent), `update-first` (the branch does not have the merge of an earlier pull request yet, and it has new work or that is not known), `pull-first` (the remote has commits of the branch that are not here) or `nothing-new` (no code to propose, or none after the merged one); it is absent when any of the branch is open, whatever its base is, while the branch is rebased, when a push could not send it, in a fork, for a caller without `spec.push-branch`, and with `failure`. `behind` counts the commits of `integration` that the branch does not have, as of the last fetch. `headCommit` of a pull request is its newest commit at the host, and `range` what it brings (from where it left its base branch to that commit), for `/api/specs/{specId}/git/compare/{base}/{head}/changes`: only when both commits are in this repository and readable there, as nothing is fetched. `can` says what the caller may do with them. Needs `spec.view`, and `repository.view` at the project scope `{projectId}`. A Specification that was closed through a pull request keeps those of its branch, also without a worktree, and `can` offers nothing. Any other one without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
         params: BranchUpdateSpecParamsSchema,
         response: { 200: SpecChangeRequestsSchema, ...specErrors },
       },
@@ -168,14 +183,18 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
           return none;
         }
 
-        const { branch, integration } = await current.branchOf(request.params.specId);
+        const { specId } = request.params;
+        const { branch, integration, ...checkout } = await branchOf(current, specId);
+        const isClosed = 'isClosed' in checkout;
         const read = branch === undefined ? {} : await host.ofBranch(branch);
         const changes = read.value?.changes ?? [];
-        const [create, behind, ranges] = await Promise.all([
-          creatable(request, current, read),
-          current.behind(request.params.specId),
-          current.ranges(request.params.specId, changes),
-        ]);
+        const [create, behind, ranges] = isClosed
+          ? [undefined, undefined, []]
+          : await Promise.all([
+              creatable(request, current, read),
+              current.behind(specId),
+              current.ranges(specId, changes),
+            ]);
 
         return {
           ...available(host, read),
@@ -184,8 +203,8 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
           ...(integration !== undefined ? { integration } : {}),
           ...(behind !== undefined ? { behind } : {}),
           can: {
-            push: can(request, 'PushBranch', request.params.specId),
-            merge: can(request, 'MergeChangeRequest', request.params.specId),
+            push: !isClosed && can(request, 'PushBranch', specId),
+            merge: !isClosed && can(request, 'MergeChangeRequest', specId),
           },
         };
       }),
@@ -215,7 +234,8 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
         }
 
         const { specId, number } = request.params;
-        const { root, branch } = await current.branchOf(specId);
+        const { branch, ...checkout } = await branchOf(current, specId);
+        const root = 'root' in checkout ? checkout.root : undefined;
         if (branch === undefined) {
           return undefined;
         }

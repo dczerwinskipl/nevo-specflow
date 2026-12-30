@@ -1,6 +1,7 @@
 import {
   readCanonicalSpecSources,
   type CanonicalSpecSource,
+  type ClosedSpecification,
   type PublicClosing,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
@@ -30,12 +31,19 @@ it('has a Specification in the archive once its archive is in the integration br
       specification: { title: 'Checkout', location: 'active' },
     } as unknown as CanonicalSpecSource,
   ]);
-  const repositoryWith = (closings: ReadonlyMap<string, PublicClosing> | undefined) =>
+  const repositoryWith = (
+    closings: ReadonlyMap<string, PublicClosing> | undefined,
+    closed: ReadonlyMap<string, ClosedSpecification> = new Map(),
+  ) =>
     createEngineSpecsOverviewRepository({} as SpecFlowEngine, undefined, () =>
-      Promise.resolve(closings),
+      Promise.resolve(closings && { closings, closed }),
     );
   const read = async (now: PublicClosing) => {
-    const repository = repositoryWith(new Map([['spec', now]]));
+    const { specId, closedAt } = now;
+    const repository = repositoryWith(
+      new Map([[specId, now]]),
+      new Map(closedAt === undefined ? [] : [[specId, { specId, closedAt }]]),
+    );
 
     return [(await repository.readCurrent()).items, (await repository.readArchive()).items];
   };
@@ -45,6 +53,23 @@ it('has a Specification in the archive once its archive is in the integration br
   expect(await read(closed)).toMatchObject([
     [],
     [{ id: 'spec', closing: closed, archivedAt: closed.closedAt }],
+  ]);
+
+  // The time stays when the Close is over.
+  vi.mocked(readCanonicalSpecSources).mockResolvedValueOnce([
+    {
+      status: 'available',
+      specId: 'spec',
+      sourceUpdatedAt: '2026-12-30T08:10:00Z',
+      specification: { title: 'Checkout', location: 'archive' },
+    } as unknown as CanonicalSpecSource,
+  ]);
+  const over = repositoryWith(
+    new Map(),
+    new Map([['spec', { specId: 'spec', closedAt: '2026-12-30T08:10:00Z' }]]),
+  );
+  expect((await over.readArchive()).items).toMatchObject([
+    { id: 'spec', archivedAt: '2026-12-30T08:10:00Z' },
   ]);
 
   // The list stays, and says that a closing may be missing in it.

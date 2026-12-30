@@ -569,6 +569,12 @@ export const SpecificationWorkspaceResponseSchema = Type.Object({
   checkout: Type.Optional(WorkspaceCheckoutSchema),
   /** It is being closed through a pull request; with `closedAt` it is closed. */
   closing: Type.Optional(SpecificationClosingSchema),
+  closedAt: Type.Optional(
+    Type.String({
+      description:
+        'When the archive of the Specification got into the integration branch, for one closed through a pull request. Absent for any other archived Specification: its time is not recorded.',
+    }),
+  ),
   specification: Type.Object({
     id: IdSchema,
     /** The human key Create gave the Specification (`nevo-2`); absent for one created without. */

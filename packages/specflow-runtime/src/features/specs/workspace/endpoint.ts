@@ -81,11 +81,15 @@ export const specificationWorkspaceEndpoint: FastifyPluginCallback<
 
       if (result.kind === 'ok') {
         const { closings } = options;
-        const closing = (await closings?.listIfReadable())?.get(request.params.specId);
+        const read = await closings?.readIfReadable();
+        const closing = read?.closings.get(request.params.specId);
+        const closed = read?.closed.get(request.params.specId);
 
-        return closings && closing
-          ? { ...result.value, closing: closings.show(closing, request.authz) }
-          : result.value;
+        return {
+          ...result.value,
+          ...(closings && closing ? { closing: closings.show(closing, request.authz) } : {}),
+          ...(closed ? { closedAt: closed.closedAt } : {}),
+        };
       }
 
       if (result.kind === 'not_found') {

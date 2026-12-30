@@ -25,7 +25,7 @@ import {
 } from './overview/repository/engine-repository';
 import type { OverviewRowAttentionSources } from './overview/current/row-attention';
 import { mayCloseThroughRequest } from './close/authorization';
-import { createClosings, type Closings } from './closing/closings';
+import { createClosings, type Closings, type ReadClosings } from './closing/closings';
 import { specificationClosingEndpoint } from './closing/endpoint';
 import { specificationWorkspaceEndpoint } from './workspace/endpoint';
 import { createEngineWorkspaceRepository } from './workspace/engine-repository';
@@ -90,6 +90,8 @@ export interface SpecsFeatureDependencies {
   };
 }
 
+const NO_CLOSINGS: ReadClosings = { closings: new Map(), closed: new Map() };
+
 export interface CreateSpecsFeatureOptions {
   readonly config?: SpecsFeatureConfig;
   readonly dependencies?: SpecsFeatureDependencies;
@@ -117,7 +119,7 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
       ? createEngineSpecsOverviewRepository(
           options.dependencies.engine,
           options.dependencies.overviewExecution,
-          async () => (closings ? closings.listIfReadable() : new Map()),
+          async () => (closings ? closings.readIfReadable() : NO_CLOSINGS),
         )
       : undefined);
   // Same rule for the workspace identity: an injected repository (demo) wins, the Engine is the

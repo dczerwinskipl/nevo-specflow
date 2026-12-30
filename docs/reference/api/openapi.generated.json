@@ -47456,6 +47456,22 @@
                         },
                         "automationCompleted": {
                           "type": "boolean"
+                        },
+                        "locale": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "en"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "pl"
+                              ]
+                            }
+                          ]
                         }
                       },
                       "additionalProperties": false
@@ -47581,6 +47597,22 @@
                       },
                       "automationCompleted": {
                         "type": "boolean"
+                      },
+                      "locale": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "en"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "pl"
+                            ]
+                          }
+                        ]
                       }
                     },
                     "additionalProperties": false
@@ -47636,6 +47668,22 @@
                         },
                         "automationCompleted": {
                           "type": "boolean"
+                        },
+                        "locale": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "en"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "pl"
+                              ]
+                            }
+                          ]
                         }
                       },
                       "additionalProperties": false
@@ -48115,6 +48163,22 @@
                   "subscriptionId": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "locale": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "en"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "pl"
+                        ]
+                      }
+                    ]
                   }
                 },
                 "additionalProperties": false

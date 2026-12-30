@@ -1,6 +1,11 @@
 import type { EventHandler } from '../../../events';
 import type { SessionEvents, SessionNotificationContext } from '../../sessions';
 import type { NotificationDeliveryWorker } from '../delivery';
+import {
+  formatAgentDisplayName,
+  type NotificationDisplayNames,
+  type ReadNotificationDisplayNames,
+} from '../messages';
 import { classifyInteractionNotification, classifyTaskChangeNotification } from '../policy';
 import {
   canPrincipalViewSession,
@@ -19,6 +24,7 @@ export function onTurnAsks(deps: {
     turnId?: string,
   ) => Promise<SessionNotificationContext | undefined>;
   readonly readAttemptState?: (attemptId: string) => Promise<AttemptNotificationState | undefined>;
+  readonly readDisplayNames?: ReadNotificationDisplayNames;
   readonly authz: NotificationAuthorizationDependencies;
   readonly worker: NotificationDeliveryWorker;
 }): EventHandler<SessionEvents['session.turn-asks']> {
@@ -37,6 +43,17 @@ export function onTurnAsks(deps: {
       return;
     }
 
+    const agentName = formatAgentDisplayName(ctx.provider);
+    const names: NotificationDisplayNames =
+      (specId || event.taskId) && deps.readDisplayNames
+        ? await deps
+            .readDisplayNames({
+              ...(specId ? { specId } : {}),
+              ...(event.taskId ? { taskId: event.taskId } : {}),
+            })
+            .catch((): NotificationDisplayNames => ({}))
+        : {};
+
     for (const interaction of ctx.pendingInteractions) {
       const decision = classifyInteractionNotification({
         sessionId: event.sessionId,
@@ -44,6 +61,9 @@ export function onTurnAsks(deps: {
         interactionId: interaction.interactionId,
         kind: interaction.kind,
         ...(specId ? { specId } : {}),
+        ...(names.specTitle ? { specTitle: names.specTitle } : {}),
+        ...(names.taskTitle ? { taskTitle: names.taskTitle } : {}),
+        ...(agentName ? { agentName } : {}),
       });
       for (const principal of authorizedPrincipals) {
         deps.worker.enqueueAndDeliver(principal, decision);
@@ -58,6 +78,9 @@ export function onTurnAsks(deps: {
           attemptId: event.attemptId,
           proposalId: attemptState.openTaskChangeId,
           sessionId: event.sessionId,
+          ...(names.specTitle ? { specTitle: names.specTitle } : {}),
+          ...(names.taskTitle ? { taskTitle: names.taskTitle } : {}),
+          ...(agentName ? { agentName } : {}),
         });
         for (const principal of authorizedPrincipals) {
           deps.worker.enqueueAndDeliver(principal, decision);

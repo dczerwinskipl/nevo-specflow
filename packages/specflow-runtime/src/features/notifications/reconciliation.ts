@@ -1,6 +1,11 @@
 import type { PendingNotificationInteraction, SessionNotificationContext } from '../sessions';
 import type { NotificationDeliveryWorker } from './delivery';
 import {
+  formatAgentDisplayName,
+  type NotificationDisplayNames,
+  type ReadNotificationDisplayNames,
+} from './messages';
+import {
   processAutomationSnapshot,
   type AutomationStandingSnapshot,
 } from './handlers/automation-standing-changed';
@@ -28,6 +33,7 @@ export interface NotificationReconciliationSources {
   ) => Promise<SessionNotificationContext | undefined>;
   readonly listOpenTaskChanges?: () => Promise<readonly OpenTaskChangeSignal[]>;
   readonly listAutomationStandings?: () => Promise<readonly AutomationStandingSnapshot[]>;
+  readonly readDisplayNames?: ReadNotificationDisplayNames;
 }
 
 export function createNotificationReconciliation(deps: {
@@ -74,12 +80,21 @@ export function createNotificationReconciliation(deps: {
             }
 
             const specId = ctx?.specId;
+            const agentName = formatAgentDisplayName(ctx?.provider);
+            const names: NotificationDisplayNames =
+              specId && deps.sources.readDisplayNames
+                ? await deps.sources
+                    .readDisplayNames({ specId })
+                    .catch((): NotificationDisplayNames => ({}))
+                : {};
             const decision = classifyInteractionNotification({
               sessionId: item.sessionId,
               turnId: item.turnId,
               interactionId: item.interactionId,
               kind: item.kind,
               ...(specId ? { specId } : {}),
+              ...(names.specTitle ? { specTitle: names.specTitle } : {}),
+              ...(agentName ? { agentName } : {}),
             });
             const targets = resolveNotificationPrincipals(
               deps.authz,
@@ -105,11 +120,19 @@ export function createNotificationReconciliation(deps: {
                     .getSessionContext(tc.sessionId, tc.turnId)
                     .catch(() => undefined)
                 : undefined;
+              const agentName = formatAgentDisplayName(ctx?.provider);
+              const names: NotificationDisplayNames = deps.sources.readDisplayNames
+                ? await deps.sources
+                    .readDisplayNames({ specId: tc.specId })
+                    .catch((): NotificationDisplayNames => ({}))
+                : {};
               const decision = classifyTaskChangeNotification({
                 specId: tc.specId,
                 attemptId: tc.attemptId,
                 proposalId: tc.proposalId,
                 ...(tc.sessionId ? { sessionId: tc.sessionId } : {}),
+                ...(names.specTitle ? { specTitle: names.specTitle } : {}),
+                ...(agentName ? { agentName } : {}),
               });
               const targets = resolveNotificationPrincipals(
                 deps.authz,
@@ -139,7 +162,12 @@ export function createNotificationReconciliation(deps: {
                 continue;
               }
 
-              processAutomationSnapshot(snapshot, deps.authz, deps.worker);
+              await processAutomationSnapshot(
+                snapshot,
+                deps.authz,
+                deps.worker,
+                deps.sources.readDisplayNames,
+              );
             }
           }
         }

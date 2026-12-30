@@ -8,12 +8,17 @@ export const NOTIFICATION_CATEGORIES = [
 ] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 
+export const NOTIFICATION_LOCALES = ['en', 'pl'] as const;
+export type NotificationLocale = (typeof NOTIFICATION_LOCALES)[number];
+export const NotificationLocaleSchema = Type.Union([Type.Literal('en'), Type.Literal('pl')]);
+
 export const NotificationPreferencesSchema = Type.Object(
   {
     agentAttention: Type.Boolean(),
     automationAttention: Type.Boolean(),
     manualStepFinished: Type.Boolean(),
     automationCompleted: Type.Boolean(),
+    locale: Type.Optional(NotificationLocaleSchema),
   },
   { additionalProperties: false },
 );
@@ -82,6 +87,7 @@ export type RegisterPushSubscriptionResponse = Static<
 export const SendTestNotificationRequestSchema = Type.Object(
   {
     subscriptionId: Type.Optional(Type.String({ minLength: 1 })),
+    locale: Type.Optional(NotificationLocaleSchema),
   },
   { additionalProperties: false },
 );

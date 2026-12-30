@@ -1,4 +1,5 @@
 import type { PushTransport, VapidIdentity } from './channels/web-push';
+import { renderNotificationMessage } from './messages';
 import { redactProviderLimitPayload, type NotificationDecision } from './policy';
 import {
   canPrincipalViewSession,
@@ -53,13 +54,18 @@ export function createDeliveryWorker(deps: {
       return undefined;
     }
 
+    const locale = deps.store.getPreferences(delivery.principal).locale ?? 'en';
+    const basePayload = delivery.meta
+      ? { ...delivery.payload, ...renderNotificationMessage(delivery.meta, locale) }
+      : delivery.payload;
+
     const { specId, sessionId, cause } = delivery.context;
     if (sessionId) {
       if (!canPrincipalViewSession(deps.authz, delivery.principal, sessionId, specId)) {
         return undefined;
       }
 
-      return delivery.payload;
+      return basePayload;
     }
 
     if (specId) {
@@ -69,14 +75,14 @@ export function createDeliveryWorker(deps: {
       }
 
       if (cause === 'provider-limit' && !access.canViewProviderLimits) {
-        return redactProviderLimitPayload(delivery.payload, specId);
+        return redactProviderLimitPayload(basePayload, delivery.meta, locale);
       }
 
-      return delivery.payload;
+      return basePayload;
     }
 
     return deps.authz.authorizePrincipal(delivery.principal) !== undefined
-      ? delivery.payload
+      ? basePayload
       : undefined;
   }
 
@@ -382,6 +388,7 @@ export function createDeliveryWorker(deps: {
         category: decision.category,
         payload: decision.payload,
         context: decision.context,
+        meta: decision.meta,
         createdAt,
         expiresAt,
       });

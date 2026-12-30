@@ -15,6 +15,7 @@ import { Type } from 'typebox';
 
 import { contractRef } from '../../server/shared-contracts';
 import type { PushTransport, VapidIdentity } from './channels/web-push';
+import { renderNotificationMessage } from './messages';
 import { PushSubscriptionValidationError, validatePushSubscriptionInput } from './ssrf';
 import type { NotificationStore } from './store';
 
@@ -274,6 +275,8 @@ export const notificationsEndpoint: FastifyPluginCallback<NotificationRoutesOpti
       let sent = 0;
       let failed = 0;
       const timestamp = now().toISOString();
+      const locale = request.body.locale ?? service.store.getPreferences(subject).locale ?? 'en';
+      const testMessage = renderNotificationMessage({ kind: 'test' }, locale);
       for (const sub of targets) {
         const outcome = await service.transport.send({
           vapid: service.vapid,
@@ -284,10 +287,10 @@ export const notificationsEndpoint: FastifyPluginCallback<NotificationRoutesOpti
           payload: {
             v: 1,
             category: 'test',
-            title: 'NEvo SpecFlow',
-            body: 'Test notification delivered successfully.',
+            title: testMessage.title,
+            body: testMessage.body,
             tag: `test:${sub.id}`,
-            url: '/',
+            url: '/account/notifications',
           },
           ttlSeconds: 300,
           urgency: 'normal',

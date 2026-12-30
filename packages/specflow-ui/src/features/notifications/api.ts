@@ -1,4 +1,5 @@
 import type {
+  NotificationLocale,
   NotificationPreferences,
   NotificationSettingsResponse,
   RegisterPushSubscriptionRequest,
@@ -77,6 +78,7 @@ export async function deletePushSubscription(id: string): Promise<void> {
 
 export async function sendTestPushNotification(
   subscriptionId?: string,
+  locale?: NotificationLocale,
 ): Promise<SendTestNotificationResponse> {
   const response = await fetch('/api/notifications/test', {
     method: 'POST',
@@ -85,7 +87,10 @@ export async function sendTestPushNotification(
       'Content-Type': 'application/json',
       Accept: 'application/json',
     },
-    body: JSON.stringify(subscriptionId ? { subscriptionId } : {}),
+    body: JSON.stringify({
+      ...(subscriptionId ? { subscriptionId } : {}),
+      ...(locale ? { locale } : {}),
+    }),
   });
 
   return readJsonOrThrow<SendTestNotificationResponse>(response);

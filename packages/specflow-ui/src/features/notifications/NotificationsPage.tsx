@@ -63,7 +63,8 @@ function writeStoredSubscriptionId(id: string | undefined): void {
 }
 
 export function NotificationsPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const uiLocale = i18n.language.toLowerCase().startsWith('pl') ? 'pl' : 'en';
   const { supportsSplit } = useWorkspaceCapabilities();
   const title = t('notifications.title');
   const accountSettingsLabel = t('notifications.accountSettings');
@@ -150,6 +151,10 @@ export function NotificationsPage() {
       writeStoredSubscriptionId(registered.id);
       setCurrentSubId(registered.id);
       setHasBrowserSub(true);
+      await updateNotificationPreferences({
+        ...(prefsRef.current ?? settings.preferences),
+        locale: uiLocale,
+      }).catch(() => undefined);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : t('notifications.errors.enableFailed'));
@@ -184,7 +189,7 @@ export function NotificationsPage() {
     setError(undefined);
     setFeedback(undefined);
     try {
-      const res = await sendTestPushNotification(currentSubId);
+      const res = await sendTestPushNotification(currentSubId, uiLocale);
       setFeedback(
         res.sent > 0 ? t('notifications.testSent') : t('notifications.errors.testFailed'),
       );
@@ -195,7 +200,10 @@ export function NotificationsPage() {
     }
   };
 
-  const handleToggleCategory = (key: keyof NotificationPreferences, checked: boolean) => {
+  type PreferenceCategoryKey =
+    'agentAttention' | 'automationAttention' | 'manualStepFinished' | 'automationCompleted';
+
+  const handleToggleCategory = (key: PreferenceCategoryKey, checked: boolean) => {
     const base = prefsRef.current ?? settings?.preferences;
     if (!base) {
       return;
@@ -204,6 +212,7 @@ export function NotificationsPage() {
     const nextPrefs: NotificationPreferences = {
       ...base,
       [key]: checked,
+      locale: uiLocale,
     };
     prefsRef.current = nextPrefs;
     setSettings((prev) => (prev ? { ...prev, preferences: nextPrefs } : prev));
@@ -314,7 +323,7 @@ export function NotificationsPage() {
   })();
 
   const categories: {
-    readonly key: keyof NotificationPreferences;
+    readonly key: PreferenceCategoryKey;
     readonly title: string;
     readonly description: string;
   }[] = [

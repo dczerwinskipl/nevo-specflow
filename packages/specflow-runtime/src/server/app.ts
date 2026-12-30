@@ -847,6 +847,26 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
               : {}),
             readAutomation: (specId) => automation.readStanding(specId),
             listAutomationStandings: () => automation.listStandings(),
+            readDisplayNames: async ({ specId, taskId }) => {
+              if (!specId) {
+                return {};
+              }
+
+              const [specFact, taskFacts] = await Promise.all([
+                associationTargets.specification(specId).catch(() => undefined),
+                taskId
+                  ? associationTargets.tasks(specId, [taskId]).catch(() => [])
+                  : Promise.resolve([]),
+              ]);
+              const specTitle = specFact?.state === 'available' ? specFact.value.title : undefined;
+              const taskFact = taskFacts[0];
+              const taskTitle = taskFact?.state === 'available' ? taskFact.value.title : undefined;
+
+              return {
+                ...(specTitle ? { specTitle } : {}),
+                ...(taskTitle ? { taskTitle } : {}),
+              };
+            },
             ...(dependencies.notifications ?? {}),
           }
         : undefined,

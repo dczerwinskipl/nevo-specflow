@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import { renderNotificationMessage } from './messages';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -53,8 +54,9 @@ describe('Notification policy', () => {
     });
 
     expect(q1.logicalId).not.toBe(q2.logicalId);
-    expect(q1.payload.title).toBe('Agent asks a question');
-    expect(q2.payload.title).toBe('Agent requests permission');
+    expect(q1.payload.title).toBe('Agent has a question');
+    expect(q2.payload.title).toBe('Agent needs permission');
+    expect(q1.payload.body).not.toContain('SPEC-1');
     expect(q1.payload.url).toBe('/sessions/s1');
   });
 
@@ -75,7 +77,8 @@ describe('Notification policy', () => {
     expect(tc1.logicalId).toBe('task-change:SPEC-1:att-1:prop-1');
     expect(tc2.logicalId).toBe('task-change:SPEC-1:att-1:prop-2');
     expect(tc1.category).toBe('agent-attention');
-    expect(tc1.payload.title).toBe('Agent proposes a Task change');
+    expect(tc1.payload.title).toBe('Agent proposes a task change');
+    expect(tc1.payload.body).not.toContain('SPEC-1');
   });
 
   it('notifies for manual completed step with settled result, and suppresses unknown/automated', () => {
@@ -165,8 +168,36 @@ describe('Notification policy', () => {
       },
       canViewProviderLimits: false,
     });
-    expect(redacted?.payload.title).toBe('Automation needs attention');
+    expect(redacted?.payload.title).toBe('Agent is unavailable');
     expect(redacted?.payload.body).not.toContain('limit');
+    expect(redacted?.payload.body).not.toContain('SPEC-1');
+
+    const plQuestion = renderNotificationMessage(
+      {
+        kind: 'question',
+        agentName: 'Claude',
+        specTitle: 'Ddd building blocks foundation',
+      },
+      'pl',
+    );
+    expect(plQuestion.title).toBe('Claude zadał pytanie');
+    expect(plQuestion.body).toBe(
+      'Ddd building blocks foundation\nOdpowiedz, aby agent mógł kontynuować.',
+    );
+
+    const plStep = renderNotificationMessage(
+      {
+        kind: 'manual-step-finished',
+        agentName: 'Antigravity',
+        specTitle: 'Ddd building blocks foundation',
+        taskTitle: 'Domain model',
+      },
+      'pl',
+    );
+    expect(plStep.title).toBe('Wynik gotowy do sprawdzenia');
+    expect(plStep.body).toBe(
+      'Ddd building blocks foundation · Domain model\nAntigravity zakończył pracę.',
+    );
 
     const visible = classifyAutomationStandingNotification({
       specId: 'SPEC-1',
@@ -179,7 +210,7 @@ describe('Notification policy', () => {
       },
       canViewProviderLimits: true,
     });
-    expect(visible?.payload.title).toBe('Provider limit reached');
+    expect(visible?.payload.title).toBe('Agent usage limit reached');
 
     // Finished even though automation switches state to 'off'
     const finished = classifyAutomationStandingNotification({
@@ -687,12 +718,8 @@ describe('Notifications integration, recovery, security, and lifecycle', () => {
 
     // Expect: needsYou (T2), task-change (prop-1), and recurring redacted provider-limit blocker!
     expect(deliveredPayloads.some((p) => p.title === 'Task needs your attention')).toBe(true);
-    expect(deliveredPayloads.some((p) => p.title === 'Agent proposes a Task change')).toBe(true);
-    expect(
-      deliveredPayloads.some(
-        (p) => p.title === 'Automation needs attention' && p.body.includes('unavailable'),
-      ),
-    ).toBe(true);
+    expect(deliveredPayloads.some((p) => p.title === 'Agent proposes a task change')).toBe(true);
+    expect(deliveredPayloads.some((p) => p.title === 'Agent is unavailable')).toBe(true);
 
     await app.close();
     bus.close();
@@ -879,7 +906,7 @@ describe('Notifications integration, recovery, security, and lifecycle', () => {
     releaseSend();
     await closing;
 
-    expect(deliveredTitles).toContain('Agent proposes a Task change');
+    expect(deliveredTitles).toContain('Agent proposes a task change');
     // Outcome of in-flight delivery was recorded before store closed
     expect(store.claimDueDeliveries('2099-01-01T00:00:00Z', 10)).toHaveLength(0);
 

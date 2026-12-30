@@ -2,6 +2,7 @@ import type { EventSubscriptions } from '../../../events';
 import type { AutomationEvents } from '../../automation';
 import type { SessionEvents, SessionNotificationContext } from '../../sessions';
 import type { NotificationDeliveryWorker } from '../delivery';
+import type { ReadNotificationDisplayNames } from '../messages';
 import type { NotificationAuthorizationDependencies } from '../recipients';
 import {
   onAutomationStandingChanged,
@@ -21,6 +22,7 @@ export function handleNotificationEvents(
       attemptId: string,
     ) => Promise<AttemptNotificationState | undefined>;
     readonly readAutomation: (specId: string) => Promise<AutomationStandingSnapshot | undefined>;
+    readonly readDisplayNames?: ReadNotificationDisplayNames;
     readonly authz: NotificationAuthorizationDependencies;
     readonly worker: NotificationDeliveryWorker;
   },
@@ -31,6 +33,7 @@ export function handleNotificationEvents(
     onTurnAsks({
       getSessionContext: deps.getSessionContext,
       ...(deps.readAttemptState ? { readAttemptState: deps.readAttemptState } : {}),
+      ...(deps.readDisplayNames ? { readDisplayNames: deps.readDisplayNames } : {}),
       authz: deps.authz,
       worker: deps.worker,
     }),
@@ -41,6 +44,7 @@ export function handleNotificationEvents(
     onTurnEnded({
       getSessionContext: deps.getSessionContext,
       ...(deps.readAttemptState ? { readAttemptState: deps.readAttemptState } : {}),
+      ...(deps.readDisplayNames ? { readDisplayNames: deps.readDisplayNames } : {}),
       authz: deps.authz,
       worker: deps.worker,
     }),
@@ -50,6 +54,7 @@ export function handleNotificationEvents(
     'notifications',
     onAutomationStandingChanged({
       readAutomation: deps.readAutomation,
+      ...(deps.readDisplayNames ? { readDisplayNames: deps.readDisplayNames } : {}),
       authz: deps.authz,
       worker: deps.worker,
     }),

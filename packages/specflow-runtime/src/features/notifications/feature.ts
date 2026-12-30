@@ -14,6 +14,7 @@ import { notificationsEndpoint } from './endpoint';
 import { handleNotificationEvents } from './handlers';
 import type { AutomationStandingSnapshot } from './handlers/automation-standing-changed';
 import type { AttemptNotificationState } from './handlers/turn-asks';
+import type { ReadNotificationDisplayNames } from './messages';
 import type { NotificationAuthorizationDependencies } from './recipients';
 import { createNotificationReconciliation, type OpenTaskChangeSignal } from './reconciliation';
 import { createNotificationStore, type NotificationStore } from './store';
@@ -32,6 +33,7 @@ export interface NotificationsFeatureOptions {
   readonly listOpenTaskChanges?: () => Promise<readonly OpenTaskChangeSignal[]>;
   readonly readAutomation: (specId: string) => Promise<AutomationStandingSnapshot | undefined>;
   readonly listAutomationStandings?: () => Promise<readonly AutomationStandingSnapshot[]>;
+  readonly readDisplayNames?: ReadNotificationDisplayNames;
   readonly vapidSubject?: string;
   /** Test seams. */
   readonly store?: NotificationStore;
@@ -178,6 +180,7 @@ export function createNotificationsFeature(options?: NotificationsFeatureOptions
       const unsubscribeEvents = handleNotificationEvents(options.events, {
         getSessionContext: options.getSessionContext,
         ...(options.readAttemptState ? { readAttemptState: options.readAttemptState } : {}),
+        ...(options.readDisplayNames ? { readDisplayNames: options.readDisplayNames } : {}),
         readAutomation: options.readAutomation,
         authz: options.authz,
         worker,
@@ -196,6 +199,7 @@ export function createNotificationsFeature(options?: NotificationsFeatureOptions
           ...(options.listAutomationStandings
             ? { listAutomationStandings: options.listAutomationStandings }
             : {}),
+          ...(options.readDisplayNames ? { readDisplayNames: options.readDisplayNames } : {}),
         },
         ...(options.reconciliationIntervalMs !== undefined
           ? { intervalMs: options.reconciliationIntervalMs }

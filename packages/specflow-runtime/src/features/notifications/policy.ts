@@ -1,7 +1,16 @@
 import type { AutomationCause, AutomationStanding } from '@nevo/specflow-contracts/automation';
-import type { NotificationCategory, WebPushPayload } from '@nevo/specflow-contracts/notifications';
+import type {
+  NotificationCategory,
+  NotificationLocale,
+  WebPushPayload,
+} from '@nevo/specflow-contracts/notifications';
 import type { TurnOutcome } from '@nevo/specflow-contracts/sessions';
 
+import {
+  renderNotificationMessage,
+  type NotificationMessageKind,
+  type NotificationRenderMeta,
+} from './messages';
 import type { NotificationResourceContext } from './store';
 
 export interface NotificationDecision {
@@ -10,6 +19,7 @@ export interface NotificationDecision {
   readonly category: NotificationCategory;
   readonly payload: WebPushPayload;
   readonly context: NotificationResourceContext;
+  readonly meta: NotificationRenderMeta;
   readonly ttlSeconds: number;
   readonly urgency: 'normal' | 'high';
 }
@@ -29,14 +39,22 @@ const SUPPRESSED_AUTOMATION_CAUSES = new Set<AutomationCause>([
 
 export function redactProviderLimitPayload(
   payload: WebPushPayload,
-  specId?: string,
+  meta?: NotificationRenderMeta,
+  locale: NotificationLocale = 'en',
 ): WebPushPayload {
+  const rendered = renderNotificationMessage(
+    {
+      kind: 'agent-unavailable',
+      ...(meta?.specTitle ? { specTitle: meta.specTitle } : {}),
+      ...(meta?.taskTitle ? { taskTitle: meta.taskTitle } : {}),
+    },
+    locale,
+  );
+
   return {
     ...payload,
-    title: 'Automation needs attention',
-    body: specId
-      ? `Automation for ${specId} cannot continue because the agent is unavailable.`
-      : 'Automation cannot continue because the agent is unavailable.',
+    title: rendered.title,
+    body: rendered.body,
   };
 }
 
@@ -46,8 +64,18 @@ export function classifyInteractionNotification(input: {
   readonly interactionId: string;
   readonly kind: 'question' | 'permission';
   readonly specId?: string;
+  readonly specTitle?: string;
+  readonly taskTitle?: string;
+  readonly agentName?: string;
 }): NotificationDecision {
-  const isPermission = input.kind === 'permission';
+  const kind: NotificationMessageKind = input.kind === 'permission' ? 'permission' : 'question';
+  const meta: NotificationRenderMeta = {
+    kind,
+    ...(input.specTitle ? { specTitle: input.specTitle } : {}),
+    ...(input.taskTitle ? { taskTitle: input.taskTitle } : {}),
+    ...(input.agentName ? { agentName: input.agentName } : {}),
+  };
+  const rendered = renderNotificationMessage(meta, 'en');
 
   return {
     logicalId: `interaction:${input.sessionId}:${input.turnId}:${input.interactionId}`,
@@ -58,13 +86,12 @@ export function classifyInteractionNotification(input: {
       sessionId: input.sessionId,
       ...(input.specId ? { specId: input.specId } : {}),
     },
+    meta,
     payload: {
       v: 1,
       category: 'agent-attention',
-      title: isPermission ? 'Agent requests permission' : 'Agent asks a question',
-      body: input.specId
-        ? `Specification ${input.specId} needs your response.`
-        : 'A session needs your response.',
+      title: rendered.title,
+      body: rendered.body,
       tag: `interaction:${input.interactionId}`,
       url: `/sessions/${encodeURIComponent(input.sessionId)}`,
     },
@@ -76,7 +103,18 @@ export function classifyTaskChangeNotification(input: {
   readonly attemptId: string;
   readonly proposalId: string;
   readonly sessionId?: string;
+  readonly specTitle?: string;
+  readonly taskTitle?: string;
+  readonly agentName?: string;
 }): NotificationDecision {
+  const meta: NotificationRenderMeta = {
+    kind: 'task-change',
+    ...(input.specTitle ? { specTitle: input.specTitle } : {}),
+    ...(input.taskTitle ? { taskTitle: input.taskTitle } : {}),
+    ...(input.agentName ? { agentName: input.agentName } : {}),
+  };
+  const rendered = renderNotificationMessage(meta, 'en');
+
   return {
     logicalId: `task-change:${input.specId}:${input.attemptId}:${input.proposalId}`,
     category: 'agent-attention',
@@ -86,11 +124,12 @@ export function classifyTaskChangeNotification(input: {
       specId: input.specId,
       ...(input.sessionId ? { sessionId: input.sessionId } : {}),
     },
+    meta,
     payload: {
       v: 1,
       category: 'agent-attention',
-      title: 'Agent proposes a Task change',
-      body: `Specification ${input.specId} has a Task change awaiting your decision.`,
+      title: rendered.title,
+      body: rendered.body,
       tag: `task-change:${input.proposalId}`,
       url: input.sessionId
         ? `/sessions/${encodeURIComponent(input.sessionId)}`
@@ -104,6 +143,9 @@ export function classifyManualStepFinishedNotification(input: {
   readonly turnId: string;
   readonly attemptId?: string;
   readonly specId?: string;
+  readonly specTitle?: string;
+  readonly taskTitle?: string;
+  readonly agentName?: string;
   readonly outcome: TurnOutcome | 'unknown';
   readonly executionOrigin?: 'manual' | 'automation';
   readonly hasSettledResult: boolean;
@@ -123,6 +165,13 @@ export function classifyManualStepFinishedNotification(input: {
   const targetUrl = input.specId
     ? `/specs/${encodeURIComponent(input.specId)}`
     : `/sessions/${encodeURIComponent(input.sessionId)}`;
+  const meta: NotificationRenderMeta = {
+    kind: 'manual-step-finished',
+    ...(input.specTitle ? { specTitle: input.specTitle } : {}),
+    ...(input.taskTitle ? { taskTitle: input.taskTitle } : {}),
+    ...(input.agentName ? { agentName: input.agentName } : {}),
+  };
+  const rendered = renderNotificationMessage(meta, 'en');
 
   return {
     logicalId: `manual-step:${input.specId ?? input.sessionId}:${input.attemptId}:${input.turnId}`,
@@ -133,13 +182,12 @@ export function classifyManualStepFinishedNotification(input: {
       sessionId: input.sessionId,
       ...(input.specId ? { specId: input.specId } : {}),
     },
+    meta,
     payload: {
       v: 1,
       category: 'manual-step-finished',
-      title: 'Agent step finished',
-      body: input.specId
-        ? `Specification ${input.specId} is ready for your next action.`
-        : 'Your manually started step is ready for review.',
+      title: rendered.title,
+      body: rendered.body,
       tag: `manual-step:${input.attemptId}`,
       url: targetUrl,
     },
@@ -152,6 +200,8 @@ export function classifyAutomationNeedNotification(input: {
   readonly cause: AutomationCause;
   readonly source?: string;
   readonly since?: string;
+  readonly specTitle?: string;
+  readonly taskTitle?: string;
 }): NotificationDecision | undefined {
   if (SUPPRESSED_AUTOMATION_CAUSES.has(input.cause)) {
     return undefined;
@@ -159,6 +209,12 @@ export function classifyAutomationNeedNotification(input: {
 
   const dedupePrefix = `automation-need:${input.specId}:${input.taskId}:${input.cause}:${input.source ?? 'none'}`;
   const episode = input.since ?? new Date().toISOString();
+  const meta: NotificationRenderMeta = {
+    kind: 'task-needs-you',
+    ...(input.specTitle ? { specTitle: input.specTitle } : {}),
+    ...(input.taskTitle ? { taskTitle: input.taskTitle } : {}),
+  };
+  const rendered = renderNotificationMessage(meta, 'en');
 
   return {
     logicalId: `${dedupePrefix}:${episode}`,
@@ -170,11 +226,12 @@ export function classifyAutomationNeedNotification(input: {
       specId: input.specId,
       cause: input.cause,
     },
+    meta,
     payload: {
       v: 1,
       category: 'automation-attention',
-      title: 'Task needs your attention',
-      body: `Task ${input.taskId} in ${input.specId} requires your action.`,
+      title: rendered.title,
+      body: rendered.body,
       tag: `automation-need:${input.specId}:${input.taskId}`,
       url: `/specs/${encodeURIComponent(input.specId)}`,
     },
@@ -187,6 +244,7 @@ export function classifyAutomationStandingNotification(input: {
   readonly pausedBy?: 'owner' | 'specification-returned';
   readonly standing?: AutomationStanding;
   readonly canViewProviderLimits: boolean;
+  readonly specTitle?: string;
 }): NotificationDecision | undefined {
   const { standing } = input;
   if (!standing) {
@@ -196,17 +254,24 @@ export function classifyAutomationStandingNotification(input: {
   const specUrl = `/specs/${encodeURIComponent(input.specId)}`;
 
   if (standing.kind === 'finished') {
+    const meta: NotificationRenderMeta = {
+      kind: 'automation-completed',
+      ...(input.specTitle ? { specTitle: input.specTitle } : {}),
+    };
+    const rendered = renderNotificationMessage(meta, 'en');
+
     return {
       logicalId: `automation-finished:${input.specId}:${String(standing.number)}`,
       category: 'automation-completed',
       ttlSeconds: 86_400,
       urgency: 'normal',
       context: { specId: input.specId },
+      meta,
       payload: {
         v: 1,
         category: 'automation-completed',
-        title: 'Automation completed',
-        body: `Selected work for ${input.specId} is complete.`,
+        title: rendered.title,
+        body: rendered.body,
         tag: `automation:${input.specId}:finished`,
         url: specUrl,
       },
@@ -233,36 +298,32 @@ export function classifyAutomationStandingNotification(input: {
   const dedupePrefix = `automation-blocker:${input.specId}:${standing.kind}:${cause ?? 'none'}:${standing.source ?? 'none'}`;
   const logicalId = `${dedupePrefix}:${standing.since}`;
 
-  let title = 'Automation needs attention';
-  let body = `Specification ${input.specId} cannot continue without intervention.`;
-
+  let messageKind: NotificationMessageKind = 'automation-blocked';
   if (cause === 'provider-limit') {
-    if (input.canViewProviderLimits) {
-      title = 'Provider limit reached';
-      body = `Automation for ${input.specId} is blocked by a provider usage limit.`;
-    } else {
-      body = `Automation for ${input.specId} cannot continue because the agent is unavailable.`;
-    }
+    messageKind = input.canViewProviderLimits ? 'provider-limit' : 'agent-unavailable';
+  } else if (cause === 'agent-unavailable') {
+    messageKind = 'agent-unavailable';
   } else if (cause === 'awaiting-confirmation') {
-    title = 'Result awaiting confirmation';
-    body = `Specification ${input.specId} has a result awaiting confirmation or rejection.`;
+    messageKind = 'awaiting-confirmation';
   } else if (cause === 'decision-request' || cause === 'decision-not-carried-out') {
-    title = 'Decision required';
-    body = `Specification ${input.specId} requires your decision to continue.`;
+    messageKind = 'decision-request';
   } else if (cause === 'attempt-commit-failed') {
-    title = 'Commit failed';
-    body = `An agent attempt commit failed in ${input.specId} and needs intervention.`;
+    messageKind = 'attempt-commit-failed';
   } else if (cause === 'tasks-need-you' || standing.kind === 'cannot-go-on') {
-    title = 'Tasks need your attention';
-    body = `Automation for ${input.specId} has tasks that require your action.`;
+    messageKind = 'tasks-need-you';
   } else if (
     cause === 'agent-failed' ||
     cause === 'agent-interrupted' ||
     cause === 'agent-no-result'
   ) {
-    title = 'Agent execution interrupted';
-    body = `An agent step in ${input.specId} stopped and needs your attention.`;
+    messageKind = 'agent-interrupted';
   }
+
+  const meta: NotificationRenderMeta = {
+    kind: messageKind,
+    ...(input.specTitle ? { specTitle: input.specTitle } : {}),
+  };
+  const rendered = renderNotificationMessage(meta, 'en');
 
   return {
     logicalId,
@@ -274,11 +335,12 @@ export function classifyAutomationStandingNotification(input: {
       specId: input.specId,
       ...(cause ? { cause } : {}),
     },
+    meta,
     payload: {
       v: 1,
       category: 'automation-attention',
-      title,
-      body,
+      title: rendered.title,
+      body: rendered.body,
       tag: `automation:${input.specId}`,
       url: specUrl,
     },

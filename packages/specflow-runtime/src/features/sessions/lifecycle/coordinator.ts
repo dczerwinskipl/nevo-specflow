@@ -121,6 +121,7 @@ export interface SessionNotificationContext {
   readonly sessionId: string;
   readonly specId?: string;
   readonly title?: string;
+  readonly provider?: string;
   readonly turn?: {
     readonly turnId: string;
     readonly outcome?: TurnOutcome;

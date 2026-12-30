@@ -6,12 +6,14 @@ import { DatabaseSync } from 'node:sqlite';
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   type NotificationCategory,
+  type NotificationLocale,
   type NotificationPreferences,
   type PushSubscriptionDevice,
   type WebPushPayload,
 } from '@nevo/specflow-contracts/notifications';
 
 import type { VapidIdentity } from './channels/web-push';
+import type { NotificationRenderMeta } from './messages';
 
 export interface StoredPushSubscription {
   readonly id: string;
@@ -43,6 +45,7 @@ export interface PendingDelivery {
   readonly category: NotificationCategory;
   readonly payload: WebPushPayload;
   readonly context: NotificationResourceContext;
+  readonly meta?: NotificationRenderMeta;
   readonly attempts: number;
   readonly expiresAt: string;
 }
@@ -53,6 +56,7 @@ export interface NotificationInput {
   readonly category: NotificationCategory;
   readonly payload: WebPushPayload;
   readonly context?: NotificationResourceContext;
+  readonly meta?: NotificationRenderMeta;
   readonly expiresAt: string;
   readonly createdAt: string;
 }
@@ -137,6 +141,7 @@ export function createNotificationStore(dbPath: string): NotificationStore {
       automation_attention INTEGER NOT NULL,
       manual_step_finished INTEGER NOT NULL,
       automation_completed INTEGER NOT NULL,
+      locale TEXT NOT NULL DEFAULT 'en',
       updated_at TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS subscriptions (
@@ -157,6 +162,7 @@ export function createNotificationStore(dbPath: string): NotificationStore {
       category TEXT NOT NULL,
       payload_json TEXT NOT NULL,
       context_json TEXT NOT NULL DEFAULT '{}',
+      meta_json TEXT,
       created_at TEXT NOT NULL,
       expires_at TEXT NOT NULL,
       resolved_at TEXT,
@@ -179,10 +185,19 @@ export function createNotificationStore(dbPath: string): NotificationStore {
     CREATE INDEX IF NOT EXISTS idx_deliveries_due ON deliveries(status, next_attempt_at);
   `);
 
-  // Migrate older databases created before context_json or global endpoint_hash uniqueness.
+  // Migrate older databases created before context_json, meta_json, or preferences.locale.
   const notifCols = db.prepare('PRAGMA table_info(notifications)').all() as { name: string }[];
   if (!notifCols.some((c) => c.name === 'context_json')) {
     db.exec("ALTER TABLE notifications ADD COLUMN context_json TEXT NOT NULL DEFAULT '{}'");
+  }
+
+  if (!notifCols.some((c) => c.name === 'meta_json')) {
+    db.exec('ALTER TABLE notifications ADD COLUMN meta_json TEXT');
+  }
+
+  const prefCols = db.prepare('PRAGMA table_info(preferences)').all() as { name: string }[];
+  if (!prefCols.some((c) => c.name === 'locale')) {
+    db.exec("ALTER TABLE preferences ADD COLUMN locale TEXT NOT NULL DEFAULT 'en'");
   }
 
   function transaction<T>(fn: () => T): T {
@@ -225,7 +240,7 @@ export function createNotificationStore(dbPath: string): NotificationStore {
     getPreferences(principal) {
       const row = db
         .prepare(
-          'SELECT agent_attention, automation_attention, manual_step_finished, automation_completed FROM preferences WHERE principal = ?',
+          'SELECT agent_attention, automation_attention, manual_step_finished, automation_completed, locale FROM preferences WHERE principal = ?',
         )
         .get(principal) as
         | {
@@ -233,30 +248,45 @@ export function createNotificationStore(dbPath: string): NotificationStore {
             automation_attention: number;
             manual_step_finished: number;
             automation_completed: number;
+            locale: string;
           }
         | undefined;
       if (!row) {
         return { ...DEFAULT_NOTIFICATION_PREFERENCES };
       }
 
+      const locale: NotificationLocale = row.locale === 'pl' ? 'pl' : 'en';
+
       return {
         agentAttention: row.agent_attention === 1,
         automationAttention: row.automation_attention === 1,
         manualStepFinished: row.manual_step_finished === 1,
         automationCompleted: row.automation_completed === 1,
+        locale,
       };
     },
 
     setPreferences(principal, prefs, now) {
+      const existing = db
+        .prepare('SELECT locale FROM preferences WHERE principal = ?')
+        .get(principal) as { locale: string } | undefined;
+      const locale: NotificationLocale =
+        prefs.locale === 'pl' || prefs.locale === 'en'
+          ? prefs.locale
+          : existing?.locale === 'pl'
+            ? 'pl'
+            : 'en';
+
       db.prepare(
         `INSERT INTO preferences (
-          principal, agent_attention, automation_attention, manual_step_finished, automation_completed, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?)
+          principal, agent_attention, automation_attention, manual_step_finished, automation_completed, locale, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(principal) DO UPDATE SET
           agent_attention = excluded.agent_attention,
           automation_attention = excluded.automation_attention,
           manual_step_finished = excluded.manual_step_finished,
           automation_completed = excluded.automation_completed,
+          locale = excluded.locale,
           updated_at = excluded.updated_at`,
       ).run(
         principal,
@@ -264,6 +294,7 @@ export function createNotificationStore(dbPath: string): NotificationStore {
         prefs.automationAttention ? 1 : 0,
         prefs.manualStepFinished ? 1 : 0,
         prefs.automationCompleted ? 1 : 0,
+        locale,
         now,
       );
     },
@@ -425,7 +456,7 @@ export function createNotificationStore(dbPath: string): NotificationStore {
       return transaction(() => {
         const inserted = db
           .prepare(
-            'INSERT OR IGNORE INTO notifications (logical_id, principal, category, payload_json, context_json, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            'INSERT OR IGNORE INTO notifications (logical_id, principal, category, payload_json, context_json, meta_json, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
           )
           .run(
             input.logicalId,
@@ -433,6 +464,7 @@ export function createNotificationStore(dbPath: string): NotificationStore {
             input.category,
             JSON.stringify(input.payload),
             JSON.stringify(input.context ?? {}),
+            input.meta ? JSON.stringify(input.meta) : null,
             input.createdAt,
             input.expiresAt,
           );
@@ -507,7 +539,7 @@ export function createNotificationStore(dbPath: string): NotificationStore {
           `SELECT
              d.id, d.logical_id, d.principal, d.subscription_id, d.attempts,
              s.endpoint, s.p256dh, s.auth,
-             n.category, n.payload_json, n.context_json, n.expires_at
+             n.category, n.payload_json, n.context_json, n.meta_json, n.expires_at
            FROM deliveries d
            JOIN notifications n ON n.logical_id = d.logical_id AND n.principal = d.principal
            JOIN subscriptions s ON s.id = d.subscription_id
@@ -529,6 +561,7 @@ export function createNotificationStore(dbPath: string): NotificationStore {
         category: NotificationCategory;
         payload_json: string;
         context_json: string;
+        meta_json: string | null;
         expires_at: string;
       }[];
 
@@ -543,6 +576,7 @@ export function createNotificationStore(dbPath: string): NotificationStore {
         category: row.category,
         payload: JSON.parse(row.payload_json) as WebPushPayload,
         context: JSON.parse(row.context_json) as NotificationResourceContext,
+        ...(row.meta_json ? { meta: JSON.parse(row.meta_json) as NotificationRenderMeta } : {}),
         attempts: row.attempts,
         expiresAt: row.expires_at,
       }));

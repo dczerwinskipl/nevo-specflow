@@ -3,6 +3,7 @@ import type { AutomationNeed, AutomationStanding } from '@nevo/specflow-contract
 import type { EventHandler } from '../../../events';
 import type { AutomationEvents } from '../../automation';
 import type { NotificationDeliveryWorker } from '../delivery';
+import type { NotificationDisplayNames, ReadNotificationDisplayNames } from '../messages';
 import {
   classifyAutomationNeedNotification,
   classifyAutomationStandingNotification,
@@ -22,12 +23,18 @@ export interface AutomationStandingSnapshot {
   readonly needsYou: readonly AutomationNeed[];
 }
 
-export function processAutomationSnapshot(
+export async function processAutomationSnapshot(
   snapshot: AutomationStandingSnapshot,
   authz: NotificationAuthorizationDependencies,
   worker: NotificationDeliveryWorker,
-): void {
+  readDisplayNames?: ReadNotificationDisplayNames,
+): Promise<void> {
   const principals = resolveNotificationPrincipals(authz, snapshot.principal);
+  const specNames: NotificationDisplayNames = readDisplayNames
+    ? await readDisplayNames({ specId: snapshot.specId }).catch(
+        (): NotificationDisplayNames => ({}),
+      )
+    : {};
 
   let activeBlockerPrefix: string | undefined;
   const activeNeedPrefixes: string[] = [];
@@ -43,6 +50,7 @@ export function processAutomationSnapshot(
       ...(snapshot.pausedBy ? { pausedBy: snapshot.pausedBy } : {}),
       ...(snapshot.standing ? { standing: snapshot.standing } : {}),
       canViewProviderLimits: access.canViewProviderLimits,
+      ...(specNames.specTitle ? { specTitle: specNames.specTitle } : {}),
     });
     if (decision) {
       activeBlockerPrefix = decision.dedupePrefix;
@@ -55,12 +63,19 @@ export function processAutomationSnapshot(
       !(snapshot.state === 'paused' && snapshot.pausedBy === 'owner')
     ) {
       for (const need of snapshot.needsYou) {
+        const needNames: NotificationDisplayNames = readDisplayNames
+          ? await readDisplayNames({ specId: snapshot.specId, taskId: need.taskId }).catch(
+              (): NotificationDisplayNames => specNames,
+            )
+          : specNames;
         const needDecision = classifyAutomationNeedNotification({
           specId: snapshot.specId,
           taskId: need.taskId,
           cause: need.cause,
           ...(need.source !== undefined ? { source: need.source } : {}),
           ...(snapshot.standing?.since ? { since: snapshot.standing.since } : {}),
+          ...(needNames.specTitle ? { specTitle: needNames.specTitle } : {}),
+          ...(needNames.taskTitle ? { taskTitle: needNames.taskTitle } : {}),
         });
         if (needDecision) {
           if (needDecision.dedupePrefix) {
@@ -86,6 +101,7 @@ export function processAutomationSnapshot(
 
 export function onAutomationStandingChanged(deps: {
   readonly readAutomation: (specId: string) => Promise<AutomationStandingSnapshot | undefined>;
+  readonly readDisplayNames?: ReadNotificationDisplayNames;
   readonly authz: NotificationAuthorizationDependencies;
   readonly worker: NotificationDeliveryWorker;
 }): EventHandler<AutomationEvents['automation.standing-changed']> {
@@ -95,6 +111,6 @@ export function onAutomationStandingChanged(deps: {
       return;
     }
 
-    processAutomationSnapshot(snapshot, deps.authz, deps.worker);
+    await processAutomationSnapshot(snapshot, deps.authz, deps.worker, deps.readDisplayNames);
   };
 }

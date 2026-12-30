@@ -216,9 +216,12 @@ export function createSessionReads({
         };
       });
 
+      const provider = s.snapshot.session.providerTitle ?? s.snapshot.session.providerId;
+
       return {
         sessionId: c.sessionId,
         ...(s.snapshot.session.title ? { title: s.snapshot.session.title } : {}),
+        ...(provider ? { provider } : {}),
         ...(t
           ? {
               turn: {

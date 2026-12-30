@@ -8,11 +8,12 @@ import type {
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../i18n/message';
 import { useNow } from '../../../shared/operations/panel/relativeTime';
+import type { LeftOut } from '../remote/leftOut';
 import { ciResult, duration, endedText, openText } from './changeRequestView';
 import { resultParts } from './checkRows';
 import { ExternalLink } from './ExternalLink';
-import type { Outgoing } from './merge/MergeDialog';
-import { PullRequestMerge, type PullRequestRead } from './merge/PullRequestMerge';
+import { PullRequestMerge } from './merge/PullRequestMerge';
+import type { PullRequestRead } from './merge/usePullRequestMerge';
 import { NextAfterMerge } from './NextAfterMerge';
 import type { AfterMerge } from './useCiPage';
 
@@ -37,7 +38,7 @@ export function CiResult({
   mergeNote,
   read,
   can,
-  outgoing,
+  leftOut,
   next,
   onUpdateBranch,
   onCreate,
@@ -56,7 +57,7 @@ export function CiResult({
   readonly mergeNote: string | undefined;
   readonly read: PullRequestRead;
   readonly can: { readonly push: boolean; readonly merge: boolean };
-  readonly outgoing: Outgoing | undefined;
+  readonly leftOut: LeftOut;
   readonly next: AfterMerge | undefined;
   readonly onUpdateBranch: () => void;
   /** Create the next one, where the Repository page does it. */
@@ -130,7 +131,7 @@ export function CiResult({
         read={read}
         can={can}
         stale={stale}
-        outgoing={outgoing}
+        leftOut={leftOut}
         note={mergeNote}
         onUpdateBranch={changeRequest.base === integration ? onUpdateBranch : undefined}
         resultRef={heading}

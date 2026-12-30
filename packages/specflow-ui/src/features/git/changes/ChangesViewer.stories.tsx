@@ -131,8 +131,8 @@ export const LargeCommit: Story = {
 };
 
 /**
- * 140 files: Jump to file to a file far down the list, whose card was never mounted (past the first
- * 100 headers) nor rendered, reads it, brings it under the toolbar and focuses it.
+ * 140 files: Jump to file to a file far down the list, whose card is not mounted (only those near
+ * the viewport are), reads it, brings it under the toolbar and focuses it.
  */
 export const LargeCommitJumpFar: Story = {
   tags: ['contract'],

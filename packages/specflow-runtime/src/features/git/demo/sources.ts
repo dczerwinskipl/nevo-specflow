@@ -1,8 +1,11 @@
 import { currentChangeRequest } from '@nevo/specflow-contracts/specs';
 import { BranchUpdateError, DocumentError } from '@nevo/specflow-engine';
 
+import { demoBranch } from '../../specs';
 import type { ChangeRequestHost, ChangeRequestSource } from '../hosting/source';
+import type { RemoteReads } from '../remote/reads';
 import type { CheckoutGitSource } from '../source';
+import { createDemoChanges } from './changes';
 import { demoPullRequests } from './pull-requests';
 
 /** The checkout of a demo Specification, as the demo's registry of checkouts has it. */
@@ -24,6 +27,7 @@ export interface DemoGitDeps {
 export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDeps): {
   readonly checkout: CheckoutGitSource;
   readonly changeRequests: ChangeRequestSource;
+  readonly remote: RemoteReads;
 } {
   const unavailable = () =>
     Promise.reject(new DocumentError('SPEC_SOURCE_UNAVAILABLE', 'The demo has no Git repository.'));
@@ -32,6 +36,26 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
   const ownBranch = ({ branch, integration }: DemoCheckout) => ({
     ...(branch !== undefined && branch !== integration ? { branch } : {}),
     ...(integration !== undefined ? { integration } : {}),
+  });
+
+  const noCheckout = () =>
+    new BranchUpdateError(
+      'BRANCH_UPDATE_UNAVAILABLE',
+      'This Specification has no available checkout.',
+    );
+
+  /** Without an integration branch there is none to compare with, so it has no commits of its own. */
+  async function branchOf(specId: string) {
+    const { branch, integration } = (await checkoutOf(specId)) ?? {};
+
+    return branch === undefined ? unavailable() : demoBranch(branch, integration ?? branch);
+  }
+
+  /** As if SpecFlow had fetched a while before the Runtime started. */
+  let fetchedAt = now() - 12 * 60_000;
+  const remote = () => ({
+    remote: { name: 'origin', host: 'github.com' },
+    fetch: { at: new Date(fetchedAt).toISOString() },
   });
 
   const host: ChangeRequestHost = {
@@ -103,37 +127,46 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
           return unavailable();
         }
 
+        const { head, uncommitted } = await branchOf(specId);
+        const wait = uncommitted.length > 0 ? ('uncommitted-files' as const) : undefined;
+
         return {
           git: 'on',
           branch,
+          head,
           ...(integration !== undefined ? { base: integration } : {}),
           revision: 'demo',
-          files: [],
-          incomplete: false,
+          files: uncommitted.map(({ file: { path, status } }) => ({
+            path,
+            status,
+            kind: 'outside',
+          })),
           attempts: [],
-          waits: {},
+          waits: wait ? { runWithAgent: wait, close: wait } : {},
         };
       },
+      specifications: (specId) => Promise.resolve([specId]),
       commit: unavailable,
-      commitChanges: unavailable,
-      commitPatches: unavailable,
-      rangeChanges: unavailable,
-      rangePatches: unavailable,
+      ...createDemoChanges(branchOf, now),
     },
     changeRequests: {
       host: () => Promise.resolve(host),
       async branchOf(specId) {
         const checkout = await checkoutOf(specId);
         if (checkout === undefined) {
-          throw new BranchUpdateError(
-            'BRANCH_UPDATE_UNAVAILABLE',
-            'This Specification has no available checkout.',
-          );
+          throw noCheckout();
         }
 
         return ownBranch(checkout);
       },
       behind: () => Promise.resolve(undefined),
+      // An open one is of the branch as it is; the demo has no commits of a merged one.
+      ranges: (_specId, changes) =>
+        Promise.resolve(
+          changes.map(({ baseCommit: base, headCommit: head }) =>
+            base === '' ? undefined : { base, head },
+          ),
+        ),
       // A new one starts with a push, and the demo has no repository to push from.
       creatable: () => Promise.resolve(undefined),
       draft: () => Promise.resolve(undefined),
@@ -155,6 +188,51 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
             branch === undefined ? [] : [[specId, { branch, ...rest }] as const],
           ),
         );
+      },
+    },
+    remote: {
+      async state(specId) {
+        const checkout = await checkoutOf(specId);
+        if (checkout === undefined) {
+          throw noCheckout();
+        }
+
+        const { branch: name, integration } = checkout;
+        const head = name === undefined ? undefined : (await branchOf(specId)).head;
+
+        return {
+          ...remote(),
+          ...(integration !== undefined
+            ? {
+                integration: {
+                  branch: integration,
+                  ref: `origin/${integration}`,
+                  local: { ahead: 0, behind: 0 },
+                },
+              }
+            : {}),
+          // Everything is pushed: the demo has no repository to push from.
+          ...(name !== undefined && head !== undefined
+            ? {
+                branch: {
+                  name,
+                  head,
+                  state: 'in-sync',
+                  remoteHead: head,
+                  ahead: 0,
+                  outgoing: { code: 0, records: 0 },
+                  missing: { code: 0, records: 0 },
+                  incoming: { total: 0 },
+                },
+              }
+            : {}),
+          blockers: [],
+        };
+      },
+      fetch: () => {
+        fetchedAt = now();
+
+        return Promise.resolve(remote());
       },
     },
   };

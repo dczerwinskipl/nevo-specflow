@@ -46,6 +46,7 @@ const groups: readonly { readonly label: ParseKeys; readonly items: readonly Per
       { label: 'settings.permissions.documentation', capabilities: ['docs.view'] },
       { label: 'settings.permissions.workspaces', capabilities: ['workspace.view'] },
       { label: 'settings.permissions.repository', capabilities: ['repository.view'] },
+      { label: 'settings.permissions.worktree', capabilities: ['repository.view-worktree'] },
       { label: 'settings.permissions.fetch', capabilities: ['repository.fetch'] },
       {
         label: 'settings.permissions.closeWorkspaces',

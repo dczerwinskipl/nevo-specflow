@@ -7,7 +7,7 @@ import type {
 } from '@nevo/specflow-contracts/specs';
 import { branchUpdateKeys, changeRequestKeys, checkoutGitKey } from './keys';
 import { awaitedRead } from './ownOperation';
-import { readBranchAgain } from './readAgain';
+import { readBranchAgain, readUncommittedAgain } from './readAgain';
 
 export const operationOf = (state: CheckoutGitState | undefined): string | undefined =>
   state?.git === 'on' && state.operation
@@ -111,6 +111,10 @@ export function followCheckout(
   if (before !== undefined && operationOf(before) !== operationOf(state)) {
     void client.invalidateQueries({ queryKey: ['workflow'] });
     void client.invalidateQueries({ queryKey: ['specifications', specId] });
+  }
+
+  if (before?.git === 'on' && state.git === 'on' && before.revision !== state.revision) {
+    void readUncommittedAgain(client, specId);
   }
 
   if (isUpdatingBranch(client, specId)) {

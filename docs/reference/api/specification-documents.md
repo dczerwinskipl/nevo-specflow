@@ -11,6 +11,7 @@ read_when:
   - reading document revisions and raw content
   - mapping document error codes in the UI
   - reading the changed files and patches of an agent attempt commit
+  - comparing a branch with its integration branch, or reading its predicted conflicts
 summary: >
   Specification and Task document routes for tree browsing, exact-revision reads,
   document writes, asynchronous operations, Git commit status and the changes of
@@ -98,7 +99,11 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
 - `GET /api/specs/{specId}/git` reads the Git state of the Specification's checkout (every
   uncommitted file by kind, what waits and for whom). `head` is the commit of HEAD, and `holder` says that an
   `operation` of SpecFlow (a branch update, a Close) or an `agent` works in the checkout. A change of
-  either does not make a commit stale, as `revision` identifies only the files. `POST /api/specs/{specId}/git/commit` commits chosen
+  either does not make a commit stale, as `revision` identifies only the files.
+  `incompleteCause` is there only when the files could not be read in full, so nothing can be
+  committed: `too-many-files`, `records-unreadable` (SpecFlow's own records of what it wrote) or
+  `status-unreadable`. `canCommit` says whether the caller may commit them: `spec.manage`. `canViewWorktree` says whether they may read what the files hold.
+  `POST /api/specs/{specId}/git/commit` commits chosen
   files of it as the owner, a failed or taken-over agent attempt's work included
   ([ADR 0029](../../architecture/decisions/0029-owner-commit-of-checkout-files.md)).
 - `GET /api/specs/{specId}/git/commits/{sha}/changes` reads the files a commit of the
@@ -113,9 +118,10 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
   - Both need View, as the Git state does. `sha` is the full 40 or 64 character commit id (a ref
     name or a short id is a 400). Readable: a commit that an agent attempt of the Specification or
     one of its Tasks recorded, and, for a caller with `repository.view` at the project scope
-    `{projectId}` (a Specification- or Session-scoped grant does not count), any commit reachable
-    from the HEAD of the Specification's checkout: a merge commit (compared with its first parent)
-    and commits already in the integration branch included
+    `{projectId}` (a Specification- or Session-scoped grant does not count), any commit in the
+    history of the HEAD of the Specification's checkout, of its integration branch or of the branch of
+    the same name on the remote as of the last fetch, a merge commit (compared with its first parent)
+    included
     ([ADR 0039](../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
     Any other commit, or a commit object no longer in the repository, is `COMMIT_NOT_FOUND` (404),
     with one body whatever the reason. Git off, an unavailable checkout, a Git older than 2.41 or an
@@ -168,18 +174,84 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
     path of 4096 characters each even when every character is a JSON escape.
 - `GET /api/specs/{specId}/git/compare/{base}/{head}/changes` and
   `POST /api/specs/{specId}/git/compare/{base}/{head}/patches` read a range of the Specification's
-  branch against its integration branch, `git diff <base> <head>`, in the same shapes with `base`
+  branch, `git diff <base> <head>`, in the same shapes with `base`
   and `head` in place of `sha` and `parent`, the same limits, batch size, causes, exclusions and
   `readKey` (#428 B4).
   - Readable only for a caller with `spec.view` and `repository.view` at `{projectId}`: no attempt
     route, so a viewer or a Specification-scoped grant gets the same 404. Both are full commit ids
-    (else a 400); `head` must be reachable from the checkout's HEAD or from the integration
-    branch's local tip, and `base` an ancestor of `head` and of the other branch's tip (their merge
-    base, as the client pins it). A range pinned this way stays readable while either branch moves
-    forward. Every other range is `COMMIT_NOT_FOUND` (404) with the one body.
+    (else a 400); `head` is a commit the commit reads open under `repository.view`, and `base` is in
+    its history: the merge base with the integration branch or the remote's branch, or an earlier commit
+    of the branch, such as the last one of a merged pull request. A range stays readable while the
+    branches move forward. Every other range is `COMMIT_NOT_FOUND` (404) with the one body.
   - The branch update status (`GET /api/specs/{specId}/branch-update`) answers `canCompare`, true
-    with `repository.view` at `{projectId}`, for the Repository's View branch changes and View
+    with `repository.view` at `{projectId}`, for the Branch page's View branch changes and View
     incoming changes.
+- `GET /api/specs/{specId}/git/worktree/changes` and
+  `POST /api/specs/{specId}/git/worktree/patches` read the uncommitted files of the
+  Specification's checkout against its last commit: staged or not, and files Git does not know yet
+  (ignored ones are left out). Shapes, limits, batch size and causes are those of the commit reads,
+  with these differences:
+  - They need `repository.view` and `repository.view-worktree` at `{projectId}`, and `spec.view` on
+    every Specification of the checkout; without them they are a 403, as nothing here depends on an id
+    the caller names. `canViewWorktree` of the state of the checkout says it beforehand
+    ([ADR 0039](../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
+    Git attributes come from the checkout, as `git status` reads them.
+  - The manifest has `readAt` in place of a commit, and lists every file: there is no limit.
+    `content` is a digest of what the file holds, absent when nothing readable is there; of a
+    symbolic link it is the link's own target, which is never followed. A linked folder is not followed
+    either: a file Git finds behind a Windows junction is listed without `content` and line counts, and
+    its patch is `missing`. So is an untracked file whose name is not UTF-8. `unmerged` marks a file in
+    conflict, listed also when it equals the last commit. `untracked` marks a file Git does not know. A
+    deletion never has a `content`, also when the file was taken out of the index alone and is on disk.
+  - A patches request names each file as the manifest does, `content` included. `stale` is the
+    answer for one that is no longer uncommitted or no longer holds that content, checked before and
+    after its patch is read; the other files of the batch are answered. A file in conflict reads
+    against the last commit, conflict markers included.
+  - `COMMIT_READ_STALE` (409): the checkout has another last commit or other diff settings than
+    the `readKey` names.
+  - The readiness of a branch update (`conflicts`, `outsideChanges`, `included`) carries the same
+    `content`, so a client can tell whether the text it shows is the one the review fingerprint
+    covers. It is absent for a caller these reads refuse and for a hidden file; the
+    fingerprint covers those files too. Continue sends it back in `reviewed`, for every conflict and
+    included file: the version named by the manifest the client showed (its `content` there), `absent` when the file is gone
+    (`present: false`), `not-shown` when a present file has no `content` in the readiness, or
+    `unchanged` when the manifest does not list the file, because it is as in the last commit. The
+    Engine commits only when each is what the file holds now, else it is a 409 with the reason
+    `review-stale` and the `paths`
+    ([ADR 0038](../../architecture/decisions/0038-specification-branch-update.md), point 6).
+- `GET /api/specs/{specId}/branch/comparison` compares the branch with its integration branch as of the
+  last fetch, and `POST /api/specs/{specId}/branch/comparison/conflict-patches` reads the predicted
+  conflicts ([ADR 0048](../../architecture/decisions/0048-what-the-git-host-merges.md), decisions 21 and
+  22). Neither changes a branch, the index or a file; missing commits of a merged pull request are fetched
+  first.
+  - `commits` is history: `total` commits that the integration branch does not have, those a `merged` pull
+    request brought, and the `rest`. A client must not say of any of them that it waits to be integrated.
+  - `integration` is the content. `integrated`: a merge would bring nothing and no merged work is known to
+    be completely gone. A branch without changes is `integrated` too. `changes`: the files the integration
+    branch lacks, with the diff `base`..`head`; `takenBack` names those whose work was merged and is
+    completely gone since, by a revert or because somebody removed it, with the diff
+    `takenBack.base`..`head`. `unknown` has a `reason`, and a client never shows it as integrated.
+  - `changedLater` counts for each merge the files in which a part of its work was changed or removed on the
+    integration branch later. It is not a revert and not a reason to do anything, so a client shows it as a
+    detail. An entry without `reference` is a merge that only Git knows.
+  - `conflicts` are the files Update branch would stop at now, or `unknown` with a `reason`.
+  - `head` and `tip` are the compared commits. A client drops an answer that is not for the commits it
+    shows, and sends both with a conflict patches request: 409 `BRANCH_UPDATE_STALE` when either moved.
+  - The patches go from the file of the branch to the merged file with its conflict markers, 1 to 15 paths
+    at a time, answered as those of a commit. A path that is hidden, or that the merge leaves as it is, is
+    `missing`. Neither path of a rename is paired with the other. A conflict is always whole, also in the
+    patch of an uncommitted file that still has one: a patch has more than three lines of context only
+    where a conflict would be cut.
+  - The comparison needs `spec.view`, and the patches also `repository.view` at `{projectId}`. Refusals are
+    those of the branch update (`BRANCH_UPDATE_*`).
+- `GET /api/specs/{specId}/branch/commits?range=` lists the commits these reads open, newest first:
+  `branch`, `incoming`, `outgoing` (what a push sends) or `origin` (what a pull brings). The last two
+  need `repository.view` at `{projectId}`. A page has `limit` commits (1 to 200, 50 by default), and
+  `nextCursor` reads the next one; `BRANCH_UPDATE_STALE` (409) means that the range changed, so the
+  client lists from the start. `q` searches the whole range, not the page, and `total` counts the
+  matches. `recordsOnly` marks a commit that changes only `specs/`; an empty commit is not one.
+- The patches routes are POSTs that only read. Like a GET, their Git reads end when the client
+  disconnects.
 
 Task document writes use the Task-scoped `.../documents` and
 `.../document-operations` routes. Saving content and committing it to Git are

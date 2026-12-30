@@ -381,7 +381,7 @@ describe('what came of a merge', () => {
     await openMerge('passed', 'merged');
     pressInDialog('Merge');
 
-    const result = await screen.findByRole('heading', { name: 'Merged today' });
+    const result = await screen.findByRole('heading', { name: /^Merged today at / });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(result));
   });

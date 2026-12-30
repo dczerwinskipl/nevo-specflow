@@ -601,13 +601,13 @@ describe('finishLines', () => {
       ]),
     ).toEqual([
       "Kept uncommitted: tasks/index.yaml holds changes that are not this change's own, or " +
-        'whose other files are not committed yet. Commit it from Repository (or ' +
+        'whose other files are not committed yet. Commit it on the Branch page (or ' +
         '`nevo-specflow commit`).',
       'No commit made now: this change was already recorded earlier, and SpecFlow no longer ' +
-        'knows which files it saved. If they are still uncommitted, commit them from Repository ' +
+        'knows which files it saved. If they are still uncommitted, commit them on the Branch page ' +
         '(or `nevo-specflow commit`).',
       'Nothing of this change committed: earlier changes that cannot be separated from it also ' +
-        'wrote design.md. Commit them together from Repository (or `nevo-specflow commit`).',
+        'wrote design.md. Commit them together on the Branch page (or `nevo-specflow commit`).',
     ]);
   });
 });

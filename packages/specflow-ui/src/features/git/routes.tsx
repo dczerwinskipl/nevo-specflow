@@ -1,47 +1,54 @@
-import { useEffect, useEffectEvent } from 'react';
-import { createRoute, useRouterState } from '@tanstack/react-router';
-import { AppWorkspaceProvider, useSecondaryNavigation } from '@nevo/ui';
+import { createRoute, redirect, useRouterState } from '@tanstack/react-router';
+import { AppWorkspace, AppWorkspaceProvider } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
-import { SpecificationAggregatePage, useCommitHistoryPanelChoice } from '../specs';
+import { SpecificationAggregatePage } from '../specs';
 import { specificationRoute } from '../specs/routes';
 import { parseSpecificationCollection } from '../../app/router/search';
 
-import { BranchUpdatePanel } from './branch-update/BranchUpdatePanel';
-import type { OpenBranchCommitChanges } from './branch-update/CommitHistory';
-import {
-  CommitHistoryLinksProvider,
-  useCommitHistoryPanel,
-} from './branch-update/CommitHistoryPanel';
-import { useBranchUpdateStatus, useMergeWorkingTree } from './branch-update/queries';
-import { changesStack } from './changes/changesStack';
+import { CommitHistoryLinksProvider } from './branch-update/CommitHistoryPanel';
 import { CiView } from './change-requests/CiView';
-import { CreatePullRequest } from './change-requests/create/CreatePullRequest';
-import { useCreatePullRequest } from './change-requests/create/useCreatePullRequest';
-import { PullRequestsSection } from './change-requests/PullRequestsSection';
 import { useCiPage } from './change-requests/useCiPage';
-import { usePullRequests } from './change-requests/usePullRequests';
-import { useCheckoutGitState } from './read-model';
 import { useRemoteState } from './remote/queries';
-import { useRepositoryRemote } from './remote/useRepositoryRemote';
-import { ChangesView } from './views/ChangesView';
-import { integrationBranchOf, liveCurrentBranch } from './views/currentBranch';
-import { RepositoryView } from './views/RepositoryView';
-import { checkoutWorkingTree } from './views/checkoutWorkingTree';
-import type { SpecificationWorkspaceData } from '../specs/read-model';
+import {
+  DetailBody,
+  DetailHeader,
+  FileReviewProvider,
+  RepositoryContent,
+  RepositoryListBeside,
+  SectionsLoading,
+  parseSelection,
+  selectionSearch,
+  useRepositoryPage,
+  useRepositorySelection,
+  type AskedOperation,
+  type RepositoryLinks,
+  type Selection,
+  type SelectionSearch,
+} from './repository';
+import { useSpecificationWorkspace } from '../specs/read-model';
 
-function parseChangesSource(source: unknown): 'base' | 'uncommitted' | 'mr' {
+const formerSources = { base: 'branch', uncommitted: 'uncommitted', mr: 'pull' } as const;
+
+function parseChangesSource(source: unknown): keyof typeof formerSources {
   return source === 'mr' || source === 'uncommitted' ? source : 'base';
 }
 
 export const repositoryRoute = createRoute({
   getParentRoute: () => specificationRoute,
   path: 'repository',
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): SelectionSearch & { collection: 'current' | 'archive' } => ({
     collection: parseSpecificationCollection(search),
+    ...parseSelection(search),
   }),
   component: RepositoryRouteScreen,
 });
 
+/**
+ * The addresses of the former Changes page, kept for saved links: each of its sources is a choice
+ * on the Repository page.
+ */
 export const changesRoute = createRoute({
   getParentRoute: () => specificationRoute,
   path: 'changes',
@@ -49,7 +56,13 @@ export const changesRoute = createRoute({
     collection: parseSpecificationCollection(search),
     source: parseChangesSource(search.source),
   }),
-  component: ChangesRouteScreen,
+  beforeLoad: ({ params, search }) =>
+    redirect({
+      to: '/specs/$specId/repository',
+      params: { specId: params.specId },
+      search: { collection: search.collection, show: formerSources[search.source] },
+      replace: true,
+    }),
 });
 
 /** One pull request of the Specification's branch with its checks; `number` names which. */
@@ -73,13 +86,13 @@ function RepositoryRouteScreen() {
   const { specId } = repositoryRoute.useParams();
   const { collection } = repositoryRoute.useSearch();
   const navigate = repositoryRoute.useNavigate();
-  const panelChoice = useCommitHistoryPanelChoice(specId);
 
+  // `browserHistory`: on a phone Back (also Android's) returns from the changes to the list or page
+  // they were opened from, before it leaves the page.
   return (
-    <AppWorkspaceProvider scopeKey={specId}>
+    <AppWorkspaceProvider browserHistory scopeKey={specId}>
       <CommitHistoryLinksProvider
         value={{
-          panelChoice,
           onOpenTask: (taskSpecId, taskId) =>
             void navigate({
               to: '/specs/$specId/tasks/$taskId',
@@ -88,160 +101,131 @@ function RepositoryRouteScreen() {
             }),
         }}
       >
-        {/* Keyed: another Specification starts from its own panel default, as the Overview does. */}
+        {/* Keyed: another Specification starts with nothing chosen and nothing asked. */}
         <RepositoryPage key={specId} specId={specId} />
       </CommitHistoryLinksProvider>
     </AppWorkspaceProvider>
   );
 }
 
-/** The Repository page with its commit history behind the header's history control. */
-function RepositoryPage({ specId }: { readonly specId: string }) {
-  const { t } = useTranslation();
-  const history = useCommitHistoryPanel(specId);
+/** An operation the CI/CD page asked for: in the entry's state, so a reload does not ask again. */
+function useAskedOperation(): AskedOperation {
+  const navigate = repositoryRoute.useNavigate();
+  const operation = useRouterState({
+    select: ({ location: { state } }) =>
+      state.specflowUpdateBranch
+        ? ('update' as const)
+        : state.specflowCreateChangeRequest
+          ? ('create' as const)
+          : undefined,
+  });
 
-  return (
-    <SpecificationAggregatePage
-      specId={specId}
-      title={t('specification.repositoryHeading')}
-      section="repository"
-      // The screen reads its own Git sources (the branch update status, the checkout's Git state,
-      // the history): a workspace without a repository projection (the Engine) does not gate it.
-      sectionGate={false}
-      loadingShape="summary"
-      headerActions={() => [history.action]}
-      secondary={history.secondary}
-    >
-      {(data) => <RepositoryScreen specId={specId} data={data} />}
-    </SpecificationAggregatePage>
-  );
+  return {
+    operation,
+    // Without `state` the entry forgets the request.
+    onAnswered: () => void navigate({ to: '.', search: true, replace: true }),
+  };
 }
 
-/** The Repository screen's content with the branch update (#264). */
-function RepositoryScreen({
-  specId,
-  data,
-}: {
-  readonly specId: string;
-  readonly data: SpecificationWorkspaceData;
-}) {
+/** Where the Repository page leads to, and how its choice stands in the address. */
+function useRepositoryNavigation(specId: string) {
   const { collection } = repositoryRoute.useSearch();
   const navigate = repositoryRoute.useNavigate();
-  const secondaryNavigation = useSecondaryNavigation();
-  // Only where the Changes page has a source (the repository projection), as in the navigation.
-  const goToChanges =
-    data.hasGit === false
-      ? undefined
-      : (source: 'base' | 'uncommitted') =>
-          void navigate({
-            to: '/specs/$specId/changes',
-            params: { specId },
-            search: { collection, source },
-          });
-  // Current Git facts come from reads this screen makes anyway, never from the registration.
-  const status = useBranchUpdateStatus(specId).data;
-  const git = useCheckoutGitState(specId).state;
-  const currentBranch = liveCurrentBranch(status, git);
-  const onOpenSession = (sessionId: string) =>
-    void navigate({
-      to: '/sessions/$sessionId',
-      params: { sessionId },
-      search: { collection },
-    });
-  const onViewChanges = goToChanges ? () => goToChanges('uncommitted') : undefined;
-  const onOpenDocuments = () =>
-    void navigate({ to: '/specs/$specId/documents', params: { specId }, search: { collection } });
-  // Over the history, as a commit's changes: Back or Close returns to it.
-  const onOpenComparison: OpenBranchCommitChanges = (target) =>
-    void secondaryNavigation.open(changesStack, target);
-  const remote = useRepositoryRemote(specId, {
-    onOpenSession,
-    onViewChanges,
-    onOpenDocuments,
-    onOpenComparison,
-  });
-  const pullRequests = usePullRequests(specId);
-  const creation = useCreatePullRequest(specId, {
+  const links: RepositoryLinks = {
+    onOpenSession: (sessionId) =>
+      void navigate({
+        to: '/sessions/$sessionId',
+        params: { sessionId },
+        search: { collection },
+      }),
+    onOpenDocuments: () =>
+      void navigate({ to: '/specs/$specId/documents', params: { specId }, search: { collection } }),
     onOpenPullRequest: (number) =>
       void navigate({
         to: '/specs/$specId/ci',
         params: { specId },
         search: { collection, number },
       }),
+  };
+
+  return {
+    links,
+    onSelect: (selection: Selection) =>
+      void navigate({
+        search: { collection, ...selectionSearch(selection) },
+        replace: true,
+        resetScroll: false,
+      }),
+  };
+}
+
+/** The Repository page: what waits on the branch, and beside it the changes of what is chosen. */
+function RepositoryPage({ specId }: { readonly specId: string }) {
+  const { t } = useTranslation();
+  const { data } = useSpecificationWorkspace(specId);
+  const { links, onSelect } = useRepositoryNavigation(specId);
+  const page = useRepositoryPage(specId, {
+    sessions: (data?.sessions ?? []).map((session) => ({
+      id: session.id,
+      title: session.title,
+      providerId: session.providerId,
+      modelId: session.modelId,
+      effort: session.effort,
+      status: session.navigationStatus,
+      lastActivityAt: session.lastActivityAt,
+    })),
+    links,
+    asked: useAskedOperation(),
+    onShow: onSelect,
   });
-  const createRequested = useRouterState({
-    select: (state) => state.location.state.specflowCreateChangeRequest === true,
-  });
-  const openRequested = useEffectEvent(() => {
-    creation.open();
-    // Without `state` the entry forgets the request: a reload or Back does not open it again.
-    void navigate({ to: '.', search: true, replace: true });
-  });
-  useEffect(() => {
-    if (createRequested) {
-      openRequested();
-    }
-  }, [createRequested]);
-  const updateRequested = useRouterState({
-    select: (state) => state.location.state.specflowUpdateBranch === true,
-  });
-  const integrationBranch = integrationBranchOf(status) ?? remote?.integrationBranch;
-  const workingTree = useMergeWorkingTree(specId) ?? checkoutWorkingTree(git);
+  const selection = useRepositorySelection(
+    page.model,
+    page,
+    parseSelection(repositoryRoute.useSearch()),
+    onSelect,
+  );
+  const { shown, openKey, list, isSplit, pageWidth } = selection;
 
   return (
-    <>
-      <CreatePullRequest
+    <FileReviewProvider page={page} selection={selection}>
+      <SpecificationAggregatePage
         specId={specId}
-        creation={creation}
-        uncommitted={git && { paths: git.files.map(({ path }) => path), complete: !git.incomplete }}
-      />
-      <RepositoryView
-        showHeading={false}
-        repoContext={data.repoContext}
-        {...(data.checkout ? { checkout: data.checkout } : {})}
-        {...(currentBranch ? { currentBranch } : {})}
-        {...(integrationBranch ? { integrationBranch } : {})}
-        remote={remote?.label}
-        remoteSection={remote?.section}
-        pullRequests={
-          pullRequests ? (
-            <PullRequestsSection
-              specId={specId}
-              collection={collection}
-              pullRequests={pullRequests}
-              onCreate={creation.open}
-            />
-          ) : undefined
+        title={t('specification.repositoryHeading')}
+        section="repository"
+        // The screen reads its own Git sources (the branch update status, the checkout's Git state,
+        // the history): a workspace without a repository projection (the Engine) does not gate it.
+        sectionGate={false}
+        loading={<SectionsLoading />}
+        pane={{
+          width: pageWidth,
+          contentKey: list && !list.isBeside ? list.name : 'page',
+          ...(list?.isBeside
+            ? { beside: <RepositoryListBeside page={page} selection={selection} /> }
+            : {}),
+        }}
+        secondary={
+          isSplit ? (
+            <AppWorkspace.Secondary header={<DetailHeader specId={specId} shown={shown} />}>
+              <DetailBody
+                specId={specId}
+                shown={shown}
+                openKey={openKey}
+                onMovedBranch={page.readAgain}
+              />
+            </AppWorkspace.Secondary>
+          ) : null
         }
-        attention={remote?.panel}
-        onGoToChanges={goToChanges ? () => goToChanges('base') : undefined}
-        branchStatus={(heading) => (
-          <BranchUpdatePanel
-            key={specId}
-            heading={heading}
-            specId={specId}
-            sessions={data.sessions.map((session) => ({
-              id: session.id,
-              title: session.title,
-              providerId: session.providerId,
-              modelId: session.modelId,
-              effort: session.effort,
-              status: session.navigationStatus,
-              lastActivityAt: session.lastActivityAt,
-            }))}
-            onOpenSession={onOpenSession}
-            onViewChanges={onViewChanges}
-            onOpenDocuments={onOpenDocuments}
-            onOpenComparison={onOpenComparison}
-            remote={remote?.branchUpdate}
-            updateRequested={updateRequested}
-            // Without `state` the entry forgets the request: a reload or Back does not open it again.
-            onUpdateAnswered={() => void navigate({ to: '.', search: true, replace: true })}
+      >
+        {({ title, repoContext, checkout }) => (
+          <RepositoryContent
+            page={page}
+            selection={selection}
+            registered={{ repositoryName: repoContext?.repositoryName, checkout }}
+            title={title}
           />
         )}
-        {...(workingTree ? { workingTree } : {})}
-      />
-    </>
+      </SpecificationAggregatePage>
+    </FileReviewProvider>
   );
 }
 
@@ -265,7 +249,7 @@ function CiScreen({ specId }: { readonly specId: string }) {
   const { collection, number } = ciRoute.useSearch();
   const navigate = ciRoute.useNavigate();
   const { content, read, refresh, refreshing } = useCiPage(specId, number);
-  const outgoing = useRemoteState(specId)?.branch?.outgoing;
+  const branch = useRemoteState(specId)?.branch;
   const openRepository = (
     state: { specflowUpdateBranch?: true; specflowCreateChangeRequest?: true } = {},
   ) =>
@@ -281,7 +265,7 @@ function CiScreen({ specId }: { readonly specId: string }) {
       specId={specId}
       content={content}
       read={read}
-      outgoing={outgoing}
+      branch={branch}
       onSelect={(next) => void navigate({ search: { collection, number: next }, replace: true })}
       onRefresh={refresh}
       refreshing={refreshing}
@@ -289,33 +273,6 @@ function CiScreen({ specId }: { readonly specId: string }) {
       onUpdateBranch={() => openRepository({ specflowUpdateBranch: true })}
       onCreate={() => openRepository({ specflowCreateChangeRequest: true })}
     />
-  );
-}
-
-function ChangesRouteScreen() {
-  const { specId } = changesRoute.useParams();
-  const { source, collection } = changesRoute.useSearch();
-  const navigate = changesRoute.useNavigate();
-  const { t } = useTranslation();
-
-  return (
-    <SpecificationAggregatePage
-      specId={specId}
-      title={t('specification.changesHeading')}
-      section="changes"
-      loadingShape="summary"
-    >
-      {(data) => (
-        <ChangesView
-          showHeading={false}
-          changes={data.changes}
-          currentSource={source}
-          onSourceChange={(nextSource) => {
-            void navigate({ search: { collection, source: nextSource } });
-          }}
-        />
-      )}
-    </SpecificationAggregatePage>
   );
 }
 

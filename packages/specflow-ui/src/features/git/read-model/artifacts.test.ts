@@ -6,13 +6,14 @@ it('names an artifact nobody commits, never one SpecFlow is still committing', (
   const file = { status: 'M', kind: 'saved' } as const;
   const state: Extract<CheckoutGitState, { git: 'on' }> = {
     git: 'on',
+    canCommit: true,
+    canViewWorktree: true,
     branch: 'feature/sso',
     revision: 'r1',
     files: [
       { ...file, path: 'specs/active/sso/design.md' },
       { ...file, path: 'specs/active/sso/overview.md', locked: 'document-save-pending' },
     ],
-    incomplete: false,
     attempts: [],
     waits: { close: 'uncommitted-files' },
   };

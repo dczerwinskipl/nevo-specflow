@@ -4,9 +4,8 @@ import { RepositoryPageFixture } from '../branch-update/BranchUpdate.stories-sup
 import { HOOK_REFUSAL, remoteScenarios } from './remote.stories-support';
 
 /*
- * The Git remote on the Repository screen (ADR 0044): the whole page, since the remote adds a fact,
- * the comparison line, a section in the side column and, once both sides have commits of their own,
- * a panel above them. Default switches every state through Controls.
+ * The Git remote on the Repository screen (ADR 0044): the whole page, since the remote adds the time
+ * of the last fetch, the unpushed commits and the new ones there. Default switches every state through Controls.
  */
 const meta = {
   title: 'SpecFlow/Git/Remote',
@@ -45,19 +44,16 @@ export const Pushing: Story = { tags: ['visual'], args: { remote: 'pushing' } };
 
 export const Offline: Story = { tags: ['visual'], args: { remote: 'offline' } };
 
-/** What Git printed opens in a row of its own: Update branch stays where it is. */
+/** What Git printed is there on request, under the line that says what happened. */
 export const OfflineDetails: Story = {
   tags: ['contract'],
   args: { remote: 'offline' },
   play: async ({ canvasElement }) => {
     const screen = within(canvasElement);
-    const update = await screen.findByRole('button', { name: 'Update branch' });
     const details = await screen.findByRole('button', { name: 'Details' });
-    const top = update.getBoundingClientRect().top;
     await userEvent.click(details);
     await waitFor(() => expect(details).toHaveAttribute('aria-expanded', 'true'));
     await waitFor(() => expect(screen.getByText(/Could not resolve host/)).toBeVisible());
-    await expect(update.getBoundingClientRect().top).toBe(top);
   },
 };
 
@@ -148,8 +144,6 @@ export const PullAndMergeOffline: Story = {
     await waitFor(() => expect(open).toBeEnabled());
     await userEvent.click(open);
     const dialog = within(await within(document.body).findByRole('dialog'));
-    await expect(
-      await dialog.findByText('Cannot reach origin. Last fetched 3 hours ago.'),
-    ).toBeVisible();
+    await expect(await dialog.findByText(/^Cannot reach origin\. Data from \S/u)).toBeVisible();
   },
 };

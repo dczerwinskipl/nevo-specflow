@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { HttpClientError } from '@nevo/http-client';
 import type {
@@ -13,8 +13,8 @@ import {
   AppContent,
   AppShell,
   AppWorkspace,
+  AppWorkspaceBody,
   AppWorkspaceProvider,
-  Typography,
   WorkspaceHeader,
 } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
@@ -31,15 +31,28 @@ import {
 } from '../../sessions/start/catalogue/providerDescriptors.stories-support';
 import { providerLimitsScenario } from '../../sessions/limits/providerLimits.stories-support';
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
-import type { RepoContext } from '../../specs/read-model';
-import { RepositoryView } from '../views/RepositoryView';
-import type { BranchCommit, BranchUpdateAbortReport, BranchUpdateApi } from './api';
-import { BranchUpdatePanel } from './BranchUpdatePanel';
+import type {
+  BranchCommit,
+  BranchCommitRange,
+  BranchComparison,
+  BranchUpdateAbortReport,
+  BranchUpdateApi,
+} from './api';
+import type { CommitChangesApi } from '../changes/api';
+import { fakeChangedFile, fakeWorktree, samplePatch } from '../changes/api.stories-support';
 import { CommitHistoryPanel } from './CommitHistoryPanel';
-import type { OpenBranchCommitChanges } from './CommitHistory';
-import { useMergeWorkingTree } from './queries';
-import { branchUpdateKeys, type BranchRemoteApi } from '../read-model';
-import { useRepositoryRemote } from '../remote/useRepositoryRemote';
+import type { ResolverSessionOption } from './ResolveWithAgentDialog';
+import { branchUpdateKeys, type BranchRemoteApi, type CheckoutGitApi } from '../read-model';
+import {
+  DetailBody,
+  DetailHeader,
+  FileReviewProvider,
+  RepositoryContent,
+  useRepositoryPage,
+  useRepositorySelection,
+  type RepositoryPageState,
+  type Selection,
+} from '../repository';
 import {
   AGENT_TURN,
   fakeBranchRemoteApi,
@@ -68,15 +81,9 @@ const LIMIT_RESETS_AT = '2099-01-01T15:00:00.000Z';
 const sha = (seed: string) => seed.repeat(40).slice(0, 40);
 /** The merge base of the branch and the integration branch the previews name. */
 export const MERGE_BASE = sha('3c1a2b4');
+/** What a file of a merge holds, as `fakeWorktree` has it too. */
+const CONTENT = '1'.repeat(64);
 const fingerprint = (seed: string) => seed.repeat(64).slice(0, 64);
-
-const REPO: RepoContext = {
-  branch: BRANCH,
-  baseBranch: INTEGRATION,
-  uncommittedCount: 0,
-  repositoryName: 'nevo-crm',
-  freshness: 'fresh',
-};
 
 /** The branch of the same name on the remote, as Pull and merge merges it. */
 export const UPSTREAM: BranchUpdateOperation['integration'] = {
@@ -249,6 +256,7 @@ export function readinessOf(
       markers: resolution === 'open',
       unmerged: text || !done(conflict.path),
       present: conflict.kind !== 'delete-modify',
+      ...(conflict.kind === 'delete-modify' ? {} : { content: CONTENT }),
       edited: done(conflict.path),
     };
   });
@@ -371,7 +379,7 @@ export const statusOf = (preview: BranchUpdatePreview): BranchUpdateStatusView =
   canUpdate: true,
   canCompare: true,
 });
-const openOf = (
+export const openOf = (
   operation: BranchUpdateOperation,
   readiness?: ContinueReadiness,
   observed?: Extract<BranchUpdateStatusView, { kind: 'operation' }>['observed'],
@@ -610,7 +618,9 @@ export const branchUpdateScenarios = {
     openOf(
       operationOf({ resolvers: [resolver] }),
       readinessOf(CONFLICTS, 'all', {
-        outsideChanges: [{ path: 'src/Persistence/OutboxWriter.cs', change: 'modified' }],
+        outsideChanges: [
+          { path: 'src/Persistence/OutboxWriter.cs', change: 'modified', present: true },
+        ],
       }),
     ),
   /** The text conflicts resolved; the binary, delete/modify and rename ones wait for a choice. */
@@ -620,6 +630,15 @@ export const branchUpdateScenarios = {
       readinessOf(
         CONFLICTS,
         CONFLICTS.filter((file) => file.kind === 'content').map((file) => file.path),
+      ),
+    ),
+  /** The renamed file alone is left to choose. */
+  'choose-renamed': () =>
+    openOf(
+      operationOf({ resolvers: [resolver] }),
+      readinessOf(
+        CONFLICTS,
+        CONFLICTS.filter((file) => file.kind !== 'rename').map((file) => file.path),
       ),
     ),
   'agent-limit': () =>
@@ -642,14 +661,14 @@ export const branchUpdateScenarios = {
     openOf(
       operationOf({ resolvers: [resolver] }),
       readinessOf(CONFLICTS, 'all', {
-        outsideChanges: [{ path: 'src/Persistence/OutboxWriter.cs', change: 'staged' }],
+        outsideChanges: [
+          { path: 'src/Persistence/OutboxWriter.cs', change: 'staged', present: true },
+        ],
       }),
     ),
-  rerere: () =>
-    openOf(
-      operationOf({ conflicts: [] }),
-      readinessOf([], 'all', { rerereResolved: ['src/Persistence/Inbox.cs'] }),
-    ),
+  /** Git merged, and SpecFlow ended before it recorded that. */
+  unconfirmed: () =>
+    openOf(operationOf({ conflicts: [], reason: 'merge-unconfirmed' }), readinessOf([], 'all')),
   recovery: () =>
     openOf(operationOf({ stage: 'recovery-required', reason: 'process-gone' }), undefined),
   /** Someone committed the merge with plain Git: Check again records it. */
@@ -714,12 +733,13 @@ export function fakeBranchUpdateApi(
     readonly calls?: BranchUpdateCall[];
     /**
      * Receives `endTurn` (the resolver's Turn ends, as after Stop agent) and `stage` (a file is
-     * staged outside SpecFlow: in the editor, by the agent), and `moveTo` (the branch is in
-     * another state from the next read on).
+     * staged outside SpecFlow: in the editor, by the agent), `write` (somebody changes a file of
+     * the merge) and `moveTo` (the branch is in another state from the next read on).
      */
     readonly control?: {
       endTurn?: () => void;
       stage?: (path: string) => void;
+      write?: (path: string) => void;
       moveTo?: (next: BranchUpdateStatusView) => void;
     };
     /** An update merges without a conflict. */
@@ -728,6 +748,10 @@ export function fakeBranchUpdateApi(
     readonly runsAt?: { readonly stage: BranchUpdateOperation['stage'] | undefined };
     /** The branch's own commits (`main..HEAD`), when not the default fixture. */
     readonly commits?: readonly BranchCommit[];
+    /** The commits of the other ranges, when not the default fixture. */
+    readonly lists?: Partial<Record<Exclude<BranchCommitRange, 'branch'>, readonly BranchCommit[]>>;
+    /** What the branch has that the integration branch does not; without it the read fails. */
+    readonly comparison?: () => BranchComparison;
   } = {},
 ): BranchUpdateApi {
   let status = initial;
@@ -760,6 +784,18 @@ export function fakeBranchUpdateApi(
 
     options.control.endTurn = () => {
       readiness = { ...(readiness ?? readinessOf(CONFLICTS, [])), turnRunning: false };
+      status = openOf(open(), readiness);
+    };
+
+    options.control.write = (path) => {
+      const read = readiness ?? readinessOf(CONFLICTS, []);
+      readiness = {
+        ...read,
+        conflicts: read.conflicts.map((state) =>
+          state.path === path ? { ...state, content: '7'.repeat(64) } : state,
+        ),
+        reviewFingerprint: fingerprint('7'),
+      };
       status = openOf(open(), readiness);
     };
 
@@ -899,7 +935,9 @@ export function fakeBranchUpdateApi(
           invalidAccept.length === 0,
         // What the owner reviews changes with what is included and kept.
         reviewFingerprint:
-          choices === 0 ? base.reviewFingerprint : fingerprint(String(choices + 4)),
+          choices === 0
+            ? base.reviewFingerprint
+            : fingerprint(`${base.reviewFingerprint.slice(0, 2)}${String(choices)}`),
       });
     },
     continue: async (_specId, _operationId, input) => {
@@ -969,7 +1007,16 @@ export function fakeBranchUpdateApi(
       return Promise.resolve(abortReport());
     },
     commits: (_specId, input) => {
-      const all = input.range === 'incoming' ? INCOMING : branchCommits;
+      const listed =
+        input.range === 'branch'
+          ? branchCommits
+          : (options.lists?.[input.range] ?? (input.range === 'incoming' ? INCOMING : []));
+      const q = input.q?.toLowerCase();
+      const all = q
+        ? listed.filter((one) =>
+            [one.sha, one.subject, one.author.name].some((text) => text.toLowerCase().includes(q)),
+          )
+        : listed;
       const start = input.cursor ? Number(input.cursor) : 0;
       const limit = input.limit ?? 50;
       const page = all.slice(start, start + limit);
@@ -977,14 +1024,27 @@ export function fakeBranchUpdateApi(
 
       return Promise.resolve({
         range: input.range,
-        integration: { branch: INTEGRATION, commit: sha('b2') },
+        ...(input.range === 'branch' || input.range === 'incoming'
+          ? {
+              integration: {
+                branch: INTEGRATION,
+                commit:
+                  (status.kind === 'operation' ? status.operation : status.preview).integration
+                    ?.commit ?? sha('b2'),
+              },
+            }
+          : {}),
         head: sha('a1'),
         total: all.length,
         commits: [...page],
         ...(next ? { nextCursor: next } : {}),
-        canViewChanges: input.range === 'branch',
+        canViewChanges: true,
       });
     },
+    comparison: () =>
+      options.comparison
+        ? Promise.resolve(options.comparison())
+        : Promise.reject(new Error('No comparison in this fixture')),
   };
 }
 
@@ -1006,11 +1066,11 @@ export const PROVIDERS = [
   ...managedProviders.filter((provider) => provider.providerId !== 'claude'),
 ];
 
-/**
- * The resolver Session after its Turn failed on the provider's usage limit, which resets at
- * `resetsAt` (the Session's conversation as the Runtime returns it).
- */
-export function limitStoppedSession(resetsAt: string): SessionSnapshot {
+/** The resolver Session after its Turn ended without completing, as the Runtime returns it. */
+export function stoppedSession(
+  how: 'failed' | 'interrupted',
+  error?: SessionSnapshot['entries'][number]['error'],
+): SessionSnapshot {
   const base = sessionFixture();
 
   return {
@@ -1024,17 +1084,21 @@ export function limitStoppedSession(resetsAt: string): SessionSnapshot {
         revision: 1,
         kind: 'outcome',
         createdAt: AT,
-        text: { text: 'failed', complete: true },
-        error: {
-          code: 'PROVIDER_ERROR',
-          message: 'Usage limit reached.',
-          reason: 'provider-limit',
-          limit: { kind: 'usage', resetsAt },
-        },
+        text: { text: how, complete: true },
+        ...(error ? { error } : {}),
       },
     ],
   };
 }
+
+/** Its Turn failed on the provider's usage limit, which resets at `resetsAt`. */
+export const limitStoppedSession = (resetsAt: string): SessionSnapshot =>
+  stoppedSession('failed', {
+    code: 'PROVIDER_ERROR',
+    message: 'Usage limit reached.',
+    reason: 'provider-limit',
+    limit: { kind: 'usage', resetsAt },
+  });
 
 /** The resolver Session while its Turn runs. */
 export function workingSession(): SessionSnapshot {
@@ -1052,6 +1116,31 @@ export function workingSession(): SessionSnapshot {
   };
 }
 
+/** The uncommitted files while a merge waits: they hold what its readiness says. */
+const mergeOnDisk = (
+  api: BranchUpdateApi,
+): Pick<CommitChangesApi, 'worktreeManifest' | 'worktreePatches'> => ({
+  worktreeManifest: async (specId) => {
+    const status = await api.status(specId);
+    const files = status.kind === 'operation' ? status.readiness : undefined;
+
+    return fakeWorktree(
+      [...(files?.conflicts ?? []), ...(files?.outsideChanges ?? [])].map(({ path, content }) => ({
+        path,
+        content,
+      })),
+    );
+  },
+  worktreePatches: (_specId, { files }) =>
+    Promise.resolve({
+      files: files.map(({ path }) => {
+        const patch = samplePatch(fakeChangedFile(path));
+
+        return { path, state: 'patch' as const, patch, bytes: patch.length };
+      }),
+    }),
+});
+
 /** The app's services with the fake branch update and the story provider catalogue. */
 export function branchUpdateServices(
   api: BranchUpdateApi,
@@ -1067,6 +1156,12 @@ export function branchUpdateServices(
   return createSpecFlowAppServices({
     branchUpdateApi: api,
     branchRemoteApi: remote,
+    commitChangesApi: { ...defaults.commitChangesApi, ...mergeOnDisk(api) },
+    checkoutGitApi: checkoutOf(api),
+    changeRequestsApi: {
+      ...defaults.changeRequestsApi,
+      list: () => Promise.resolve({ status: 'unavailable', reason: 'switched-off' }),
+    },
     managedSessionsApi: {
       ...defaults.managedSessionsApi,
       providers: () => Promise.resolve({ items: PROVIDERS }),
@@ -1086,90 +1181,77 @@ export function branchUpdateServices(
   });
 }
 
-/**
- * The Repository screen as the route composes it, without the router's page frame; `historyOpen`
- * shows the commit history panel's content under it (the route shows it in its Secondary).
- */
-export function RepositoryScreenFixture({
-  historyOpen = false,
+/** The page and the choice on it, without a router: the choice is what the address would say. */
+function useRepositoryFixture({
   longNames = false,
-  onOpenComparison = () => undefined,
-}: {
-  readonly historyOpen?: boolean;
-  /** What View branch changes and View incoming changes open (the route: the Changes viewer). */
-  readonly onOpenComparison?: OpenBranchCommitChanges;
-  /** Long repository, branch and Session names (the `long-names` scenario). */
-  readonly longNames?: boolean;
-}) {
-  const { t, i18n } = useTranslation();
-  const sessionTitle = longNames
-    ? LONG_SESSION_TITLE
-    : SESSION_TITLE[i18n.language === 'pl' ? 'pl' : 'en'];
-  const repo: RepoContext = longNames
-    ? {
-        ...REPO,
-        repositoryName: 'nevo-customer-relationship-management-platform-monorepo',
-        branch: LONG_BRANCH,
-      }
-    : REPO;
-  const workingTree = useMergeWorkingTree(SPEC_ID);
-  const remote = useRepositoryRemote(SPEC_ID, {
-    onOpenSession: () => undefined,
-    onViewChanges: () => undefined,
-    onOpenDocuments: () => undefined,
-    onOpenComparison,
+  sessions,
+  operation,
+  onAnswered = () => undefined,
+}: RepositoryScreenProps = {}) {
+  const { i18n } = useTranslation();
+  const [asked, setAsked] = useState<Selection>({});
+  const page = useRepositoryPage(SPEC_ID, {
+    sessions: sessions ?? [
+      {
+        id: RESOLVER_SESSION,
+        title: longNames ? LONG_SESSION_TITLE : SESSION_TITLE[i18n.language === 'pl' ? 'pl' : 'en'],
+        providerId: 'claude',
+        modelId: 'claude-opus-4-7',
+        effort: 'high',
+      },
+    ],
+    links: {
+      onOpenSession: () => undefined,
+      onOpenDocuments: () => undefined,
+      onOpenPullRequest: () => undefined,
+    },
+    asked: { operation, onAnswered },
+    onShow: setAsked,
   });
 
+  return { page, selection: useRepositorySelection(page.model, page, asked, setAsked) };
+}
+
+const REGISTERED = { repositoryName: 'nevo-crm', checkout: { kind: 'linked' as const } };
+
+/** The Repository page as the route composes it, without the workspace around it. */
+interface RepositoryScreenProps {
+  readonly longNames?: boolean;
+  readonly sessions?: readonly ResolverSessionOption[];
+  /** What another page asked for with a link. */
+  readonly operation?: 'update' | 'create';
+  readonly onAnswered?: () => void;
+  /** What a test puts beside the page, where the workspace has the changes. */
+  readonly beside?: (page: RepositoryPageState) => ReactNode;
+}
+
+export function RepositoryScreenFixture(props: RepositoryScreenProps) {
   return (
-    <div className="grid gap-4 px-4 py-6 sm:px-8">
-      <Typography as="h1" variant="title-lg" className="font-semibold text-content-primary">
-        {t('specification.repositoryHeading')}
-      </Typography>
-      <RepositoryView
-        showHeading={false}
-        // With a remote as the Engine's Repository screen: no repository projection.
-        {...(remote
-          ? {
-              checkout: { kind: 'linked' as const },
-              currentBranch: BRANCH,
-              integrationBranch: INTEGRATION,
-              remote: remote.label,
-              remoteSection: remote.section,
-              attention: remote.panel,
-            }
-          : { repoContext: { ...repo, syncStatus: t('git.panel.localOnly') } })}
-        onGoToChanges={() => undefined}
-        branchStatus={(heading) => (
-          <BranchUpdatePanel
-            heading={heading}
-            specId={SPEC_ID}
-            sessions={[
-              {
-                id: RESOLVER_SESSION,
-                title: sessionTitle,
-                providerId: 'claude',
-                modelId: 'claude-opus-4-7',
-                effort: 'high',
-              },
-            ]}
-            onOpenSession={() => undefined}
-            onViewChanges={() => undefined}
-            onOpenDocuments={() => undefined}
-            onOpenComparison={onOpenComparison}
-            remote={remote?.branchUpdate}
-          />
-        )}
-        {...(workingTree
-          ? { workingTree }
-          : remote
-            ? { workingTree: { state: 'clean' as const, count: 0 } }
-            : {})}
+    <AppWorkspaceProvider>
+      <RepositoryScreen {...props} />
+    </AppWorkspaceProvider>
+  );
+}
+
+function RepositoryScreen(props: RepositoryScreenProps) {
+  const { page, selection } = useRepositoryFixture(props);
+
+  return (
+    <div className="max-w-md p-4">
+      <RepositoryContent
+        page={page}
+        selection={selection}
+        registered={
+          props.longNames
+            ? {
+                ...REGISTERED,
+                repositoryName: 'nevo-customer-relationship-management-platform-monorepo',
+              }
+            : REGISTERED
+        }
+        title="Single sign-on"
       />
-      {historyOpen ? (
-        <div className="max-w-content-standard border-t border-divider-section">
-          <CommitHistoryPanel specId={SPEC_ID} onViewChanges={() => undefined} />
-        </div>
-      ) : null}
+      {props.beside?.(page)}
     </div>
   );
 }
@@ -1179,6 +1261,35 @@ const readAgain = (status: BranchUpdateStatusView): BranchUpdateStatusView =>
   status.kind === 'preview'
     ? { ...status, preview: { ...status.preview, fingerprint: fingerprint('7') } }
     : status;
+
+/** The checkout that goes with the branch: its merge while it is open, and the files that wait. */
+const checkoutOf = (branches: BranchUpdateApi): CheckoutGitApi => ({
+  state: async (specId) => {
+    const status = await branches.status(specId);
+    const { branch = BRANCH } = status.kind === 'preview' ? status.preview : status.operation;
+    const waiting =
+      status.kind === 'preview'
+        ? status.preview.blockers.flatMap(({ kind, paths }) =>
+            kind === 'uncommitted-changes' ? (paths ?? []) : [],
+          )
+        : [];
+
+    return {
+      git: 'on',
+      canCommit: true,
+      canViewWorktree: true,
+      branch,
+      revision: 'r1',
+      files: waiting.map((path) => ({ path, status: 'M', kind: 'outside' })),
+      attempts: [],
+      waits: {},
+      ...(status.kind === 'operation'
+        ? { operation: { kind: 'merge', startedBy: 'specflow' } }
+        : {}),
+    };
+  },
+  commit: () => Promise.reject(new Error('Nothing is committed in this story')),
+});
 
 /** One scenario of the branch update on the Repository screen, in English or Polish. */
 export function BranchUpdateFixture({
@@ -1214,7 +1325,7 @@ export function BranchUpdateFixture({
     return () => window.removeEventListener('visibilitychange', onFocus);
   }, [later, control, queryClient]);
   const services = useMemo(() => {
-    const base = branchUpdateServices(
+    const services = branchUpdateServices(
       fakeBranchUpdateApi(branchUpdateScenarios[scenario](), {
         ...(scenario === 'long-names' ? { commits: LONG_COMMITS } : {}),
         control,
@@ -1230,37 +1341,34 @@ export function BranchUpdateFixture({
     // The commit history's View changes is the project Runtime's (the demo has no checkout).
     return historyOpen
       ? {
-          ...base,
+          ...services,
           runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' as const }) },
         }
-      : base;
+      : services;
   }, [scenario, historyOpen, control]);
 
   return (
     <QueryClientProvider client={queryClient}>
       <TestServicesRouterContext services={services}>
         <StoryLocalization locale={locale}>
-          <RepositoryScreenFixture
-            historyOpen={historyOpen}
-            longNames={scenario === 'long-names'}
-          />
+          <RepositoryScreenFixture longNames={scenario === 'long-names'} />
+          {historyOpen ? (
+            <div className="max-w-content-standard border-t border-divider-section">
+              <CommitHistoryPanel specId={SPEC_ID} onViewChanges={() => undefined} />
+            </div>
+          ) : null}
         </StoryLocalization>
       </TestServicesRouterContext>
     </QueryClientProvider>
   );
 }
 
-/**
- * The Repository page in the app's workspace (#428 B4): the screen in Primary and, with
- * `historyOpen`, the commit history in Secondary beside it, as the route's header control opens
- * it, so the page's columns follow the width Primary is left with.
- */
+/** The Repository page in the app's workspace, with the changes of what is chosen beside it. */
 export function RepositoryPageFixture({
   scenario = 'behind',
   remote,
   pushFails,
   locale = 'en',
-  historyOpen = false,
 }: {
   readonly scenario?: BranchUpdateScenario;
   /** The project has a Git remote, in this state. */
@@ -1268,24 +1376,24 @@ export function RepositoryPageFixture({
   /** The next push is refused with it. */
   readonly pushFails?: BranchRemoteErrorBody;
   readonly locale?: 'en' | 'pl';
-  readonly historyOpen?: boolean;
 }) {
   const [queryClient] = useState(() => createSpecFlowQueryClient());
-  const services = useMemo(
-    () => ({
-      ...branchUpdateServices(
-        fakeBranchUpdateApi(withRemote(branchUpdateScenarios[scenario](), remote)),
-        undefined,
-        undefined,
-        fakeBranchRemoteApi(
-          remote && remoteScenarios[remote](),
-          pushFails ? { pushFails: remoteRefusal(pushFails) } : {},
-        ),
+  const services = useMemo(() => {
+    const base = branchUpdateServices(
+      fakeBranchUpdateApi(withRemote(branchUpdateScenarios[scenario](), remote)),
+      undefined,
+      undefined,
+      fakeBranchRemoteApi(
+        remote && remoteScenarios[remote](),
+        pushFails ? { pushFails: remoteRefusal(pushFails) } : {},
       ),
+    );
+
+    return {
+      ...base,
       runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' as const }) },
-    }),
-    [scenario, remote, pushFails],
-  );
+    };
+  }, [scenario, remote, pushFails]);
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -1294,25 +1402,47 @@ export function RepositoryPageFixture({
           <div className="h-dvh">
             <AppShell navigation={<div className="p-4">SpecFlow</div>}>
               <AppWorkspaceProvider>
-                <AppWorkspace fit="available" split="dynamic">
-                  <AppWorkspace.Primary header={<WorkspaceHeader title="Single sign-on" />}>
-                    <AppContent className="h-full w-full">
-                      <RepositoryScreenFixture />
-                    </AppContent>
-                  </AppWorkspace.Primary>
-                  {historyOpen ? (
-                    <AppWorkspace.Secondary
-                      header={<WorkspaceHeader title={locale === 'pl' ? 'Historia' : 'History'} />}
-                    >
-                      <CommitHistoryPanel specId={SPEC_ID} onViewChanges={() => undefined} />
-                    </AppWorkspace.Secondary>
-                  ) : null}
-                </AppWorkspace>
+                <RepositoryWorkspace />
               </AppWorkspaceProvider>
             </AppShell>
           </div>
         </StoryLocalization>
       </TestServicesRouterContext>
     </QueryClientProvider>
+  );
+}
+
+function RepositoryWorkspace() {
+  const { page, selection } = useRepositoryFixture();
+
+  return (
+    <FileReviewProvider page={page} selection={selection}>
+      <AppWorkspace fit="available" split="balanced" primaryMaxPx={selection.pageWidth}>
+        <AppWorkspace.Primary header={<WorkspaceHeader title="Single sign-on" />}>
+          <AppContent className="w-full">
+            <AppWorkspaceBody scroll="area">
+              <RepositoryContent
+                page={page}
+                selection={selection}
+                registered={REGISTERED}
+                title="Single sign-on"
+              />
+            </AppWorkspaceBody>
+          </AppContent>
+        </AppWorkspace.Primary>
+        {selection.isSplit ? (
+          <AppWorkspace.Secondary
+            header={<DetailHeader specId={SPEC_ID} shown={selection.shown} />}
+          >
+            <DetailBody
+              specId={SPEC_ID}
+              shown={selection.shown}
+              openKey={selection.openKey}
+              onMovedBranch={page.readAgain}
+            />
+          </AppWorkspace.Secondary>
+        ) : null}
+      </AppWorkspace>
+    </FileReviewProvider>
   );
 }

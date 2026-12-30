@@ -46,6 +46,11 @@ The last one gives the open one of the branch, also when a newer one is merged o
 It looks at the three newest of each branch. It names the integration branch of each Specification
 (`integration`), so that a merge into another branch can be told from one that brings the work in.
 
+`headCommit` of a pull request is its newest commit at the host. The reads of one Specification also
+give `range` (`base` and `head`), what the pull request brings, for
+[the changes read of a range](specification-documents.md#write-and-observe-commits). It is there only when
+both commits are in this repository and readable; nothing is fetched for it, so without it link to `url`.
+
 Pull requests from forks are left out. The integration branch, a protected branch and a detached HEAD
 belong to no Specification, so they have none. An unfinished rebase detaches HEAD too, but its branch is
 known: its pull requests are read, marked as ready and merged as before, and none is created. An id of no Specification is 404 `SPEC_NOT_FOUND`, a

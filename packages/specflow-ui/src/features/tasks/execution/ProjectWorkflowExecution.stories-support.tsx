@@ -825,6 +825,8 @@ export const INTERRUPTED_FAILED_GIT: CheckoutGitApi = {
   state: () =>
     Promise.resolve({
       git: 'on',
+      canCommit: true,
+      canViewWorktree: true,
       branch: 'feature/nevo-3-single-sign-on',
       base: 'main',
       revision: 'revision-interrupted',
@@ -834,7 +836,6 @@ export const INTERRUPTED_FAILED_GIT: CheckoutGitApi = {
         kind: 'attempt' as const,
         attemptId: ATTEMPT_ID,
       })),
-      incomplete: false,
       attempts: [
         {
           attemptId: ATTEMPT_ID,
@@ -859,11 +860,12 @@ export const gitDuringOperation = (kind: GitOperationKind): CheckoutGitApi => ({
   state: () =>
     Promise.resolve({
       git: 'on',
+      canCommit: true,
+      canViewWorktree: true,
       branch: 'feature/nevo-3-single-sign-on',
       base: 'main',
       revision: 'revision-during-operation',
       files: [],
-      incomplete: false,
       attempts: [],
       operation: { kind, startedBy: 'git' },
       waits: {

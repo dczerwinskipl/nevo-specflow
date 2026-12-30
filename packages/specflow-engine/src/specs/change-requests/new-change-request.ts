@@ -1,4 +1,5 @@
 import type { SpecFlowEngine } from '../../application';
+import { withScratchObjects } from '../../git/scratch-objects';
 import { runReadRequest } from '../../project/request-verification-memo';
 import { remoteBranchRef } from '../../version-control/git/refs';
 import { readTargetRemoteState } from '../branch-remote';
@@ -110,7 +111,9 @@ export function readProposedBranch(
         : 'nothing-new';
     };
 
-    const notInBranch = await mergedWithoutHistory(root, head, integration, baseCommit, merged);
+    const notInBranch = await withScratchObjects(root, () =>
+      mergedWithoutHistory(root, head, integration, baseCommit, merged),
+    );
     if (notInBranch === 'unknown') {
       return 'update-first';
     }

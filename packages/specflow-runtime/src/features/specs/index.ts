@@ -12,6 +12,7 @@ export {
 
 export { ProjectGitCapabilities, SpecCapabilities } from '@nevo/specflow-contracts/specs';
 export { specScope, type ProjectIdSource } from './scope';
+export { canViewWorktree, requireViewWorktree } from './worktree-access';
 export { authorizeCheckout } from './branch-update/authorize-checkout';
 export { branchUpdateRefusal } from './branch-update/errors';
 export type { FirstStepStarter } from './create/first-step';
@@ -25,5 +26,6 @@ export { createDemoSpecsRepositories, type DemoSpecsRepositoriesDeps } from './d
 export { createDemoSpecs, type DemoSpecs } from './demo/operations';
 export { registerDemoSpecRoutes } from './demo/endpoints';
 export { createDemoBranchReads } from './demo/branch';
+export { demoBranch, type DemoBranch, type DemoFileChange } from './demo/branch-history';
 export { demoSpecCheckout, type DemoSpecCheckout } from './demo/checkout';
 export { createDemoWorkspaceList } from './demo/workspace-list';

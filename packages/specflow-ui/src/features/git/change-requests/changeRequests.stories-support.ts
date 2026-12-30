@@ -64,6 +64,9 @@ const CI_HEADLINE = {
   waiting: 'ci-waiting',
 } as const satisfies Record<CiSummary['result'], ChangeRequestHeadline>;
 
+/** As the branch of the remote has it (`remote.stories-support`). */
+const HEAD = 'a1'.repeat(20);
+
 export const changeRequest = (
   number: number,
   title: string,
@@ -76,6 +79,7 @@ export const changeRequest = (
   state: 'open',
   draft: false,
   base: 'main',
+  headCommit: HEAD,
   openedAt: daysAgo(5),
   ...(overrides.ci && (overrides.state ?? 'open') === 'open'
     ? { headline: CI_HEADLINE[overrides.ci.result] }
@@ -124,7 +128,6 @@ export const LONG_COMMIT_BODY = [
   'Co-authored-by: Jan Kowalski <jan.kowalski@example.com>',
 ].join('\n');
 
-const HEAD = 'a1'.repeat(20);
 /** The newest commit after somebody pushed; the reads tell of it once a text of it was read. */
 export const PUSHED = 'b2'.repeat(20);
 

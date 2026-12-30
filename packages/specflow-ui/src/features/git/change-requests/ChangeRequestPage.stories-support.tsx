@@ -51,10 +51,11 @@ const localSession: AuthSessionResponse = {
 
 const CLEAN: CheckoutGitState = {
   git: 'on',
+  canCommit: true,
+  canViewWorktree: true,
   branch: 'feature/session-refresh',
   revision: 'clean',
   files: [],
-  incomplete: false,
   attempts: [],
   waits: {},
 };
@@ -161,7 +162,6 @@ function createApplication({
       key,
       title,
       checkout: { kind: 'linked' },
-      hasGit: false,
       hasCheckout: true,
     });
   }

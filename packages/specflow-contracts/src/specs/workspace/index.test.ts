@@ -30,7 +30,6 @@ function workspace() {
       sessions: { state: 'available', data: { items: [], attention: [] } },
       activity: { state: 'available', data: { items: [] } },
       repository: { state: 'available', data: { attention: [] } },
-      changes: { state: 'unavailable', reason: 'not_implemented' },
     },
     actions: { startSession: { available: false } },
   };

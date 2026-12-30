@@ -5,7 +5,7 @@
 // group, stale state, a save still waiting in the queue whatever the file's kind). Each case runs on
 // a copy of one template (`../support/agent-attempt-project.ts`). An entry that forgot older operations
 // keeps the state readable and makes every saved file one group (#259).
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -67,6 +67,7 @@ import {
   type Spec,
 } from '../support/agent-attempt-project';
 import { commitStaged, git } from '../support/git-project';
+import { symlinksAvailable } from '../support/platform';
 
 useAttemptProject('specflow-checkout-git-');
 
@@ -104,8 +105,8 @@ it('reads the Git state: clean, each kind of file with what waits, and off', asy
     branch: 'feature/work',
     files: [],
     attempts: [],
-    incomplete: false,
   });
+  expect(clean).not.toHaveProperty('incompleteCause');
   expect(clean.waits).toEqual({});
 
   // A SpecFlow save waits only for Close; Run with agent does not wait for it.
@@ -130,6 +131,18 @@ it('reads the Git state: clean, each kind of file with what waits, and off', asy
     close: 'uncommitted-files',
   });
   expect(outside.revision).not.toBe(saved.revision);
+  // It is no plain hash of what everybody with the state sees and a guessed content.
+  const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+  expect(saved.revision).not.toBe(
+    sha256(
+      JSON.stringify([
+        saved.branch,
+        saved.files.map((file) => [file.path, file.kind, file.group ?? null, null]),
+        [[overview, sha256('# Saved in SpecFlow\n')]],
+        [],
+      ]),
+    ),
+  );
   expect(outside.operation).toBeUndefined();
 
   // An unfinished merge is named: it has its own way to finish, and nothing is committed meanwhile.
@@ -439,7 +452,7 @@ it('reads the Git state and commits every saved file together once an entry forg
   expect([...groups][0]).toBeDefined();
   await expect(commit(spec, [notes], state)).rejects.toMatchObject({
     code: 'MANUAL_COMMIT_SUBSET_INVALID',
-    message: expect.stringContaining('Repository → Commit → Select all') as string,
+    message: expect.stringContaining('Branch → Commit → Select all') as string,
     details: { cause: 'closure-unprovable', paths: [overview] },
   });
   expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
@@ -504,7 +517,7 @@ it('records hundreds of uncommitted history entries, runs the next steps and com
 
   // Nothing is cut: the agent's admission and the owner see every file, all of them SpecFlow's.
   const git = await stateOf(spec);
-  expect(git).toMatchObject({ incomplete: false });
+  expect(git).not.toHaveProperty('incompleteCause');
   expect(git.files.map((file) => file.path).sort()).toEqual(dirty());
   expect(new Set(git.files.map((file) => file.kind))).toEqual(new Set(['saved']));
   await commit(
@@ -944,16 +957,20 @@ it('lets nothing wait for the workflow state another Specification saved', async
   expect((await stateOf(other)).waits).toEqual({});
 }, 600_000);
 
-it('does not commit a symbolic link: it is locked, and a request naming it is refused', async () => {
-  await autoCommitDocuments(false);
-  const spec = await newSpecification('Link');
-  await symlink('app.ts', join(root, 'src', 'link.ts'));
-  const state = await stateOf(spec);
-  expect(state.files).toEqual([
-    expect.objectContaining({ path: 'src/link.ts', kind: 'outside', locked: 'symlink' }),
-  ]);
-  await expect(commit(spec, ['src/link.ts'], state)).rejects.toMatchObject({
-    code: 'MANUAL_COMMIT_SUBSET_INVALID',
-    details: { cause: 'locked-symlink' },
-  });
-}, 600_000);
+it.skipIf(!symlinksAvailable)(
+  'does not commit a symbolic link: it is locked, and a request naming it is refused',
+  async () => {
+    await autoCommitDocuments(false);
+    const spec = await newSpecification('Link');
+    await symlink('app.ts', join(root, 'src', 'link.ts'));
+    const state = await stateOf(spec);
+    expect(state.files).toEqual([
+      expect.objectContaining({ path: 'src/link.ts', kind: 'outside', locked: 'symlink' }),
+    ]);
+    await expect(commit(spec, ['src/link.ts'], state)).rejects.toMatchObject({
+      code: 'MANUAL_COMMIT_SUBSET_INVALID',
+      details: { cause: 'locked-symlink' },
+    });
+  },
+  600_000,
+);

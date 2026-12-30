@@ -28,6 +28,7 @@ import {
   previewBranchUpdate,
   readBranchCommits,
   readContinueReadiness,
+  reviewedAsItIs,
   updateBranch,
 } from '../../src/specs/branch-update';
 import { pendingCloseOperation, resumeCloseOperation } from '../../src/specs/operations/api';
@@ -334,9 +335,13 @@ describe('E2.T14 physical archive and exact scoped Git commit', () => {
 
     const id = await update();
     await writeFile(join(worktree, 'conflicting.txt'), 'both versions\n');
-    const { ready, reviewFingerprint } = await readContinueReadiness(await reload(), id);
+    const readiness = await readContinueReadiness(await reload(), id);
+    const { ready, reviewFingerprint } = readiness;
+    const reviewed = reviewedAsItIs(readiness);
     expect(ready).toBe(true);
-    expect(await continueBranchUpdate(await reload(), { ...id, reviewFingerprint })).toMatchObject({
+    expect(
+      await continueBranchUpdate(await reload(), { ...id, reviewFingerprint, reviewed }),
+    ).toMatchObject({
       stage: 'completed',
     });
     expect(

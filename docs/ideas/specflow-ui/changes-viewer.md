@@ -12,15 +12,14 @@ tags:
   - changes
   - commit
   - range
-  - working-tree
   - hidden-context
 read_when:
-  - adding a source of changes beyond one attempt commit (a branch range, the working tree, a Session's commits, a Turn)
+  - adding a source of changes that the viewer does not have (a Session's commits, a Turn, the start-point dialog's files)
   - deciding the deferred Changes viewer items (hidden context, opening a file from the history)
   - fixing a known limitation of the shipped Changes viewer
 summary: >
   Proposal: what remains open after the Changes viewer of an attempt commit shipped (#418): future
-  sources (branch range, uncommitted working tree, a Session's commits, a Turn), the deferred
+  sources (a Session's commits, a Turn), the deferred
   hidden-context expansion and per-file history links, design-system gaps (root tab description,
   app navigation collapse), the commit-wording cleanup, and the known limitations of scroll
   anchoring, find in page and patch caching.
@@ -42,20 +41,18 @@ This note keeps only what is still open.
 ## Future sources
 
 The viewer takes a **source** and a host-supplied **identity**; the list, file sections, Jump to
-file, loading, states and keyboard do not depend on the source. `commit` and `range` exist today.
+file, loading, states and keyboard do not depend on the source. `commit`, `range`,
+`worktree` (the uncommitted files) and `conflict` exist today.
 
-| Source                    | Identity                                                                                   | Freshness                                                | Later entry points                                                                                              |
-| ------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `range` (base → head)     | **Delivered (#428 B4).** `GitCompare` icon, "base 3c1a2b4 → feature/x", both shas copyable | immutable: both pinned to shas when the action is chosen | Repository's Branch status (View branch changes, View incoming changes); the start-point dialog's files not yet |
-| `working-tree`            | `FileDiff` icon, "Uncommitted · <branch>", "Read 10:42"                                    | live: re-read on focus, with the read time               | Repository's Working tree **View changes**, the Specification's Changes area (`/specs/:specId/changes`)         |
-| `commits` (Session total) | Session icon, "All changes of this session", "3 commits" under a disclosure                | immutable by its shas                                    | Session Context's Changes section header ("All changes")                                                        |
-| `turn`                    | needs its own design: no historical file contents are stored per Turn                      | —                                                        | a Turn's Work block                                                                                             |
+| Source                    | Identity                                                                    | Freshness             | Later entry points                                       |
+| ------------------------- | --------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------- |
+| `commits` (Session total) | Session icon, "All changes of this session", "3 commits" under a disclosure | immutable by its shas | Session Context's Changes section header ("All changes") |
+| `turn`                    | needs its own design: no historical file contents are stored per Turn       | —                     | a Turn's Work block                                      |
 
-The tab identity is the source key (`commit:<sha>`, `range:<base>..<head>`, …). A full-width
-host (the Changes area) would use the same component. Each new source needs its own Runtime read;
-the commit read serves attempt commits and, with `repository.view`, the branch's commits; the range
-read serves only a range of the branch against its integration branch from a common ancestor
-([ADR 0039](../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)). A
+The tab identity is the source key (`commit:<sha>`, `range:<base>..<head>`, …). Each new source needs its own Runtime read;
+the commit read serves attempt commits and, with `repository.view`, the branch's commits; what the range
+read serves is in
+[ADR 0039](../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md). A
 diff of the start-point dialog's files (start commit → integration head) is not such a range: its
 base is not a common ancestor, so it needs its own read and rule.
 
@@ -86,16 +83,15 @@ base is not a common ancestor, so it needs its own read and rule.
   last scrolled to. When that line itself is replaced (the file's skeleton replaced by its diff
   while the reader is inside the skeleton), the file is not corrected for and what the reader looks
   at can move.
-- **Find in page.** A diff far from the viewport (more than about three screens) is not rendered,
-  so the browser's find in page does not find its lines. Its file header stays in the list, so
-  keyboard and screen-reader navigation to the following files is unchanged (owner decision,
-  2026-12-17).
-- **Resizing very large commits.** With about 5 000 files, a width change (window resize, panel
-  drag) blocks the page for about half a second, against a 200 ms target. The cost is the
-  browser's layout of every file header; only full virtualization of the list would remove it.
-  The miss is accepted for such commits and the list is not virtualized (owner decision,
-  2026-12-17). Measurements: tools/benchmarks/changes-viewer/README.md.
-- **Patch cache lifetime.** A patch stays cached for five minutes after the viewer closes, not for
+- **Find in page.** Only the files near the viewport are in the page, so the browser's find does not
+  see the names and the lines of the others. The viewer's own search (Jump to file) covers every file
+  name; there is no search in the contents of the diffs. A screen reader's navigation by headings
+  has the same limit; Alt+↓ / Alt+↑ and Jump to file reach every file. The list
+  is windowed because one of thousands of files has to open at once and stay quick to resize.
+  Measurements: tools/benchmarks/changes-viewer/README.md.
+- **Patch cache lifetime.** A patch stays cached while the list that read it is open, however far its
+  card is (as before the list was windowed, when every card was mounted), so an open list of
+  thousands of expanded files holds all their patches. It stays for five minutes after, not for
   the life of the page, which bounds the memory of large commits; reopening later reads it again.
 - **Size wording.** File sizes are formatted in decimal units, so the 256 KiB threshold and the
   16 MiB cap read "262.1 kB" and "16.8 MB". Kept for consistency with the design system's file

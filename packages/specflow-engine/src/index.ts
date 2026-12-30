@@ -239,6 +239,7 @@ export {
 } from './specs/manual-commit';
 export { forgetGitAnswers } from './git/ask-once';
 export { runBranchRead } from './specs/branch-read';
+export { readBranchComparison, readConflictPatches } from './specs/branch-update/comparison';
 export { integrationName } from './specs/integration-branch';
 export {
   BranchUpdateError,
@@ -255,11 +256,13 @@ export {
   readBranchUpdateProgress,
   readBranchUpdateStatus,
   readBranchUpdateTurn,
+  readCheckoutSpecifications,
   readContinueReadiness,
   recordBranchUpdateResolver,
   recordBranchUpdateResolverAgentInLock,
   recoverBranchUpdate,
   resumeBranchUpdates,
+  reviewedAsItIs,
   updateBranch,
   type BranchCommit,
   type BranchCommitPage,
@@ -287,6 +290,7 @@ export {
   type ContinueReadiness,
   type ContinueRequest,
   type ResolverAgentInput,
+  type ReviewedFile,
   type SkippedFile,
 } from './specs/branch-update';
 export {

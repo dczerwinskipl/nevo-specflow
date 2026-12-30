@@ -103,18 +103,31 @@ export const BranchRemoteStateSchema = Type.Union([
               Type.Literal('diverged'),
             ]),
             /**
+             * The commit of the branch of the same name on the remote, as of the last fetch or push;
+             * absent when the remote has no such branch. A change request about another commit says
+             * nothing of what was pushed.
+             */
+            remoteHead: Type.Optional(Type.String()),
+            /**
              * Commits the branch of the same name on the remote does not have, the counterpart of
              * `incoming.total`; absent when the remote has no such branch.
              */
             ahead: Type.Optional(Count),
             /**
              * What a push sends: commits that no branch of the remote and no merged change request
-             * has. `records` change only SpecFlow's records. It is not `ahead`: a commit that is on
+             * has. `records` change only SpecFlow's records; `code` is the rest, merges and empty commits too. It is not `ahead`: a commit that is on
              * another branch of the remote counts there and not here. So both are 0 with `to-push` when the branch only moved to commits of
              * another remote branch (after a fast-forward to `origin/main`): a push then sends no
              * commit, it moves the remote's branch.
              */
             outgoing: Type.Object({ code: Count, records: Count, commits: Commits }, closed),
+            /**
+             * What an open change request of the branch leaves out: commits that neither the branch of
+             * the same name on the remote nor the remote's integration branch has. All of `outgoing`,
+             * and the ones that only another branch of the remote has; absent like `ahead`, which
+             * counts the commits of the integration branch as well.
+             */
+            missing: Type.Optional(Type.Object({ code: Count, records: Count }, closed)),
             incoming: Type.Object({ total: Count, commits: Commits }, closed),
           },
           closed,

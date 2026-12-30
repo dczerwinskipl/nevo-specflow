@@ -6,6 +6,7 @@ import {
   readCommitsBehind,
   readNewChangeRequest,
   readProjectHosting,
+  readProposedRanges,
   SpecificationError,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
@@ -22,6 +23,7 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   readCommitsBehind: vi.fn(),
   readNewChangeRequest: vi.fn(),
   readProjectHosting: vi.fn(),
+  readProposedRanges: vi.fn(),
 }));
 
 const SPEC = '00000000-0000-4000-8000-000000000001';
@@ -50,6 +52,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetched);
   vi.stubEnv('TEST_TOKEN', TOKEN);
   onHost('github.com');
+  vi.mocked(readProposedRanges).mockResolvedValue([]);
   vi.mocked(readChangeRequestBranch).mockResolvedValue({
     root: 'C:/none',
     branch: 'feature/a',
@@ -74,6 +77,8 @@ const MERGED_540 = {
 describe('the pull requests of a Specification', () => {
   it('are answered without what only SpecFlow uses, and never stored', async () => {
     answers(list([pull([run('build')], { baseRef: base.ruleset('build') })]));
+    const range = { base: 'd'.repeat(40), head: HEAD };
+    vi.mocked(readProposedRanges).mockResolvedValue([range]);
     const response = await appFor().inject(LIST);
 
     expect(response.headers['cache-control']).toBe('no-store');
@@ -92,6 +97,9 @@ describe('the pull requests of a Specification', () => {
           state: 'open',
           draft: false,
           base: 'main',
+          headCommit: HEAD,
+          range,
+          commits: 5,
           openedAt: '2026-12-26T17:00:00.000Z',
           ci: { result: 'passed', required: true, passed: 1, total: 1, seconds: 300 },
           headline: 'ready',
@@ -108,6 +116,16 @@ describe('the pull requests of a Specification', () => {
         },
       ],
     });
+  });
+
+  it('link to the host alone when their commits cannot be read here', async () => {
+    answers(list([pull([])]));
+    vi.mocked(readProposedRanges).mockRejectedValue(new Error('Git failed.'));
+    const response = await appFor().inject(LIST);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ changeRequests: [{ number: 540, headCommit: HEAD }] });
+    expect(response.json()).not.toHaveProperty('changeRequests.0.range');
   });
 
   it('are none, without a request, on a branch of no Specification', async () => {

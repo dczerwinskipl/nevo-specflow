@@ -1,9 +1,13 @@
 #!/usr/bin/env node
 /*
  * The Changes viewer benchmark (tools/benchmarks/changes-viewer/README.md): opens the HugeCommit
- * story of a built Storybook in Chromium and measures four scenarios per commit size and Runtime
- * delay:
+ * story of a built Storybook in Chromium and measures these scenarios per commit size, Runtime
+ * delay and processor speed:
  *
+ * - S0 First view: from the manifest's answer to the painted file headers (wall), then what the
+ *   page holds once it is quiet;
+ * - S5 Open the file list: from the press on the files pill to its painted rows;
+ * - S6 Search: from a word typed in the list to its painted matches;
  * - S1 Expand all, until the background preload has read every expanded file and the page is quiet;
  * - S4 what is mounted right after S1, without scrolling;
  * - S3 a window resize from 1440 to 1100 px, at the top (after S1) and at the end (after S2);
@@ -17,7 +21,8 @@
  *   node tools/storybook/scripts/measure-changes-viewer.mjs --label baseline
  *
  * Options: --storybook <dir> (default tools/storybook/dist) or --url <running Storybook>,
- * --files 140,5040, --delays 0,150, --runs 1, --label <text>, --out <csv> (appended; default
+ * --files 140,1200,5040, --delays 0,150, --cpu 1 (4: a processor four times slower),
+ * --runs 1, --label <text>, --out <csv> (appended; default
  * tools/benchmarks/changes-viewer/results.csv), --code <revision the Storybook was built from;
  * default HEAD>, --scroll-budget-ms 300000, --headed.
  */
@@ -35,6 +40,7 @@ const repo = resolve(here, '../../..');
 const STORY = 'specflow-git-changes-viewer--huge-commit';
 /** The fixture commits (fixtures.stories-support.ts) by their file count. */
 const COMMITS = {
+  1200: '1200c0de1a2b3c4d5e6f708192a3b4c5d6e7f809',
   140: 'a41c09e7d2b85f3c6e1a0b9d8c7f6e5d4c3b2a19',
   5040: '5040c0de1a2b3c4d5e6f708192a3b4c5d6e7f809',
 };
@@ -66,6 +72,8 @@ const CSV_COLUMNS = [
   'scrolledPct',
   'heapMB',
   'domNodes',
+  'cpu',
+  'listRows',
 ];
 
 function options() {
@@ -86,6 +94,7 @@ function options() {
     url: value('url', undefined),
     files: list('files', '140,5040'),
     delays: list('delays', '0,150'),
+    cpus: list('cpu', '1'),
     runs: Number(value('runs', '1')),
     label: value('label', 'local'),
     code: value('code', undefined),
@@ -142,6 +151,18 @@ function observeLongTasks() {
       window.__longTasks.push({ start: entry.startTime, duration: entry.duration });
     }
   }).observe({ type: 'longtask', buffered: true });
+  // The first view: from the manifest's answer (the story API's mark) to the frame after the list
+  // is in the page.
+  new MutationObserver((_, observer) => {
+    if (document.querySelector('[data-changes-list] [data-changes-card]')) {
+      observer.disconnect();
+      requestAnimationFrame(() =>
+        setTimeout(() => {
+          window.__firstView = performance.now();
+        }),
+      );
+    }
+  }).observe(document, { childList: true, subtree: true });
 }
 
 async function metrics(cdp) {
@@ -198,6 +219,47 @@ async function quiet(page) {
   );
 }
 
+/** The time from the manifest's answer to the painted file headers, and the long tasks since. */
+function firstView() {
+  const answered = performance.getEntriesByName('changes-manifest')[0]?.startTime ?? 0;
+
+  const tasks = window.__longTasks.filter((task) => task.start + task.duration > answered);
+
+  return {
+    wallMs: Math.round((window.__firstView ?? performance.now()) - answered),
+    longestTaskMs: Math.round(Math.max(0, ...tasks.map((task) => task.duration))),
+    longTaskTotalMs: Math.round(tasks.reduce((sum, task) => sum + task.duration, 0)),
+  };
+}
+
+/**
+ * Opens the file list (`query` absent) or searches it, until its rows are painted. The act and the
+ * wait run in the page: a round trip of the test would count otherwise.
+ */
+async function fileList(query) {
+  const painted = () =>
+    new Promise((done) => requestAnimationFrame(() => setTimeout(() => done(performance.now()))));
+  const rows = () => [...document.querySelectorAll('[data-jump-row]')];
+  const started = performance.now();
+  if (query === undefined) {
+    document.querySelector('[data-changes-files-pill]').click();
+    while (rows().length === 0) {
+      await painted();
+    }
+  } else {
+    const input = document.querySelector('[role="dialog"] input');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, query);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    while (rows().length === 0 || !rows().every((row) => row.dataset.jumpRow.includes(query))) {
+      await painted();
+    }
+  }
+
+  const end = await painted();
+
+  return { wallMs: Math.round(end - started), listRows: rows().length };
+}
+
 /** Runs `act` and measures it until the page is quiet again. */
 async function measure(page, cdp, act) {
   const before = await metrics(cdp);
@@ -216,9 +278,11 @@ async function measure(page, cdp, act) {
   const delta = (name) => Math.round(((after[name] ?? 0) - (before[name] ?? 0)) * 1000);
 
   return {
-    wallMs: Math.round(end - start),
-    longestTaskMs: Math.round(Math.max(0, ...tasks.map((task) => task.duration))),
-    longTaskTotalMs: Math.round(tasks.reduce((sum, task) => sum + task.duration, 0)),
+    wallMs: extra.wallMs ?? Math.round(end - start),
+    longestTaskMs:
+      extra.longestTaskMs ?? Math.round(Math.max(0, ...tasks.map((task) => task.duration))),
+    longTaskTotalMs:
+      extra.longTaskTotalMs ?? Math.round(tasks.reduce((sum, task) => sum + task.duration, 0)),
     longTasks: tasks.length,
     taskMs: delta('TaskDuration'),
     scriptMs: delta('ScriptDuration'),
@@ -229,6 +293,7 @@ async function measure(page, cdp, act) {
     scrolledPct: extra.scrolledPct ?? '',
     heapMB: Math.round((after.JSHeapUsedSize ?? 0) / 1e5) / 10,
     domNodes: after.Nodes ?? 0,
+    listRows: extra.listRows ?? '',
   };
 }
 
@@ -282,12 +347,13 @@ async function toggleAll(page, name) {
   }
 }
 
-async function runOnce(browser, base, files, delayMs, scrollBudgetMs) {
+async function runOnce(browser, base, { files, delayMs, cpu, scrollBudgetMs }) {
   const context = await browser.newContext({ viewport: WIDE, deviceScaleFactor: 1 });
   const page = await context.newPage();
   await page.addInitScript(observeLongTasks);
   const cdp = await context.newCDPSession(page);
   await cdp.send('Performance.enable');
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
   await page.goto(
     `${base}/iframe.html?id=${STORY}&viewMode=story&args=sha:${COMMITS[files]};delayMs:${delayMs}`,
   );
@@ -295,16 +361,25 @@ async function runOnce(browser, base, files, delayMs, scrollBudgetMs) {
   await page.waitForFunction(() => !document.querySelector('[data-changes-pending]'), null, {
     timeout: 5 * 60_000,
   });
-  // The commit opens with its first card expanded (or all, when small): start from none.
-  await toggleAll(page, 'Collapse all');
-
-  await quiet(page);
 
   const rows = [];
   const record = (scenario, result) => {
     rows.push({ scenario, ...result });
     console.error(`  ${scenario}: ${result.wallMs} ms, longest task ${result.longestTaskMs} ms`);
   };
+
+  // Quiet first: the nodes and the heap are those of the opened commit, before anything is pressed.
+  await quiet(page);
+  record('S0 first view', await measure(page, cdp, () => page.evaluate(firstView)));
+  record('S5 open the file list', await measure(page, cdp, () => page.evaluate(fileList)));
+  record(
+    'S6 search the file list',
+    await measure(page, cdp, () => page.evaluate(fileList, 'Commands')),
+  );
+  await page.keyboard.press('Escape');
+  // The commit opens with its first card expanded (or all, when small): start from none.
+  await toggleAll(page, 'Collapse all');
+  await quiet(page);
 
   const s1 = await measure(page, cdp, () => toggleAll(page, 'Expand all'));
   record('S1 expand all', s1);
@@ -349,35 +424,37 @@ async function main() {
   try {
     for (const files of opts.files) {
       for (const delayMs of opts.delays) {
-        for (let run = 1; run <= opts.runs; run += 1) {
-          const rows = await runOnce(browser, server.url, files, delayMs, opts.scrollBudgetMs);
-          for (const row of rows) {
-            const full = { label: opts.label, commit, files, delayMs, run, ...row };
-            appendFileSync(opts.out, `${csvLine(CSV_COLUMNS.map((column) => full[column]))}\n`);
-          }
+        for (const cpu of opts.cpus) {
+          for (let run = 1; run <= opts.runs; run += 1) {
+            const rows = await runOnce(browser, server.url, {
+              files,
+              delayMs,
+              cpu,
+              scrollBudgetMs: opts.scrollBudgetMs,
+            });
+            for (const row of rows) {
+              const full = { label: opts.label, commit, files, delayMs, cpu, run, ...row };
+              appendFileSync(opts.out, `${csvLine(CSV_COLUMNS.map((column) => full[column]))}\n`);
+            }
 
-          console.log(`\n${files} files, delay ${delayMs} ms, run ${run}`);
-          console.table(
-            rows.map(
-              ({
-                scenario,
-                wallMs,
-                longestTaskMs,
-                longTaskTotalMs,
-                cards,
-                diffPanes,
-                peakDiffPanes,
-              }) => ({
-                scenario,
-                wallMs,
-                longestTaskMs,
-                longTaskTotalMs,
-                cards,
-                diffPanes,
-                peakDiffPanes,
-              }),
-            ),
-          );
+            console.log(`\n${files} files, delay ${delayMs} ms, processor / ${cpu}, run ${run}`);
+            console.table(
+              rows.map((row) =>
+                Object.fromEntries(
+                  [
+                    'scenario',
+                    'wallMs',
+                    'longestTaskMs',
+                    'longTaskTotalMs',
+                    'cards',
+                    'peakDiffPanes',
+                    'listRows',
+                    'domNodes',
+                  ].map((column) => [column, row[column]]),
+                ),
+              ),
+            );
+          }
         }
       }
     }

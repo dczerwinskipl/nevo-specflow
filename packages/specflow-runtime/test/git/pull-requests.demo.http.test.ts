@@ -1,15 +1,33 @@
 import {
+  CommitChangesSchema,
+  CommitPatchesSchema,
+  RangeChangesSchema,
+  WorktreeChangesSchema,
+  type CheckoutGitState,
+  type CommitChanges,
+  type CommitPatches,
+  type RangeChanges,
+  type WorktreeChanges,
+} from '@nevo/specflow-contracts/documents';
+import {
   BranchCommitPageSchema,
+  BranchComparisonSchema,
+  BranchRemoteStateSchema,
   BranchUpdateStatusSchema,
   ChangeRequestDetailsSchema,
   ChangeRequestOverviewSchema,
   SpecChangeRequestsSchema,
   SquashMessageSchema,
+  type BranchCommitPage,
+  type BranchComparison,
+  type BranchRemoteState,
   type ChangeRequestDetails,
   type ChangeRequestOverview,
+  type SpecChangeRequests,
 } from '@nevo/specflow-contracts/specs';
 import type { FastifyInstance } from 'fastify';
 import { Value } from 'typebox/value';
+import type { TSchema } from 'typebox';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createRuntimeApp } from '../../src/server/app';
@@ -83,7 +101,7 @@ describe('the pull requests of the demo', () => {
     expect((await app.inject('/api/specs/nobody/change-requests')).statusCode).toBe(422);
   });
 
-  it('stand on a Repository page with its branch and commits', async () => {
+  it('stand on a Branch page with its branch and commits', async () => {
     expect(await read('/api/specs/admission/workspace')).toMatchObject({
       checkout: { kind: 'linked', integrationBranch: { branch: 'develop' } },
     });
@@ -107,8 +125,102 @@ describe('the pull requests of the demo', () => {
     });
     const commits = await read('/api/specs/admission/branch/commits?range=branch');
     expect(Value.Check(BranchCommitPageSchema, commits)).toBe(true);
-    // The demo has no files behind a commit or a comparison.
-    expect(status).toMatchObject({ canCompare: false, preview: { relation: { behind: 0 } } });
-    expect(commits).toMatchObject({ canViewChanges: false });
+    expect(status).toMatchObject({ canCompare: true, preview: { relation: { behind: 0 } } });
+    expect(commits).toMatchObject({ canViewChanges: true });
+  });
+});
+
+describe('the repository of the demo', () => {
+  it.each(['admission', 'security', 'review', 'packaging', 'providers', 'localization'])(
+    'is one of %s: its branch, commits, remote, pull requests and files',
+    async (specId) => {
+      const spec = `/api/specs/${specId}`;
+      const valid = async <T>(schema: TSchema, url: string) => {
+        const answer = await read<T>(`${spec}${url}`);
+        expect(Value.Check(schema, answer), url).toBe(true);
+
+        return answer;
+      };
+
+      const git = await read<Extract<CheckoutGitState, { git: 'on' }>>(`${spec}/git`);
+      const remote = await valid<BranchRemoteState>(BranchRemoteStateSchema, '/branch/remote');
+      const comparison = await valid<BranchComparison>(
+        BranchComparisonSchema,
+        '/branch/comparison',
+      );
+      const { commits } = await valid<BranchCommitPage>(
+        BranchCommitPageSchema,
+        '/branch/commits?range=branch',
+      );
+      const { head, tip } = comparison;
+      expect(remote).toMatchObject({ branch: { name: git.branch, head, remoteHead: head } });
+      expect([git.head, commits[0]?.sha, commits.at(-1)?.parents[0]]).toEqual([head, head, tip]);
+
+      // An open pull request is of the branch as it was pushed.
+      const pulls = await read<SpecChangeRequests>(`${spec}/change-requests`);
+      for (const pull of pulls.status === 'available' ? pulls.changeRequests : []) {
+        expect(pull.range).toEqual(pull.state === 'open' ? { base: tip, head } : undefined);
+      }
+
+      // The branch brings what its commits change, and the comparison names it.
+      const branch = await valid<RangeChanges>(
+        RangeChangesSchema,
+        `/git/compare/${tip}/${head}/changes`,
+      );
+      expect(comparison.integration).toMatchObject({
+        state: 'changes',
+        paths: branch.files.map(({ path }) => path),
+      });
+      const ofCommits: string[] = [];
+      for (const { sha } of commits) {
+        const { files, readKey } = await valid<CommitChanges>(
+          CommitChangesSchema,
+          `/git/commits/${sha}/changes`,
+        );
+        ofCommits.push(...files.map(({ path }) => path));
+        const answer = await app.inject({
+          method: 'POST',
+          url: `${spec}/git/commits/${sha}/patches`,
+          payload: { readKey, files: files.map(({ path }) => ({ path })) },
+        });
+        const patches = answer.json<CommitPatches>();
+        expect(Value.Check(CommitPatchesSchema, patches), answer.body).toBe(true);
+        expect(patches.files.every(({ state }) => state === 'patch')).toBe(true);
+      }
+
+      expect(ofCommits.sort()).toEqual(branch.files.map(({ path }) => path));
+
+      const uncommitted = await valid<WorktreeChanges>(
+        WorktreeChangesSchema,
+        '/git/worktree/changes',
+      );
+      expect(uncommitted.files.map(({ path }) => path).sort()).toEqual(
+        git.files.map(({ path }) => path).sort(),
+      );
+    },
+  );
+
+  it('has uncommitted files in the checkout that the registry calls dirty', async () => {
+    expect(await read('/api/specs/review/git')).toMatchObject({
+      files: [{ kind: 'outside' }, { kind: 'outside' }],
+      canViewWorktree: true,
+      waits: { close: 'uncommitted-files' },
+    });
+  });
+
+  it('answers a fetch, and no commit of another branch', async () => {
+    const { fetch } = await read<{ fetch: { at: string } }>('/api/specs/review/branch/remote');
+    const answer = await app.inject({
+      method: 'POST',
+      url: '/api/repository/fetch',
+      payload: {},
+    });
+    expect(answer.statusCode, answer.body).toBe(200);
+    expect(answer.json<{ fetch: { at: string } }>().fetch.at > fetch.at).toBe(true);
+
+    const { head } = await read<BranchComparison>('/api/specs/review/branch/comparison');
+    expect((await app.inject(`/api/specs/admission/git/commits/${head}/changes`)).statusCode).toBe(
+      404,
+    );
   });
 });

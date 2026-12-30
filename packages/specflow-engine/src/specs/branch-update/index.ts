@@ -12,6 +12,8 @@ export {
   BRANCH_COMMITS_DEFAULT_LIMIT,
   BRANCH_COMMITS_MAX_LIMIT,
   listCommits,
+  OUTSIDE_RECORDS,
+  outgoingRevisions,
   readBranchCommits,
   readUpdateCommits,
   type BranchCommit,
@@ -58,6 +60,7 @@ export {
 } from './model';
 export {
   readBranchUpdateOccupants,
+  readCheckoutSpecifications,
   resolveBranchUpdateTarget,
   type BranchUpdateOccupant,
   type BranchUpdateTarget,
@@ -76,9 +79,11 @@ export {
 export { type BranchUpdateOperationView } from './operation-view';
 export {
   readContinueReadiness,
+  reviewedAsItIs,
   type ConflictPathState,
   type ContinueReadiness,
   type OutsideChange,
+  type ReviewedFile,
 } from './readiness';
 export { recoverBranchUpdate, resumeBranchUpdates } from './recover';
 export {

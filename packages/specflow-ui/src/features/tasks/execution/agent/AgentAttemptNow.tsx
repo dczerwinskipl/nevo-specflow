@@ -129,7 +129,7 @@ export interface AgentNow {
  * The take-over dialog with the title of the agent's Session and the agent's uncommitted work as
  * the checkout's Git state names it now (the attempt's `paths`, the same files the Repository block
  * counts as the agent's work). Opening the dialog reads that state again; until a read made since
- * it opened answers (browser clock only), and while it cannot tell the files apart (`incomplete`),
+ * it opened answers (browser clock only), and while it cannot tell the files apart (`incompleteCause`),
  * the dialog names no files.
  */
 function TakeOverDialogFor({
@@ -168,7 +168,7 @@ function TakeOverDialogFor({
   const current =
     recorded &&
     git.state !== undefined &&
-    !git.state.incomplete &&
+    !git.state.incompleteCause &&
     open &&
     git.dataUpdatedAt >= openedAt;
   const paths = current

@@ -3,14 +3,15 @@ import { useTranslation } from 'react-i18next';
 import { LoadingPresentation } from '../../../app/loading/LoadingPresentation';
 import { TextAction } from '../../../shared/actions';
 import { useNow } from '../../../shared/operations/panel/relativeTime';
+import { leftOutOf } from '../remote/leftOut';
+import type { RemoteState } from '../remote/remoteView';
 import { ChangeRequestSelect } from './ChangeRequestSelect';
 import { moment } from './changeRequestView';
 import { CheckList } from './CheckList';
 import { CiResult } from './CiResult';
 import { HostNotice } from './HostNotice';
-import type { Outgoing } from './merge/MergeDialog';
-import type { PullRequestRead } from './merge/PullRequestMerge';
-import { PullRequestsHeading } from './PullRequestsSection';
+import type { PullRequestRead } from './merge/usePullRequestMerge';
+import { PullRequestsHeading } from './PullRequestsHeading';
 import { SkipHint } from './SkipHint';
 import type { CiPageContent } from './useCiPage';
 
@@ -18,8 +19,8 @@ export interface CiViewProps {
   readonly specId: string;
   readonly content: CiPageContent;
   readonly read: PullRequestRead;
-  /** What the branch has and the remote does not: CI has not seen it. */
-  readonly outgoing: Outgoing | undefined;
+  /** The branch against the remote: CI has not seen what the pull request leaves out. */
+  readonly branch: RemoteState['branch'];
   readonly onSelect: (number: number) => void;
   readonly onRefresh: () => void;
   readonly refreshing: boolean;
@@ -35,7 +36,7 @@ export function CiView({
   specId,
   content,
   read,
-  outgoing,
+  branch,
   onSelect,
   onRefresh,
   refreshing,
@@ -105,10 +106,10 @@ export function CiView({
       const loading = content.checks === 'loading';
       const checks = content.checks === 'loading' ? undefined : content.checks;
       const stale = failure !== undefined || content.unread;
-      const unpushedCode = outgoing?.code ?? 0;
+      const leftOut = leftOutOf(branch, selected);
       const unpushed =
-        selected.state === 'open' && unpushedCode > 0
-          ? t('git.changeRequests.unpushed', { count: unpushedCode })
+        selected.state === 'open' && leftOut.code > 0
+          ? t('git.changeRequests.unpushed', { count: leftOut.code })
           : undefined;
       // Beside "ready" it says what a merge now leaves out; else it is a line of its own.
       const withMerge = !stale && selected.merge?.state === 'ready';
@@ -145,7 +146,7 @@ export function CiView({
               mergeNote={withMerge ? unpushed : undefined}
               read={read}
               can={content.can}
-              outgoing={outgoing}
+              leftOut={leftOut}
               next={content.next}
               onUpdateBranch={onUpdateBranch}
               onCreate={onCreate}

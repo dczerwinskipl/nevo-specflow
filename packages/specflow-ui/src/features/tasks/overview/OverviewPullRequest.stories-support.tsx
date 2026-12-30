@@ -76,11 +76,12 @@ export function overviewPullRequestSource({
       state: () =>
         Promise.resolve({
           git: 'on',
+          canCommit: true,
+          canViewWorktree: true,
           branch: longBranch ? LONG_BRANCH : 'feature/single-sign-on',
           base: 'main',
           revision: 'clean',
           files: [],
-          incomplete: false,
           attempts: [],
           ...(operation
             ? {

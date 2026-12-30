@@ -5,12 +5,13 @@ import {
   CheckoutGitStateSchema,
   SpecIdSchema,
 } from '@nevo/specflow-contracts/documents';
+import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import { DocumentError } from '@nevo/specflow-engine';
 import type { FastifyPluginCallback } from 'fastify';
 import { Type } from 'typebox';
 
 import { documentRoute, documentWriteErrorResponses, manageGuard, viewGuard } from '../documents';
-import type { ProjectIdSource } from '../specs';
+import { canViewWorktree, specScope, type ProjectIdSource } from '../specs';
 import type { CheckoutGitSource } from './source';
 
 const SpecParamsSchema = Type.Object({ specId: SpecIdSchema }, { additionalProperties: false });
@@ -51,13 +52,32 @@ export const checkoutGitRoutes: FastifyPluginCallback<CheckoutGitRoutesOptions> 
         tags: ['Documents'],
         summary: 'Read the Git state of the Specification checkout',
         description:
-          'Read the branch and every uncommitted file of the Specification checkout under spec.view, each with its kind (saved in SpecFlow, changed outside SpecFlow, an agent attempt work), its status letter and the group it is committed with, the attempts whose work it is and which actions wait (Run with agent, Commit, Confirm, Close), each with its reason: a Git operation, an agent at work or of unknown outcome, an attempt commit, a held suspension, a document commit, the work of an open attempt or uncommitted files. `git: off` while Git is disabled. Checkout-relative paths only. Reads Git; never writes.',
+          'Read the branch and every uncommitted file of the Specification checkout under spec.view, each with its kind (saved in SpecFlow, changed outside SpecFlow, an agent attempt work), its status letter and the group it is committed with, the attempts whose work it is and which actions wait (Run with agent, Commit, Confirm, Close), each with its reason: a Git operation, an agent at work or of unknown outcome, an attempt commit, a held suspension, a document commit, the work of an open attempt or uncommitted files. `canCommit` says whether the caller may commit them (spec.manage), and `canViewWorktree` whether they may read what the files hold (the routes of the uncommitted changes). `git: off` while Git is disabled. Checkout-relative paths only. Reads Git; never writes.',
         params: SpecParamsSchema,
         response: { 200: CheckoutGitStateSchema, ...documentWriteErrorResponses },
       },
     },
     documentRoute(async (request, reply) => {
-      return reply.code(200).send(await need().state(request.params.specId));
+      const { specId } = request.params;
+      const source = need();
+      const state = await source.state(specId);
+      const projectId = options.projectId?.();
+
+      return reply.code(200).send(
+        state.git === 'off'
+          ? state
+          : {
+              ...state,
+              canCommit: request.authz.can({
+                resource: SpecCapabilities,
+                capability: SpecCapabilities.capabilities.Manage,
+                scope: specScope(projectId, specId),
+              }),
+              canViewWorktree: await canViewWorktree(request.authz, projectId, () =>
+                source.specifications(specId),
+              ),
+            },
+      );
     }),
   );
 

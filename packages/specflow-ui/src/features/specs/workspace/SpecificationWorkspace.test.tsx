@@ -228,12 +228,10 @@ describe('SpecificationWorkspace', () => {
           sessions: 'unavailable',
           activity: 'available',
           repository: 'unavailable',
-          changes: 'unavailable',
         },
         sectionUnavailableReason: {
           sessions: 'source_unavailable',
           repository: notImplemented,
-          changes: notImplemented,
         },
         startSession: { available: false, reason: 'sessions_disabled' },
         activityEvents: [

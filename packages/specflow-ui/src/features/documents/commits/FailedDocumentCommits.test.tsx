@@ -128,10 +128,11 @@ describe('FailedDocumentCommits', () => {
     renderCommits(failedStatus(), {}, () =>
       Promise.resolve({
         git: 'on',
+        canCommit: true,
+        canViewWorktree: true,
         branch: 'feature/sign-in',
         revision: 'r1',
         files: [],
-        incomplete: false,
         operation: { kind: 'merge', startedBy: 'git' },
         attempts: [],
         waits: { commit: 'git-operation-in-progress', close: 'git-operation-in-progress' },
@@ -139,7 +140,7 @@ describe('FailedDocumentCommits', () => {
     );
 
     expect(await screen.findByText(/Merge in progress/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Open repository' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open branch' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Retry commit' })).toBeNull();
     expect(items(openMenu())).toEqual(['Abandon commit…']);
   });

@@ -63,14 +63,14 @@ describe('a refused Turn as the agent option that explains it', () => {
       firstStepRefusal(
         new AttributionRefusalError(
           'WORKFLOW_OWNER_STATE_UNCOMMITTED',
-          'Commit these files from Repository.',
+          'Commit these files on the Branch page.',
           { paths: [run], count: 1 },
         ),
       ),
     ).toMatchObject({
       code: 'WORKFLOW_OWNER_STATE_UNCOMMITTED',
       agent: { kind: 'unavailable', reason: 'owner-state-uncommitted', paths: [run], count: 1 },
-      detail: 'Commit these files from Repository.',
+      detail: 'Commit these files on the Branch page.',
     });
   });
 });

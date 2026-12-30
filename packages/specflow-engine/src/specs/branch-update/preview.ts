@@ -11,6 +11,7 @@ import { canonicalJson } from '@nevo/workflow';
 import type { WorkflowRun } from '../../workflow/state/model';
 import type { ExecutionSnapshot } from '../../workflow/state/store';
 import { engineExecutionStore } from '../../workflow/composition';
+import { withScratchObjects } from '../../git/scratch-objects';
 import { discoverSpecifications } from '../discovery';
 import { engineCommitRefusal } from '../../version-control/commits/branch-patterns';
 import { filesystemAgentAttemptJournal } from '../../workflow/agent/journal/store';
@@ -58,7 +59,7 @@ import { findRemoteBranch, readProjectRemote } from '../../version-control/remot
 import { resourcesForBranchUpdate, type BranchUpdateFrom, type IntegrationSource } from './model';
 import { createdForOf } from './created-for';
 import { decideStartPoint, type StartPointVerdict } from './start-point';
-import { resolveBranchUpdateTarget, type BranchUpdateTarget } from './target';
+import { recordDirectoriesOf, resolveBranchUpdateTarget, type BranchUpdateTarget } from './target';
 
 /** How many paths of a list a status names (the count is always whole). */
 export const BRANCH_UPDATE_PATHS_NAMED = 200;
@@ -440,10 +441,8 @@ export async function claimBlocker(
 }
 
 /** Whether a path is one of the occupants' own records (ADR 0038 D2): SpecFlow never merges them. */
-function isRecordOf({ occupants }: BranchUpdateTarget): (path: string) => boolean {
-  const directories = occupants.flatMap(({ directory, formerDirectory }) =>
-    formerDirectory === undefined ? [directory] : [directory, formerDirectory],
-  );
+function isRecordOf(target: BranchUpdateTarget): (path: string) => boolean {
+  const directories = recordDirectoriesOf(target);
 
   return (path) => directories.some((directory) => path.startsWith(directory + '/'));
 }
@@ -916,7 +915,9 @@ export async function previewForTarget(
     const mergeBaseOfHead = await mergeBase(root, tip, commit);
     const merged =
       from === 'integration' && counts.behind > 0
-        ? await mergedOf(target, tip, { ...integration, commit }, mergedChanges)
+        ? await withScratchObjects(root, () =>
+            mergedOf(target, tip, { ...integration, commit }, mergedChanges),
+          )
         : undefined;
     const upstream =
       from === 'upstream' && counts.behind > 0 ? await upstreamOf(target, tip, commit) : undefined;

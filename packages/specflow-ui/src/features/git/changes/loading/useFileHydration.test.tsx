@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
-import { useState } from 'react';
+import { Fragment, StrictMode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   CommitChangedFile,
@@ -58,6 +58,7 @@ const sendFar = (path: string) => notify(path, false);
 interface HeldCall {
   readonly paths: readonly string[];
   readonly full: boolean;
+  readonly signal: AbortSignal | undefined;
   answer(state?: (path: string) => CommitFilePatch): void;
 }
 
@@ -66,12 +67,16 @@ function heldApi(manifest: CommitChanges) {
   const api: CommitChangesApi = {
     manifest: () => Promise.resolve(manifest),
     rangeManifest: () => Promise.reject(new Error('not a range')),
+    worktreeManifest: () => Promise.reject(new Error('not the worktree')),
+    worktreePatches: () => Promise.reject(new Error('not the worktree')),
+    conflictPatches: () => Promise.reject(new Error('not a conflict')),
     rangePatches: () => Promise.reject(new Error('not a range')),
-    patches: (_specId, sha, request) =>
+    patches: (_specId, sha, request, signal) =>
       new Promise<CommitPatches>((resolve) => {
         calls.push({
           paths: request.files.map((file) => file.path),
           full: request.full === true,
+          signal,
           answer: (state = (path) => ({ path, state: 'patch', patch: '', bytes: 0 })) =>
             resolve({ sha, files: request.files.map((file) => state(file.path)) }),
         });
@@ -98,6 +103,7 @@ function Card({ file, loaded }: { readonly file: CommitChangedFile; readonly loa
 }
 
 function List(props: {
+  readonly sha?: string;
   readonly manifest: CommitChanges;
   readonly files: readonly CommitChangedFile[];
   readonly expanded: ReadonlySet<string>;
@@ -106,7 +112,7 @@ function List(props: {
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const loaded = props.loaded ?? none;
   hydration = useFileHydration({
-    source: { kind: 'commit', specId: 'spec-1', sha: FAKE_SHA },
+    source: { kind: 'commit', specId: 'spec-1', sha: props.sha ?? FAKE_SHA },
     manifest: props.manifest,
     files: props.files,
     expanded: props.expanded,
@@ -127,19 +133,28 @@ function List(props: {
 
 const none: ReadonlySet<string> = new Set();
 
-function renderList(api: CommitChangesApi, props: Parameters<typeof List>[0]) {
+function renderList(
+  api: CommitChangesApi,
+  props: Parameters<typeof List>[0],
+  Mode: typeof StrictMode | typeof Fragment = Fragment,
+) {
   const services = createSpecFlowAppServices({ commitChangesApi: api });
   const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
-  const wrap = (next: Parameters<typeof List>[0]) => (
-    <QueryClientProvider client={client}>
-      <TestServicesRouterContext services={services}>
-        <List {...next} />
-      </TestServicesRouterContext>
-    </QueryClientProvider>
+  const wrap = (next: Parameters<typeof List>[0] | null) => (
+    <Mode>
+      <QueryClientProvider client={client}>
+        <TestServicesRouterContext services={services}>
+          {next ? <List {...next} /> : null}
+        </TestServicesRouterContext>
+      </QueryClientProvider>
+    </Mode>
   );
   const view = render(wrap(props));
 
-  return { rerender: (next: Parameters<typeof List>[0]) => view.rerender(wrap(next)) };
+  return {
+    client,
+    rerender: (next: Parameters<typeof List>[0] | null) => view.rerender(wrap(next)),
+  };
 }
 
 const pathsOf = (files: readonly CommitChangedFile[]) => files.map((file) => file.path);
@@ -307,5 +322,133 @@ describe('useFileHydration', () => {
     expect(calls[2]?.paths).toEqual(['src/f1.ts']);
     act(() => calls[2]!.answer());
     await waitFor(() => expect(screen.getByTestId('src/f1.ts').dataset.status).toBe('success'));
+  });
+
+  it('reads a failed file again only when it is asked for, never because its card is back', async () => {
+    const one = files.slice(0, 1);
+    const commit = fakeManifest(one);
+    const { api, calls } = heldApi(commit);
+    const expanded = new Set(pathsOf(one));
+    const view = renderList(api, { manifest: commit, files: one, expanded });
+    const status = () => screen.getByTestId('src/f0.ts').dataset.status;
+    const unavailable = (path: string): CommitFilePatch => ({
+      path,
+      state: 'unavailable',
+      cause: 'git-timeout',
+    });
+    await settle();
+    act(() => calls[0]!.answer(unavailable));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    act(() => calls[1]!.answer(unavailable));
+    await waitFor(() => expect(status()).toBe('error'));
+
+    for (let time = 0; time < 3; time += 1) {
+      // The card leaves the window of mounted cards and comes back; the list stays open.
+      view.rerender({ manifest: commit, files: one, expanded: none });
+      view.rerender({ manifest: commit, files: one, expanded });
+      bringNear('src/f0.ts');
+      expect(status()).toBe('error');
+      await settle();
+    }
+
+    expect(calls).toHaveLength(2);
+    act(() => hydration!.request(one[0]!));
+    await settle();
+    expect(calls).toHaveLength(3);
+  });
+
+  it('reads the failed files again when the viewer opens again', async () => {
+    const one = files.slice(0, 1);
+    const commit = fakeManifest(one);
+    const { api, calls } = heldApi(commit);
+    const props = { manifest: commit, files: one, expanded: new Set(pathsOf(one)) };
+    const view = renderList(api, props);
+    const unavailable = (path: string): CommitFilePatch => ({
+      path,
+      state: 'unavailable',
+      cause: 'git-timeout',
+    });
+    await settle();
+    act(() => calls[0]!.answer(unavailable));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    act(() => calls[1]!.answer(unavailable));
+    await waitFor(() => expect(screen.getByTestId('src/f0.ts').dataset.status).toBe('error'));
+
+    view.rerender(null);
+    view.rerender(props);
+    await settle();
+
+    expect(calls).toHaveLength(3);
+  });
+
+  it('keeps every patch it read while the list is open, and for 5 minutes after', async () => {
+    const { api, calls } = heldApi(manifest);
+    const expanded = new Set(pathsOf(files.slice(0, 15)));
+    const view = renderList(api, { manifest, files, expanded });
+    await settle();
+    vi.useFakeTimers();
+    try {
+      act(() => calls[0]!.answer());
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      const kept = () => view.client.getQueryCache().findAll({ predicate: (q) => !!q.state.data });
+      expect(kept()).toHaveLength(15);
+
+      // None of its cards is mounted any more: they are all outside the window.
+      view.rerender({ manifest, files, expanded: none });
+      await act(() => vi.advanceTimersByTimeAsync(60 * 60_000));
+      expect(kept()).toHaveLength(15);
+
+      view.rerender(null);
+      await act(() => vi.advanceTimersByTimeAsync(4 * 60_000));
+      expect(kept()).toHaveLength(15);
+      await act(() => vi.advanceTimersByTimeAsync(2 * 60_000));
+      expect(kept()).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('cancels the reads on their way when another source takes the place, and leaves no failure', async () => {
+    const { api, calls } = heldApi(manifest);
+    const view = renderList(api, { manifest, files, expanded: all });
+    await settle();
+    act(() => hydration!.request(files[30]!, false));
+    await settle();
+    expect(calls.map((call) => call.signal?.aborted)).toEqual([false, false]);
+
+    view.rerender({ sha: 'c'.repeat(40), manifest, files, expanded: all });
+    await settle();
+
+    // The other source reads its own files; the first one's requests are gone.
+    expect(calls.map((call) => call.signal?.aborted)).toEqual([true, true, false]);
+    const states = view.client
+      .getQueryCache()
+      .getAll()
+      .filter((query) => query.queryKey.includes(FAKE_SHA))
+      .map(({ state }) => `${state.status} ${state.fetchStatus}`);
+    expect([...new Set(states)]).toEqual(['pending idle']);
+  });
+
+  it('cancels the reads when the viewer closes, and reads again when it opens again', async () => {
+    const { api, calls } = heldApi(manifest);
+    const view = renderList(api, { manifest, files, expanded: all });
+    await settle();
+
+    view.rerender(null);
+    await settle();
+    expect(calls.map((call) => call.signal?.aborted)).toEqual([true]);
+
+    view.rerender({ manifest, files, expanded: all });
+    await settle();
+    expect(calls[1]?.paths).toEqual(pathsOf(files.slice(0, 15)));
+    expect(calls[1]?.signal?.aborted).toBe(false);
+  });
+
+  it('keeps the reads of a list whose effects run twice (Strict Mode)', async () => {
+    const { api, calls } = heldApi(manifest);
+    renderList(api, { manifest, files, expanded: all }, StrictMode);
+    await settle();
+
+    expect(calls.map((call) => [call.paths.length, call.signal?.aborted])).toEqual([[15, false]]);
   });
 });

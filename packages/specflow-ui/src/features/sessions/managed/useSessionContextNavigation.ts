@@ -48,14 +48,13 @@ export function useSessionContextNavigation(sessionId: string) {
     [navigate, collectionOf, rememberSessionReturn, sessionId],
   );
 
-  // A Turn that ended badly after changing files: the Specification's uncommitted changes, the view
-  // the app already has for them.
+  // A Turn that ended badly after changing files: the uncommitted changes of its Specification.
   const onReviewChanges = useCallback(
     (specification: Pick<ContextSpecification, 'id' | 'collection'>) => {
       void navigate({
-        to: '/specs/$specId/changes',
+        to: '/specs/$specId/repository',
         params: { specId: specification.id },
-        search: { collection: collectionOf(specification), source: 'uncommitted' },
+        search: { collection: collectionOf(specification), show: 'uncommitted' },
       });
     },
     [navigate, collectionOf],

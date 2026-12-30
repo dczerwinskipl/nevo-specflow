@@ -77,12 +77,14 @@ export function CommitPanel({
   open,
   onOpenChange,
   defaultMessage,
+  onCloseAutoFocus,
 }: {
   readonly specId: string;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   /** The prefilled message, from the number of files chosen. */
   readonly defaultMessage: (count: number) => string;
+  readonly onCloseAutoFocus?: ((event: Event) => void) | undefined;
 }) {
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
@@ -91,6 +93,7 @@ export function CommitPanel({
           specId={specId}
           onClose={() => onOpenChange(false)}
           defaultMessage={defaultMessage}
+          onCloseAutoFocus={onCloseAutoFocus}
         />
       ) : null}
     </Drawer>
@@ -101,10 +104,12 @@ function CommitPanelContent({
   specId,
   onClose,
   defaultMessage,
+  onCloseAutoFocus,
 }: {
   readonly specId: string;
   readonly onClose: () => void;
   readonly defaultMessage: (count: number) => string;
+  readonly onCloseAutoFocus: ((event: Event) => void) | undefined;
 }) {
   const { t } = useTranslation();
   const { checkoutGitApi } = useAppServices();
@@ -198,6 +203,7 @@ function CommitPanelContent({
       className="sm:w-full md:w-full lg:w-[32rem] xl:w-[35rem]"
       style={keyboard ? { top: keyboard.offsetTop, bottom: 'auto', height: keyboard.height } : {}}
       data-commit-panel=""
+      {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
       onOpenAutoFocus={(event) => {
         // No keyboard popping up on a phone: the panel opens on its title. Beside a wide screen's
         // content it opens on Find files.

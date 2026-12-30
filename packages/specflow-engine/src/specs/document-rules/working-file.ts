@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
-import { lstat, open } from 'node:fs/promises';
+import { lstat, open, readlink } from 'node:fs/promises';
+import { join } from 'node:path';
 
+import { sha256Hex } from '../../hash';
 import { isAbsent } from './errno';
 import { READ_OPEN_FLAGS, readAt } from './verified-file';
 
@@ -113,6 +115,69 @@ export async function readWorkingFile(
   } catch (error) {
     if (isAbsent(error)) {
       return { kind: 'absent' };
+    }
+
+    throw error;
+  }
+}
+
+/**
+ * Whether a folder on the way from `root` to `path` (relative, with `/`) is a symbolic link or a
+ * Windows junction: what the path then holds is not the checkout's. `known` keeps the answers of one
+ * read, one for each folder.
+ */
+export function isUnderLinkedFolder(
+  root: string,
+  path: string,
+  known = new Map<string, Promise<boolean>>(),
+): Promise<boolean> {
+  // From the second last character: a folder is named with `/` at its end.
+  const folder = path.slice(0, Math.max(0, path.lastIndexOf('/', path.length - 2)));
+  if (folder === '') {
+    return Promise.resolve(false);
+  }
+
+  let answer = known.get(folder);
+  if (answer === undefined) {
+    answer = isUnderLinkedFolder(root, folder, known).then(
+      async (isUnder) => isUnder || (await isLink(join(root, folder))),
+    );
+    known.set(folder, answer);
+  }
+
+  return answer;
+}
+
+async function isLink(absolutePath: string): Promise<boolean> {
+  try {
+    return (await lstat(absolutePath)).isSymbolicLink();
+  } catch (error) {
+    if (isAbsent(error)) {
+      return false;
+    }
+
+    throw error;
+  }
+}
+
+/**
+ * The symbolic link at `absolutePath`: its own target, and the hash that tells it from a file with the
+ * same text. What it points to is never opened. `undefined`: no symbolic link is there.
+ */
+export async function readSymbolicLink(
+  absolutePath: string,
+): Promise<{ readonly target: string; readonly sha256: string } | undefined> {
+  try {
+    if (!(await lstat(absolutePath)).isSymbolicLink()) {
+      return undefined;
+    }
+
+    const target = await readlink(absolutePath);
+
+    return { target, sha256: sha256Hex(`symlink:${target}`) };
+  } catch (error) {
+    if (isAbsent(error)) {
+      return undefined;
     }
 
     throw error;

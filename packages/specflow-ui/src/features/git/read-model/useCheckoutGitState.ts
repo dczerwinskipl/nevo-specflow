@@ -1,13 +1,29 @@
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
 import { useAppServices } from '../../../app/useAppServices';
 import { isApiError, isReplacedRepository } from '../../../api';
 import { followCheckout, operationOf } from './followCheckout';
+import type { CheckoutGitApi } from './api';
 import { checkoutGitKey } from './keys';
 import { useAwaitedRead } from './ownOperation';
 
 /** How often an open screen reads the checkout again: files change on disk without SpecFlow. */
 const REFRESH_MS = 20_000;
+
+/** The one read of a checkout's Git state, for the hook below and for a reader that asks by itself. */
+export const checkoutGitQuery = (checkoutGitApi: CheckoutGitApi, specId: string) =>
+  queryOptions({
+    queryKey: checkoutGitKey(specId),
+    queryFn: async ({ signal, client }) => {
+      const before = client.getQueryData<CheckoutGitState>(checkoutGitKey(specId));
+      const state = await checkoutGitApi.state(specId, signal);
+      followCheckout(client, specId, before, state);
+
+      return state;
+    },
+    retry: false,
+  });
 
 /**
  * The Git state of a Specification's checkout. `hidden`: Git is off, or this Runtime has no
@@ -24,16 +40,8 @@ export function useCheckoutGitState(
 ) {
   const { checkoutGitApi } = useAppServices();
   const query = useQuery({
-    queryKey: checkoutGitKey(specId),
-    queryFn: async ({ signal, client }) => {
-      const before = client.getQueryData<CheckoutGitState>(checkoutGitKey(specId));
-      const state = await checkoutGitApi.state(specId, signal);
-      followCheckout(client, specId, before, state);
-
-      return state;
-    },
+    ...checkoutGitQuery(checkoutGitApi, specId),
     enabled,
-    retry: false,
     refetchInterval: ({ state }) =>
       onlyDuringOperation && operationOf(state.data) === undefined ? false : REFRESH_MS,
     // However recent the last read: what happened meanwhile happened in a terminal.
@@ -41,15 +49,25 @@ export function useCheckoutGitState(
   });
   const isAwaited = useAwaitedRead(specId, checkoutGitKey(specId))?.holds === true;
   // Shown only once it answered: before that, and when no Runtime answered (no code), nothing.
-  const code = isApiError(query.error) ? query.error.code : undefined;
+  // Without data a query forgets its error when it is read again: until that read is there, nothing
+  // more is known than before.
+  const [lastError, setLastError] = useState(query.error);
+  if (query.error !== null && query.error !== lastError) {
+    setLastError(query.error);
+  }
+
+  const error = query.isPending && query.isFetched ? lastError : query.error;
+  const code = isApiError(error) ? error.code : undefined;
   const data: CheckoutGitState | undefined = query.data;
-  const unanswered = data === undefined && (query.isPending || code === undefined);
+  const unanswered = data === undefined && code === undefined;
 
   return {
     ...query,
     /** Read before the page's last operation ended: its files may be committed by now. */
     isAwaited,
     hidden: unanswered || code === 'SPEC_SOURCE_UNAVAILABLE' || data?.git === 'off',
+    /** The last read failed: `state` can be of before. The demo has no checkout, which is no failure. */
+    isFailed: error !== null && code !== 'SPEC_SOURCE_UNAVAILABLE',
     // What was read before the repository was replaced says nothing about the one there now.
     state: data?.git === 'on' && !isReplacedRepository(query.error) ? data : undefined,
   };

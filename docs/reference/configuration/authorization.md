@@ -112,6 +112,11 @@ the attempt-only rule, its agent attempt commits, and compares nothing
 ([ADR 0039](../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
 Pull requests are read with the Git host account of the computer that runs SpecFlow, not with one of
 the reader: whoever has the capability sees what that account may read.
+`repository.view` does not cover uncommitted files. `repository.view-worktree` (read their contents
+and diffs) is separate, because they can hold local configuration, test data, secrets and the unfinished
+work of others. It is checked at `{projectId}` only, together with `repository.view` and with `spec.view`
+on every Specification that works in the same checkout. The files that `.nevoignore` and the built-in
+rules for sensitive files hide stay hidden from everybody.
 `repository.fetch` (fetch from the project's Git remote) is checked at `{projectId}` only as well
 ([ADR 0044](../../architecture/decisions/0044-git-remote.md)). `spec.push-branch` (push a
 Specification's branch to that remote) and `spec.update-branch` (update it, and pull it from the
@@ -134,7 +139,8 @@ The exact rule is in [Runtime authorization](../../architecture/runtime/auth/aut
 - `developer`: viewer capabilities plus `spec.create`, `spec.manage`, `spec.close-worktree`,
   `spec.close-specification`, `spec.start-session`, `spec.update-branch`, `spec.push-branch`,
   `spec.merge-change-request`,
-  `session.create`, `session.manage`, `session.delete`, `session.execute-write`, `repository.view`, `repository.fetch`;
+  `session.create`, `session.manage`, `session.delete`, `session.execute-write`, `repository.view`,
+  `repository.view-worktree`, `repository.fetch`;
 - `admin`: developer capabilities plus `session.view-provider-limits`, `settings.view`,
   `settings.manage`, `project-git.integrate`, `project-git.close-workspace`.
 

@@ -5,8 +5,9 @@ import {
   aheadBehind,
   attachedBranch,
   gitRead,
-  isObjectId,
   listCommits,
+  OUTSIDE_RECORDS,
+  outgoingRevisions,
   resolveBranchUpdateTarget,
   resolveCommit,
   type BranchCommit,
@@ -14,7 +15,6 @@ import {
   type BranchUpdateTarget,
   type MergedChange,
 } from '../branch-update';
-import { SPECIFICATION_ROOT } from '../repository';
 import { isPushing } from './activity';
 import { pushBlockers } from './blockers';
 import { projectRemote, remoteStateOf, type RepositoryRemoteState } from './fetch';
@@ -30,6 +30,8 @@ export interface PublishedBranch {
   readonly name: string;
   readonly head: string;
   readonly state: BranchRemoteRelation;
+  /** The commit of its counterpart on the remote; absent when there is none. */
+  readonly remoteHead?: string;
   /** Commits its counterpart does not have, also when another branch of the remote does. */
   readonly ahead?: number;
   /**
@@ -37,12 +39,17 @@ export interface PublishedBranch {
    * a push brings that is new.
    */
   readonly outgoing: {
-    /** Commits that change files outside the Specification folder, and merges. */
+    /** Commits that change files outside the Specification folder, merges and empty commits. */
     readonly code: number;
     /** The rest: commits that change only SpecFlow's records. */
     readonly records: number;
     readonly commits?: readonly BranchCommit[];
   };
+  /**
+   * Commits that its counterpart does not have and the remote's integration branch neither: what an
+   * open change request leaves out. Never less than `outgoing`; absent without a counterpart.
+   */
+  readonly missing?: { readonly code: number; readonly records: number };
   /** Commits the remote's branch has and this one does not. */
   readonly incoming: { readonly total: number; readonly commits?: readonly BranchCommit[] };
 }
@@ -180,7 +187,10 @@ async function integrationAgainstRemote(
 async function publishedBranch(
   root: string,
   remote: string,
-  input: BranchRemoteReadOptions & { readonly occupants: readonly string[] },
+  input: BranchRemoteReadOptions & {
+    readonly integration?: string;
+    readonly occupants: readonly string[];
+  },
 ): Promise<PublishedBranch | undefined> {
   const [name, head] = await Promise.all([attachedBranch(root), resolveCommit(root, 'HEAD')]);
   if (name === undefined || head === undefined) {
@@ -192,44 +202,38 @@ async function publishedBranch(
   const behind = sides?.behind ?? 0;
   // The remote's branch then holds every commit of this one.
   const nothingOutgoing = sides?.ahead === 0;
-  const outgoing = [
-    head,
-    '--not',
-    `--remotes=${remote}`,
-    ...(nothingOutgoing ? [] : await mergedHeads(root, input.merged ?? [])),
-  ];
+  const outgoing = nothingOutgoing
+    ? []
+    : await outgoingRevisions(root, remote, head, input.merged ?? []);
   const list = (revisions: readonly string[]) =>
     listCommits(root, revisions, { limit: REMOTE_COMMITS_MAX, occupants: input.occupants });
   const [counts, outgoingCommits, incomingCommits] = await Promise.all([
-    nothingOutgoing ? { code: 0, records: 0 } : countOutgoing(root, outgoing),
+    nothingOutgoing ? NO_COMMITS : countByKind(root, outgoing),
     !input.commits ? undefined : nothingOutgoing ? [] : list(outgoing),
     !input.commits ? undefined : behind > 0 ? list([`${head}..${published!}`]) : [],
   ]);
+  const missing =
+    published === undefined || sides === undefined
+      ? undefined
+      : counts.code + counts.records === sides.ahead
+        ? counts
+        : await countByKind(root, [
+            head,
+            '--not',
+            published,
+            ...(await integrationCommit(root, remote, input.integration)),
+          ]);
 
   return {
     name,
     head,
     state: relationOf(sides),
+    ...(published !== undefined ? { remoteHead: published } : {}),
     ...(sides !== undefined ? { ahead: sides.ahead } : {}),
     outgoing: { ...counts, ...(outgoingCommits ? { commits: outgoingCommits } : {}) },
+    ...(missing !== undefined ? { missing } : {}),
     incoming: { total: behind, ...(incomingCommits ? { commits: incomingCommits } : {}) },
   };
-}
-
-/** The last commits of the merged change requests, of the ones this repository has. */
-async function mergedHeads(
-  root: string,
-  merged: readonly MergedChange[],
-): Promise<readonly string[]> {
-  const known = await Promise.all(
-    merged.map(async ({ headCommit }) =>
-      isObjectId(headCommit) && (await resolveCommit(root, headCommit)) !== undefined
-        ? [headCommit]
-        : [],
-    ),
-  );
-
-  return known.flat();
 }
 
 function relationOf(
@@ -246,7 +250,24 @@ function relationOf(
   return sides.behind > 0 ? 'to-pull' : 'in-sync';
 }
 
-async function countOutgoing(
+const NO_COMMITS = { code: 0, records: 0 } as const;
+
+/** The remote's integration branch as `git rev-list` takes it; empty when the remote has none. */
+async function integrationCommit(
+  root: string,
+  remote: string,
+  integration: string | undefined,
+): Promise<readonly string[]> {
+  const commit =
+    integration === undefined
+      ? undefined
+      : await resolveCommit(root, remoteBranchRef(remote, integration));
+
+  return commit === undefined ? [] : [commit];
+}
+
+/** Of these commits, how many change only SpecFlow's records, and how many are the rest. */
+async function countByKind(
   root: string,
   revisions: readonly string[],
 ): Promise<{ readonly code: number; readonly records: number }> {
@@ -254,12 +275,15 @@ async function countOutgoing(
     Number(
       (await gitRead(root, ['rev-list', '--count', ...options, ...revisions, ...paths])).trim(),
     );
-  const [total, merges, changes] = await Promise.all([
+  const changing = (paths: readonly string[]) =>
+    count(['--no-merges', '--full-history'], ['--', ...paths]);
+  // A commit that changes no file is in neither of the last two.
+  const [total, any, others] = await Promise.all([
     count([]),
-    count(['--merges']),
-    count(['--no-merges', '--full-history'], ['--', '.', `:(exclude)${SPECIFICATION_ROOT}`]),
+    changing(['.']),
+    changing(OUTSIDE_RECORDS),
   ]);
-  const code = merges + changes;
+  const records = any - others;
 
-  return { code, records: total - code };
+  return { code: total - records, records };
 }

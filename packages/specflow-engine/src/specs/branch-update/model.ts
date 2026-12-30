@@ -233,6 +233,11 @@ export interface BranchUpdatePlan {
   readonly mergeCommit: string;
   readonly configRevision: string;
   readonly registryRevision: number;
+  /**
+   * A random value inside the review fingerprint, so that nobody can test guesses of a file's content
+   * against it. It never leaves the journal. Absent in one of an older version.
+   */
+  readonly reviewKey?: string;
 }
 
 /** Facts a `recovery-required` record keeps for the owner: what Git showed when it was judged. */

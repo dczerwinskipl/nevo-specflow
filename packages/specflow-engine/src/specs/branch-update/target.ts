@@ -3,6 +3,7 @@ import {
   inspectRegisteredWorkspace,
   resolveSpecWorkspaceId,
 } from '../../project/workspace/registry/registry';
+import { runReadRequest } from '../../project/request-verification-memo';
 import type {
   WorkspaceRegistration,
   WorkspaceRegistry,
@@ -10,6 +11,7 @@ import type {
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import type { GitWorktreePolicy } from '../../version-control/worktrees/policy';
 import { resolveSpecification } from '../discovery';
+import { DocumentError } from '../document-rules/errors';
 import type { CloseRepositoryBlocker } from '../lifecycle/model';
 import { findCloseAwaitingMerge, isUnmergedArchive } from '../lifecycle/pending';
 import { targetMissingBlocker } from '../lifecycle/preflight';
@@ -41,6 +43,14 @@ export interface BranchUpdateTarget {
   readonly integration: IntegrationBranch | { readonly missing: CloseRepositoryBlocker };
 }
 
+/** The folders with the records of the checkout's Specifications, also where they were before a Close. */
+export const recordDirectoriesOf = ({
+  occupants,
+}: Pick<BranchUpdateTarget, 'occupants'>): readonly string[] =>
+  occupants.flatMap(({ directory, formerDirectory }) =>
+    formerDirectory === undefined ? [directory] : [directory, formerDirectory],
+  );
+
 /**
  * Every Specification of the checkout `specId` is in that is active or whose Close waits for its
  * merge (sorted, `specId` included): an update of a shared checkout changes the branch of each of
@@ -51,6 +61,35 @@ export async function readBranchUpdateOccupants(
   specId: string,
 ): Promise<readonly BranchUpdateOccupant[]> {
   return (await resolveBranchUpdateTarget(engine, specId)).occupants;
+}
+
+/**
+ * The ids of the Specifications whose uncommitted work the checkout of `specId` can hold: `specId` and
+ * the occupants {@link readBranchUpdateOccupants} names. Whatever the state of its branch, and also
+ * with Git off.
+ */
+export function readCheckoutSpecifications(
+  engine: SpecFlowEngine,
+  specId: string,
+): Promise<readonly string[]> {
+  return runReadRequest(async () => {
+    const found = await resolveSpecification(engine, specId);
+    const registry = await engine.readRegistry();
+    const workspace = registry.workspaces.find(
+      ({ workspaceId }) => workspaceId === found.workspaceId,
+    );
+    if (found.status !== 'available' || !workspace) {
+      throw new DocumentError(
+        'SPEC_SOURCE_UNAVAILABLE',
+        'The checkout of the Specification is unavailable.',
+        { cause: 'checkout-unavailable' },
+      );
+    }
+
+    const occupants = await occupantsOf(engine, registry, workspace, found.workspaceRoot, specId);
+
+    return [...new Set([specId, ...occupants.map((occupant) => occupant.specId)])];
+  });
 }
 
 /**

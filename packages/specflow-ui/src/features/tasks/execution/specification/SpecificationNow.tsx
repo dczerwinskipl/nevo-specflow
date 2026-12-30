@@ -104,8 +104,8 @@ export interface SpecificationNowProps {
   readonly onOpenNotes?: (noteId?: string, action?: NoteAction) => void;
   /** A note's address, so an unmet `notes` gate links each note it names. */
   readonly noteHref?: (noteId: string) => string;
-  /** Opens the Repository page (automation's "Review changes"). */
-  readonly onOpenRepository?: () => void;
+  /** Opens the uncommitted files on the Repository page (automation's "Review changes"). */
+  readonly onReviewChanges?: () => void;
   /** Opens an attempt commit's Changes viewer (the last hand-off's and a result's View changes). */
   readonly onViewChanges?: OpenCommitChanges;
 }
@@ -196,7 +196,7 @@ function SpecificationNowBlock({
   onOpenFindings,
   onOpenNotes,
   noteHref,
-  onOpenRepository,
+  onReviewChanges,
   onViewChanges,
   documentName,
   projection,
@@ -242,7 +242,7 @@ function SpecificationNowBlock({
         ? { title: request.title, onOpen: () => onOpenNotes(request.noteId) }
         : undefined,
     onOpenTask: (taskId) => onOpenTask(taskId),
-    ...(git.state && onOpenRepository ? { onReviewChanges: onOpenRepository } : {}),
+    ...(git.state && onReviewChanges ? { onReviewChanges } : {}),
   });
   // Off, and nothing to say about it: the Tasks' own line offers it.
   const automate =

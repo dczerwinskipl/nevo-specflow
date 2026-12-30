@@ -218,6 +218,10 @@ export const changeRequestAnswers = {
   'creating-long': createsAt('pushing', LONG_DESCRIPTION),
   'creating-empty': createsAt('pushing', ''),
   created: creates({ result: 'created', pushed: true, changeRequest: REFERENCE }, 'created-now'),
+  'created-with-push': {
+    ...creates({ result: 'created', pushed: true, changeRequest: REFERENCE }, 'created-now'),
+    form: withPush,
+  },
   'create-exists': creates({ result: 'exists', pushed: true, changeRequest: REFERENCE }, 'running'),
   'create-no-drafts': {
     ...notCreated('drafts-not-supported'),

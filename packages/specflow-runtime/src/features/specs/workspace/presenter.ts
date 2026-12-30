@@ -24,7 +24,6 @@ export function presentWorkspace(
       sessions: presentSection(data.sections.sessions),
       activity: presentSection(data.sections.activity),
       repository: presentSection(data.sections.repository),
-      changes: presentSection(data.sections.changes),
     },
     actions: data.actions,
   };

@@ -1,9 +1,18 @@
+/**
+ * The path is a repository inside the checkout ("vendor/calendar/"): Git lists it as one entry, the
+ * only one that ends with a `/`.
+ */
+export const isNestedRepository = (path: string) => path.endsWith('/');
+
+/** Where the name of a path starts: after its last `/`, but for the one a repository ends with. */
+const nameStart = (path: string) => path.lastIndexOf('/', path.length - 2) + 1;
+
 /** The file name of a repository path. */
-export const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+export const nameOf = (path: string) =>
+  path.slice(nameStart(path), isNestedRepository(path) ? -1 : undefined);
 
 /** The folder of a repository path with its trailing `/` ("src/Identity.Api/"); '' at the root. */
-export const folderOf = (path: string) =>
-  path.includes('/') ? path.slice(0, path.lastIndexOf('/') + 1) : '';
+export const folderOf = (path: string) => path.slice(0, nameStart(path));
 
 /**
  * One rule for every folder shown on one line (a file header, a picker heading), never cutting a

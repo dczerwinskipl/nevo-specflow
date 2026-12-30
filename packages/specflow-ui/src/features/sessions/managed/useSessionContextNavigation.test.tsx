@@ -33,16 +33,20 @@ function mount(initial: string) {
       </SessionStateProvider>
     ),
   });
-  const routes = ['/sessions/$sessionId', '/specs/$specId', '/specs/$specId/documents'].map(
-    (path) =>
-      createRoute({
-        getParentRoute: () => rootRoute,
-        path,
-        // The Session route validates the collection exactly as the application's does.
-        ...(path === '/sessions/$sessionId'
-          ? { validateSearch: managedSessionRoute.options.validateSearch }
-          : {}),
-      }),
+  const routes = [
+    '/sessions/$sessionId',
+    '/specs/$specId',
+    '/specs/$specId/documents',
+    '/specs/$specId/repository',
+  ].map((path) =>
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path,
+      // The Session route validates the collection exactly as the application's does.
+      ...(path === '/sessions/$sessionId'
+        ? { validateSearch: managedSessionRoute.options.validateSearch }
+        : {}),
+    }),
   );
   const router = createRouter({
     routeTree: rootRoute.addChildren(routes),
@@ -89,5 +93,19 @@ describe('useSessionContextNavigation', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/specs/spec-a'));
     expect(captured.returnTo).toBeUndefined();
+  });
+
+  it('reviews what a Turn changed at the uncommitted files of the Branch page', async () => {
+    const { captured, router } = mount(sessionUrl('archive'));
+    await act(async () => {
+      await router.load();
+    });
+
+    act(() => {
+      captured.navigation!.onReviewChanges({ id: 'spec-a' });
+    });
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/specs/spec-a/repository'));
+    expect(router.state.location.search).toEqual({ collection: 'archive', show: 'uncommitted' });
   });
 });

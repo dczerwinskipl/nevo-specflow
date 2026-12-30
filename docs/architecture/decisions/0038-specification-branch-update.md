@@ -96,7 +96,8 @@ evidence and ledger heads. Any update has to keep those SHAs valid.
 4. **Conflicts stay in Git's own state.** A merge that stops leaves `MERGE_HEAD` and the unmerged
    index, so IDE merge tools work. The journal moves to `conflicts` and pins the conflict set C
    with each path's kind (`content`, `binary`, `delete-modify`, `rename` with its single source
-   when Git names one) and a fingerprint of the index entries outside C.
+   when Git names one) and a fingerprint of the index entries outside C. A file that Git resolved from
+   memory and staged (`rerere.autoupdate`) is in C too: the owner reviews it like the others.
 5. **One readiness semantics.** The Engine computes Continue's readiness once
    (`readContinueReadiness`) and the CLI and the UI show it as it is. Per conflict: `open`
    (markers left), `resolved`, `choice-required` (binary, delete/modify and rename conflicts, and
@@ -106,7 +107,7 @@ evidence and ledger heads. Any update has to keep those SHAs valid.
    running Turn, an `index.lock`, the invalid includes and acceptances, and the review
    fingerprint. `ready` means only that the merge can be concluded; whether it was resolved
    correctly is the owner's judgement, confirmed by the review fingerprint, which changes with any
-   file or with the include set.
+   file or with the include set, and by what the owner was shown (point 6).
 6. **Continue stages exactly what the owner chose.** It reconciles first (a merge committed or
    aborted with plain Git is recorded, not continued), checks the readiness, then claims the update
    exclusively by writing `staging` under the lock that admits Turns, before it stages anything.
@@ -118,8 +119,53 @@ evidence and ledger heads. Any update has to keep those SHAs valid.
    hands the update back to `conflicts` for another review; the owner's acceptances are kept
    across it, each with the working file's hash at acceptance, so an accepted file edited later is
    no longer accepted. A conflict without markers is settled either way: kept as Git left it (the
-   Repository page's Keep this version or Keep deletion, the CLI's `--accept <path>`), or by staging
+   Branch page's Keep this version or Keep deletion, the CLI's `--accept <path>`), or by staging
    the version to keep with Git.
+
+   **It commits only the content the owner was shown** (owner decision, 2026-12-30). The owner
+   confirms a particular version of the content, not the fact that the conflicts are solved, so every
+   later change invalidates the confirmation, whoever made it: the owner, an agent, an IDE. The Engine
+   enforces it, because a client can show an old diff beside a fresh fingerprint. Continue therefore
+   carries `reviewed`: for every conflict and every included file the version named by the list of
+   uncommitted files that was shown (the diff itself may be closed, or too large to show), `absent` for a deleted file, `not-shown`, or `unchanged` for a file that is as in the last
+   commit, so that the list of the uncommitted files does not name it. The Engine compares each with the bytes in the
+   checkout and refuses (`review-stale`, naming the files) one with another content, one that was left
+   out and one that is not of the review. `not-shown` is accepted only for a file whose content the
+   caller could not be shown: a hidden file, one renamed or copied from it, one behind a linked folder, a
+   submodule, or any file for a caller without the rights of [ADR 0039](0039-branch-commits-readable-with-repository-view.md), point 8. The
+   Runtime decides that with the function that leaves the content out of the readiness, never the client.
+   The fingerprint is checked as well: it covers what `not-shown` cannot. A client confirms with the
+   versions of the list it rendered, not with those of the readiness it reads before sending.
+
+   **What is shown, what is confirmed and what is committed are the same.** The page shows the file on
+   disk, so Continue stages what Git makes of that file, whatever the index already holds for it.
+   `git add` alone does not do this: it keeps the entry of a file with the length and times it was staged
+   with, and of one Git was told to overlook (`--assume-unchanged`). The Engine first writes the same
+   entries again without their times, and `git add` then reads every file. An entry staged without
+   its clean filter is therefore staged again with it. The patches on the page trust the index in the
+   same way, so those of staged files are read with a copy of the index prepared like this.
+
+   Before the owner confirms, the Engine runs the same commands on a copy of the index, with the objects
+   in a temporary folder, and reads the mode and the object of every file of the review from it. Git
+   itself answers, so filters, line ends, the executable bit, links and submodules need no rules here.
+   The fingerprint holds the result, and the entries the index has now. After staging, the Engine
+   compares the entries the merge commit takes with the confirmed ones and looks at the files once more.
+   So a changed executable bit, a moved submodule, a changed filter or line-end setting and an entry
+   somebody replaced after the review all refuse. `unchanged` means that the result is the entry of the
+   last commit. The repository, its index and the checkout are not written before Continue. The
+   configured clean filters run, as they do for `git status` and the diffs of these files; one that
+   writes its own files (Git LFS) does so here too. Git is asked only once no marker is left and no agent
+   works in the checkout, and for 30 seconds at most, the same as for staging. Without its answer the
+   merge is not `ready` and Continue refuses (`staging-failed`). Abort asks nothing of this. A filter that
+   gives another result each time can never be confirmed: such a merge is concluded with `git commit`.
+
+   A file taken out of the index alone (`git rm --cached`) is deleted by the merge and stays on disk. It
+   is confirmed as `absent`. The list of uncommitted files says the same: the file is a deletion without a
+   content or, when the last commit does not have it, a file Git does not know (`untracked`).
+
+   `specs branch status` has no `--include` or `--accept`, so the fingerprint it shows is not the one of
+   a merge that needs them: from the CLI such a merge is concluded with `--confirm`.
+
 7. **The merge commit** is `spec(update): merge <integration> into <branch>`, with a body that
    names the conflicts, who resolved them and each accepted conflict with its kind, and trailers
    `Nevo-Action: branch-update`, `Nevo-Spec` (each occupant), `Nevo-Integration`,

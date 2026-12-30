@@ -52,6 +52,7 @@ const developer = [
   'session.delete',
   'session.execute-write',
   'repository.view',
+  'repository.view-worktree',
   'repository.fetch',
 ];
 

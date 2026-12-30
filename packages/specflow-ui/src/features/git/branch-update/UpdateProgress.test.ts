@@ -32,6 +32,10 @@ describe('Update branch progress', () => {
     expect(statuses('completed')).toEqual(['checking:done', 'merging:done', 'committing:done']);
   });
 
+  it('makes the merge commit while a finished resolution is staged', () => {
+    expect(updateStepOf('staging')).toBe('committing');
+  });
+
   it('never says the merge was clean for a merge that stopped in conflicts', () => {
     expect(updateStepOf('conflicts')).toBe('merging');
   });

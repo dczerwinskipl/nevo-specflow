@@ -1,3 +1,5 @@
+import { holdsReader } from '../../../../shared/windowed-list';
+
 /**
  * How far from the list's viewport an expanded card's diff is rendered (changes-viewer.md,
  * "Progressive mounting"), in viewports of the list's scroll container: a diff mounts once its body
@@ -37,6 +39,8 @@ interface Height {
 export interface RendererGeometry {
   readonly heights: Map<string, Height>;
   readonly scrolls: Map<string, { layout: string; lefts: readonly number[] }>;
+  /** Whole cards, for the list's window (`CardHeights`). */
+  readonly cards: Map<string, Height>;
 }
 
 /**
@@ -81,7 +85,13 @@ export class RendererWindow {
   private readonly rendered = new Set<Element>();
   private readonly measured = new Map<Element, { path: string; layout: string }>();
 
-  constructor(readonly geometry: RendererGeometry = { heights: new Map(), scrolls: new Map() }) {}
+  constructor(
+    readonly geometry: RendererGeometry = {
+      heights: new Map(),
+      scrolls: new Map(),
+      cards: new Map(),
+    },
+  ) {}
 
   /** Observes within `root` (the list's scroll container), replacing an earlier root. */
   connect(root: Element): void {
@@ -249,24 +259,4 @@ function rendersContents(element: Element): boolean {
   }
 
   return content.checkVisibility({ contentVisibilityAuto: true });
-}
-
-/** The element holds the focus or a part of the selection: the reader is using it. */
-function holdsReader(element: Element): boolean {
-  if (element.contains(document.activeElement)) {
-    return true;
-  }
-
-  const selection = document.getSelection();
-  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
-    return false;
-  }
-
-  for (let index = 0; index < selection.rangeCount; index += 1) {
-    if (selection.getRangeAt(index).intersectsNode(element)) {
-      return true;
-    }
-  }
-
-  return false;
 }

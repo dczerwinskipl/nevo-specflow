@@ -13,7 +13,6 @@ const git = vi.hoisted(() => ({
     branch: 'feature/sso',
     revision: 'r1',
     files: [{ path: 'src/a.ts', status: 'M', kind: 'outside' }],
-    incomplete: false,
     attempts: [],
     waits: { runWithAgent: 'uncommitted-files', close: 'uncommitted-files' },
   },
@@ -31,7 +30,7 @@ const show = (waits: object) => {
       {...({
         specId: 'sso',
         data: { title: 'Single sign-on' },
-        actions: { openRepository: vi.fn(), openChanges: vi.fn() },
+        actions: { openRepository: vi.fn() },
       } as unknown as Parameters<typeof RepositorySection>[0])}
     />,
     fakeTaskAuthoringApi(),

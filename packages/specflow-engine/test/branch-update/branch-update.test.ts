@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -453,9 +453,15 @@ describe('branch update against real Git', () => {
     const { operationId } = await start(f);
     const id = { specId: f.specId, operationId };
 
+    // Only its time differs from the index: no change, and the index is not written anew for it.
+    await utimes(join(f.work, '.gitattributes'), new Date(0), new Date(0));
+    const indexPath = join(git(f.work, 'rev-parse', '--absolute-git-dir'), 'index');
+    const index = await readFile(indexPath);
     const untouched = await readContinueReadiness(f.engine, id);
+    expect((await readFile(indexPath)).equals(index)).toBe(true);
     expect(untouched).toMatchObject({
       ready: false,
+      outsideChanges: [],
       choiceRequired: ['deps.lock'],
       conflicts: [
         {
@@ -514,7 +520,13 @@ describe('branch update against real Git', () => {
 
     await writeFile(join(f.work, 'c.txt'), 'resolved\n');
     const readiness = await readContinueReadiness(f.engine, id);
-    expect(readiness.outsideChanges).toEqual([{ path: 'extra.txt', change: 'staged' }]);
+    expect(readiness.outsideChanges).toEqual([
+      {
+        path: 'extra.txt',
+        change: 'staged',
+        content: createHash('sha256').update('outside\n').digest('hex'),
+      },
+    ]);
     await expect(
       continueBranchUpdate(f.engine, { ...id, reviewFingerprint: readiness.reviewFingerprint }),
     ).rejects.toMatchObject({ details: { reason: 'index-changed', paths: ['extra.txt'] } });

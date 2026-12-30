@@ -291,14 +291,18 @@ export async function gitOperationState(root: string): Promise<{
   };
 }
 
+/** A path `git status` reports, with its XY code. */
+interface StatusEntry {
+  readonly status: string;
+  readonly path: string;
+}
+
 /** Every path `git status` reports (staged, modified, removed, untracked), each with its XY code. */
-export async function statusEntries(
-  root: string,
-): Promise<readonly { readonly status: string; readonly path: string }[]> {
+export async function statusEntries(root: string): Promise<readonly StatusEntry[]> {
   const fields = (
     await gitRead(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames'])
   ).split('\0');
-  const entries: { status: string; path: string }[] = [];
+  const entries: StatusEntry[] = [];
   for (const field of fields) {
     if (field.length > 3) {
       entries.push({ status: field.slice(0, 2), path: field.slice(3) });
@@ -308,17 +312,23 @@ export async function statusEntries(
   return entries;
 }
 
-/** Paths whose working file differs from the index, and the untracked ones (ignored excepted). */
+/**
+ * Paths whose working file differs from the index (unmerged ones included), and the untracked ones
+ * (ignored excepted). From `git status`: `git diff` would write the index anew for a file of which
+ * only the time differs, also without optional locks.
+ */
 export async function worktreeChanges(root: string): Promise<{
   readonly modified: readonly string[];
   readonly untracked: readonly string[];
 }> {
-  const modified = nul(
-    await gitRead(root, ['diff', '--name-only', '-z', '--no-renames', '--no-ext-diff']),
-  );
-  const untracked = nul(await gitRead(root, ['ls-files', '--others', '--exclude-standard', '-z']));
+  const entries = await statusEntries(root);
+  const untracked = entries.filter(({ status }) => status === '??');
+  const modified = entries.filter(({ status }) => status !== '??' && status[1] !== ' ');
 
-  return { modified: [...new Set(modified)], untracked };
+  return {
+    modified: modified.map(({ path }) => path),
+    untracked: untracked.map(({ path }) => path),
+  };
 }
 
 /** Paths whose index entry differs from `tree` (unmerged paths included). */

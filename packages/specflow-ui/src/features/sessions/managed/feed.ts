@@ -325,7 +325,7 @@ export function createSessionFeed(
     commandBusy: false,
     attemptHeld: false,
     answerExpected: false,
-    commandError: false,
+    commandError: pending !== undefined,
     answers: {},
     away: false,
     detached: false,
@@ -336,7 +336,7 @@ export function createSessionFeed(
     draft: read(':draft'),
     sending: false,
     outgoing: [],
-    ...(pending ? { pending } : {}),
+    ...(pending ? { pending, sendFailure: 'unconfirmed' } : {}),
   };
   const listeners = new Set<() => void>();
   const workListeners = new Set<(turnId: string) => void>();
@@ -996,7 +996,7 @@ export function createSessionFeed(
    */
   async function checkUnconfirmed() {
     const request = state.pending;
-    if (!request || state.commandBusy || state.sendFailure !== 'unconfirmed') {
+    if (!request || state.commandBusy) {
       return;
     }
 
@@ -1010,13 +1010,18 @@ export function createSessionFeed(
       return;
     }
 
+    // Without the pre-send ordinal (`sentSince` is lost across a reload), we cannot tell whether
+    // an active Turn or recent message belongs to this `requestId`. Keep `pending` so the owner
+    // decides whether to retry (`send`) or discard (`discardPending`).
+    const since = sentSince;
+    if (since === undefined) {
+      notify({ ...state, commandBusy: false, commandError: true, sendFailure: 'unconfirmed' });
+
+      return;
+    }
+
     const requests = fresh.entries.filter(isSentRequest);
-    const newest = requests.at(-1);
-    const arrived =
-      !!fresh.activeTurn ||
-      (sentSince !== undefined
-        ? requests.some((entry) => entry.ordinal > sentSince!.ordinal)
-        : !!newest && request.message.startsWith(newest.text.text));
+    const arrived = !!fresh.activeTurn || requests.some((entry) => entry.ordinal > since.ordinal);
     notify({ ...state, commandBusy: false });
     if (arrived) {
       await send();
@@ -1250,16 +1255,63 @@ export function createSessionFeed(
       }
     },
     /**
-     * The explicit way out of an unreadable retained Turn record (it may already have been
-     * applied). Resolves whether the record is gone and a new command may be sent.
+     * The explicit way out of a retained Turn record (unreadable or unconfirmed; it may already have
+     * been applied). Resolves whether the record is gone and a new command may be sent.
      */
     discardPending() {
-      if (retention !== 'unreadable' || !releaseRetained()) {
+      if (state.commandBusy) {
         return false;
       }
 
-      retention = 'ready';
-      notify({ ...state, pendingUnreadable: false, commandError: false });
+      if (retention === 'unavailable') {
+        try {
+          const existing = storage?.getItem(key + ':pending');
+          if (existing === undefined) {
+            return false;
+          }
+
+          if (existing !== null) {
+            const expected = state.pending ? JSON.stringify(state.pending) : undefined;
+            if (expected === undefined || existing !== expected || !releaseRetained(expected)) {
+              return false;
+            }
+          }
+
+          retention = 'ready';
+        } catch {
+          return false;
+        }
+      }
+
+      if (retention === 'unreadable') {
+        if (!releaseRetained()) {
+          return false;
+        }
+
+        retention = 'ready';
+        notify({ ...state, pendingUnreadable: false, commandError: false });
+
+        return true;
+      }
+
+      const request = state.pending;
+      if (!request) {
+        return true;
+      }
+
+      if (!releaseRetained(JSON.stringify(request))) {
+        return false;
+      }
+
+      sentSince = undefined;
+      const draft = state.draft || (parseAnswerMessage(request.message) ? '' : request.message);
+      if (!state.draft && draft) {
+        save(':draft', draft);
+      }
+
+      const next: FeedState = { ...state, draft, commandError: false };
+      delete next.pending;
+      notify(next);
 
       return true;
     },

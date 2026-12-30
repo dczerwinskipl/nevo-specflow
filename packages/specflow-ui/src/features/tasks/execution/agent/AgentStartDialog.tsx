@@ -837,7 +837,7 @@ export function AgentStartDialog({
 
         return [
           t('workflowExecution.agent.session.unavailable.providerNotReady'),
-          ...(selected && entry.detail ? [entry.detail] : []),
+          ...(entry.detail ? [entry.detail] : []),
         ].join(' ');
       case 'session-policy':
         return never(

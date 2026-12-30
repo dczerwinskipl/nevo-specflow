@@ -1332,4 +1332,139 @@ describe('Session feed and a deleted or archived Session', () => {
     expect(reopened.interactionDraft('q-stale')).toEqual({ optionIds: [], text: '' });
     reopened.disconnect();
   });
+  it('discards an unconfirmed retained request and restores its message to the draft', async () => {
+    const { storage, api } = setup();
+    api.start = vi
+      .fn<ManagedSessionsApi['start']>()
+      .mockRejectedValueOnce(new Error('Network lost'));
+    const feed = createSessionFeed(api, 'session', 'actor', storage);
+    feed.connect();
+    await vi.waitFor(() => expect(feed.getSnapshot().snapshot).toBeDefined());
+
+    feed.setDraft('Unsent instruction');
+    await feed.send();
+    expect(feed.getSnapshot().pending?.message).toBe('Unsent instruction');
+    expect(feed.getSnapshot().sendFailure).toBe('unconfirmed');
+    expect(storage.getItem('nevo:session:actor:session:pending')).not.toBeNull();
+
+    expect(feed.discardPending()).toBe(true);
+    expect(feed.getSnapshot().pending).toBeUndefined();
+    expect(feed.getSnapshot().commandError).toBe(false);
+    expect(feed.getSnapshot().draft).toBe('Unsent instruction');
+    expect(storage.getItem('nevo:session:actor:session:pending')).toBeNull();
+    expect(storage.getItem('nevo:session:actor:session:draft')).toBe('Unsent instruction');
+    feed.disconnect();
+  });
+  it('marks a recovered pending request as unconfirmed on reload and warns that resending after discard uses a new requestId', async () => {
+    const { storage, api } = setup();
+    storage.setItem(
+      'nevo:session:actor:session:pending',
+      JSON.stringify({ requestId: 'req-1', message: 'Run once' }),
+    );
+    const start = vi.fn<ManagedSessionsApi['start']>().mockResolvedValue({ turnId: 'turn-2' });
+    api.start = start;
+
+    const reopened = createSessionFeed(api, 'session', 'actor', storage);
+    expect(reopened.getSnapshot().pending).toEqual({ requestId: 'req-1', message: 'Run once' });
+    expect(reopened.getSnapshot().commandError).toBe(true);
+    expect(reopened.getSnapshot().sendFailure).toBe('unconfirmed');
+
+    reopened.connect();
+    await vi.waitFor(() => expect(reopened.getSnapshot().snapshot).toBeDefined());
+    expect(reopened.discardPending()).toBe(true);
+    await reopened.send();
+    expect(start).toHaveBeenCalledOnce();
+    expect(start.mock.calls[0]?.[1].requestId).not.toBe('req-1');
+    reopened.disconnect();
+  });
+  it('recovers retention readiness on discardPending when storage was unavailable at init', async () => {
+    const { storage, api } = setup();
+    let readable = false;
+    const flakyStorage = {
+      getItem: (k: string) => {
+        if (!readable) {
+          throw new Error('Storage temporarily unavailable');
+        }
+
+        return storage.getItem(k);
+      },
+      setItem: (k: string, v: string) => storage.setItem(k, v),
+      removeItem: (k: string) => storage.removeItem(k),
+    };
+    const start = vi.fn<ManagedSessionsApi['start']>().mockResolvedValue({ turnId: 'turn' });
+    api.start = start;
+    const feed = createSessionFeed(api, 'session', 'actor', flakyStorage);
+    feed.connect();
+    await vi.waitFor(() => expect(feed.getSnapshot().snapshot).toBeDefined());
+
+    expect(feed.discardPending()).toBe(false);
+    readable = true;
+    expect(feed.discardPending()).toBe(true);
+    feed.setDraft('After storage recovery');
+    await feed.send();
+    expect(start).toHaveBeenCalledOnce();
+    feed.disconnect();
+  });
+  it('keeps pending and does not auto-send on checkUnconfirmed after reload even when an activeTurn exists or recheckProvider fails', async () => {
+    const { storage, api } = setup();
+    storage.setItem(
+      'nevo:session:actor:session:pending',
+      JSON.stringify({ requestId: 'req-1', message: 'Run once' }),
+    );
+    const start = vi.fn<ManagedSessionsApi['start']>().mockResolvedValue({ turnId: 'turn-1' });
+    api.start = start;
+    api.providers = vi
+      .fn<ManagedSessionsApi['providers']>()
+      .mockRejectedValueOnce(new Error('Provider check failed'));
+
+    const reopened = createSessionFeed(api, 'session', 'actor', storage);
+    reopened.connect();
+    await vi.waitFor(() => expect(reopened.getSnapshot().snapshot).toBeDefined());
+
+    await reopened.recheckProvider();
+    expect(reopened.getSnapshot().commandError).toBe(true);
+    expect(reopened.getSnapshot().sendFailure).toBeUndefined();
+    expect(reopened.getSnapshot().pending).toEqual({ requestId: 'req-1', message: 'Run once' });
+
+    api.snapshot = vi.fn().mockResolvedValue({
+      ...snapshot,
+      activeTurn: { turnId: 'unrelated-turn' },
+    });
+    await reopened.checkUnconfirmed();
+    expect(start).not.toHaveBeenCalled();
+    expect(reopened.getSnapshot().pending).toEqual({ requestId: 'req-1', message: 'Run once' });
+    expect(reopened.getSnapshot().sendFailure).toBe('unconfirmed');
+    reopened.disconnect();
+  });
+  it('keeps pending after reload when checkUnconfirmed sees a different newer message instead of falsely releasing it', async () => {
+    const { storage, api } = setup();
+    storage.setItem(
+      'nevo:session:actor:session:pending',
+      JSON.stringify({ requestId: 'req-1', message: 'First instruction' }),
+    );
+    api.snapshot = vi.fn().mockResolvedValue({
+      ...snapshot,
+      entries: [
+        {
+          id: 'e-2',
+          ordinal: 2,
+          kind: 'request',
+          text: { text: 'Message from another browser', complete: true },
+        },
+      ],
+    });
+
+    const reopened = createSessionFeed(api, 'session', 'actor', storage);
+    reopened.connect();
+    await vi.waitFor(() => expect(reopened.getSnapshot().snapshot).toBeDefined());
+
+    await reopened.checkUnconfirmed();
+    expect(reopened.getSnapshot().pending).toEqual({
+      requestId: 'req-1',
+      message: 'First instruction',
+    });
+    expect(reopened.getSnapshot().commandError).toBe(true);
+    expect(reopened.getSnapshot().sendFailure).toBe('unconfirmed');
+    reopened.disconnect();
+  });
 });

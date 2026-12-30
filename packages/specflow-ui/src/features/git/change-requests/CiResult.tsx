@@ -12,7 +12,8 @@ import type { LeftOut } from '../remote/leftOut';
 import { ciResult, duration, endedText, openText } from './changeRequestView';
 import { resultParts } from './checkRows';
 import { ExternalLink } from './ExternalLink';
-import { PullRequestMerge, type PullRequestRead } from './merge/PullRequestMerge';
+import { PullRequestMerge } from './merge/PullRequestMerge';
+import type { PullRequestRead } from './merge/usePullRequestMerge';
 import { NextAfterMerge } from './NextAfterMerge';
 import type { AfterMerge } from './useCiPage';
 

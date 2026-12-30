@@ -26,7 +26,7 @@ read_when:
   - changing the Branch page of a Specification at /specs/:specId/repository, its sections or its addresses
   - changing the order of the page, what opens first, its lists in full, or what stands beside it
   - changing when Commit, Push, Pull, Update branch or Create PR is held, or the text that says why
-  - changing the pull requests shown on the Branch page, or what is said of CI and of work outside them
+  - changing the pull requests shown on the Branch page, what is said of CI and of work outside them, or the next step
   - changing the dialog that creates a pull request, or what its answers say
   - changing the branch update flow, its conflicts, the review of a merge, dialogs, recovery or the branch commit history
 summary: >
@@ -55,7 +55,7 @@ related:
 `/specs/:specId/repository` (page title **Branch**) shows where the work of a Specification stands: its
 pull request, and what is on the disk, in commits that are not pushed, on the remote and in the
 integration branch. It is a page about the state of the work first, and a reader of Git data second.
-Commit, push, pull, the branch update and a new pull request start here, and the changes
+Commit, push, pull, the branch update, a new pull request and its merge start here, and the changes
 themselves open beside the page. The rules of the operations are in
 [ADR 0038](../../../architecture/decisions/0038-specification-branch-update.md) (branch update),
 [ADR 0044](../../../architecture/decisions/0044-git-remote.md) (Git remote),
@@ -83,7 +83,7 @@ nothing to do is a few lines long.
 | ------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------- |
 | The branch                                                          | always                                                                  | Fetch or Refresh                                  |
 | Conflict with `main`, Updating the branch, or [Recovery](#recovery) | a merge waits, an update runs, or SpecFlow lost sight of one            | Resolve with agent, Stop agent or Finish merge    |
-| [Pull request](#pull-requests), while one is open                   | there is an open one                                                    | none                                              |
+| [Pull request](#pull-requests), while one is open                   | there is an open one                                                    | [the next step](#the-next-step)                   |
 | [Branch status](#branch-status)                                     | always, once something was changed                                      | one on each row                                   |
 | [Pull request](#pull-requests), while none is open                  | one ended, one can be created, or there is something to say of the host | Create PR                                         |
 | [Branch history and changes](#history-and-changes)                  | the branch has commits of its own                                       | none                                              |
@@ -327,7 +327,35 @@ The green one needs everything on the host as of now. It is not shown while a me
 operation is open, nor over data of an older read. The files of an update that SpecFlow lost sight of count as
 uncommitted ones; those of an open merge do not, as its own part of the page has them.
 
-**Open CI/CD** leads to its checks on the [CI/CD page](specification-ci.md) and is always in the same place.
+**Open CI/CD** leads to its checks on the [CI/CD page](specification-ci.md). It stands under the lines, or
+beside the heading when it is the next step.
+
+### The next step
+
+An open pull request has at most one next step, the first of these that applies:
+
+| What is there                                                                         | What is offered                 |
+| ------------------------------------------------------------------------------------- | ------------------------------- |
+| an agent, an update or another Git operation works                                    | nothing: the page says it above |
+| uncommitted files                                                                     | "Next step: Commit"             |
+| the branch and its own one on the remote both have new commits                        | "Next step: Pull and merge"     |
+| commits with code that the pull request leaves out                                    | "Next step: Push"               |
+| a conflict with `main`, or a branch behind it                                         | "Next step: Update branch"      |
+| CI that runs, waits, has not started or failed                                        | the button **Open CI/CD**       |
+| a missing review, a draft, a stack or another thing that only the host or people end  | the button **Open PR**, to host |
+| nothing missing, and the user may merge                                               | the button **Merge…**           |
+| a merge queue, a merge set on the host, the host still checking, no right in SpecFlow | nothing                         |
+
+- "Next step: …" is a link to the button of that name in [Branch status](#branch-status). It moves the focus
+  there and starts nothing, so one step has one button. When that button is held there is no link: its row says
+  why. When the host knows of commits in `main` that the last fetch did not bring, the link says Fetch.
+- What only the host can say does not count while it answers about another commit or does not answer.
+- **Merge…** opens the same confirmation as on the [CI/CD page](specification-ci.md). When the host allows the
+  merge although something else comes first, it is a text action beside **Open CI/CD**: what the pull request
+  leaves out never blocks a merge, and the confirmation names it.
+- While a merge runs, or nobody knows how it ended, that is said in the place of the lines under CI, and there is
+  no next step.
+- The step does not depend on the Tasks. This page is about the branch; **Now** names the next Task.
 
 One that ended says how: "Merged yesterday", "Closed today", or "Merged into `release/1.4`" for another
 branch than the integration one. Work that is newer than it is "It leaves out 1 commit." The commits that a

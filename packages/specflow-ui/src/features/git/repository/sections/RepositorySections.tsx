@@ -51,6 +51,7 @@ export function RepositorySections({
   rows,
   registered,
   nothingYet,
+  onCloseAutoFocus,
 }: {
   readonly page: RepositoryPageState;
   readonly navigation: PageNavigation;
@@ -58,6 +59,8 @@ export function RepositorySections({
   readonly registered: RegisteredCheckout;
   /** On a phone the page itself says that nothing was changed yet; beside it the pane does. */
   readonly nothingYet?: ReactNode;
+  /** Of the dialogs that a section opens itself. */
+  readonly onCloseAutoFocus: (event: Event) => void;
 }) {
   const { model, unread, failure } = page;
   if (unread.has('files') || (unread.has('branch') && !failure)) {
@@ -66,7 +69,15 @@ export function RepositorySections({
 
   const isNew = !failure && page.update.view === undefined && isUntouched(model);
   const part: BranchPart = { page, navigation, rows };
-  const pull = <PullRequest key="pull" page={page} navigation={navigation} />;
+  const pull = (
+    <PullRequest
+      key="pull"
+      page={page}
+      navigation={navigation}
+      specId={page.specId}
+      onCloseAutoFocus={onCloseAutoFocus}
+    />
+  );
   const state = (
     <BranchState key="state" {...part} saysNothingYet={isNew && nothingYet !== undefined} />
   );

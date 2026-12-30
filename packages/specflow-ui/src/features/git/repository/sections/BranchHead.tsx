@@ -10,6 +10,7 @@ import { moment } from '../../change-requests/changeRequestView';
 import { GitDetails } from '../../remote/GitNotice';
 import type { PageCause } from '../model/actions';
 import type { BranchPageState } from '../page/useRepositoryPage';
+import { FETCH_MARKER } from './NextStep';
 import { Said } from './Row';
 import { PAGE_CAUSE_ID } from './Section';
 import { WayOutLink } from './WayOutLink';
@@ -100,7 +101,7 @@ function Freshness({ page }: { readonly page: BranchPageState }) {
         </span>
         {fetch.run ? (
           // With something to read again it belongs to the sentence that says so.
-          <TextAction className={cn(!hasNotice && 'ml-auto')} onClick={fetch.run}>
+          <TextAction className={cn(!hasNotice && 'ml-auto')} onClick={fetch.run} {...FETCH_MARKER}>
             {t(hasNotice ? 'common.refresh' : 'git.page.fetch')}
           </TextAction>
         ) : null}

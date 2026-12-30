@@ -96,6 +96,7 @@ export function RepositoryContent({
           rows={rows}
           registered={registered}
           nothingYet={selection.isSplit ? undefined : <NothingYet />}
+          onCloseAutoFocus={onCloseAutoFocus}
         />
       )}
       <PageDialogs page={page} title={title} onCloseAutoFocus={onCloseAutoFocus} />

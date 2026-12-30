@@ -28,7 +28,10 @@ import {
   PROVIDERS,
   stoppedSession,
 } from '../branch-update/BranchUpdate.stories-support';
-import { fakeChangeRequestsApi } from '../change-requests/changeRequests.stories-support';
+import {
+  fakeChangeRequestsApi,
+  squashMessage,
+} from '../change-requests/changeRequests.stories-support';
 import type { CommitChangesApi } from '../changes/api';
 import { fakeChangedFile, fakeManifest, fakeWorktree } from '../changes/api.stories-support';
 import { fakeBranchRemoteApi } from '../remote/remote.stories-support';
@@ -336,6 +339,30 @@ function createApplication({
         };
   };
 
+  let isMerged = false;
+  /** The list, and one of it with its details, say the same. */
+  const hosted = async (): Promise<SpecChangeRequests> => {
+    const read = await pulls();
+    if (!isMerged || read.status !== 'available') {
+      return read;
+    }
+
+    return {
+      ...read,
+      changeRequests: read.changeRequests.map(({ merge: _merge, headline: _headline, ...pull }) =>
+        pull.state === 'open' ? { ...pull, state: 'merged', endedAt: minutesAgo(0) } : pull,
+      ),
+    };
+  };
+
+  const pullOf = async (number: number) => {
+    const read = await hosted();
+
+    return read.status === 'available'
+      ? { ...read, one: read.changeRequests.find((pull) => pull.number === number) }
+      : undefined;
+  };
+
   const services = createSpecFlowAppServices({
     authStore: createAuthStore(
       {
@@ -406,7 +433,25 @@ function createApplication({
     changeRequestsApi: held(
       {
         ...fakeChangeRequestsApi('running'),
-        list: unlessFails('pulls', pulls),
+        list: unlessFails('pulls', hosted),
+        details: async (_spec, number) => {
+          const read = await pullOf(number);
+
+          return read
+            ? {
+                status: 'available',
+                provider: read.provider,
+                readAt: minutesAgo(0),
+                ...(read.one ? { changeRequest: read.one } : {}),
+              }
+            : { status: 'unavailable', reason: 'no-remote' };
+        },
+        squashMessage: async (_spec, number) => squashMessage((await pullOf(number))?.one),
+        merge: () => {
+          isMerged = true;
+
+          return Promise.resolve({ result: 'merged' });
+        },
       },
       'list',
     ),

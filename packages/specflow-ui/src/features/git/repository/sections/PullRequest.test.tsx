@@ -1,15 +1,24 @@
 // @vitest-environment jsdom
 import { createMemoryHistory } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
 import {
   ChangeRequestPage,
   type ChangeRequestPageProps,
 } from '../../change-requests/ChangeRequestPage.stories-support';
+import { changeRequestAnswers } from '../../change-requests/changeRequestAnswers.stories-support';
+import { forgetMerge } from '../../change-requests/merge/mergeRun';
 
-beforeEach(stubLayoutApis);
-afterEach(cleanup);
+beforeEach(() => {
+  stubLayoutApis();
+  localStorage.clear();
+});
+afterEach(() => {
+  cleanup();
+  forgetMerge('nevo-6', 82);
+  vi.restoreAllMocks();
+});
 
 const show = (props: Partial<ChangeRequestPageProps> = {}) =>
   render(<ChangeRequestPage page="repository" {...props} />);
@@ -108,6 +117,69 @@ describe('the pull request of the Branch page', () => {
       expect.stringMatching(/^The PR leaves out 5 commits.* and 2 files\.$/),
       'The version on GitHub is ready to merge.',
     ]);
+  });
+
+  const action = () => section()!.querySelector('[data-section-action]')?.textContent;
+
+  it.each([
+    ['passed', 'Merge…', false],
+    ['ready-queue', 'Add to queue', false],
+    ['running', 'Open CI/CD', false],
+    ['ci-failed-allowed', 'Open CI/CD', true],
+    ['review', 'Open PR', false],
+    ['queued', undefined, false],
+    ['no-merge-right', undefined, false],
+  ] as const)('has one button for the next step: %s', async (scenario, name, mergesAnyway) => {
+    show({ scenario });
+    await rows();
+    await waitFor(() => expect(action()).toBe(name));
+    // Where the button leads elsewhere, a merge that the host allows is still one press away.
+    expect(screen.queryAllByRole('button', { name: 'Merge…' })).toHaveLength(
+      name === 'Merge…' || mergesAnyway ? 1 : 0,
+    );
+    expect(screen.queryAllByRole('button', { name: 'Open CI/CD' })).toHaveLength(1);
+  });
+
+  it('leads to the host with a link that names the pull request', async () => {
+    show({ scenario: 'review' });
+    const link = await screen.findByRole('link', { name: 'Open PR #82 on GitHub' });
+    expect(link.getAttribute('href')).toMatch(/\/pull\/82$/);
+  });
+
+  it('leads to the button of the next step in the state of the branch', async () => {
+    show({ scenario: 'passed', remote: 'to-push', uncommitted: true });
+    const next = await screen.findByRole('button', { name: 'Next step: Commit' });
+    expect(action()).toBeUndefined();
+
+    fireEvent.click(next);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Commit' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('merges from here, and says how it ended', async () => {
+    const merge = vi.spyOn(changeRequestAnswers.merged, 'merge');
+    show({ scenario: 'passed', answer: 'merged' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge…' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await waitFor(() => expect(document.querySelector('[data-description-loading]')).toBeNull());
+    fireEvent.click(dialog.getByRole('button', { name: 'Merge' }));
+
+    await waitFor(() => expect(merge).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(said()).toEqual([expect.stringMatching(/^Merged /)]));
+    expect(screen.queryByRole('button', { name: 'Merge…' })).toBeNull();
+  });
+
+  it('follows a merge whose answer did not come', async () => {
+    show({ scenario: 'passed', answer: 'merging' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge…' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await waitFor(() => expect(document.querySelector('[data-description-loading]')).toBeNull());
+    fireEvent.click(dialog.getByRole('button', { name: 'Merge' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Close window' }));
+
+    await waitFor(() => expect(section()!.querySelector('[data-merge-state]')).toBeTruthy());
+    expect(action()).toBeUndefined();
   });
 
   it.each([

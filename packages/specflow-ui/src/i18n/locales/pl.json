@@ -6310,7 +6310,13 @@
         "pullAndMerge": "Pull i merge",
         "update": "Aktualizuj branch",
         "create": "Utwórz PR",
-        "ci": "Otwórz CI/CD"
+        "ci": "Otwórz CI/CD",
+        "merge": "Zmerguj…",
+        "openPull": "Otwórz PR",
+        "openPullAt": {
+          "github": "Otwórz PR {{reference}} na GitHubie",
+          "gitlab": "Otwórz PR {{reference}} w GitLabie"
+        }
       },
       "showAll": "Pokaż wszystkie ({{count}})",
       "allChanges": "Wszystkie zmiany",
@@ -6670,7 +6676,8 @@
         "changes": "Nie udało się odczytać zmian",
         "pull": "Nie udało się sprawdzić pull requestów"
       },
-      "upstreamUnread": "Nie udało się porównać brancha z {{remote}}."
+      "upstreamUnread": "Nie udało się porównać brancha z {{remote}}.",
+      "nextStep": "Następny krok: {{action}}"
     }
   },
   "agentNotes": {

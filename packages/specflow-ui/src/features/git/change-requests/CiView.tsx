@@ -10,7 +10,7 @@ import { moment } from './changeRequestView';
 import { CheckList } from './CheckList';
 import { CiResult } from './CiResult';
 import { HostNotice } from './HostNotice';
-import type { PullRequestRead } from './merge/PullRequestMerge';
+import type { PullRequestRead } from './merge/usePullRequestMerge';
 import { PullRequestsHeading } from './PullRequestsHeading';
 import { SkipHint } from './SkipHint';
 import type { CiPageContent } from './useCiPage';

@@ -6310,7 +6310,13 @@
         "pullAndMerge": "Pull and merge",
         "update": "Update branch",
         "create": "Create PR",
-        "ci": "Open CI/CD"
+        "ci": "Open CI/CD",
+        "merge": "Merge…",
+        "openPull": "Open PR",
+        "openPullAt": {
+          "github": "Open PR {{reference}} on GitHub",
+          "gitlab": "Open PR {{reference}} in GitLab"
+        }
       },
       "showAll": "Show all ({{count}})",
       "allChanges": "All changes",
@@ -6670,7 +6676,8 @@
         "changes": "Couldn't read the changes",
         "pull": "Couldn't check the pull requests"
       },
-      "upstreamUnread": "Couldn't compare the branch with {{remote}}."
+      "upstreamUnread": "Couldn't compare the branch with {{remote}}.",
+      "nextStep": "Next step: {{action}}"
     }
   },
   "agentNotes": {

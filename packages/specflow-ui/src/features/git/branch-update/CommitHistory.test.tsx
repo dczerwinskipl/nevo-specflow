@@ -62,8 +62,8 @@ function renderHistory(
   const api = { ...fakeBranchUpdateApi(branchUpdateScenarios.behind()), commits };
   const services = {
     ...branchUpdateServices(api),
-    // The project Runtime: only it offers the Changes viewer.
-    runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' as const }) },
+    // The demo has a branch's commits too: the page alone says whether they can be opened.
+    runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'demo' as const }) },
   };
   render(
     <QueryClientProvider client={createSpecFlowQueryClient()}>

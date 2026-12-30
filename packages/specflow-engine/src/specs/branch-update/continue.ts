@@ -5,19 +5,21 @@ import type { SpecFlowEngine } from '../../application';
 import { ownExecutorIdentity } from '../durable';
 import {
   gitOperationState,
+  pathsAsIn,
+  readIndexEntries,
+  STAGE_TIMEOUT_MS,
   stageExactly,
   treeChanges,
   unmergedPaths,
   worktreeChanges,
   writeIndexTree,
-  workingFileHash,
 } from './git';
 import {
   BranchUpdateMovedError,
   readConflictSet,
   transitionBranchUpdateJournal,
 } from './journal-store';
-import { BRANCH_UPDATE_MAX_INCLUDED, branchUpdateError } from './model';
+import { BRANCH_UPDATE_MAX_INCLUDED, branchUpdateError, type BranchUpdatePlan } from './model';
 import {
   assertNoTurn,
   nowIso,
@@ -26,22 +28,28 @@ import {
   type BranchUpdateHooks,
 } from './steps';
 import { type BranchUpdateOperationView, inProcess, openJournal, viewOf } from './operation-view';
-import { assess } from './readiness';
+import {
+  assess,
+  reviewedAsItIs,
+  workingDigest,
+  type ReviewedContent,
+  type ReviewedFile,
+} from './readiness';
 
 /**
  * Inside the commit-initiated publication: what is staged is what the owner reviewed. The index
  * is still the tree written after staging, the tree differs from the merge's own index only in the
  * staged paths (a path staged in an IDE while the Engine staged would otherwise ride along), and
- * every staged path's working file is still the bytes the review fingerprint covered and equals its
- * staged entry (a resolver Turn admitted, or an autosave, between the check and the staging would
- * otherwise be committed unreviewed).
+ * every staged path has the mode and the object the owner confirmed, and so has its working file, with
+ * the bytes they were shown (a resolver Turn admitted, or an autosave, between the check and the staging
+ * would otherwise be committed unreviewed).
  */
 async function assertStagedAsReviewed(
   root: string,
   tree: string,
   mergedIndexTree: string,
   paths: readonly string[],
-  reviewed: ReadonlyMap<string, string | null>,
+  reviewed: ReadonlyMap<string, ReviewedContent>,
 ): Promise<void> {
   const allowed = new Set(paths);
   const unexpected = (await treeChanges(root, mergedIndexTree, tree)).filter(
@@ -55,13 +63,22 @@ async function assertStagedAsReviewed(
     );
   }
 
-  const worktree = await worktreeChanges(root);
-  const changed = new Set([...worktree.modified, ...worktree.untracked]);
+  const entries = await readIndexEntries(root, paths);
+  const { modified } = await worktreeChanges(root);
   for (const path of paths) {
-    if (changed.has(path) || (await workingFileHash(root, path)) !== reviewed.get(path)) {
+    const { entry, digest, takenOut } = reviewed.get(path)!;
+    const now = entries.get(path);
+    if (
+      now?.mode !== entry?.mode ||
+      now?.object !== entry?.object ||
+      modified.includes(path) ||
+      (!takenOut && (await workingDigest(root, path)) !== digest)
+    ) {
       throw blockedContinue(
         'review-stale',
-        'The files changed while they were staged: review them again.',
+        'The files changed while they were staged: review them again. If nothing changed them, a clean ' +
+          'filter does not give the same result twice, or a submodule has uncommitted changes inside: ' +
+          'conclude the merge with git commit in the checkout.',
         [path],
       );
     }
@@ -87,12 +104,55 @@ export interface ContinueRequest {
   readonly acceptedAsIs?: readonly string[];
   /** The owner's confirmation that the resolution is correct: the reviewed state's fingerprint. */
   readonly reviewFingerprint: string;
+  /** What the owner was shown of every file of the review, once each. */
+  readonly reviewed: readonly ReviewedFile[];
+  /** The files whose content the host may not show the owner; absent: none. */
+  readonly cannotShow?: (path: string) => boolean;
+}
+
+/**
+ * The files of which `reviewed` does not say what the commit would take: another content, one left out,
+ * named twice or not of the review, and `not-shown` for one that could be shown. The fingerprint does
+ * not tell this: a client can read it for content it never showed. Of a file that cannot be shown a
+ * digest is refused whatever it is, so nobody can test one here. `unchanged` stands for the content of
+ * a file that is as in the last commit: the list of the uncommitted files does not name it.
+ */
+async function notReviewed(
+  { root, head }: Pick<BranchUpdatePlan, 'root' | 'head'>,
+  { readiness, reviewed: held }: Awaited<ReturnType<typeof assess>>,
+  { reviewed, cannotShow = () => false }: Pick<ContinueRequest, 'reviewed' | 'cannotShow'>,
+): Promise<readonly string[]> {
+  const unchanged = await pathsAsIn(
+    root,
+    head,
+    reviewed.flatMap(({ path, shown }) => (shown === 'unchanged' ? [path] : [])),
+    (path) => held.get(path)?.entry,
+  );
+  const awaited = new Map(
+    reviewedAsItIs(readiness).map(({ path, shown }) => [
+      path,
+      shown !== 'absent' && cannotShow(path) ? 'not-shown' : shown,
+    ]),
+  );
+  const wrong = new Set<string>();
+  for (const { path, shown } of reviewed) {
+    const expected = awaited.get(path);
+    const isUnchanged = shown === 'unchanged' && expected !== 'not-shown' && unchanged.has(path);
+    if (expected === undefined || (expected !== shown && !isUnchanged)) {
+      wrong.add(path);
+    }
+
+    // Found again, it is named twice; one that is left at the end was left out.
+    awaited.delete(path);
+  }
+
+  return [...new Set([...wrong, ...awaited.keys()])].sort();
 }
 
 /**
  * Concludes the merge on the owner's Continue (ADR 0038 D6): checks the readiness, refuses with a
  * reason (`turn-running`, `markers-remaining`, `choice-required`, `outside-changes`,
- * `index-changed`, `unmerged-remaining`, `review-stale`), claims the update exclusively
+ * `index-changed`, `staging-failed`, `unmerged-remaining`, `review-stale`), claims the update exclusively
  * (`staging`) before it stages anything, stages exactly the pinned conflict set and the included
  * paths, and commits.
  */
@@ -133,7 +193,8 @@ export async function continueBranchUpdate(
       );
     }
 
-    const { readiness, reviewed, kept } = await assess(engine, journal, { include, acceptedAsIs });
+    const assessed = await assess(engine, journal, { include, acceptedAsIs });
+    const { readiness, reviewed, kept } = assessed;
     if (readiness.invalidInclude.length > 0) {
       throw branchUpdateError(
         'BRANCH_UPDATE_INVALID',
@@ -182,6 +243,19 @@ export async function continueBranchUpdate(
         'index-changed',
         `${String(staged.length)} files outside the conflicts were staged since the merge: include them, or unstage them.`,
         staged.map((entry) => entry.path),
+      );
+    }
+
+    if (assessed.isUnstageable) {
+      throw unstageable();
+    }
+
+    const unseen = await notReviewed(journal.plan, assessed, request);
+    if (unseen.length > 0) {
+      throw blockedContinue(
+        'review-stale',
+        `${String(unseen.length)} files are not what you were shown: review them again.`,
+        unseen,
       );
     }
 
@@ -238,9 +312,12 @@ export async function continueBranchUpdate(
       ...conflicts.map((entry) => entry.path),
       ...readiness.included.map((entry) => entry.path),
     ];
-    await stageExactly(journal.plan.root, staging).catch(refuse);
+    await stageExactly(
+      journal.plan.root,
+      staging.filter((path) => !reviewed.get(path)!.takenOut),
+    ).catch(refuse);
     await hooks.afterStaged?.();
-    const unmerged = await unmergedPaths(journal.plan.root);
+    const unmerged = await unmergedPaths(journal.plan.root).catch(refuse);
     if (unmerged.length > 0) {
       await refuse(
         blockedContinue(
@@ -251,7 +328,7 @@ export async function continueBranchUpdate(
       );
     }
 
-    const tree = await writeIndexTree(journal.plan.root);
+    const tree = await writeIndexTree(journal.plan.root).catch(refuse);
     const committing = await transitionBranchUpdateJournal(
       engine.context,
       journal.operationId,
@@ -281,6 +358,14 @@ export async function continueBranchUpdate(
     return viewOf(engine, await runConcludeStep(engine, committing, hooks));
   });
 }
+
+const unstageable = () =>
+  blockedContinue(
+    'staging-failed',
+    'Git could not stage the files of the merge, or not within ' +
+      `${String(STAGE_TIMEOUT_MS / 1000)} seconds, so nothing was committed. Run git add on them in the ` +
+      'checkout to see why: a clean filter of the Git configuration may fail or hang.',
+  );
 
 function blockedContinue(reason: string, message: string, paths?: readonly string[]) {
   return branchUpdateError('BRANCH_UPDATE_CONTINUE_BLOCKED', message, {

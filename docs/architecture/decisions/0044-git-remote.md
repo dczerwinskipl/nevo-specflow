@@ -70,9 +70,14 @@ credentials the Engine does not have, and its result is on another machine.
    pinned commit.
 5. **State.** `remote-state.json` in the project's local state holds what Git does not know: when a
    fetch was last tried and last succeeded, and why it failed. Ahead, behind and commits are read from
-   the refs every time. Two counts of own commits exist: `ahead`, against the branch of the same name on
+   the refs every time. Three counts of own commits exist: `ahead`, against the branch of the same name on
    the remote, says how far a diverged branch is; `outgoing`, against every branch of the remote, says
-   what a push sends. A failed fetch blocks no read, Create, branch update or Close.
+   what a push sends; `missing`, against the branch of the same name and the integration branch of the
+   remote, says what an open pull request leaves out. A failed fetch blocks no read, Create, branch update or Close.
+   The state lists the newest 20 commits of each side as a preview, and its counts cover all of them.
+   The commit list of the branch (`range=outgoing` and `range=origin`) reads the rest by the same
+   rule, in pages, and searches the whole range. A page belongs to one state of the range: when HEAD,
+   the remote's branch or the number of commits changed, the next page is refused as stale.
 6. **The integration branch is the remote's** (`refs/remotes/<remote>/<branch>`) for the branch
    update, the branch's history and comparison, when it exists; otherwise the local one. A
    Specification pinned to another branch than the project's uses the local branch. An unset

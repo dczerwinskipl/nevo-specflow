@@ -200,9 +200,11 @@ A GET has one owner: the client that waits for it. When its connection (with HTT
 closes before the answer is complete, the request starts no other Git process and stops waiting for
 the project control lock. A Git process that runs gets a second to end by itself and is ended after
 that. A lock the request already holds is released the usual way. A request of any other method is an operation: it runs to its end whether or not its
-client waits.
+client waits. The exception is a route that only reads and is a POST because its request does not fit a
+URL, such as the patches of a batch of files: its route says `config: { clientRead: true }`, and
+everything said here of a GET holds for it.
 
-`server/client-reads.ts` opens the scope for every GET, and the Engine's Git readers follow it
+`server/client-reads.ts` opens the scope for every such read, and the Engine's Git readers follow it
 (`git/client-read.ts`), so a route does nothing for it. Three rules follow:
 
 - A GET MUST NOT change a repository or a record. Nothing would finish such a change.
@@ -215,7 +217,7 @@ client waits.
 - Reading files is not interrupted. Such a read ends at its next Git process or lock.
 
 What fails in an abandoned read is not logged. The Runtime writes one `Slow request` line
-(level `warn`) for a GET that takes longer than 3 seconds, while it still runs and again when it is
+(level `warn`) for a read that takes longer than 3 seconds, while it still runs and again when it is
 answered, and for one whose client left after more than a second. The line has the pattern of the
 route, times and counts: Git processes, waiting for the lock and for the Git host, what else ran when
 the request arrived, and how busy the Runtime's thread was. It MUST NOT hold an identifier, an address, a

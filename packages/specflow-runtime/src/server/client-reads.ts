@@ -5,15 +5,20 @@ import { createSlowReadLog, type FollowedRead, type SlowReadLimits } from './slo
 
 declare module 'fastify' {
   interface FastifyRequest {
-    /** Set for a GET. */
+    /** Set for a read ({@link registerClientReads}). */
     followedRead?: FollowedRead;
+  }
+  interface FastifyContextConfig {
+    /** A route that only reads, and is a POST because its request does not fit a URL. */
+    clientRead?: true;
   }
 }
 
 /**
- * A GET ends with its client: when its connection (with HTTP/2 its stream) closes before the answer,
- * its Git reads end and no other one starts (`runClientRead`). Every other method is an operation and
- * goes on without its client. MUST be registered before the routes.
+ * A read ends with its client: when its connection (with HTTP/2 its stream) closes before the answer,
+ * its Git reads end and no other one starts (`runClientRead`). Reads are every GET and the routes with
+ * `config.clientRead`; any other request is an operation and goes on without its client. MUST be
+ * registered before the routes.
  */
 export function registerClientReads<RawServer extends RawServerBase>(
   app: FastifyInstance<RawServer>,
@@ -22,7 +27,9 @@ export function registerClientReads<RawServer extends RawServerBase>(
   const log = createSlowReadLog((entry) => app.log.warn(entry, 'Slow request'), limits);
   app.decorateRequest('followedRead');
   app.addHook('onRequest', (request, reply, done) => {
-    if (request.method !== 'GET') {
+    const { method } = request;
+    const { url, config } = request.routeOptions;
+    if (method !== 'GET' && config.clientRead !== true) {
       done();
 
       return;
@@ -30,7 +37,7 @@ export function registerClientReads<RawServer extends RawServerBase>(
 
     const read = new ClientRead();
     const { raw } = reply;
-    const followed = log.follow(request.routeOptions.url, read, () => raw.headersSent);
+    const followed = log.follow({ method, url }, read, () => raw.headersSent);
     request.followedRead = followed;
     raw.once('close', () => {
       // `end` was called: the answer is complete, whatever the client does with it.

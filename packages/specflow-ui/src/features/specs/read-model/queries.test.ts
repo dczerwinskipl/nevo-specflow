@@ -5,16 +5,15 @@ import { taskKeys } from '../../tasks/queries';
 import { documentKeys } from '../../documents/read-model/queries';
 
 describe('Specification Query key scope', () => {
-  it('refreshes only Workspace without invalidating independent Task, Document or Changes data', async () => {
+  it('refreshes only Workspace without invalidating independent Task or Document data', async () => {
     const queryClient = new QueryClient();
     const id = 'admission';
     const other = 'security';
     const workspace = specificationKeys.detail(id);
     const task = taskKeys.detail(id, 'TASK-02');
     const document = documentKeys.detail(id, 'spec');
-    const changes = specificationKeys.changes(id, 'base');
 
-    for (const key of [workspace, task, document, changes]) {
+    for (const key of [workspace, task, document]) {
       queryClient.setQueryData(key, { revision: 1 });
     }
 
@@ -23,7 +22,7 @@ describe('Specification Query key scope', () => {
     await invalidateSpecificationWorkspace(queryClient, id);
 
     expect(queryClient.getQueryState(workspace)?.isInvalidated).toBe(true);
-    for (const key of [task, document, changes, specificationKeys.detail(other)]) {
+    for (const key of [task, document, specificationKeys.detail(other)]) {
       expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
     }
   });
@@ -34,8 +33,7 @@ describe('Specification Query key scope', () => {
     const workspaceKey = specificationKeys.detail(specId);
     const taskKey = taskKeys.detail(specId, 'TASK-01');
     const documentKey = documentKeys.detail(specId, 'spec');
-    const changesKey = specificationKeys.changes(specId, 'base');
-    const keys = [workspaceKey, taskKey, documentKey, changesKey];
+    const keys = [workspaceKey, taskKey, documentKey];
     const requests = keys.map(() => vi.fn(() => Promise.resolve({ revision: 2 })));
     const unsubscribe = keys.map((key, index) => {
       client.setQueryData(key, { revision: 1 });

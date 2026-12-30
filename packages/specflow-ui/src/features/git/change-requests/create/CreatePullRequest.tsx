@@ -14,10 +14,13 @@ export function CreatePullRequest({
   specId,
   creation,
   uncommitted,
+  onCloseAutoFocus,
 }: {
   readonly specId: string;
   readonly creation: Creation;
   readonly uncommitted: UncommittedFiles | undefined;
+  /** Without a new pull request to go to. */
+  readonly onCloseAutoFocus: (event: Event) => void;
 }) {
   const { data: list } = useChangeRequests(specId);
   const remote = useRemoteState(specId)?.remote.name ?? 'origin';
@@ -57,6 +60,8 @@ export function CreatePullRequest({
           if (row) {
             event.preventDefault();
             row.focus();
+          } else {
+            onCloseAutoFocus(event);
           }
         }}
       />

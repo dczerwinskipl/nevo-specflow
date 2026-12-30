@@ -19,24 +19,23 @@ export const COMMIT_READ_TIMEOUT_MS = 60_000;
  * prefixes. A path is named by {@link literalPathspec}; the Git environment (`GIT_*_PATHSPECS`
  * included) is never inherited.
  */
-const BASE = [
+export const BASE = [
   '--no-replace-objects',
   '-c',
   'core.quotePath=false',
   '-c',
   'core.attributesFile=',
 ] as const;
-const DIFF_OPTIONS = [
-  '-r',
-  '-M',
-  '-C',
-  '--no-commit-id',
+/** How every patch is written, whatever the user's settings. */
+export const PATCH_FORMAT = [
   '--no-ext-diff',
   '--no-textconv',
   '--no-color',
   '--src-prefix=a/',
   '--dst-prefix=b/',
 ] as const;
+/** Every changed path, with renames and copies paired. */
+export const COMPARE_OPTIONS = ['-r', '-M', '-C', ...PATCH_FORMAT] as const;
 
 /**
  * A repository path as a pathspec that names exactly it: from the repository's top, no wildcards.
@@ -47,7 +46,7 @@ const DIFF_OPTIONS = [
 export const literalPathspec = (path: string): string => `:(top,literal)${path}`;
 
 /** The reason of a read Git ended with a non-zero exit. */
-const EXIT_CODE_REASON = 'exit-code';
+export const EXIT_CODE_REASON = 'exit-code';
 
 /** A read-only Git process in `root`; a non-zero exit is a failure of the read. */
 export async function readGit(
@@ -122,19 +121,15 @@ export async function readSettingsKey(root: string): Promise<string> {
 }
 
 /**
- * Whether the commit `sha` is reachable from the HEAD of the checkout of `root` (`git merge-base
- * --is-ancestor`, replace objects off): HEAD itself and every commit of its history, a merged one
- * included. Any other answer, an unknown object or one that is not a commit included, is `false`.
- */
-export function isReachableFromHead(root: string, sha: string): Promise<boolean> {
-  return isAncestor(root, sha, 'HEAD');
-}
-
-/**
  * Whether the commit `ancestor` is `descendant` or in its history (`git merge-base --is-ancestor`,
- * replace objects off). Any other answer, an unknown object included, is `false`.
+ * replace objects off). Any other answer, an unknown object or one that is not a commit included, is
+ * `false`.
  */
-async function isAncestor(root: string, ancestor: string, descendant: string): Promise<boolean> {
+export async function isInHistoryOf(
+  root: string,
+  descendant: string,
+  ancestor: string,
+): Promise<boolean> {
   const result = await executeGit(
     root,
     [...BASE, 'merge-base', '--is-ancestor', ancestor, descendant],
@@ -142,41 +137,6 @@ async function isAncestor(root: string, ancestor: string, descendant: string): P
   );
 
   return result.exitCode === 0;
-}
-
-/**
- * Whether the range `base`..`head` is one of the checkout's comparisons with the branch whose tip
- * is `otherTip`: `head` is reachable from the checkout's HEAD or from that branch, and `base` is a
- * common ancestor of `head`, HEAD and that branch. The merge base the client pinned stays readable while both branches only move forward,
- * so a pinned range keeps reading the same after either branch moved on. `false` for anything
- * else.
- */
-export async function isComparisonOf(
-  root: string,
-  base: string,
-  head: string,
-  otherTip: string,
-): Promise<boolean> {
-  if (!(await isAncestor(root, base, head))) {
-    return false;
-  }
-
-  // `base` is in `head`'s history: it is then in the history of the branch `head` is on, so only
-  // the other branch is left to check.
-  const [onBranch, baseOnOther] = await Promise.all([
-    isAncestor(root, head, 'HEAD'),
-    isAncestor(root, base, otherTip),
-  ]);
-  if (onBranch) {
-    return baseOnOther;
-  }
-
-  const [onOther, baseOnBranch] = await Promise.all([
-    isAncestor(root, head, otherTip),
-    isAncestor(root, base, 'HEAD'),
-  ]);
-
-  return onOther && baseOnBranch;
 }
 
 /**
@@ -225,7 +185,8 @@ export function diffTreeOf(
     `--attr-source=${sha}`,
     'diff-tree',
     ...options,
-    ...DIFF_OPTIONS,
+    '--no-commit-id',
+    ...COMPARE_OPTIONS,
     ...(parent === null ? ['--root', sha] : [parent, sha]),
   ];
 }

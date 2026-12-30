@@ -160,12 +160,12 @@ describe('AgentBlocker', () => {
     expect(screen.getByText('src/app.ts')).toBeTruthy();
     expect(
       screen.getByText(
-        /Repository may count more files: SpecFlow commits the step’s own workflow files itself when it hands the step over\.$/,
+        /The Branch page may count more files: SpecFlow commits the step’s own workflow files itself when it hands the step over\.$/,
       ),
     ).toBeTruthy();
     expect(
       screen.getByText(/^These files have changes that are not committed\./).textContent,
-    ).not.toContain('Repository');
+    ).not.toContain('Branch page');
   });
 
   it.each([
@@ -173,7 +173,7 @@ describe('AgentBlocker', () => {
     ['owner-work-uncommitted', 'Commit or undo them, then check again.', /^The agent then goes on/],
     [
       'owner-state-uncommitted',
-      'Commit these files in Repository → Commit, then check again.',
+      'Commit these files in Branch → Commit, then check again.',
       /^SpecFlow’s workflow files/,
     ],
   ] as const)(
@@ -238,7 +238,7 @@ describe('AgentBlocker', () => {
     expect(button.getAttribute('aria-busy')).toBe('true');
   });
 
-  it('says which other workflow changes to commit from Repository before an agent starts', () => {
+  it('says which other workflow changes to commit from the Branch page before an agent starts', () => {
     const run = 'specs/active/s/.execution/tasks/b.yaml';
     renderBlocker({
       kind: 'unavailable',
@@ -250,7 +250,7 @@ describe('AgentBlocker', () => {
     expect(screen.getByText('Commit the other workflow changes first')).toBeTruthy();
     expect(screen.getByText(run)).toBeTruthy();
     expect(
-      screen.getByText('Commit these files in Repository → Commit, then check again.'),
+      screen.getByText('Commit these files in Branch → Commit, then check again.'),
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
   });

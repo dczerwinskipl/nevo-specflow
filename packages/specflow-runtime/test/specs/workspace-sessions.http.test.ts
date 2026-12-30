@@ -53,7 +53,7 @@ const workspaceRepository: SpecificationWorkspaceRepository = {
               preparationState: 'prepared',
               attention: [],
             },
-            sections: { repository: unavailable, changes: unavailable },
+            sections: { repository: unavailable },
             actions: {
               startSession: { available: false, reason: 'sessions_disabled' },
             },

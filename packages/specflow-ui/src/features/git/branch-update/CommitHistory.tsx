@@ -358,7 +358,8 @@ export function useCommitHistorySection({
     commits.isFetchNextPageError &&
     branchUpdateRefusal(commits.error)?.code !== 'BRANCH_UPDATE_STALE';
 
-  const integration = sourceName(first.integration);
+  // The range `branch` always has it.
+  const integration = sourceName(first.integration!);
 
   return {
     title: t('git.history.heading', { count: first.total }),

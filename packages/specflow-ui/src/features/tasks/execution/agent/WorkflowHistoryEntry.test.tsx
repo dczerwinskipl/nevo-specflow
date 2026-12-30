@@ -36,7 +36,7 @@ it.each<[string, On['waits'], string]>([
   [
     'nobody else commits them',
     { runWithAgent: 'uncommitted-files', close: 'uncommitted-files' },
-    '1 changed file is not committed yet: commit it from Repository.',
+    '1 changed file is not committed yet: commit it on the Branch page.',
   ],
   [
     'an agent works',
@@ -46,10 +46,11 @@ it.each<[string, On['waits'], string]>([
 ])('sends the owner to commit their files only while %s', async (_, waits, line) => {
   const state: On = {
     git: 'on',
+    canCommit: true,
+    canViewWorktree: true,
     branch: 'feature/sso',
     revision: 'r1',
     files: [{ path: 'src/a.ts', status: 'M', kind: 'outside' }],
-    incomplete: false,
     attempts: [],
     waits,
   };

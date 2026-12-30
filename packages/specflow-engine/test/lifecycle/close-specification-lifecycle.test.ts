@@ -29,6 +29,7 @@ import {
 import {
   previewBranchUpdate,
   readBranchUpdateOccupants,
+  readCheckoutSpecifications,
   updateBranch,
 } from '../../src/specs/branch-update';
 import { siblingSpecificationDirectories } from '../../src/specs/lifecycle/preflight';
@@ -325,6 +326,10 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
       (await readBranchUpdateOccupants(engine, specId)).map((occupant) => occupant.specId);
     expect(await occupants(a.specId)).toEqual([a.specId, c.specId].sort());
     expect(await occupants(b.specId)).toEqual([a.specId, b.specId, c.specId].sort());
+    // Whose uncommitted work the checkout can hold; its files are read with `spec.view` on each.
+    expect([...(await readCheckoutSpecifications(engine, a.specId))].sort()).toEqual(
+      [a.specId, c.specId].sort(),
+    );
     const after = await engine.readRegistry();
     expect(after.specBindings).toEqual(before.specBindings);
     expect(after.revision).toBe(before.revision);

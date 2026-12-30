@@ -122,7 +122,7 @@ export async function commitCheckoutFiles(
   }
 
   const { state } = facts;
-  if (state.incomplete) {
+  if (state.incompleteCause !== undefined) {
     throw manualCommitError(
       'commit-blocked',
       'SpecFlow cannot tell the uncommitted files of this checkout apart; commit them with Git.',

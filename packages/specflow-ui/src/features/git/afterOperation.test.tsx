@@ -42,7 +42,9 @@ const pressInDialog = async (name: string) =>
   fireEvent.click(await within(await screen.findByRole('dialog')).findByRole('button', { name }));
 const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 const section = (name: string) =>
-  document.querySelector<HTMLElement>(`[data-repository-section="${name}"]`)!;
+  document.querySelector<HTMLElement>(`[data-repository-section="${name}"]`);
+const MERGED = /^Merged main\./u;
+const PUSHED = /^Pushed \d+ commits?\./u;
 
 async function update() {
   await press('Update branch');
@@ -54,7 +56,8 @@ async function update() {
 /** Not what a screen reader is told of it. */
 const SEEN = { ignore: '.sr-only' };
 const UNREAD = "Couldn't read the branch status.";
-const PART_UNREAD = "Couldn't refresh all repository data.";
+/** Once at the top of the page, with the time of what it shows. */
+const OLD = /^Couldn't refresh the data, this is from /u;
 
 /** The Runtime does not answer the fetch the user asks for. */
 const failingFetch = (hold: ReadHold): ReadHold => ({
@@ -91,19 +94,16 @@ describe('the page after its own operation, before the reads that follow it', ()
     const page = open();
     await updated(page);
 
-    expect(screen.getByText('Updated with main.')).toBeTruthy();
-    expect(within(section('branch-status')).getByText('Checking…')).toBeTruthy();
+    expect(screen.getByText(MERGED)).toBeTruthy();
+    expect(section('incoming')).toBeNull();
     expect(button('Update branch')).toBeNull();
-    expect(screen.queryByText('behind')).toBeNull();
     expect(button('Push')!.disabled).toBe(true);
-    expect(button('Create pull request')!.disabled).toBe(true);
+    expect(button('Create PR')!.disabled).toBe(true);
 
     await page.arrive();
-    expect(await screen.findByText('behind')).toBeTruthy();
-    expect(screen.getByText('Updated with main.')).toBeTruthy();
-    expect(screen.queryByText('Checking…')).toBeNull();
-    expect(button('Push')!.disabled).toBe(false);
-    expect(button('Create pull request')!.disabled).toBe(false);
+    await waitFor(() => expect(button('Push')!.disabled).toBe(false));
+    expect(screen.getByText(MERGED)).toBeTruthy();
+    expect(button('Create PR')!.disabled).toBe(false);
     // One read of each, the branch among them.
     expect([...page.asked()].sort()).toEqual([
       'branch.status',
@@ -134,33 +134,64 @@ describe('the page after its own operation, before the reads that follow it', ()
     const page = open();
     await press('Push');
 
-    expect(await within(section('remote')).findByText('Checking…')).toBeTruthy();
+    expect(await screen.findByText(PUSHED)).toBeTruthy();
     expect(button('Push')).toBeNull();
     expect(button('Update branch')!.disabled).toBe(true);
-    expect(button('Create pull request')!.disabled).toBe(true);
+    expect(button('Create PR')!.disabled).toBe(true);
 
     await page.arrive();
-    expect(await screen.findByText('In sync with origin')).toBeTruthy();
-    expect(button('Update branch')!.disabled).toBe(false);
+    await waitFor(() => expect(button('Update branch')!.disabled).toBe(false));
+    expect(section('unpushed')).toBeNull();
   });
 
   it('shows a created pull request at once', async () => {
     const page = open({ answer: 'created' });
-    await press('Create pull request');
+    await press('Create PR');
     await pressInDialog('Create PR');
 
-    const row = await screen.findByRole('link', { name: /^#82/ });
+    const row = await screen.findByRole('button', { name: /^Pull request #82/ });
     await closed();
     await waitFor(() => expect(document.activeElement).toBe(row));
-    expect(button('Create pull request')).toBeNull();
+    expect(button('Create PR')).toBeNull();
 
     await page.arrive();
-    expect(screen.getByRole('link', { name: /^#82/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Pull request #82/ })).toBeTruthy();
+  });
+
+  it.each<[string, ChangeRequestPageProps['answer']]>([
+    ['created it', 'created-with-push'],
+    ['created nothing', 'create-refused'],
+    ['failed after its push', 'create-fetch-after-push-failed'],
+  ])('knows the push of a creation that %s', async (_what, answer) => {
+    const page = open({ answer });
+    await updated(page);
+    await page.arrive();
+    await waitFor(() => expect(button('Create PR')!.disabled).toBe(false));
+    expect(screen.getByText(MERGED)).toBeTruthy();
+    expect(section('unpushed')).toBeTruthy();
+
+    await press('Create PR');
+    await page.arrive();
+    await pressInDialog('Push and create PR');
+    await waitFor(() => expect(section('unpushed')).toBeNull());
+    expect(screen.queryByText(MERGED)).toBeNull();
+    expect(screen.queryByText(/The PR leaves out/u)).toBeNull();
+    await page.arrive();
+  });
+
+  it('keeps the commits as not pushed when a creation stopped before its push', async () => {
+    const page = open({ answer: 'create-hook' });
+    await press('Create PR');
+    await pressInDialog('Push and create PR');
+    await within(screen.getByRole('dialog')).findAllByText(/hook/, SEEN);
+
+    expect(section('unpushed')).toBeTruthy();
+    await page.arrive();
   });
 
   it('says why nothing was created before the form is read again, and waits to retry', async () => {
     const page = open({ answer: 'create-refused' });
-    await press('Create pull request');
+    await press('Create PR');
     await pressInDialog('Push and create PR');
 
     const dialog = within(screen.getByRole('dialog'));
@@ -178,24 +209,24 @@ describe('the page after its own operation, before the reads that follow it', ()
     await updated(page);
     await page.fails();
 
-    expect(await screen.findByText("Couldn't read the branch status.")).toBeTruthy();
-    expect(screen.getByText('Updated with main.')).toBeTruthy();
+    expect(await screen.findByText(OLD)).toBeTruthy();
+    expect(screen.getByText(MERGED)).toBeTruthy();
     expect(button('Update branch')).toBeNull();
     expect(button('Push')!.disabled).toBe(true);
 
-    await press('Check again');
+    await press('Refresh');
     await waitFor(() => expect(button('Push')!.disabled).toBe(false));
-    expect(screen.queryByText("Couldn't read the branch status.")).toBeNull();
-    expect(screen.getByText('behind')).toBeTruthy();
+    expect(screen.queryByText(OLD)).toBeNull();
+    expect(screen.getByText(MERGED)).toBeTruthy();
   });
 
   it('still waits when the page was left before the reads came', async () => {
     const history = createMemoryHistory({ initialEntries: ['/specs/nevo-6/repository'] });
     const page = open({ history });
     await press('Push');
-    await within(section('remote')).findByText('Checking…');
+    await screen.findByText(PUSHED);
     act(() => history.push('/specs/nevo-6/ci'));
-    await waitFor(() => expect(document.querySelector('[data-repository-panel]')).toBeNull());
+    await waitFor(() => expect(document.querySelector('[data-repository-page]')).toBeNull());
     act(() => history.back());
 
     await waitFor(() => expect(button('Update branch')).toBeTruthy());
@@ -203,29 +234,28 @@ describe('the page after its own operation, before the reads that follow it', ()
     expect(button('Push')).toBeNull();
 
     await page.arrive();
-    expect(await screen.findByText('In sync with origin')).toBeTruthy();
     await waitFor(() => expect(button('Update branch')!.disabled).toBe(false));
   });
 
-  it.each<[ReadName, string, string]>([
-    ['branch.status', 'Update branch', UNREAD],
-    ['remote.state', 'Push', PART_UNREAD],
-    ['pulls.list', 'Create pull request', PART_UNREAD],
-  ])('says once that %s failed, and reads again on request', async (name, held, says) => {
+  it.each<[ReadName, string]>([
+    ['branch.status', 'Update branch'],
+    ['remote.state', 'Push'],
+    ['pulls.list', 'Create PR'],
+  ])('says once that %s failed, and reads again on request', async (name, held) => {
     const page = open();
     await press('Push');
-    await within(section('remote')).findByText('Checking…');
+    await screen.findByText(PUSHED);
     await page.fails(name);
 
-    expect(await screen.findByText(says)).toBeTruthy();
-    // In place of the branch when it is the branch itself.
-    expect(button(held)?.disabled ?? held === 'Update branch').toBe(true);
+    expect(await screen.findAllByText(OLD)).toHaveLength(1);
+    // The pushed commits are not listed as if they still waited, and nothing pushes them again.
+    expect(button(held)?.disabled ?? held === 'Push').toBe(true);
 
-    await press('Check again');
-    await waitFor(() => expect(screen.queryByText(says)).toBeNull());
+    await press('Refresh');
+    await waitFor(() => expect(screen.queryByText(OLD)).toBeNull());
     await waitFor(() => expect(button('Update branch')!.disabled).toBe(false));
-    expect(button('Create pull request')!.disabled).toBe(false);
-    expect(await screen.findByText('In sync with origin')).toBeTruthy();
+    expect(button('Create PR')!.disabled).toBe(false);
+    expect(section('unpushed')).toBeNull();
   });
 
   it.each<[string, (hold: ReadHold) => ReadHold]>([
@@ -235,35 +265,33 @@ describe('the page after its own operation, before the reads that follow it', ()
     const page = open({}, holdOf(createReadHold()));
     await press('Fetch');
 
-    expect(await within(section('branch-status')).findByText('Checking…')).toBeTruthy();
-    for (const name of ['Update branch', 'Push', 'Create pull request']) {
+    await waitFor(() => expect(button('Fetch') ?? button('Refresh')).toBeTruthy());
+    for (const name of ['Update branch', 'Push', 'Create PR']) {
       expect(button(name)!.disabled).toBe(false);
     }
 
     await page.arrive();
-    await waitFor(() => expect(screen.queryByText('Checking…')).toBeNull());
   });
 
-  it('keeps how an update ended through a fetch and a push before the reads', async () => {
+  it('keeps how an update ended through a fetch, and gives way to a push after it', async () => {
     const page = open();
     await updated(page);
     await press('Fetch');
-    await waitFor(() =>
-      expect(within(section('branch-status')).getAllByText('Checking…')).toHaveLength(2),
-    );
-    expect(screen.getByText('Updated with main.')).toBeTruthy();
-    expect(screen.queryByText('behind')).toBeNull();
+    await waitFor(() => expect(button('Fetch')).toBeTruthy());
+    expect(screen.getByText(MERGED)).toBeTruthy();
+    expect(section('incoming')).toBeNull();
 
     await page.arrive('remote.state');
     await waitFor(() => expect(button('Push')!.disabled).toBe(false));
     await press('Push');
-    await within(section('remote')).findByText('Checking…');
-    expect(screen.getByText('Updated with main.')).toBeTruthy();
-    expect(screen.queryByText('behind')).toBeNull();
+    expect(await screen.findByText(PUSHED)).toBeTruthy();
+    expect(section('unpushed')).toBeNull();
+    expect(screen.queryByText(MERGED)).toBeNull();
+    expect(section('incoming')).toBeNull();
 
     await page.arrive();
-    expect(await screen.findByText('behind')).toBeTruthy();
-    expect(screen.getByText('Updated with main.')).toBeTruthy();
+    await waitFor(() => expect(button('Create PR')!.disabled).toBe(false));
+    expect(screen.queryByText(MERGED)).toBeNull();
   });
 
   it.each<[string, Partial<ChangeRequestPageProps>, string]>([
@@ -290,7 +318,7 @@ describe('the page after its own operation, before the reads that follow it', ()
   it('checks for a lost pull request without waiting for the branch', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const page = open({ answer: 'create-lost' });
-    await press('Create pull request');
+    await press('Create PR');
     await pressInDialog('Create PR');
     const dialog = within(screen.getByRole('dialog'));
     await dialog.findByText('It is not known whether the pull request was created', SEEN);

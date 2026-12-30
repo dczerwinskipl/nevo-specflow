@@ -17,11 +17,12 @@ import {
   type IconGlyph,
 } from '@nevo/ui';
 import { copyText } from '../../../../shared/clipboard/copyText';
-import { RangeToolbarIdentity } from '../identity/IdentityFacts';
+import { RangeToolbarIdentity, namedRange } from '../identity/IdentityFacts';
 import { shortSha, useChangesTitle, type ChangesIdentity } from '../identity/identity';
 import type { ChangesSource } from '../source';
 import { Counts } from '../list/fileParts';
 import { useElementWidth } from '../useElementSize';
+import { Freshness, type ChangesFreshness } from './Freshness';
 import { CHANGES_TOOLBAR_HEIGHT, useScrolledUnder } from './toolbarFrame';
 
 /** The identity's row classes, in a row of its own (a phone, a commit-level state). */
@@ -37,6 +38,16 @@ const PART_GAP = 4;
  * longer title truncates in the row first.
  */
 const TITLE_MIN = 120;
+/**
+ * The least width of a viewer that shows the counts beside the time the list was read. Below it the
+ * time needs their room; Jump to file has them.
+ */
+const COUNTS_BESIDE_TIME = 440;
+/**
+ * The least width of a viewer that shows Full width beside that time. Below it Full width is in ⋯:
+ * the clock stays whole, also after a failed refresh of a list of a thousand files read the day before.
+ */
+const FULL_WIDTH_BESIDE_TIME = 380;
 
 /**
  * One icon action, drawn as the Documents screen draws its tool buttons (Contents, Guidance, Edit):
@@ -141,10 +152,20 @@ export function ChangesToolbarActions({
  * the controls are in the screen's header and floating row (`StackedControls`), and in a
  * commit-level state, which has no toolbar. Here the copyable sha stays in view.
  */
-export function ChangesHead({ facts }: { readonly facts: ReactNode }) {
+export function ChangesHead({
+  facts,
+  spaced = false,
+}: {
+  readonly facts: ReactNode;
+  /** Room between the facts and the first file (`ChangesViewerProps.namedByHost`). */
+  readonly spaced?: boolean;
+}) {
   return (
     // The body's inset and top padding of the sibling screens (`AppWorkspaceBody` md: 16 px).
-    <div className={cn(FACTS_ROW, 'flex-wrap px-4 pt-4')} data-changes-identity="">
+    <div
+      className={cn(FACTS_ROW, 'flex-wrap px-4 pt-4', spaced && 'pb-3.5')}
+      data-changes-identity=""
+    >
       {facts}
     </div>
   );
@@ -181,13 +202,18 @@ function MenuToggle({
  * the commit's `+N −M`, a separator, the diff actions, Full width where the workspace splits and ⋯
  * with Copy commit id. The short sha follows the title, muted, only where no tab names the commit
  * (`showSha`: the viewer is pushed onto a history or replaces Now, and the header reads "Changes");
- * it truncates before the title. ⋯ names the commit over its items. When the viewer is too narrow
- * for the diff actions beside a readable title, they move into ⋯: the row never wraps.
+ * it truncates before the title. Where the host's header names what is shown (`namedByHost`) the row
+ * leaves the title out and keeps the rest: a commit's sha and who made it when, a range's base and
+ * branch, when the uncommitted files were read. ⋯ names the commit over its items. When the viewer is too narrow
+ * for the diff actions beside a readable title, they move into ⋯, and so does Full width where the time
+ * needs its room: the row never wraps.
  */
 export function ChangesToolbar({
   identity,
   source,
   showSha,
+  namedByHost,
+  freshness,
   totals,
   jump,
   actions,
@@ -198,6 +224,9 @@ export function ChangesToolbar({
   readonly source: ChangesSource;
   /** No tab names the commit (the header reads "Changes"): the row shows the short sha. */
   readonly showSha: boolean;
+  readonly namedByHost: boolean;
+  /** A live source's: when it was read, and Refresh. */
+  readonly freshness: ChangesFreshness | undefined;
   /** `undefined` while the manifest loads: the counts are a skeleton. */
   readonly totals: CommitChanges['totals'] | undefined;
   /** The files pill with its picker (`JumpToFile`). */
@@ -217,11 +246,14 @@ export function ChangesToolbar({
   const tailWidth = useElementWidth(tailElement);
   const actionsWidth = useElementWidth(measuredActions);
   const title = useChangesTitle(identity);
-  const range = source.kind === 'range' && identity.kind === 'range' ? source : undefined;
-  const sha = source.kind === 'commit' ? source.sha : source.head;
+  const named = namedRange(source, identity);
+  const range = source.kind === 'range' ? source : undefined;
+  const sha = source.kind === 'commit' ? source.sha : undefined;
   const menuLabel = range
     ? `${title} · ${shortSha(range.base)} → ${shortSha(range.head)}`
-    : `${title} · ${shortSha(sha)}`;
+    : sha
+      ? `${title} · ${shortSha(sha)}`
+      : title;
   // The diff actions stay in the row while the title keeps its least width beside everything else.
   const actionsInline =
     width <= 0 ||
@@ -233,6 +265,10 @@ export function ChangesToolbar({
       TOOLBAR_PADDING +
       TITLE_MIN <=
       width;
+  // By the width alone: the counts are part of what `actionsInline` measures.
+  const timeNeeds = (least: number) => freshness !== undefined && width > 0 && width < least;
+  const countsGiveWay = timeNeeds(COUNTS_BESIDE_TIME);
+  const fullWidthInMenu = actions.fullWidthOffered && timeNeeds(FULL_WIDTH_BESIDE_TIME);
   const toggleAllLabel = actions.anyExpanded
     ? t('git.changes.collapseAll')
     : t('git.changes.expandAll');
@@ -281,23 +317,32 @@ export function ChangesToolbar({
           </span>
         </span>
         <div
-          className="flex min-w-0 flex-1 items-center gap-2 text-body-sm text-content-secondary"
+          className="@container/changes-identity flex min-w-0 flex-1 items-center gap-2 text-body-sm text-content-secondary"
           data-changes-identity=""
         >
-          {range && identity.kind === 'range' ? (
-            <RangeToolbarIdentity source={range} identity={identity} title={title} />
-          ) : (
+          {named ? (
+            <RangeToolbarIdentity
+              source={named.source}
+              identity={named.identity}
+              title={namedByHost ? undefined : title}
+            />
+          ) : namedByHost ? null : (
             <span className="min-w-0 truncate text-label-md text-content-primary" title={title}>
               {title}
             </span>
           )}
-          {showSha && !range ? (
+          {sha && (showSha || namedByHost) ? (
             // Shrinks well ahead of the title (flex shrink is weighted by width): it gives way first.
             <span
               className="min-w-0 shrink-[100] truncate font-mono text-content-secondary"
               data-changes-sha=""
             >
               {shortSha(sha)}
+            </span>
+          ) : null}
+          {namedByHost && identity.kind === 'commit' && identity.detail ? (
+            <span className="min-w-0 truncate" title={identity.detail}>
+              {`· ${identity.detail}`}
             </span>
           ) : null}
           {identity.kind === 'attempt' && identity.workInProgress ? (
@@ -309,11 +354,12 @@ export function ChangesToolbar({
               <span className="sr-only">{t('git.changes.workInProgress')}</span>
             </span>
           ) : null}
-          {identity.kind !== 'range' && identity.subject ? (
+          {'subject' in identity && identity.subject ? (
             <span className="min-w-0 shrink-[2] truncate" title={identity.subject}>
               {t('git.changes.subject', { title: identity.subject })}
             </span>
           ) : null}
+          {freshness ? <Freshness freshness={freshness} /> : null}
         </div>
         <div className="flex shrink-0 items-center" style={{ gap: PART_GAP }}>
           <span
@@ -323,7 +369,7 @@ export function ChangesToolbar({
           >
             {jump}
             {totals ? (
-              totals.additions + totals.deletions > 0 ? (
+              totals.additions + totals.deletions > 0 && !countsGiveWay ? (
                 <Counts additions={totals.additions} deletions={totals.deletions} />
               ) : null
             ) : (
@@ -332,7 +378,7 @@ export function ChangesToolbar({
           </span>
           {actionsInline ? inlineActions : null}
           <span ref={setTailElement} className="flex items-center gap-0.5">
-            {actions.fullWidthOffered ? (
+            {actions.fullWidthOffered && !fullWidthInMenu ? (
               <ToolbarIconAction
                 icon="fullscreen"
                 label={t('git.changes.fullWidth')}
@@ -340,53 +386,65 @@ export function ChangesToolbar({
                 onPress={actions.onFullWidth}
               />
             ) : null}
-            <OverflowMenu
-              size="sm"
-              label={menuLabel}
-              triggerLabel={t('common.moreActions')}
-              title={t('common.moreActions')}
-            >
-              {actionsInline ? null : (
-                <>
-                  {actions.splitOffered ? (
-                    <MenuToggle
-                      icon={Columns2}
-                      label={t('git.changes.splitView')}
-                      checked={actions.split}
-                      onSelect={actions.onSplit}
-                    />
-                  ) : null}
+            {/* Uncommitted files and a conflict have no commit to copy: no menu while it has no item. */}
+            {sha || range || !actionsInline || fullWidthInMenu ? (
+              <OverflowMenu
+                size="sm"
+                label={menuLabel}
+                triggerLabel={t('common.moreActions')}
+                title={t('common.moreActions')}
+              >
+                {fullWidthInMenu ? (
                   <MenuToggle
-                    icon="wrap"
-                    label={t('git.changes.wrapLines')}
-                    checked={actions.wrap}
-                    onSelect={actions.onWrap}
+                    icon="fullscreen"
+                    label={t('git.changes.fullWidth')}
+                    checked={actions.fullWidth}
+                    onSelect={actions.onFullWidth}
                   />
-                  <MenuItem
-                    leadingIcon={actions.anyExpanded ? ListChevronsDownUp : ListChevronsUpDown}
-                    disabled={!actions.onToggleAll}
-                    onSelect={actions.onToggleAll}
-                  >
-                    {toggleAllLabel}
+                ) : null}
+                {actionsInline ? null : (
+                  <>
+                    {actions.splitOffered ? (
+                      <MenuToggle
+                        icon={Columns2}
+                        label={t('git.changes.splitView')}
+                        checked={actions.split}
+                        onSelect={actions.onSplit}
+                      />
+                    ) : null}
+                    <MenuToggle
+                      icon="wrap"
+                      label={t('git.changes.wrapLines')}
+                      checked={actions.wrap}
+                      onSelect={actions.onWrap}
+                    />
+                    <MenuItem
+                      leadingIcon={actions.anyExpanded ? ListChevronsDownUp : ListChevronsUpDown}
+                      disabled={!actions.onToggleAll}
+                      onSelect={actions.onToggleAll}
+                    >
+                      {toggleAllLabel}
+                    </MenuItem>
+                    {sha || range ? <MenuSeparator /> : null}
+                  </>
+                )}
+                {range ? (
+                  <>
+                    <MenuItem leadingIcon={Copy} onSelect={() => void copyText(range.base)}>
+                      {t('git.changes.copyBaseSha')}
+                    </MenuItem>
+                    <MenuItem leadingIcon={Copy} onSelect={() => void copyText(range.head)}>
+                      {t('git.changes.copyHeadSha')}
+                    </MenuItem>
+                  </>
+                ) : null}
+                {sha ? (
+                  <MenuItem leadingIcon={Copy} onSelect={() => void copyText(sha)}>
+                    {t('git.changes.copySha')}
                   </MenuItem>
-                  <MenuSeparator />
-                </>
-              )}
-              {range ? (
-                <>
-                  <MenuItem leadingIcon={Copy} onSelect={() => void copyText(range.base)}>
-                    {t('git.changes.copyBaseSha')}
-                  </MenuItem>
-                  <MenuItem leadingIcon={Copy} onSelect={() => void copyText(range.head)}>
-                    {t('git.changes.copyHeadSha')}
-                  </MenuItem>
-                </>
-              ) : (
-                <MenuItem leadingIcon={Copy} onSelect={() => void copyText(sha)}>
-                  {t('git.changes.copySha')}
-                </MenuItem>
-              )}
-            </OverflowMenu>
+                ) : null}
+              </OverflowMenu>
+            ) : null}
           </span>
         </div>
       </div>

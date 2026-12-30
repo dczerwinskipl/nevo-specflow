@@ -37,6 +37,7 @@ export const TRANSIENT_STAGES: ReadonlySet<string> = new Set([
   'reserved',
   'merge-initiated',
   'merged-clean',
+  'staging',
   'commit-initiated',
   'abort-initiated',
 ]);
@@ -157,7 +158,7 @@ export function useContinueReadiness(
 }
 
 /** The branch's own commits (`main..HEAD`), newest first, a page at a time. Never polled. */
-export function useBranchCommits(specId: string) {
+export function useBranchCommits(specId: string, enabled = true) {
   const api = useBranchUpdateApi();
 
   return useInfiniteQuery({
@@ -174,12 +175,33 @@ export function useBranchCommits(specId: string) {
       ),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor,
+    enabled,
     retry: false,
     refetchOnWindowFocus: true,
   });
 }
 
-/** What an update brings in (`HEAD..T`), read when the owner opens the list. */
+/**
+ * What the branch has that the integration branch does not, of these two commits. Without them, or
+ * while an update of the branch is open, there is nothing to compare.
+ */
+export function useBranchComparison(
+  specId: string,
+  { head, tip }: { readonly head: string | undefined; readonly tip: string | undefined },
+) {
+  const api = useBranchUpdateApi();
+  const readOnReturn = useReadOnReturn(specId);
+
+  return useQuery({
+    queryKey: branchUpdateKeys.comparison(specId, head ?? '', tip ?? ''),
+    queryFn: ({ signal }) => api.comparison(specId, signal),
+    enabled: head !== undefined && tip !== undefined,
+    retry: false,
+    refetchOnWindowFocus: readOnReturn,
+  });
+}
+
+/** The newest commits an update brings in (`HEAD..T`). */
 export function useIncomingCommits(specId: string, enabled: boolean) {
   const api = useBranchUpdateApi();
 
@@ -233,11 +255,14 @@ export function useBranchUpdateCommands(specId: string) {
     }),
     continue: useMutation({
       mutationFn: (input: { operationId: string } & Parameters<BranchUpdateApi['continue']>[2]) =>
-        api.continue(specId, input.operationId, {
-          reviewFingerprint: input.reviewFingerprint,
-          include: input.include,
-          acceptedAsIs: input.acceptedAsIs,
-        }),
+        whileUpdatingBranch(queryClient, specId, () =>
+          api.continue(specId, input.operationId, {
+            reviewFingerprint: input.reviewFingerprint,
+            include: input.include,
+            acceptedAsIs: input.acceptedAsIs,
+            reviewed: input.reviewed,
+          }),
+        ),
       onSettled: (result) =>
         readAfterBranchUpdate(
           queryClient,
@@ -312,24 +337,3 @@ export function useBranchUpdateCommands(specId: string) {
 }
 
 export type BranchUpdateCommands = ReturnType<typeof useBranchUpdateCommands>;
-
-/**
- * The working tree while an update is open: a merge in progress is never Clean. The conflicted
- * files and the other changes count; `undefined` when no update is open.
- */
-export function useMergeWorkingTree(
-  specId: string,
-): { readonly state: 'merge'; readonly count: number } | undefined {
-  const status = useBranchUpdateStatus(specId).data;
-  if (status?.kind !== 'operation') {
-    return undefined;
-  }
-
-  return {
-    state: 'merge',
-    count:
-      status.operation.conflicts.length +
-      (status.readiness?.outsideChanges.length ?? 0) +
-      (status.readiness?.included.length ?? 0),
-  };
-}

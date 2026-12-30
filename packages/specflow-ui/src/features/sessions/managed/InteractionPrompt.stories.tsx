@@ -89,11 +89,12 @@ export const QuestionWithExplainedOptions: Story = {
     await expect(first).toHaveAccessibleDescription(
       'Full convergence: every batch lands in this Specification.',
     );
-    // One row per option, the explanation right under its own option.
+    // One row per option, the explanation belongs to its own option.
     const radios = canvas.getAllByRole('radio');
     await expect(radios).toHaveLength(3);
-    await expect(radios[1]?.parentElement).toHaveTextContent(
-      /Default \+ partial-word fix.*Only the default batch/,
+    await expect(radios[1]).toHaveAccessibleName('Default + partial-word fix');
+    await expect(radios[1]).toHaveAccessibleDescription(
+      'Only the default batch and the partial-word fix; the rest stay ideas.',
     );
     await expect(canvas.queryByText(/All batches A–E \(Recommended\): Full/)).toBeNull();
     await userEvent.click(canvas.getByRole('radio', { name: 'Default only' }));

@@ -9,12 +9,14 @@ import { hostingEndpoint } from './hosting/endpoint';
 import { createEngineChangeRequestSource, type ChangeRequestSource } from './hosting/source';
 import { changeRequestWritesEndpoint } from './hosting/writes/endpoint';
 import { remoteEndpoint } from './remote/endpoint';
+import type { RemoteReads } from './remote/reads';
 import { checkoutGitRoutes } from './routes';
 import {
   createEngineCheckoutGitSource,
   type CheckoutAgentSource,
   type CheckoutGitSource,
 } from './source';
+import { worktreeChangesEndpoint } from './worktree-changes/endpoint';
 
 export interface GitFeatureDependencies {
   /**
@@ -28,6 +30,8 @@ export interface GitFeatureDependencies {
   readonly source?: CheckoutGitSource;
   /** Explicit source of the pull requests (the demo, or one that is shared). Wins over the Engine. */
   readonly changeRequests?: ChangeRequestSource;
+  /** Explicit reads of the remote (the demo). Win over the Engine. */
+  readonly remote?: RemoteReads;
   readonly projectId?: ProjectIdSource;
   /** Where the token variables of the Git host are looked up (default `process.env`). */
   readonly environment?: RuntimeEnvironment;
@@ -35,9 +39,10 @@ export interface GitFeatureDependencies {
 
 /**
  * The owner's Git of a Specification's checkout (ADR 0029): the state behind the Repository block,
- * the commit of chosen files, the changes of a commit (ADR 0039, which owns `repository.view`), the
- * project's remote (ADR 0044) and the pull requests on its host (ADR 0046). Without an Engine the
- * routes are unavailable; the demo Runtime brings sources of its own for the ones it can answer.
+ * the commit of chosen files, the changes of a commit and of the uncommitted files (ADR 0039, which
+ * owns `repository.view` and `repository.view-worktree`), the project's remote (ADR 0044) and the
+ * pull requests on its host (ADR 0046). Without an Engine the routes are unavailable; the demo
+ * Runtime brings sources of its own for the ones it can answer.
  */
 export function createGitFeature(dependencies: GitFeatureDependencies = {}): RuntimeFeature {
   return {
@@ -57,11 +62,13 @@ export function createGitFeature(dependencies: GitFeatureDependencies = {}): Run
         dependencies.projectId?.() ?? dependencies.engine?.context.project.projectId;
       app.register(checkoutGitRoutes, { ...(source ? { source } : {}), projectId });
       app.register(commitChangesEndpoint, { ...(source ? { source } : {}), projectId });
+      app.register(worktreeChangesEndpoint, { ...(source ? { source } : {}), projectId });
       const changeRequests =
         dependencies.changeRequests ??
         (engine ? createEngineChangeRequestSource(engine, dependencies.environment) : undefined);
       app.register(remoteEndpoint, {
         ...(engine ? { engine } : {}),
+        ...(dependencies.remote ? { reads: dependencies.remote } : {}),
         ...(changeRequests ? { source: changeRequests } : {}),
         projectId,
       });

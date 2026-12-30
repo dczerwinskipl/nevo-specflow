@@ -2,6 +2,8 @@ import { isHttpClientError } from '@nevo/http-client';
 import type { TFunction } from 'i18next';
 import type {
   BranchCommitPage,
+  BranchCommitRange,
+  BranchComparison,
   BranchUpdateAbortReport,
   BranchUpdateErrorBody,
   BranchUpdateFrom,
@@ -13,10 +15,17 @@ import type {
   BranchUpdateStatusView,
   ContinueReadiness,
   TakenBackChoice,
+  ReviewedFile,
 } from '@nevo/specflow-contracts/specs';
 import { isApiError, isReplacedRepository, type ApiTransport } from '../../../api';
 
-export type { BranchCommitPage, BranchUpdateAbortReport, BranchUpdateResolverResult };
+export type {
+  BranchCommitPage,
+  BranchCommitRange,
+  BranchComparison,
+  BranchUpdateAbortReport,
+  BranchUpdateResolverResult,
+};
 export type BranchUpdateResult = BranchUpdateResultView;
 export type BranchCommit = BranchCommitPage['commits'][number];
 
@@ -64,6 +73,7 @@ export interface BranchUpdateApi {
       readonly reviewFingerprint: string;
       readonly include: readonly string[];
       readonly acceptedAsIs: readonly string[];
+      readonly reviewed: readonly ReviewedFile[];
     },
   ): Promise<BranchUpdateOperation>;
   abort(
@@ -85,12 +95,16 @@ export interface BranchUpdateApi {
   commits(
     specId: string,
     input: {
-      readonly range: 'branch' | 'incoming';
+      readonly range: BranchCommitRange;
+      /** Only the commits with this text; `total` counts them alone. */
+      readonly q?: string;
       readonly cursor?: string;
       readonly limit?: number;
     },
     signal?: AbortSignal,
   ): Promise<BranchCommitPage>;
+  /** What the branch has that the integration branch does not: by history, and by content. */
+  comparison(specId: string, signal?: AbortSignal): Promise<BranchComparison>;
 }
 
 export const branchUpdateReadOperation = 'specs.branchUpdate';
@@ -133,10 +147,18 @@ export function createRuntimeBranchUpdateApi(transport: ApiTransport): BranchUpd
     commits: (specId, input, signal) =>
       transport.get(
         `${spec(specId)}/branch/commits?range=${input.range}` +
+          (input.q ? `&q=${encodeURIComponent(input.q)}` : '') +
           (input.cursor !== undefined ? `&cursor=${encodeURIComponent(input.cursor)}` : '') +
           (input.limit !== undefined ? `&limit=${String(input.limit)}` : ''),
         { signal, operation: 'specs.branchCommits' },
       ),
+    comparison: (specId, signal) =>
+      transport.get(`${spec(specId)}/branch/comparison`, {
+        signal,
+        operation: 'specs.branchComparison',
+        // Of a large finished branch Git compares every merged change: tens of seconds.
+        timeoutMs: 90_000,
+      }),
   };
 }
 

@@ -12,11 +12,18 @@ import {
   readBranchUpdateOccupants,
   readBranchUpdateProgress,
   readBranchUpdateStatus,
+  readCheckoutSpecifications,
+  readContinueReadiness,
+  resolveSpecificationForRead,
   SpecificationError,
   updateBranch,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 import Fastify from 'fastify';
+import { execFileSync } from 'node:child_process';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RUNTIME_FASTIFY_OPTIONS } from '../../../server/app';
@@ -29,6 +36,7 @@ import {
   type RequestAuthorization,
 } from '../../auth/authorization/request-authorization';
 import type { SessionCoordinator } from '../../sessions';
+import { hiddenCommitPaths } from '../../workspaces/files/hidden-commit-paths';
 import { specsBranchUpdateEndpoint } from './endpoint';
 import type { MergedChangesOf } from './reads';
 import type { BranchUpdateResolver } from './resolver';
@@ -45,9 +53,19 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   readBranchUpdateOccupants: vi.fn(),
   readBranchUpdateProgress: vi.fn(),
   readBranchUpdateStatus: vi.fn(),
+  readCheckoutSpecifications: vi.fn(() => Promise.resolve([SPEC])),
+  readContinueReadiness: vi.fn(),
+  resolveSpecificationForRead: vi.fn(),
   updateBranch: vi.fn(),
   resumeBranchUpdates: vi.fn(() => Promise.resolve([])),
 }));
+
+// The rules for hidden files are read for real; one case fails that read.
+vi.mock('../../workspaces/files/hidden-commit-paths', async (original) => {
+  const actual = await original<typeof import('../../workspaces/files/hidden-commit-paths')>();
+
+  return { hiddenCommitPaths: vi.fn(actual.hiddenCommitPaths) };
+});
 
 const PROJECT = 'project-1';
 const SPEC = '00000000-0000-4000-8000-000000000001';
@@ -60,6 +78,20 @@ const MERGED = {
   headCommit: 'c'.repeat(40),
   mergeCommit: 'd'.repeat(40),
   base: 'main',
+};
+const OPEN_OPERATION = {
+  operationId: OPERATION,
+  specId: SPEC,
+  occupants: [SPEC],
+  stage: 'conflicts',
+  branch: 'feature/x',
+  head: 'a'.repeat(40),
+  integration: { branch: 'main', source: 'configured', commit: 'b'.repeat(40) },
+  base: 'git',
+  conflicts: [],
+  resolvers: [],
+  createdAt: '2026-12-30T00:00:00.000Z',
+  updatedAt: '2026-12-30T00:00:00.000Z',
 };
 const occupant = (specId: string) => ({ specId, directory: 'specs/active/' + specId });
 const engine = { context: { project: { projectId: PROJECT } } } as unknown as SpecFlowEngine;
@@ -168,7 +200,7 @@ describe('branch update routes', () => {
       const change = await app.inject({
         method: 'POST',
         url: `/api/specs/${SPEC}/branch-update/${OPERATION}/continue`,
-        payload: { reviewFingerprint: 'f'.repeat(64) },
+        payload: { reviewFingerprint: 'f'.repeat(64), reviewed: [] },
       });
       expect(change.statusCode).toBe(404);
       expect(checks.map((check) => check.capability)).toEqual(['spec.update-branch']);
@@ -296,6 +328,133 @@ describe('branch update routes', () => {
     }
   });
 
+  it('name the content of a file only to who may read it, and never of a hidden one', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'readiness-content-'));
+    await mkdir(join(root, 'private'));
+    await writeFile(join(root, '.nevoignore'), 'private/\n');
+    await writeFile(join(root, 'private/was.txt'), 'a text that Git finds again\n');
+    const git = (...args: readonly string[]) => execFileSync('git', args, { cwd: root });
+    git('init', '-q');
+    git('add', '-A');
+    git('-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', 'base');
+    git('mv', 'private/was.txt', 'renamed.txt');
+    const content = 'c'.repeat(64);
+    const conflict = (path: string) => ({
+      ...{ path, kind: 'content', resolution: 'open', content },
+      ...{ markers: true, unmerged: true, present: true, edited: false },
+    });
+    const outside = (path: string) => ({ path, change: 'untracked', present: true, content });
+    const readiness = {
+      conflicts: [conflict('app.txt'), conflict('private/a.txt')],
+      markersRemaining: ['app.txt', 'private/a.txt'],
+      choiceRequired: [],
+      acceptedAsIs: [],
+      invalidAccept: [],
+      outsideChanges: [outside('.env'), outside('new.txt'), outside('renamed.txt')],
+      included: [outside('private/b.txt'), outside('also.txt')],
+      invalidInclude: [],
+      turnRunning: false,
+      ready: false,
+      reviewFingerprint: 'f'.repeat(64),
+    };
+    vi.mocked(readContinueReadiness).mockResolvedValue(readiness as never);
+    vi.mocked(readBranchUpdateStatus).mockResolvedValue({
+      kind: 'operation',
+      operation: OPEN_OPERATION,
+      readiness,
+    } as never);
+    vi.mocked(resolveSpecificationForRead).mockResolvedValue({
+      status: 'available',
+      workspaceRoot: root,
+    } as never);
+    vi.mocked(readBranchUpdateOccupants).mockResolvedValue([occupant(SPEC)]);
+    vi.mocked(continueBranchUpdate).mockResolvedValue(OPEN_OPERATION as never);
+    const everyRight = ['repository.view', 'repository.view-worktree', 'spec.view'];
+    const reviewed = [{ path: 'app.txt', shown: content }];
+    let unshown: string[] = [];
+    const read = async (rights: readonly string[], others = true) => {
+      const app = appWithEngine(
+        authz().require,
+        undefined,
+        ({ capability, scope }) =>
+          rights.includes(capability) && (others || (scope?.specId ?? SPEC) === SPEC),
+      );
+      const base = `/api/specs/${SPEC}/branch-update`;
+      try {
+        const own = await app.inject({ url: `${base}/${OPERATION}/readiness` });
+        const status = await app.inject({ url: base });
+        expect([own.statusCode, status.statusCode], own.body + status.body).toEqual([200, 200]);
+
+        const confirmed = await app.inject({
+          method: 'POST',
+          url: `${base}/${OPERATION}/continue`,
+          payload: { reviewFingerprint: readiness.reviewFingerprint, reviewed },
+        });
+        expect(confirmed.statusCode, confirmed.body).toBe(200);
+        // Continue is told of the same files that the reads gave without their content.
+        const request = vi.mocked(continueBranchUpdate).mock.lastCall![1];
+        expect(request.reviewed).toEqual(reviewed);
+        const { conflicts, outsideChanges, included } = readiness;
+        const paths = [...conflicts, ...outsideChanges, ...included].map(({ path }) => path);
+        unshown = paths.filter((path) => request.cannotShow?.(path));
+
+        return [own.json<object>(), status.json<{ readiness: object }>().readiness];
+      } finally {
+        await app.close();
+      }
+    };
+
+    try {
+      for (const answer of await read(everyRight)) {
+        expect(answer).toMatchObject({ reviewFingerprint: readiness.reviewFingerprint });
+        const { conflicts, outsideChanges, included } = answer as typeof readiness;
+        const named = [...conflicts, ...outsideChanges, ...included].map((file) => [
+          file.path,
+          file.content,
+        ]);
+        expect(named).toEqual([
+          ['app.txt', content],
+          ['private/a.txt', undefined],
+          ['.env', undefined],
+          ['new.txt', content],
+          // Listed as renamed from a hidden file, so without its content.
+          ['renamed.txt', undefined],
+          ['private/b.txt', undefined],
+          ['also.txt', content],
+        ]);
+      }
+
+      expect(unshown).toEqual(['private/a.txt', '.env', 'renamed.txt', 'private/b.txt']);
+
+      const withoutRight = [];
+      for (const right of everyRight) {
+        withoutRight.push(...(await read(everyRight.filter((other) => other !== right))));
+        expect(unshown).toHaveLength(7);
+      }
+
+      // A checkout that holds the work of another Specification, which the caller may not see.
+      vi.mocked(readCheckoutSpecifications).mockResolvedValue([SPEC, OTHER_SPEC]);
+      withoutRight.push(...(await read(everyRight, false)));
+      expect(unshown).toHaveLength(7);
+      vi.mocked(readCheckoutSpecifications).mockResolvedValue([SPEC]);
+      // Continue and Abort need the status also when the rules cannot be read.
+      const denied = Object.assign(new Error('permission denied'), { code: 'EACCES' });
+      vi.mocked(hiddenCommitPaths)
+        .mockRejectedValueOnce(denied)
+        .mockRejectedValueOnce(denied)
+        .mockRejectedValueOnce(denied);
+      const withoutRules = await read(everyRight);
+      expect(unshown).toHaveLength(7);
+      expect(hiddenCommitPaths).toHaveBeenCalledTimes(6);
+      for (const answer of [...withoutRight, ...withoutRules]) {
+        expect(answer).toMatchObject({ reviewFingerprint: readiness.reviewFingerprint });
+        expect(JSON.stringify(answer)).not.toContain(content);
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('refuse a change of a shared checkout without spec.update-branch on every Specification in it', async () => {
     const { checks, require } = authz((check) => check.scope.specId === OTHER_SPEC);
     vi.mocked(readBranchUpdateOccupants).mockResolvedValue([occupant(SPEC), occupant(OTHER_SPEC)]);
@@ -304,7 +463,7 @@ describe('branch update routes', () => {
       const response = await app.inject({
         method: 'POST',
         url: `/api/specs/${SPEC}/branch-update/${OPERATION}/continue`,
-        payload: { reviewFingerprint: 'f'.repeat(64) },
+        payload: { reviewFingerprint: 'f'.repeat(64), reviewed: [] },
       });
       expect(response.statusCode).toBe(403);
       expect(checks.at(-1)).toMatchObject({
@@ -399,7 +558,7 @@ describe('branch update routes', () => {
       const response = await app.inject({
         method: 'POST',
         url: `/api/specs/${SPEC}/branch-update/${OPERATION}/continue`,
-        payload: { reviewFingerprint: 'f'.repeat(64) },
+        payload: { reviewFingerprint: 'f'.repeat(64), reviewed: [] },
       });
       expect(response.statusCode).toBe(409);
       expect(response.json()).toEqual({
@@ -431,7 +590,8 @@ describe('branch update routes', () => {
 });
 
 describe('the commit list tells a reader whether they may open each commit (#428)', () => {
-  const page = (range: 'branch' | 'incoming') => ({
+  type Range = Parameters<typeof readBranchCommits>[1]['range'];
+  const page = (range: Range) => ({
     range,
     integration: { branch: 'main', commit: 'b'.repeat(40) },
     head: 'a'.repeat(40),
@@ -440,10 +600,10 @@ describe('the commit list tells a reader whether they may open each commit (#428
   });
 
   /** The real authorization with the built-in roles: one developer or viewer at the given scope. */
-  async function listFor(
+  async function askFor(
     role: 'viewer' | 'developer',
     scope: Readonly<Record<string, string>>,
-    range: 'branch' | 'incoming' = 'branch',
+    query: string,
   ) {
     const subject = { kind: 'user' as const, id: role };
     const authorization = createAuthorization({
@@ -459,26 +619,38 @@ describe('the commit list tells a reader whether they may open each commit (#428
       roles: specFlowRoleCapabilities(),
       assignments: [{ subject, role, scope }],
     });
-    vi.mocked(readBranchCommits).mockResolvedValue(page(range));
+    vi.mocked(readBranchCommits).mockReset().mockResolvedValue(page('branch'));
     const app = Fastify({ ajv, schemaController });
     registerSharedContracts(app);
     registerRuntimeErrorHandler(app);
     app.decorateRequest('authz', {
       getter: () => createRequestAuthorization({ mode: 'subject', subject }, authorization),
     });
-    void app.register(specsBranchUpdateEndpoint, { engine, resolver: resolverMock().resolver });
+    void app.register(specsBranchUpdateEndpoint, {
+      engine,
+      resolver: resolverMock().resolver,
+      lastMergedChanges: () => Promise.resolve([MERGED]),
+    });
     try {
-      const list = await app.inject({
+      return await app.inject({
         method: 'GET',
-        url: `/api/specs/${SPEC}/branch/commits?range=${range}`,
+        url: `/api/specs/${SPEC}/branch/commits?${query}`,
       });
-      expect(list.statusCode, list.body).toBe(200);
-
-      return list.json<{ readonly canViewChanges: boolean }>().canViewChanges;
     } finally {
       await app.close();
     }
   }
+
+  const listFor = async (
+    role: 'viewer' | 'developer',
+    scope: Readonly<Record<string, string>>,
+    range: Range = 'branch',
+  ) => {
+    const list = await askFor(role, scope, `range=${range}`);
+    expect(list.statusCode, list.body).toBe(200);
+
+    return list.json<{ readonly canViewChanges: boolean }>().canViewChanges;
+  };
 
   it('is false for a viewer, true for a developer at the project, false for a developer at the Specification', async () => {
     expect(await listFor('viewer', { projectId: PROJECT })).toBe(false);
@@ -487,8 +659,34 @@ describe('the commit list tells a reader whether they may open each commit (#428
     expect(await listFor('developer', { specId: SPEC })).toBe(false);
   });
 
-  it('is false for the incoming commits, which are not on the branch', async () => {
-    expect(await listFor('developer', { projectId: PROJECT }, 'incoming')).toBe(false);
+  it('is true for the incoming commits too, and only for who reads the repository', async () => {
+    expect(await listFor('developer', { projectId: PROJECT }, 'incoming')).toBe(true);
+    expect(await listFor('viewer', { projectId: PROJECT }, 'incoming')).toBe(false);
+  });
+
+  it('lists what a push or a pull moves only for who reads the repository, with the search', async () => {
+    for (const range of ['outgoing', 'origin'] as const) {
+      const query = `range=${range}`;
+      const viewer = await askFor('viewer', { projectId: PROJECT }, query);
+      expect(viewer.statusCode).toBe(403);
+      const narrow = await askFor('developer', { projectId: PROJECT, specId: SPEC }, query);
+      expect(narrow.statusCode).toBe(403);
+      expect(readBranchCommits).not.toHaveBeenCalled();
+    }
+
+    const found = await askFor(
+      'developer',
+      { projectId: PROJECT },
+      'range=outgoing&q=booking&limit=5',
+    );
+    expect(found.statusCode, found.body).toBe(200);
+    expect(readBranchCommits).toHaveBeenCalledExactlyOnceWith(engine, {
+      specId: SPEC,
+      range: 'outgoing',
+      search: 'booking',
+      limit: 5,
+      merged: [MERGED],
+    });
   });
 });
 

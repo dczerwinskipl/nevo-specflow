@@ -6,8 +6,8 @@ import { closedUnion } from './vocabulary';
 import { OperationIdSchema } from '../operations/progress';
 
 /**
- * Most uncommitted files the Git state names. The Engine tells at most 500 files apart (`incomplete`
- * above it) and does not count history files, see {@link UNCOMMITTED_ENTRIES_MAX}.
+ * Most uncommitted files the Git state names. The Engine tells at most 500 files apart
+ * (`incompleteCause` above it) and does not count history files, see {@link UNCOMMITTED_ENTRIES_MAX}.
  */
 export const CHECKOUT_FILES_MAX = UNCOMMITTED_ENTRIES_MAX;
 
@@ -165,7 +165,7 @@ export type UncommittedDecision = Static<typeof UncommittedDecisionSchema>;
  * read in that order for one answer, so it never asks for a commit of what SpecFlow commits itself,
  * whichever Specification of the checkout the agent works for. Not told apart: what a stopped agent of
  * another Specification left, which reads as changed outside SpecFlow. `revision` is what a commit
- * quotes; `head` and `holder` are not part of it, so a commit does not become stale when one of them
+ * quotes, good until the server restarts; `head` and `holder` are not part of it, so a commit does not become stale when one of them
  * changes. `holder` names the agent of `waits`, from the same read.
  */
 export const CheckoutGitStateSchema = Type.Union([
@@ -184,13 +184,27 @@ export const CheckoutGitStateSchema = Type.Union([
       base: Type.Optional(Type.String({ minLength: 1 })),
       revision: Type.String({ minLength: 1 }),
       files: Type.Array(CheckoutFileSchema, { maxItems: CHECKOUT_FILES_MAX }),
-      /** More files than SpecFlow can tell apart: nothing can be committed from the UI. */
-      incomplete: Type.Boolean(),
+      /**
+       * SpecFlow cannot tell the uncommitted files apart, so nothing can be committed from the UI:
+       * more files than it names, records of its own or of an agent's work it cannot read, or a Git
+       * status it cannot read. Absent when it can.
+       */
+      incompleteCause: Type.Optional(
+        closedUnion(['too-many-files', 'records-unreadable', 'status-unreadable'] as const),
+      ),
       /**
        * The Git operation the checkout is in the middle of: nothing can be committed until it ends.
        * During a rebase `branch` is the branch it works on.
        */
       operation: Type.Optional(GitOperationSchema),
+      /** Whether the caller may commit these files: `spec.manage` on this Specification. */
+      canCommit: Type.Boolean(),
+      /**
+       * Whether the caller may read what these files hold (`/git/worktree/changes` and `/patches`):
+       * `repository.view` and `repository.view-worktree` at the project, and `spec.view` on every
+       * Specification of the checkout, whose work they can be.
+       */
+      canViewWorktree: Type.Boolean(),
       attempts: Type.Array(CheckoutAttemptSchema, { maxItems: 100 }),
       /**
        * The owner's decisions whose files still wait for their commit. SpecFlow keeps trying a failed one;

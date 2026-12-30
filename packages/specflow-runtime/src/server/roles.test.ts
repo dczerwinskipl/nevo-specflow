@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DocsCapabilities } from '../features/docs';
+import { RepositoryCapabilities } from '../features/git';
 import { SessionCapabilities } from '../features/sessions';
 import { SpecCapabilities } from '../features/specs';
 import { WorkspaceCapabilities } from '../features/workspaces';
@@ -45,7 +46,7 @@ describe('built-in role capabilities', () => {
 
   it('grants the repository capabilities to developer and admin, never to viewer', () => {
     const roles = specFlowRoleCapabilities();
-    for (const capability of ['repository.view', 'repository.fetch'] as const) {
+    for (const capability of Object.values(RepositoryCapabilities.capabilities)) {
       expect(roles.developer).toContain(capability);
       expect(roles.admin).toContain(capability);
       expect(roles.viewer).not.toContain(capability);

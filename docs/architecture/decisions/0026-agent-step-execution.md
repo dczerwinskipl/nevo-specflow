@@ -429,7 +429,7 @@ run record, with what travels with them) the same way, and any other uncommitted
 explained before action in the start form and refused `WORKFLOW_OWNER_STATE_UNCOMMITTED`, naming the
 files, before anything is committed (and again after the start's commit for what that commit held:
 a hand edit, a shared file with another operation's change, a failed commit); the owner commits it
-from Repository. The clean-baseline and attribution rules are unchanged. The owner's
+on the Branch page. The clean-baseline and attribution rules are unchanged. The owner's
 `commit-execution-state` is never `completed` while it left an owner change uncommitted because of
 agent work: `failed` `WORKFLOW_ATTEMPT_COMMIT_REQUIRED` (tied to a waiting attempt) or
 `WORKFLOW_STATE_CORRUPT` (an attempt journal cannot be read, so the authors cannot be told), with

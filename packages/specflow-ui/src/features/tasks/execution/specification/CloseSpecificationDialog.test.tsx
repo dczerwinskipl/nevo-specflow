@@ -571,10 +571,11 @@ describe('agent work whose commit failed', () => {
       git: () =>
         Promise.resolve({
           git: 'on',
+          canCommit: true,
+          canViewWorktree: true,
           branch: 'feature/sign-in',
           revision: 'r1',
           files: [],
-          incomplete: false,
           operation: { kind: 'merge', startedBy: 'git' },
           attempts: [],
           waits: {
@@ -592,7 +593,7 @@ describe('agent work whose commit failed', () => {
     open(rowOf(dialog, 'Agent work · 7 files'), 'Show files');
     expect(within(dialog).getByText('Implementation of t-04, attempt 2')).toBeTruthy();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Open repository' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Open branch' }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(onOpenRepository).toHaveBeenCalledTimes(1);
   });
@@ -1105,7 +1106,7 @@ describe('CloseSpecificationDialog', () => {
       onOpenRepository,
     });
 
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Open repository' }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Open branch' }));
     // The update that runs is the answer to the conflict: it is not asked for again.
     expect(within(dialog).queryByText(/Update the branch/)).toBeNull();
     expect(onOpenRepository).toHaveBeenCalledWith(false);

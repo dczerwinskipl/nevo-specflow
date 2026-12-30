@@ -1,8 +1,7 @@
 /**
  * A commit's changes, read for the owner (ADR 0029's Git view of a Specification, ADR 0039): the
  * manifest of a commit compared with its first parent, and the unified patches of a batch of its
- * files; and the same two reads of a range of the branch against its integration branch (#428 B4).
- * Which commits and ranges are readable depends on the reader's {@link CommitReadAccess} and is
+ * files; and the same two reads of a range (#428 B4). Which commits and ranges are readable depends on the reader's {@link CommitReadAccess} and is
  * checked before any repository content is read. Reads only.
  */
 import type {
@@ -15,19 +14,21 @@ import type {
 
 import { readRegistrySnapshot, type SpecFlowEngine } from '../../../application';
 import { ATTR_SOURCE_MIN_GIT, supportsAttrSource } from '../../../git/attr-source';
-import { GitCapabilityError } from '../../../git/errors';
 import { DocumentError } from '../../../specs/document-rules/errors';
-import { resolveSpecificationForRead } from '../../../specs/discovery';
 import { integrationBranchOf, resolveIntegrationBranch } from '../../../specs/integration-branch';
+import { isAncestor, isObjectId, mergeBase, resolveCommit } from '../../../specs/branch-update/git';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
 import { findUpstreamBranch } from '../../../version-control/remote/branches';
-import { readProjectGitPolicy } from '../../../version-control/worktrees/config';
 import type { AgentAttemptDependencies } from '../../agent/dependencies';
-import { commitNotFound, gitFailureCause, isComparisonOf, isReachableFromHead } from './git';
+import { openCheckout, readingRepository } from '../repository-read';
+import { commitNotFound, isInHistoryOf } from './git';
 import { readCommitManifest, readRangeManifest } from './manifest';
-import { readCommitFilePatches, readRangeFilePatches } from './patches';
+import { inBatches, readCommitFilePatches, readRangeFilePatches } from './patches';
 import { isAttemptCommitOf } from './provenance';
 import { assertCommitSha, assertPatchesRequest } from './request';
+
+/** Proposed ranges read at a time, a few Git processes each. */
+const RANGE_CONCURRENCY = 4;
 
 type Dependencies = Pick<AgentAttemptDependencies, 'workflow' | 'journal'>;
 
@@ -41,42 +42,58 @@ export type HiddenCommitPaths = (root: string) => Promise<(path: string) => bool
 /**
  * Which commits of a Specification its reader may open (ADR 0039). `attempts`: only a commit an
  * agent attempt of the Specification or of one of its Tasks recorded (`isAttemptCommitOf`).
- * `branch`: those, and every commit reachable from the HEAD of the Specification's checkout (its
- * branch's history, commits already in the integration branch included), for a reader who may read
- * the project's repository. Any other commit reads exactly as an unknown one.
+ * `branch`: those, and every commit in the history of the HEAD of the Specification's checkout, of its
+ * integration branch, or of the branch of the same name on the project's remote, for a reader who may
+ * read the project's repository. Any other commit reads exactly as an unknown one.
  */
 export type CommitReadAccess = 'attempts' | 'branch';
 
+type Checkout = Awaited<ReturnType<typeof openCheckout>>;
+
 /**
- * The project's Git policy and the Specification's available checkout; `SPEC_SOURCE_UNAVAILABLE`
- * with Git off (`git-off`) or the checkout unavailable (`checkout-unavailable`).
+ * The tips whose history `branch` access opens beside the checkout's HEAD, as of the last fetch: the
+ * integration branch, and the branch of the same name on the project's remote.
  */
-async function openCheckout(engine: SpecFlowEngine, specId: string) {
-  const policy = (await readProjectGitPolicy(engine.context)).policy;
-  if (!policy.enabled) {
-    throw new DocumentError('SPEC_SOURCE_UNAVAILABLE', 'Git is off for this project.', {
-      cause: 'git-off',
-    });
+async function otherTips(
+  engine: SpecFlowEngine,
+  { policy, found }: Checkout,
+): Promise<readonly string[]> {
+  const root = found.workspaceRoot;
+  const registry = await readRegistrySnapshot(engine);
+  const workspace = registry.workspaces.find((entry) => entry.workspaceId === found.workspaceId);
+  const integration = workspace ? integrationBranchOf(workspace, policy) : undefined;
+  const branches = await Promise.all([
+    integration && resolveIntegrationBranch(root, integration, policy),
+    findUpstreamBranch(root, policy.integrationTargetBranch),
+  ]);
+
+  return branches.flatMap((branch) => (branch?.commit !== undefined ? [branch.commit] : []));
+}
+
+/** Whether `branch` access opens the commit `sha`. HEAD first: one Git process answers most reads. */
+async function isInReadableHistory(
+  engine: SpecFlowEngine,
+  checkout: Checkout,
+  sha: string,
+): Promise<boolean> {
+  const root = checkout.found.workspaceRoot;
+  if (await isInHistoryOf(root, 'HEAD', sha)) {
+    return true;
   }
 
-  const found = await resolveSpecificationForRead(engine, specId);
-  if (found.status !== 'available') {
-    throw new DocumentError(
-      'SPEC_SOURCE_UNAVAILABLE',
-      'The checkout of the Specification is unavailable.',
-      { cause: 'checkout-unavailable' },
-    );
-  }
+  const found = await Promise.all(
+    (await otherTips(engine, checkout)).map((tip) => isInHistoryOf(root, tip, sha)),
+  );
 
-  return { policy, found };
+  return found.includes(true);
 }
 
 /**
  * The repository root of the Specification and its folder (`specs/active/<slug>`) once the range
- * `base`..`head` is proven one of its checkout's comparisons with its integration branch, or with
- * the branch's counterpart on the project's remote (`isComparisonOf`, #428 B4, ADR 0044). Only
- * `branch` access reads a range: under `attempts` access or for any range that is not such a
- * comparison, `COMMIT_NOT_FOUND` with the one message of an unknown commit. The registry is read without Git (`readRegistrySnapshot`).
+ * `base`..`head` is proven readable: under `branch` access, `head` is a commit it opens and `base` is
+ * in the history of `head`, so it opens `base` and every commit between them too. A range stays
+ * readable while the branches only move forward. Any other range, and every one under `attempts`
+ * access, is `COMMIT_NOT_FOUND` with the one message of an unknown commit.
  */
 async function openReadableRange(
   engine: SpecFlowEngine,
@@ -85,38 +102,75 @@ async function openReadableRange(
   head: string,
   access: CommitReadAccess,
 ): Promise<{ readonly root: string; readonly directory: string }> {
-  const { policy, found } = await openCheckout(engine, specId);
-  if (access !== 'branch') {
-    throw commitNotFound();
-  }
-
-  const registry = await readRegistrySnapshot(engine);
-  const workspace = registry.workspaces.find((entry) => entry.workspaceId === found.workspaceId);
-  const integration = workspace ? integrationBranchOf(workspace, policy) : undefined;
-  const root = found.workspaceRoot;
-  const compares = async (other: { readonly commit?: string } | undefined) =>
-    other?.commit !== undefined && (await isComparisonOf(root, base, head, other.commit));
-  const readable = await readingRepository(
-    async () =>
-      (integration !== undefined &&
-        (await compares(await resolveIntegrationBranch(root, integration, policy)))) ||
-      (await compares(await findUpstreamBranch(root, policy.integrationTargetBranch))),
-  );
+  const checkout = await openCheckout(engine, specId);
+  const root = checkout.found.workspaceRoot;
+  const readable =
+    access === 'branch' &&
+    (await readingRepository(
+      async () =>
+        (await isInHistoryOf(root, head, base)) &&
+        (await isInReadableHistory(engine, checkout, head)),
+    ));
   if (!readable) {
     throw commitNotFound();
   }
 
   return {
     root,
-    directory: `${SPECIFICATION_ROOT}/active/${found.specification.slug}`,
+    directory: `${SPECIFICATION_ROOT}/active/${checkout.found.specification.slug}`,
   };
+}
+
+/** Two full commit ids. */
+export interface CommitRange {
+  readonly base: string;
+  readonly head: string;
+}
+
+/**
+ * What each of `proposed` brings, in their order: the range from where `head` left `base` to `head`.
+ * `undefined` for one whose commits are not both here or not readable under `branch` access, or that
+ * brings nothing. The answers are kept (`askFixed`), so asking again costs little; never a fetch.
+ */
+export async function readProposedRanges(
+  engine: SpecFlowEngine,
+  specId: string,
+  proposed: readonly CommitRange[],
+): Promise<readonly (CommitRange | undefined)[]> {
+  if (proposed.length === 0) {
+    return [];
+  }
+
+  const checkout = await openCheckout(engine, specId);
+  const root = checkout.found.workspaceRoot;
+  const [current, others] = await Promise.all([
+    resolveCommit(root, 'HEAD'),
+    otherTips(engine, checkout),
+  ]);
+  const tips = [...(current !== undefined ? [current] : []), ...others];
+
+  const isHere = async (commit: string) =>
+    isObjectId(commit) && (await resolveCommit(root, commit)) !== undefined;
+
+  return inBatches(proposed, RANGE_CONCURRENCY, async ({ head, base: target }) => {
+    if (!(await isHere(head)) || !(await isHere(target))) {
+      return undefined;
+    }
+
+    const [base, ...found] = await Promise.all([
+      mergeBase(root, target, head),
+      ...tips.map((tip) => isAncestor(root, head, tip)),
+    ]);
+
+    return base !== undefined && base !== head && found.includes(true) ? { base, head } : undefined;
+  });
 }
 
 /**
  * The repository root of the Specification and its folder when its attempts ran
  * (`specs/active/<slug>`: an archived Specification has moved since), once `sha` is proven readable
- * under `access`: reachable from the checkout's HEAD first with `branch` access (one Git process,
- * cheaper than the attempts' journals), then an attempt commit of it. `SPEC_SOURCE_UNAVAILABLE`
+ * under `access`: with `branch` access in a history it opens first (cheaper than the attempts'
+ * journals), then an attempt commit of it. `SPEC_SOURCE_UNAVAILABLE`
  * with Git off or its checkout unavailable, `COMMIT_NOT_FOUND` for any other commit, with one
  * message whatever the reason, so a reader cannot tell a commit elsewhere from an unknown one.
  */
@@ -127,10 +181,11 @@ async function openReadableCommit(
   sha: string,
   access: CommitReadAccess,
 ): Promise<{ readonly root: string; readonly directory: string }> {
-  const { found } = await openCheckout(engine, specId);
+  const checkout = await openCheckout(engine, specId);
+  const { found } = checkout;
   const readable =
     (access === 'branch' &&
-      (await readingRepository(() => isReachableFromHead(found.workspaceRoot, sha)))) ||
+      (await readingRepository(() => isInReadableHistory(engine, checkout, sha)))) ||
     (await isAttemptCommitOf(dependencies, specId, sha));
   if (!readable) {
     throw commitNotFound();
@@ -154,25 +209,6 @@ async function assertCommitReadSupported(root: string): Promise<void> {
       `Reading a commit's changes needs Git ${ATTR_SOURCE_MIN_GIT} or newer.`,
       { cause: 'git-version-unsupported' },
     );
-  }
-}
-
-/**
- * A Git failure of a commit-wide read is the repository being unreadable now, with why
- * (`gitFailureCause`: a timeout, the output cap, unexpected output, no repository, no Git, a failed
- * read). A patch's own failure stays with its file (`readCommitFilePatches`).
- */
-async function readingRepository<T>(read: () => Promise<T>): Promise<T> {
-  try {
-    return await read();
-  } catch (error) {
-    if (error instanceof GitCapabilityError) {
-      throw new DocumentError('SPEC_SOURCE_UNAVAILABLE', 'The repository cannot be read.', {
-        cause: gitFailureCause(error),
-      });
-    }
-
-    throw error;
   }
 }
 
@@ -231,11 +267,8 @@ export async function readCommitPatches(
 
 /**
  * The manifest of the range `base`..`head` of the Specification `specId` (`RangeChanges`, #428 B4):
- * the tree of `head` compared with the tree of `base`, readable under `branch` access when `head`
- * is reachable from the checkout's HEAD or from the branch it is compared with (the integration
- * branch, or its counterpart on the remote) and `base` is a common ancestor of `head` and both
- * branches (their merge base, pinned by the client). The errors of
- * {@link readCommitChanges}; any range outside that rule is `COMMIT_NOT_FOUND` exactly as an
+ * the tree of `head` compared with the tree of `base`, readable as {@link openReadableRange} says. The
+ * errors of {@link readCommitChanges}; any other range is `COMMIT_NOT_FOUND` exactly as an
  * unknown commit. A file `hidden` names on either path is listed `hidden`.
  */
 export async function readRangeChanges(

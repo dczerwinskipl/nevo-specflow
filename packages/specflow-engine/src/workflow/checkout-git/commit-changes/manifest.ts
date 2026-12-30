@@ -35,7 +35,7 @@ async function readDiffTree(
  * (`git rev-parse --git-common-dir`, resolved like `LocalGitClient.inspectRepository`), so every
  * worktree of one repository has the same identity and no two repositories share one.
  */
-async function repositoryIdentity(root: string): Promise<string> {
+export async function repositoryIdentity(root: string): Promise<string> {
   return sha256Hex(await createLocalGitClient(root).inspectRepository()).slice(0, 32);
 }
 
@@ -89,37 +89,34 @@ export async function readRangeManifest(
   return { base, head, ...(await readManifest(root, head, base, readKey, directory, isHidden)) };
 }
 
-async function readManifest(
-  root: string,
-  sha: string,
-  parent: string | null,
-  readKey: string,
-  directory: string,
-  isHidden: (path: string) => boolean,
-): Promise<ManifestBody> {
-  const [repository, changes] = await Promise.all([
-    repositoryIdentity(root),
-    readDiffTree(root, sha, parent),
-  ]);
-  const hidden = new Set(
-    changes.filter(
-      (change) =>
-        isHidden(change.path) ||
-        (change.previousPath !== undefined && isHidden(change.previousPath)),
-    ),
-  );
+/** What the sides of a changed file hold, where the line counts do not say it. */
+export interface HeldSides {
+  /** Sizes of the two contents of a binary file. */
+  readonly oldSize?: number;
+  readonly newSize?: number;
+  /** Targets of the sides that are a symbolic link. */
+  readonly oldLink?: LinkTarget;
+  readonly newLink?: LinkTarget;
+}
 
+/** One side of a changed file: the object Git compared. */
+type Side = 'old' | 'new';
+
+/** What the objects of the `sides` hold, read from the repository. */
+export async function readHeldSides(
+  root: string,
+  changes: readonly DiffTreeChange[],
+  sides: readonly Side[],
+): Promise<(change: DiffTreeChange) => HeldSides> {
+  const objectOn = (change: DiffTreeChange, side: Side) =>
+    side === 'old'
+      ? { mode: change.oldMode, object: change.oldObject }
+      : { mode: change.newMode, object: change.newObject };
   const sized = new Set<string>();
   const links = new Set<string>();
   for (const change of changes) {
-    if (hidden.has(change)) {
-      continue;
-    }
-
-    for (const [mode, object] of [
-      [change.oldMode, change.oldObject],
-      [change.newMode, change.newObject],
-    ] as const) {
+    for (const side of sides) {
+      const { mode, object } = objectOn(change, side);
       if (mode === undefined || object === undefined || mode === GITLINK_MODE) {
         continue;
       }
@@ -157,75 +154,112 @@ async function readManifest(
     return value;
   };
 
-  const files = changes.map((change): CommitChangedFile => {
-    const { oldMode, newMode, oldObject, newObject } = change;
-    const held = objectOf(change.status === 'D' ? oldMode : newMode);
-    const kind = isSpecFlowRecord(change.path, directory) ? 'specflow-record' : 'code';
-    if (hidden.has(change)) {
-      return {
-        path: change.path,
-        ...(change.previousPath !== undefined ? { previousPath: change.previousPath } : {}),
-        status: change.status,
-        additions: 0,
-        deletions: 0,
-        binary: false,
-        object: held,
-        kind,
-        hidden: true,
-      };
+  return (change) => {
+    const held: { -readonly [Key in keyof HeldSides]: HeldSides[Key] } = {};
+    for (const side of sides) {
+      const { mode, object } = objectOn(change, side);
+      if (mode === undefined || object === undefined || mode === GITLINK_MODE) {
+        continue;
+      }
+
+      if (mode === SYMLINK_MODE) {
+        held[`${side}Link`] = required(targets, object);
+      } else if (change.binary) {
+        held[`${side}Size`] = required(sizes, object);
+      }
     }
 
-    const sizeOf = (mode: string | undefined, object: string | undefined) =>
-      change.binary && object !== undefined && mode !== SYMLINK_MODE && mode !== GITLINK_MODE
-        ? required(sizes, object)
-        : undefined;
-    const oldSize = sizeOf(oldMode, oldObject);
-    const newSize = sizeOf(newMode, newObject);
-    const gitlink = oldMode === GITLINK_MODE || newMode === GITLINK_MODE;
-    const oldLink = oldMode === SYMLINK_MODE ? required(targets, oldObject!) : undefined;
-    const newLink = newMode === SYMLINK_MODE ? required(targets, newObject!) : undefined;
+    return held;
+  };
+}
 
-    return {
-      path: change.path,
-      ...(change.previousPath !== undefined ? { previousPath: change.previousPath } : {}),
-      status: change.status,
-      additions: change.additions,
-      deletions: change.deletions,
-      binary: change.binary,
-      ...(oldMode !== undefined ? { oldMode } : {}),
-      ...(newMode !== undefined ? { newMode } : {}),
-      object: held,
-      ...(oldSize !== undefined ? { oldSize } : {}),
-      ...(newSize !== undefined ? { newSize } : {}),
-      ...(gitlink
-        ? {
-            submodule: {
-              ...(oldMode === GITLINK_MODE ? { old: oldObject! } : {}),
-              ...(newMode === GITLINK_MODE ? { new: newObject! } : {}),
-            },
-          }
-        : {}),
-      ...(oldLink || newLink
-        ? {
-            symlink: {
-              ...(oldLink ? { oldTarget: oldLink.target } : {}),
-              ...(newLink ? { newTarget: newLink.target } : {}),
-              ...(oldLink?.truncated || newLink?.truncated ? { truncated: true as const } : {}),
-            },
-          }
-        : {}),
-      kind,
-    };
-  });
+/** Whether `isHidden` names a side of the change: it is then listed without its details. */
+export function isHiddenChange(
+  { path, previousPath }: DiffTreeChange,
+  isHidden: (path: string) => boolean,
+): boolean {
+  return isHidden(path) || (previousPath !== undefined && isHidden(previousPath));
+}
+
+/** A changed file as a manifest lists it; `held` absent: hidden, so with nothing it holds. */
+export function changedFileOf(
+  change: DiffTreeChange,
+  directory: string,
+  held: HeldSides | undefined,
+): CommitChangedFile {
+  const { oldMode, newMode, oldObject, newObject } = change;
+  const object = objectOf(change.status === 'D' ? oldMode : newMode);
+  const kind = isSpecFlowRecord(change.path, directory) ? 'specflow-record' : 'code';
+  const named = {
+    path: change.path,
+    ...(change.previousPath !== undefined ? { previousPath: change.previousPath } : {}),
+    status: change.status,
+  };
+  if (held === undefined) {
+    return { ...named, additions: 0, deletions: 0, binary: false, object, kind, hidden: true };
+  }
+
+  const { oldSize, newSize, oldLink, newLink } = held;
+  const oldGitlink = oldMode === GITLINK_MODE ? oldObject : undefined;
+  const newGitlink = newMode === GITLINK_MODE ? newObject : undefined;
 
   return {
-    repository,
-    readKey,
-    totals: {
-      files: files.length,
-      additions: files.reduce((sum, file) => sum + file.additions, 0),
-      deletions: files.reduce((sum, file) => sum + file.deletions, 0),
-    },
-    files,
+    ...named,
+    additions: change.additions,
+    deletions: change.deletions,
+    binary: change.binary,
+    ...(oldMode !== undefined ? { oldMode } : {}),
+    ...(newMode !== undefined ? { newMode } : {}),
+    object,
+    ...(oldSize !== undefined ? { oldSize } : {}),
+    ...(newSize !== undefined ? { newSize } : {}),
+    ...(oldMode === GITLINK_MODE || newMode === GITLINK_MODE
+      ? {
+          submodule: {
+            ...(oldGitlink !== undefined ? { old: oldGitlink } : {}),
+            ...(newGitlink !== undefined ? { new: newGitlink } : {}),
+          },
+        }
+      : {}),
+    ...(oldLink || newLink
+      ? {
+          symlink: {
+            ...(oldLink ? { oldTarget: oldLink.target } : {}),
+            ...(newLink ? { newTarget: newLink.target } : {}),
+            ...(oldLink?.truncated || newLink?.truncated ? { truncated: true as const } : {}),
+          },
+        }
+      : {}),
+    kind,
   };
+}
+
+/** The totals of a manifest: every file, and the lines of the ones that are not hidden. */
+export function totalsOf(files: readonly CommitChangedFile[]): CommitChanges['totals'] {
+  return {
+    files: files.length,
+    additions: files.reduce((sum, file) => sum + file.additions, 0),
+    deletions: files.reduce((sum, file) => sum + file.deletions, 0),
+  };
+}
+
+async function readManifest(
+  root: string,
+  sha: string,
+  parent: string | null,
+  readKey: string,
+  directory: string,
+  isHidden: (path: string) => boolean,
+): Promise<ManifestBody> {
+  const [repository, changes] = await Promise.all([
+    repositoryIdentity(root),
+    readDiffTree(root, sha, parent),
+  ]);
+  const shown = changes.filter((change) => !isHiddenChange(change, isHidden));
+  const heldBy = await readHeldSides(root, shown, ['old', 'new']);
+  const files = changes.map((change) =>
+    changedFileOf(change, directory, isHiddenChange(change, isHidden) ? undefined : heldBy(change)),
+  );
+
+  return { repository, readKey, totals: totalsOf(files), files };
 }

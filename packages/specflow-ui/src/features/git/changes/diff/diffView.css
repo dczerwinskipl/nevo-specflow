@@ -414,3 +414,42 @@
   outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;
 }
+
+/*
+ * A conflict (conflictHeadings.ts): both versions are text of the file, not additions, so its lines
+ * have no tint and no "+"; the name over each version is a heading in the interface's font.
+ */
+.nevo-diff .diff-tailwindcss-wrapper tr[data-conflict] {
+  --diff-add-content--: transparent;
+  --diff-add-content-highlight--: transparent;
+  --diff-add-lineNumber--: transparent;
+}
+
+.nevo-diff .diff-tailwindcss-wrapper tr[data-conflict] [data-operator] {
+  visibility: hidden;
+}
+
+.nevo-diff .diff-tailwindcss-wrapper tr[data-conflict='heading'] {
+  --diff-add-content--: var(--color-surface-selected);
+}
+
+.nevo-diff .diff-tailwindcss-wrapper tr[data-conflict='heading'] .diff-line-content-item {
+  padding-inline-start: 0.75rem;
+  text-indent: 0;
+}
+
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  tr[data-conflict='heading']
+  .diff-line-content-item
+  * {
+  color: var(--color-content-primary);
+  font-family: var(--font-sans);
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.nevo-diff .diff-tailwindcss-wrapper tr[data-conflict='end'] {
+  display: none;
+}

@@ -1,5 +1,5 @@
-import { executeGit, PATH_LIST_MAX_OUTPUT_BYTES } from '../../../git/process';
 import { KEEP_ADDED_FILES_IN_PLACE } from '../../../version-control/git/integration-scratch';
+import { simulateMerge } from '../../../version-control/git/simulated-merge';
 import { diffPaths, readBranchContents } from './branch-contents';
 
 /**
@@ -15,26 +15,16 @@ export async function predictMergeConflicts(
   target: string,
   directories: readonly string[],
 ): Promise<readonly string[]> {
-  const merged = await executeGit(
+  const merged = await simulateMerge(
     root,
-    [
-      ...KEEP_ADDED_FILES_IN_PLACE,
-      'merge-tree',
-      '--write-tree',
-      '--name-only',
-      '--no-messages',
-      '-z',
-      target,
-      source,
-    ],
-    { maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES },
+    { ours: target, theirs: source },
+    { settings: KEEP_ADDED_FILES_IN_PLACE },
   );
-  const [tree, ...conflicts] = merged.stdout.split('\0').filter(Boolean);
-  if ((merged.exitCode !== 0 && merged.exitCode !== 1) || tree === undefined) {
+  if ('failed' in merged) {
     return changedByTarget(root, source, target, directories);
   }
 
-  return merged.exitCode === 1 ? conflicts : diffPaths(root, [tree, source], directories);
+  return merged.isClean ? diffPaths(root, [merged.tree, source], directories) : merged.conflicts;
 }
 
 /** The files of `directories` the target changed and the branch does not have in that content. */

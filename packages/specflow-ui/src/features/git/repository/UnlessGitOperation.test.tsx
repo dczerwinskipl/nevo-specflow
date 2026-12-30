@@ -15,10 +15,11 @@ afterEach(cleanup);
 
 const clean: Extract<CheckoutGitState, { git: 'on' }> = {
   git: 'on',
+  canCommit: true,
+  canViewWorktree: true,
   branch: 'feature/sign-in',
   revision: 'r1',
   files: [],
-  incomplete: false,
   attempts: [],
   waits: { confirm: 'attempt-commit-failed' },
 };
@@ -73,7 +74,7 @@ describe('UnlessGitOperation', () => {
 
       expect(await screen.findByText(new RegExp(text))).toBeTruthy();
       expect(retry()).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: 'Open repository' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Open branch' }));
       await waitFor(() => expect(history.location.pathname).toBe('/specs/sso/repository'));
 
       await readAgain(clean);

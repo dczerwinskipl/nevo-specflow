@@ -66,7 +66,7 @@ export const NextAfterPull: Story = { args: { scenario: 'first-after-pull', remo
 export const NextAfterAgent: Story = {
   args: { scenario: 'first-after-agent', remote: 'agent-working', locale: 'en' },
 };
-/** The host gives no result, so the row names none. */
+/** The host gives no result, so nothing is said of it. */
 export const ResultNotReadable: Story = { args: { scenario: 'no-checks' } };
 export const GitLab: Story = { args: { scenario: 'gitlab' } };
 export const LongNames: Story = { args: { scenario: 'long-names' }, globals: phone };
@@ -112,13 +112,13 @@ export const SpecificationsOpenChecks: Story = {
   },
 };
 
-/** The whole row leads to the checks of its pull request. */
+/** "Open CI/CD" under the pull request leads to its checks. */
 export const OpensChecks: Story = {
   tags: ['contract'],
   args: { scenario: 'passed', locale: 'en' },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('link', { name: /#80/ }));
-    await expect(await canvas.findByRole('heading', { name: 'Merged yesterday' })).toBeVisible();
+    await userEvent.click(await canvas.findByRole('button', { name: 'Open CI/CD' }));
+    await expect(await canvas.findByRole('heading', { name: 'CI passed' })).toBeVisible();
     await expect(await canvas.findByRole('link', { name: 'CI/CD' })).toHaveAttribute(
       'aria-current',
       'page',

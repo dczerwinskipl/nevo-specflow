@@ -35,14 +35,6 @@ const specificationViews = [
     icon: productIcons.note.collection,
   },
   {
-    id: 'changes',
-    to: '/specs/$specId/changes',
-    labelKey: 'specification.changesHeading',
-    icon: productIcons.changes,
-    // The Changes read is the repository projection's.
-    requires: 'git',
-  },
-  {
     id: 'repository',
     to: '/specs/$specId/repository',
     labelKey: 'specification.viewRepository',
@@ -63,13 +55,12 @@ export function productNavigationItems(
   specId: string | null,
   pathname: string,
   /**
-   * What the Specification has: a repository projection (`git`, Changes) and a Git checkout
-   * (`checkout`, Repository). `false` removes the destination; unknown keeps it. Pull requests
+   * What the Specification has: a Git checkout (`checkout`, Repository). `false` removes the
+   * destination; unknown keeps it. Pull requests
    * (`changeRequests`, CI/CD) are the exception: most projects start without any, so the destination
    * comes with the first one.
    */
   capabilities?: {
-    readonly git?: boolean | undefined;
     readonly checkout?: boolean | undefined;
     readonly changeRequests?: boolean | undefined;
   },

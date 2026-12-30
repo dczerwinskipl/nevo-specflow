@@ -19,7 +19,7 @@ import {
 } from '../associations/queries';
 import { homeSpecification } from '../associations/useSessionHomeSpecification';
 import { ManagedSession } from './ManagedSession';
-import { useSpecificationWorkspace } from '../../specs/read-model';
+import { useCheckoutChanges } from './conversation/useCheckoutChanges';
 import { useSessionContextNavigation } from './useSessionContextNavigation';
 
 /**
@@ -138,24 +138,8 @@ export function ManagedSessionRouteView({
   const toSpecifications = () =>
     navigate({ to: '/', search: { collection: 'current' }, replace: true });
   const home = homeSpecification(data);
-  // The Specification's uncommitted files as the Runtime reports them (only where its changes
-  // view exists): the Session reads them again whenever a Turn ends before stating a count.
-  const homeWorkspace = useSpecificationWorkspace(home?.specId ?? '', services.specificationApi);
-  const uncommitted =
-    homeWorkspace.data?.sectionAvailability?.changes === 'available'
-      ? homeWorkspace.data.changes?.uncommitted
-      : undefined;
-  const refreshWorkspace = homeWorkspace.refetch;
-  const workspaceChanges = useMemo(
-    () =>
-      uncommitted
-        ? {
-            count: uncommitted.length,
-            // A failed read is not a new count.
-            refresh: async () => !(await refreshWorkspace()).isError,
-          }
-        : undefined,
-    [uncommitted, refreshWorkspace],
+  const workspaceChanges = useCheckoutChanges(
+    home?.collection === 'archived' ? undefined : home?.specId,
   );
   // A Session made for a workflow step shows what that step's workflow offers there.
   const workflowSpecification = home

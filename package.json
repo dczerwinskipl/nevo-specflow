@@ -75,7 +75,8 @@
       "fast-uri@>=4.0.0": "^4.2.3"
     },
     "patchedDependencies": {
-      "@yornaath/batshit@0.14.0": "patches/@yornaath__batshit@0.14.0.patch"
+      "@yornaath/batshit@0.14.0": "patches/@yornaath__batshit@0.14.0.patch",
+      "rolldown-plugin-dts@0.31.3": "patches/rolldown-plugin-dts@0.31.3.patch"
     }
   }
 }

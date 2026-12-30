@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest';
+import type { ConflictFile } from '../../branch-update/statusView';
+import type { OutsideFile } from './model';
+import {
+  firstOfMerge,
+  nextToReview,
+  reviewFiles,
+  reviewProgress,
+  unreadFirst,
+  type ReviewFile,
+  type ReviewState,
+} from './review';
+
+const file = (item: string, state: ReviewState, show: ReviewFile['show'] = 'conflict') => ({
+  item,
+  state,
+  show,
+});
+
+describe('the files of a merge on their way into its commit', () => {
+  const conflict = (path: string, state: ConflictFile['state']): ConflictFile => ({
+    path,
+    kind: 'content',
+    state,
+    present: true,
+  });
+  const outside = (path: string, change: OutsideFile['change'] = 'modified'): OutsideFile => ({
+    path,
+    change,
+    present: true,
+  });
+
+  it('are read once they are resolved, chosen or taken in', () => {
+    const files = reviewFiles(
+      {
+        conflicts: [
+          conflict('open', 'open'),
+          conflict('choice', 'choice-required'),
+          conflict('chosen', 'choice-required'),
+          conflict('kept', 'accepted'),
+          conflict('read', 'resolved'),
+        ],
+        outside: [outside('left'), outside('in'), outside('staged', 'staged')],
+      },
+      {
+        accepted: new Set(['chosen']),
+        included: new Set(['in']),
+        // A file that got its markers back is not read any more, whatever it was before.
+        reviewed: new Set(['read', 'open', 'in']),
+      },
+    );
+    expect(files.map(({ item, state }) => [item, state])).toEqual([
+      ['open', 'open'],
+      ['choice', 'choice'],
+      ['chosen', 'ready'],
+      ['kept', 'ready'],
+      ['read', 'reviewed'],
+      ['left', 'left'],
+      ['in', 'reviewed'],
+      ['staged', 'staged'],
+    ]);
+    // The files that nobody took in are no part of it.
+    expect(reviewProgress(files)).toEqual({ done: 2, all: 7 });
+  });
+});
+
+describe('the next file to read', () => {
+  const next = (states: readonly ReviewState[], after?: number) =>
+    nextToReview(
+      states.map((state, index) => file(String(index), state)),
+      after === undefined ? undefined : { show: 'conflict', item: String(after) },
+    )?.item;
+
+  it.each([
+    ['the first one at the beginning', ['reviewed', 'ready', 'ready'], undefined, '1'],
+    ['the one after it', ['ready', 'ready', 'ready'], 1, '2'],
+    ['over what is not resolved', ['ready', 'open', 'choice', 'left', 'ready'], 0, '4'],
+    ['from the beginning, after the end', ['ready', 'reviewed', 'ready'], 2, '0'],
+    ['none, when it was the last one', ['reviewed', 'ready', 'open'], 1, undefined],
+  ] as const)('is %s', (_which, states, after, item) => {
+    expect(next(states, after)).toBe(item);
+  });
+});
+
+describe('what an open merge begins with', () => {
+  it.each([
+    ['a file to resolve', ['ready', 'choice', 'open'], '2'],
+    ['then one to choose', ['reviewed', 'ready', 'choice'], '2'],
+    ['then one to read', ['reviewed', 'ready'], '1'],
+    ['then what it was', ['reviewed', 'reviewed'], '0'],
+  ] as const)('%s', (_what, states, item) => {
+    expect(firstOfMerge(states.map((state, index) => file(String(index), state)))).toEqual({
+      show: 'conflict',
+      item,
+    });
+  });
+
+  it('comes to the files outside once the conflicts were read', () => {
+    expect(firstOfMerge([file('a', 'reviewed'), file('b', 'left', 'outside')])).toEqual({
+      show: 'outside',
+      item: 'b',
+    });
+    expect(firstOfMerge([])).toBeUndefined();
+  });
+});
+
+it('puts what was read at the end of a list that is cut', () => {
+  const files = ['a', 'b', 'c', 'd'].map((path) => ({ path }));
+  expect(unreadFirst(files, new Set(['a', 'c'])).map(({ path }) => path)).toEqual([
+    'b',
+    'd',
+    'a',
+    'c',
+  ]);
+});

@@ -34,7 +34,6 @@ const sectionViews = {
   sessions: 'sessions',
   activity: 'overview',
   repository: 'repository',
-  changes: 'changes',
 } as const satisfies Record<SpecificationSectionId, ApplicationView>;
 
 /**
@@ -54,6 +53,7 @@ export function SpecificationAggregatePage({
   sectionGate = true,
   headerActions,
   secondary,
+  pane,
 }: {
   loading?: ReactNode;
   icon?: IconGlyph;
@@ -83,6 +83,17 @@ export function SpecificationAggregatePage({
    * the content on split layouts. The screen owns its `AppWorkspaceProvider` and its header toggle.
    */
   secondary?: ReactNode;
+  /**
+   * The content is a list whose choice `secondary` shows: it fills a column of `width`, and the
+   * other part of the workspace is the pane's. The header names the page, so its heading is not seen.
+   */
+  pane?: {
+    readonly width: number;
+    /** A second list of the same width between the content and `secondary`. */
+    readonly beside?: ReactNode;
+    /** Another content starts at its own top. */
+    readonly contentKey?: string;
+  };
   children: (data: SpecificationWorkspaceData) => ReactNode;
 }) {
   const { t } = useTranslation();
@@ -127,7 +138,16 @@ export function SpecificationAggregatePage({
     query.data?.sectionUnavailableReason?.[section] === 'not_implemented';
 
   return (
-    <AppWorkspace labels={workspaceLabels} split="primary">
+    <AppWorkspace
+      labels={workspaceLabels}
+      {...(pane
+        ? {
+            fit: 'available',
+            split: 'balanced',
+            primaryMaxPx: pane.beside ? 2 * pane.width : pane.width,
+          }
+        : { split: 'primary' })}
+    >
       <AppWorkspace.Primary
         header={
           <WorkspaceHeader
@@ -143,10 +163,22 @@ export function SpecificationAggregatePage({
           />
         }
       >
-        <AppContent className="w-content-xwide max-w-full">
-          <AppWorkspaceBody scroll="area" padding="page">
+        <AppContent
+          className={
+            pane
+              ? pane.beside
+                ? 'grid! w-full grid-cols-2 grid-rows-[minmax(0,1fr)]'
+                : 'w-full'
+              : 'w-content-xwide max-w-full'
+          }
+        >
+          <AppWorkspaceBody
+            key={pane?.contentKey}
+            scroll="area"
+            {...(pane ? {} : { padding: 'page' })}
+          >
             <AppContentContainer align="start" size="full">
-              <ViewPageTitle>{title}</ViewPageTitle>
+              <ViewPageTitle {...(pane ? { className: 'sr-only' } : {})}>{title}</ViewPageTitle>
               {query.isPending || (ownSource && query.isError && !query.data && !blockingError) ? (
                 loading !== undefined ? (
                   loading
@@ -196,9 +228,16 @@ export function SpecificationAggregatePage({
               )}
             </AppContentContainer>
           </AppWorkspaceBody>
+          {pane?.beside ? (
+            <div className="flex min-h-0 min-w-0 flex-col border-l border-border-subtle">
+              <AppWorkspaceBody scroll="area" scrollMemoryId="beside">
+                {pane.beside}
+              </AppWorkspaceBody>
+            </div>
+          ) : null}
         </AppContent>
       </AppWorkspace.Primary>
-      {secondary}
+      {mustShowError ? null : secondary}
     </AppWorkspace>
   );
 }

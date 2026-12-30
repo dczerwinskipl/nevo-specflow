@@ -8,7 +8,11 @@ import {
 } from 'react';
 import { cn } from '../../../lib';
 import { designSlot, useDesignMetadata } from '@nevo/figma-capture/metadata';
-import { hitAreaBlockClassName, hitAreaClassName } from '../../../design-system/interactionRecipes';
+import {
+  hitAreaBlockClassName,
+  hitAreaClassName,
+  labelledControlClassName,
+} from '../../../design-system/interactionRecipes';
 import { Icon } from '../../foundations/Icon';
 import { useFieldControl } from '../Field';
 
@@ -104,20 +108,22 @@ export function CheckboxField({
   const describedBy = [ariaDescribedBy, descriptionId].filter(Boolean).join(' ') || undefined;
 
   return (
-    <div className={cn('flex items-start gap-2.5', fieldClassName)}>
-      <Checkbox
-        {...props}
-        aria-describedby={describedBy}
-        disabled={disabled}
-        id={id}
-        className={cn('mt-0.5', className)}
-      />
+    <div className={cn('flex items-baseline gap-2.5 text-body-sm', fieldClassName)}>
+      <span className={labelledControlClassName}>
+        <Checkbox
+          {...props}
+          aria-describedby={describedBy}
+          disabled={disabled}
+          id={id}
+          className={className}
+        />
+      </span>
       <div className="min-w-0">
         <label
           htmlFor={id}
           className={cn(
             hitAreaBlockClassName,
-            'block text-body-sm',
+            'block',
             disabled
               ? 'cursor-not-allowed text-content-muted'
               : 'cursor-pointer text-content-primary',

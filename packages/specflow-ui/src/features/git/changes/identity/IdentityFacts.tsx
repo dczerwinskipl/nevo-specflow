@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CommitChanges } from '@nevo/specflow-contracts/documents';
-import { Icon, Skeleton } from '@nevo/ui';
+import { Icon, Skeleton, cn } from '@nevo/ui';
+import { translateMessage } from '../../../../i18n/message';
 import { CopyableIdentifier } from '../../../../shared/clipboard/CopyableIdentifier';
 import { productIcons } from '../../../../shared/product-icons';
 import { Counts } from '../list/fileParts';
 import type { ChangesSource, RangeChangesSource } from '../source';
+import { Freshness, type ChangesFreshness } from '../toolbar/Freshness';
 import {
   shortSha,
   useChangesTitle,
@@ -14,16 +16,32 @@ import {
 } from './identity';
 
 /**
+ * The range whose commits the identity names. Not a pull request's, which is known by its number,
+ * and not where one file of the range is shown: the file is what the reader chose.
+ */
+export function namedRange(
+  source: ChangesSource,
+  identity: ChangesIdentity,
+): { source: RangeChangesSource; identity: RangeChangesIdentity } | undefined {
+  return source.kind === 'range' && identity.kind === 'range' && source.paths?.length !== 1
+    ? { source, identity }
+    : undefined;
+}
+
+/**
  * The viewer's identity (changes-viewer.md, "Identity and toolbar"): the attempt
  * ("Implementation · attempt 2") or a branch commit's subject, the copyable short sha and `+14 −11` (the number of files is on the Jump to file pill), then the
  * work-in-progress words and the Task where the host does not name it. The attempt shows in every
  * host: a stacked layout's tab row names only the commit. A range names its direction, then
- * "base <base> → <ref> <head>" with both commits copyable (`RangeFacts`).
+ * "base <base> → <ref> <head>" with both commits copyable (`RangeFacts`). Uncommitted files,
+ * a conflict and a pull request have their title and the counts, and the uncommitted files when they
+ * were read.
  */
 export function IdentityFacts({
   source,
   identity,
   totals,
+  freshness,
   loading = false,
   oneLine = false,
 }: {
@@ -31,6 +49,8 @@ export function IdentityFacts({
   readonly identity: ChangesIdentity;
   /** The totals; absent: the sha alone (a commit-level state). */
   readonly totals?: CommitChanges['totals'] | undefined;
+  /** A live source's: when it was read, and Refresh. */
+  readonly freshness?: ChangesFreshness | undefined;
   /** The manifest is on its way: the counts are a skeleton. */
   readonly loading?: boolean;
   /** A narrow viewer: the attempt's title on one line, the whole title in its tooltip. */
@@ -41,22 +61,25 @@ export function IdentityFacts({
   const counts = (
     <>
       {loading ? <Skeleton className="h-3 w-20" /> : null}
-      {totals && totals.files > 0 ? (
+      {totals && totals.additions + totals.deletions > 0 ? (
         // The number of files is the Jump to file pill's: only the totals here.
         <Counts additions={totals.additions} deletions={totals.deletions} />
       ) : null}
     </>
   );
 
-  if (source.kind === 'range' && identity.kind === 'range') {
+  const range = namedRange(source, identity);
+  if (range) {
     return (
-      <RangeFacts source={source} identity={identity} title={title}>
+      <RangeFacts source={range.source} identity={range.identity} title={title}>
         {counts}
       </RangeFacts>
     );
   }
 
-  const sha = source.kind === 'commit' ? source.sha : source.head;
+  const sha = source.kind === 'commit' ? source.sha : undefined;
+  // What it is on its own line, then its counts: only a commit's title goes on with its facts.
+  const titleAlone = sha === undefined;
 
   return (
     <>
@@ -68,26 +91,42 @@ export function IdentityFacts({
           <span className="sr-only">{title}</span>
         </span>
       ) : (
-        <span className="min-w-0 text-label-md text-content-primary [overflow-wrap:anywhere]">
+        <span
+          className={cn(
+            'min-w-0 text-label-md text-content-primary [overflow-wrap:anywhere]',
+            titleAlone && 'w-full',
+          )}
+        >
           {title}
         </span>
       )}
-      <CopyableIdentifier
-        className="shrink-0"
-        value={sha}
-        displayValue={shortSha(sha)}
-        copyLabel={t('git.changes.copySha')}
-        copiedLabel={t('git.changes.shaCopied')}
-        failedLabel={t('git.changes.copyFailed')}
-      />
+      {sha ? (
+        <CopyableIdentifier
+          className="shrink-0"
+          value={sha}
+          displayValue={shortSha(sha)}
+          copyLabel={t('git.changes.copySha')}
+          copiedLabel={t('git.changes.shaCopied')}
+          failedLabel={t('git.changes.copyFailed')}
+        />
+      ) : null}
+      {identity.kind === 'commit' && identity.detail ? (
+        <span className="min-w-0 [overflow-wrap:anywhere]">{identity.detail}</span>
+      ) : null}
       {counts}
+      {identity.kind === 'conflict' && identity.note ? (
+        <span className="min-w-0 [overflow-wrap:anywhere]">
+          {translateMessage(t, identity.note)}
+        </span>
+      ) : null}
+      {freshness ? <Freshness freshness={freshness} /> : null}
       {identity.kind === 'attempt' && identity.workInProgress ? (
         <span className="inline-flex items-center gap-1 text-status-attention">
           <Icon name="triangle-alert" size="sm" aria-hidden="true" />
           {t('git.changes.workInProgress')}
         </span>
       ) : null}
-      {identity.kind !== 'range' && identity.subject ? (
+      {'subject' in identity && identity.subject ? (
         <span className="min-w-0 [overflow-wrap:anywhere]">
           {t('git.changes.subject', { title: identity.subject })}
         </span>
@@ -163,7 +202,8 @@ export function RangeToolbarIdentity({
 }: {
   readonly source: RangeChangesSource;
   readonly identity: RangeChangesIdentity;
-  readonly title: string;
+  /** Absent where the host's header names it. */
+  readonly title?: string | undefined;
 }) {
   const { t } = useTranslation();
   const hint = [
@@ -178,9 +218,11 @@ export function RangeToolbarIdentity({
         aria-hidden="true"
         className="block size-icon-sm shrink-0 text-content-secondary"
       />
-      <span className="min-w-0 truncate text-label-md text-content-primary" title={title}>
-        {title}
-      </span>
+      {title ? (
+        <span className="min-w-0 truncate text-label-md text-content-primary" title={title}>
+          {title}
+        </span>
+      ) : null}
       {/* Shrinks well ahead of the title (flex shrink is weighted by width): it gives way first. */}
       <span
         className="min-w-0 shrink-[100] truncate text-content-secondary"

@@ -215,7 +215,7 @@ export const ReturnStopFailed: Story = {
 
 /**
  * Take over: the dialog says the agent's files stay uncommitted and lists them as the checkout's
- * Git state names the attempt's work, with their count (the Repository block counts the same).
+ * Git state names the attempt's work, with their count (the Branch block counts the same).
  */
 export const TakeOver: Story = {
   args: { scenario: 'attempt-stopped', git: stoppedAttemptGit },
@@ -254,7 +254,7 @@ export const DuringGitOperation: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(await within(now).findByText(/^Rebase in progress/, {}, wait)).toBeVisible();
-    await expect(actionsOf(now)).toEqual(['Open repository']);
+    await expect(actionsOf(now)).toEqual(['Open branch']);
     await expect(await rowMenuOf(now)).toContain('Open session');
   },
 };
@@ -744,7 +744,7 @@ export const FinishedCommitFilesChanged: Story = {
     const now = await findNow(canvasElement);
     const alert = await within(now).findByRole('alert', {}, wait);
     await expect(within(alert).getByText(/their version in the repository changed/)).toBeVisible();
-    await expect(within(alert).getByRole('button', { name: 'Open repository' })).toBeVisible();
+    await expect(within(alert).getByRole('button', { name: 'Open branch' })).toBeVisible();
   },
 };
 

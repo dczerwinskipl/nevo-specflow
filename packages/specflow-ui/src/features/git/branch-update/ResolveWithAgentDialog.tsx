@@ -117,6 +117,7 @@ export function ResolveWithAgentDialog({
   refusal,
   onCancel,
   onStart,
+  onCloseAutoFocus,
 }: {
   readonly open: boolean;
   readonly specId: string;
@@ -129,6 +130,7 @@ export function ResolveWithAgentDialog({
   readonly refusal?: string | undefined;
   readonly onCancel: () => void;
   readonly onStart: (input: ResolveWithAgentInput) => void;
+  readonly onCloseAutoFocus?: ((event: Event) => void) | undefined;
 }) {
   const { t, i18n } = useTranslation();
   const now = useNow();
@@ -234,6 +236,7 @@ export function ResolveWithAgentDialog({
     <LongDialog
       open={open}
       onOpenChange={(next) => (!next && !pending ? onCancel() : undefined)}
+      onCloseAutoFocus={onCloseAutoFocus}
       title={t('git.branchUpdate.resolveWithAgent')}
       description={t('git.branchUpdate.resolveDialogBody', { count })}
       footer={

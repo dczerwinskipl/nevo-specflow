@@ -17,10 +17,11 @@ type File = On['files'][number];
 
 const state = (files: readonly File[]): CheckoutGitState => ({
   git: 'on',
+  canCommit: true,
+  canViewWorktree: true,
   branch: 'feature/sso',
   revision: 'r1',
   files: [...files],
-  incomplete: false,
   attempts: [],
   waits: { close: 'uncommitted-files' },
 });
@@ -301,7 +302,7 @@ describe('RepositoryBlock', () => {
   it('does not say whose the files are while an agent works, not even when they cannot be told apart', async () => {
     renderBlock({
       ...state([{ path: 'src/a.ts', status: 'M', kind: 'outside' }]),
-      incomplete: true,
+      incompleteCause: 'too-many-files',
       waits: everything('agent-working'),
     } as CheckoutGitState);
 
@@ -332,11 +333,11 @@ describe('RepositoryBlock', () => {
     expect(screen.queryByText('All changes committed')).toBeNull();
   });
 
-  it('links to the Repository screen from its header where one is given', async () => {
+  it('links to the Branch page from its header where one is given', async () => {
     const open = vi.fn();
     renderBlock(state([]), open);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Open repository' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open branch' }));
     expect(open).toHaveBeenCalledOnce();
   });
 
@@ -359,6 +360,6 @@ describe('RepositoryBlock', () => {
     renderBlock(state([]));
 
     expect(await screen.findByText('All changes committed')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Open repository' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open branch' })).toBeNull();
   });
 });

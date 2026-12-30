@@ -5,7 +5,8 @@ import { Button } from '../components/actions/Button';
 import { IconButton } from '../components/actions/IconButton';
 import { Link } from '../components/actions/Link';
 import { Checkbox, CheckboxField } from '../components/forms/Checkbox';
-import { RadioGroup, RadioGroupItem } from '../components/forms/RadioGroup';
+import { ChoiceList } from '../components/forms/ChoiceList';
+import { RadioGroup, RadioGroupItem, RadioGroupOption } from '../components/forms/RadioGroup';
 import { Switch, SwitchField } from '../components/forms/Switch';
 import { Collapsible } from '../components/content/Collapsible';
 import { Icon } from '../components/foundations/Icon';
@@ -228,6 +229,62 @@ export const FieldLabelsAreFullRowTargets: Story = {
     // 44px block-axis target around the one-line label.
     const gapPoint = rect.top + rect.height / 2 + 20;
     assert(hit(rect.left + 20, gapPoint, label), 'Label hit area reaches 22px below its centre.');
+  },
+};
+
+const wrapped = 'A label that is long enough to wrap onto a second line';
+
+/**
+ * A control stands level with the first line of its label: with one line or several, with a
+ * description, with larger text, and when the line holds something taller than its text.
+ */
+export const ControlsAreLevelWithTheirLabel: Story = {
+  render: () => (
+    <div className="grid w-60 gap-4">
+      <CheckboxField label="One line" />
+      <CheckboxField label={wrapped} description="Description" />
+      <CheckboxField fieldClassName="text-body-md" label="Larger text" />
+      <CheckboxField
+        label={
+          <span className="inline-flex items-center gap-2">
+            With a badge <span className="border py-1">Badge</span>
+          </span>
+        }
+      />
+      <RadioGroup aria-label="Radio">
+        <RadioGroupOption value="a" label="One line" />
+        <RadioGroupOption value="b" label={wrapped} description="Description" />
+      </RadioGroup>
+      <SwitchField label="One line" />
+      <SwitchField label={wrapped} description="Description" />
+      <ChoiceList
+        mode="multiple"
+        value={[]}
+        onValueChange={() => undefined}
+        options={[
+          { value: 'a', label: 'One line' },
+          { value: 'b', label: wrapped, description: 'Description' },
+        ]}
+      />
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const controls = ['checkbox', 'radio', 'switch'].flatMap((role) => canvas.getAllByRole(role));
+    assert(controls.length === 10, 'The fixture renders every control with a label.');
+    for (const control of controls) {
+      const label = document.querySelector(`label[for="${CSS.escape(control.id)}"]`)!;
+      const text = document.createTreeWalker(label, NodeFilter.SHOW_TEXT).nextNode()!;
+      const range = document.createRange();
+      range.setStart(text, 0);
+      range.setEnd(text, 1);
+      const line = range.getBoundingClientRect();
+      const box = control.getBoundingClientRect();
+      const offset = box.top + box.height / 2 - (line.top + line.height / 2);
+      assert(
+        Math.abs(offset) <= 1,
+        `${control.getAttribute('role')} "${label.textContent}": ${offset}px off its first line.`,
+      );
+    }
   },
 };
 

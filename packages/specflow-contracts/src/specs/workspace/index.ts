@@ -491,11 +491,6 @@ export const RecentResultsSchema = Type.Object(
   { additionalProperties: false },
 );
 export type RecentResults = Static<typeof RecentResultsSchema>;
-const ChangesSchema = Type.Object({
-  base: Type.Array(Type.String()),
-  uncommitted: Type.Array(Type.String()),
-  mr: Type.Array(Type.String()),
-});
 const TaskCollectionSchema = Type.Object({
   /** The configured dashboard grouping, non-empty groups in display order. */
   groups: Type.Array(WorkspaceTaskGroupSchema),
@@ -600,7 +595,6 @@ export const SpecificationWorkspaceResponseSchema = Type.Object({
     sessions: ReadSectionSchema(SessionCollectionSchema),
     activity: ReadSectionSchema(ActivityCollectionSchema),
     repository: ReadSectionSchema(RepoSchema),
-    changes: ReadSectionSchema(ChangesSchema),
   }),
   actions: Type.Object({
     startSession: StartSessionActionSchema,

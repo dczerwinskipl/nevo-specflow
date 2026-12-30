@@ -15,6 +15,7 @@ import { CloseUuidSchema } from './close';
 
 const closed = { additionalProperties: false } as const;
 const Count = Type.Integer({ minimum: 0 });
+const CommitId = Type.String({ pattern: '^(?:[a-f0-9]{40}|[a-f0-9]{64})$' });
 
 /** The Git hosts SpecFlow recognises; `gitlab` is recognised and not supported yet. */
 export const GIT_HOSTING_PROVIDERS = ['github', 'gitlab'] as const;
@@ -251,6 +252,15 @@ export const ChangeRequestSchema = Type.Object(
     draft: Type.Boolean(),
     /** The branch it is merged into. */
     base: Type.String(),
+    /** Its newest commit at the host. The Runtime always gives it. */
+    headCommit: Type.Optional(CommitId),
+    /**
+     * What it brings, for the changes read of a range. Only on the reads of one Specification, and
+     * only when both commits are in this repository and readable; nothing is fetched for it.
+     */
+    range: Type.Optional(Type.Object({ base: CommitId, head: CommitId }, closed)),
+    /** How many commits the host counts in it; absent when it does not say. */
+    commits: Type.Optional(Count),
     openedAt: Type.String(),
     /** When it was merged or closed. */
     endedAt: Type.Optional(Type.String()),
@@ -398,7 +408,6 @@ export type SpecChangeRequests = Static<typeof SpecChangeRequestsSchema>;
 /** What a push has to send before a new change request can show it. */
 export const CHANGE_REQUEST_PUSHES = ['new-branch', 'commits'] as const;
 const Branch = Type.String({ minLength: 1, maxLength: 1024 });
-const CommitId = Type.String({ pattern: '^(?:[a-f0-9]{40}|[a-f0-9]{64})$' });
 /** The branch a new change request is about, as the user saw it. */
 const proposed = { branch: Branch, head: CommitId, base: Branch };
 

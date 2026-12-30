@@ -1829,10 +1829,10 @@ export function ManagedSession({
    */
   onReviewChanges?: (specification: ContextSpecification) => void;
   /**
-   * The Specification's uncommitted files, when the Runtime reports them (the route composition
-   * reads them): a Turn that ended badly states the count once it was read after that Turn ended
+   * The uncommitted files of the Specification's checkout, when there is one (`useCheckoutChanges`):
+   * a Turn that ended badly states the count once it was read after that Turn ended
    * (`useWorkspaceChangesAfterTurn`), and **Review workspace changes** is offered while there are
-   * some or the count is not known yet. Absent: a Runtime without the changes view, so the outcome
+   * some or the count is not known. Absent: no checkout to read, so the outcome
    * says "may" and no review action leads to a dead end.
    */
   workspaceChanges?: WorkspaceChangesSource;

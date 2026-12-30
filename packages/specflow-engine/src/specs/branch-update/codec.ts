@@ -68,8 +68,9 @@ function isPlan(value: unknown): boolean {
         'mergeCommit',
         'configRevision',
         'registryRevision',
+        'reviewKey',
       ],
-      ['instanceId', 'bridge', 'merged'],
+      ['instanceId', 'bridge', 'merged', 'reviewKey'],
     )
   ) {
     return false;
@@ -117,7 +118,9 @@ function isPlan(value: unknown): boolean {
     value.mergeCommit === (isRecord(bridge) ? bridge.commit : integration.commit) &&
     typeof value.configRevision === 'string' &&
     SHA256.test(value.configRevision) &&
-    isCount(value.registryRevision, Number.MAX_SAFE_INTEGER)
+    isCount(value.registryRevision, Number.MAX_SAFE_INTEGER) &&
+    (value.reviewKey === undefined ||
+      (typeof value.reviewKey === 'string' && SHA256.test(value.reviewKey)))
   );
 }
 

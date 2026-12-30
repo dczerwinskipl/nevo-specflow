@@ -8,7 +8,7 @@ import {
 } from '@nevo/specflow-contracts/documents';
 
 import { GitCapabilityError } from '../../../git/errors';
-import { OUTPUT_LIMIT_REASON } from '../../../git/process';
+import { OUTPUT_LIMIT_REASON, type GitReadOptions } from '../../../git/process';
 import { DocumentError } from '../../../specs/document-rules/errors';
 import {
   diffTreeOf,
@@ -21,12 +21,12 @@ import {
 import { filePatchOf, parseRenamesAndCopies } from './parse';
 
 /** Patch processes one request runs at a time. */
-const CONCURRENCY = 4;
+export const PATCH_CONCURRENCY = 4;
 /** The deadline of one file's patch: the default read, and a full read of up to 16 MiB. */
 const PATCH_TIMEOUT_MS = 10_000;
 const FULL_PATCH_TIMEOUT_MS = 30_000;
 
-async function inBatches<T, R>(
+export async function inBatches<T, R>(
   items: readonly T[],
   limit: number,
   read: (item: T) => Promise<R>,
@@ -46,20 +46,17 @@ async function inBatches<T, R>(
 }
 
 /**
- * The paths of the commit `sha` whose patch shows the content of a hidden file without naming it:
+ * The paths of a comparison (`compare`: the Git command, with `-z --name-status`) whose patch shows the content of a hidden file without naming it:
  * each path of a rename that `isHidden` names on either side (a renamed file's source alone reads
  * as deleted, its destination alone as created), and the destination of a copy from or to a hidden
- * path. One commit-wide read: a request may name either path alone.
+ * path. One read of the whole comparison: a request may name either path alone.
  */
-async function pathsPairedWithHidden(
+export async function pathsPairedWithHidden(
   root: string,
-  sha: string,
-  parent: string | null,
+  compare: readonly string[],
   isHidden: (path: string) => boolean,
 ): Promise<ReadonlySet<string>> {
-  const pairs = parseRenamesAndCopies(
-    await readGit(root, diffTreeOf(sha, parent, ['-z', '--name-status'])),
-  );
+  const pairs = parseRenamesAndCopies(await readGit(root, compare));
   const paired = new Set<string>();
   for (const { status, previousPath, path } of pairs) {
     if (isHidden(previousPath) || isHidden(path)) {
@@ -114,6 +111,40 @@ export async function readRangeFilePatches(
   return { base, head, files: await readFilePatches(root, head, base, request, isHidden) };
 }
 
+/** The pathspecs of one file of a comparison: both sides of a rename or copy. */
+export const pathspecsOf = (path: string, previousPath: string | undefined): string[] =>
+  (previousPath !== undefined ? [previousPath, path] : [path]).map(literalPathspec);
+
+/**
+ * One file's patch within the limits of a request, or why there is none. `read` runs Git with the
+ * limits it is given; `undefined` from it: there is no such change.
+ */
+export async function readFilePatch(
+  path: string,
+  full: boolean,
+  read: (options: GitReadOptions) => Promise<string | undefined>,
+): Promise<CommitFilePatch> {
+  const limit = full ? COMMIT_PATCH_HARD_BYTES : COMMIT_PATCH_THRESHOLD_BYTES;
+  try {
+    const patch = await read({
+      maxOutputBytes: limit,
+      timeoutMs: full ? FULL_PATCH_TIMEOUT_MS : PATCH_TIMEOUT_MS,
+    });
+
+    return patch === undefined
+      ? { path, state: 'missing' }
+      : { path, state: 'patch', patch, bytes: Buffer.byteLength(patch, 'utf8') };
+  } catch (error) {
+    if (!(error instanceof GitCapabilityError)) {
+      throw error;
+    }
+
+    return error.reason === OUTPUT_LIMIT_REASON
+      ? { path, state: 'too-large', limit: full ? 'hard' : 'threshold', limitBytes: limit }
+      : { path, state: 'unavailable', cause: gitFailureCause(error) };
+  }
+}
+
 async function readFilePatches(
   root: string,
   sha: string,
@@ -121,45 +152,34 @@ async function readFilePatches(
   request: CommitPatchesRequest,
   isHidden: (path: string) => boolean,
 ): Promise<CommitFilePatch[]> {
-  const paired = await pathsPairedWithHidden(root, sha, parent, isHidden);
+  const paired = await pathsPairedWithHidden(
+    root,
+    diffTreeOf(sha, parent, ['-z', '--name-status']),
+    isHidden,
+  );
   const hidden = (path: string | undefined) =>
     path !== undefined && (isHidden(path) || paired.has(path));
-  const full = request.full === true;
-  const limit = full ? COMMIT_PATCH_HARD_BYTES : COMMIT_PATCH_THRESHOLD_BYTES;
-
   const files = await inBatches(
     request.files,
-    CONCURRENCY,
-    async ({ path, previousPath }): Promise<CommitFilePatch> => {
-      if (hidden(path) || hidden(previousPath)) {
-        return { path, state: 'missing' };
-      }
-
-      try {
-        const output = await readGit(
-          root,
-          [
-            ...diffTreeOf(sha, parent, ['-p', '-U3']),
-            '--',
-            ...(previousPath !== undefined ? [previousPath, path] : [path]).map(literalPathspec),
-          ],
-          { maxOutputBytes: limit, timeoutMs: full ? FULL_PATCH_TIMEOUT_MS : PATCH_TIMEOUT_MS },
-        );
-        const patch = filePatchOf(output, path, previousPath);
-
-        return patch === undefined
-          ? { path, state: 'missing' }
-          : { path, state: 'patch', patch, bytes: Buffer.byteLength(patch, 'utf8') };
-      } catch (error) {
-        if (!(error instanceof GitCapabilityError)) {
-          throw error;
-        }
-
-        return error.reason === OUTPUT_LIMIT_REASON
-          ? { path, state: 'too-large', limit: full ? 'hard' : 'threshold', limitBytes: limit }
-          : { path, state: 'unavailable', cause: gitFailureCause(error) };
-      }
-    },
+    PATCH_CONCURRENCY,
+    async ({ path, previousPath }): Promise<CommitFilePatch> =>
+      hidden(path) || hidden(previousPath)
+        ? { path, state: 'missing' }
+        : readFilePatch(path, request.full === true, async (options) =>
+            filePatchOf(
+              await readGit(
+                root,
+                [
+                  ...diffTreeOf(sha, parent, ['-p', '-U3']),
+                  '--',
+                  ...pathspecsOf(path, previousPath),
+                ],
+                options,
+              ),
+              path,
+              previousPath,
+            ),
+          ),
   );
 
   // Taken after the reads: a setting changed before or during them is caught here, and one changed

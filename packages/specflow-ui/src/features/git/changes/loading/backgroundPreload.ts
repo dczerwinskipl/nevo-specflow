@@ -1,13 +1,11 @@
-import {
-  COMMIT_PATCHES_BATCH_MAX,
-  type CommitChangedFile,
-} from '@nevo/specflow-contracts/documents';
+import { COMMIT_PATCHES_BATCH_MAX } from '@nevo/specflow-contracts/documents';
+import type { ChangedFile } from '../api';
 
 export interface BackgroundPreloadDeps {
   /** The file was never read: no answer, no failure, no read in flight. */
-  readonly unread: (file: CommitChangedFile) => boolean;
+  readonly unread: (file: ChangedFile) => boolean;
   /** Reads the file; settles (never rejects) once its read, retries included, ended. */
-  readonly read: (file: CommitChangedFile) => Promise<void>;
+  readonly read: (file: ChangedFile) => Promise<void>;
 }
 
 /**
@@ -18,11 +16,10 @@ export interface BackgroundPreloadDeps {
  * restarting it.
  *
  * The owner (one per list) starts it while it is shown and stops it when it is not. The background
- * never reads a file that failed again; its card does when it is mounted again (expanded again)
- * and comes near the viewport, and its Retry does at once.
+ * never reads a file that failed again; an explicit request does.
  */
 export class BackgroundPreload {
-  private wanted: readonly CommitChangedFile[] = [];
+  private wanted: readonly ChangedFile[] = [];
   /** Files before it were already taken, or not unread when the scan passed them. */
   private cursor = 0;
   private running = false;
@@ -41,7 +38,7 @@ export class BackgroundPreload {
   }
 
   /** The files to preload, in list order. A new set is scanned from its start. */
-  update(wanted: readonly CommitChangedFile[]): void {
+  update(wanted: readonly ChangedFile[]): void {
     this.wanted = wanted;
     this.cursor = 0;
     this.kick();
@@ -67,8 +64,8 @@ export class BackgroundPreload {
   }
 
   /** The next chunk, from the cursor on: the scan never revisits a file of the same set. */
-  private take(): CommitChangedFile[] {
-    const chunk: CommitChangedFile[] = [];
+  private take(): ChangedFile[] {
+    const chunk: ChangedFile[] = [];
     if (!this.started) {
       return chunk;
     }

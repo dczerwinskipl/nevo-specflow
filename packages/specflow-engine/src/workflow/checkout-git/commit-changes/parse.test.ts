@@ -229,6 +229,14 @@ describe('filePatchOf', () => {
     expect(filePatchOf(removed + inside, 'foo', undefined)).toBe(removed);
   });
 
+  it('starts a section only after a line feed', () => {
+    const lines = ['\r', '\u2028'].map((end) => `+x${end}diff --git a/src.txt b/src.txt\n`);
+    const text = modified + lines.join('');
+    expect(filePatchOf(text, 'src.txt', undefined)).toBe(text);
+    const other = `+x\rdiff --git a/y b/y\n`;
+    expect(filePatchOf(modified + other, 'src.txt', undefined)).toBe(modified + other);
+  });
+
   it('matches quoted names, and is undefined for a file the commit does not change', () => {
     const quoted = section('"a/t\\tq\\"x\\\\ż"', '"b/t\\tq\\"x\\\\ż"', 'new file mode 100644\n');
     expect(filePatchOf(quoted, 't\tq"x\\ż', undefined)).toBe(quoted);

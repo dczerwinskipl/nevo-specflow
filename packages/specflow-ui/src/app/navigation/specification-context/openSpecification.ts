@@ -9,7 +9,6 @@ export const openSpecificationViews = {
   tasks: 'specification.viewTasks',
   documents: 'specification.viewDocuments',
   notes: 'specification.viewNotes',
-  changes: 'specification.changesHeading',
   repository: 'specification.viewRepository',
   ci: 'specification.viewCi',
   task: 'applicationNavigation.taskPage',

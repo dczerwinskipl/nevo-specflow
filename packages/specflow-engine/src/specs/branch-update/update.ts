@@ -1,6 +1,8 @@
 /**
  * Update (#264): the owner's confirmed preview reserves the update and runs the merge.
  */
+import { randomBytes } from 'node:crypto';
+
 import type { SpecFlowEngine } from '../../application';
 import { ownExecutorIdentity } from '../durable';
 import { readWorkspaceRegistry } from '../../project/workspace/registry/registry';
@@ -23,7 +25,7 @@ import {
   publishReservedBranchUpdate,
   withBranchUpdateLock,
 } from './journal-store';
-import { treeOfUpdate, type MergedFacts, type MergedUpdate } from './merged-changes';
+import { sideOfUpdate, type MergedFacts, type MergedUpdate } from './merged-changes';
 import { bridgeMessage } from './message';
 import {
   BRANCH_UPDATE_JOURNAL_VERSION,
@@ -239,6 +241,7 @@ export async function updateBranch(
     mergeCommit: bridge?.commit ?? integrationCommit,
     configRevision: target.configRevision,
     registryRevision: target.registry.revision,
+    reviewKey: randomBytes(32).toString('hex'),
   };
 
   return inProcess(request.operationId, async () => {
@@ -303,8 +306,8 @@ async function bridgeOf(
   update: MergedUpdate,
 ): Promise<BranchUpdatePlan['bridge']> {
   const commit = integration.commit!;
-  const tree = await treeOfUpdate(root, update);
-  if (update.contained === undefined && tree === (await treeOf(root, commit))) {
+  const side = await sideOfUpdate(root, commit, update);
+  if (side === undefined) {
     return undefined;
   }
 
@@ -317,8 +320,7 @@ async function bridgeOf(
       operationId,
       kind: 'branch-update-bridge',
       subject: message.subject,
-      tree,
-      parents: [commit, ...(update.contained !== undefined ? [update.contained] : [])],
+      ...side,
       trailers: message.trailers,
     }),
   };

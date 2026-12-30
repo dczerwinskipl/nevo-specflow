@@ -190,12 +190,6 @@ export interface InformationalActivityEvent extends BaseActivityEvent {
 export type ActivityEvent =
   TaskActivityEvent | SessionActivityEvent | DocumentActivityEvent | InformationalActivityEvent;
 
-export interface SpecificationChangesData {
-  readonly base?: readonly string[];
-  readonly uncommitted?: readonly string[];
-  readonly mr?: readonly string[];
-}
-
 /**
  * `actions.startSession` of the workspace read: whether this user may start a Session in the
  * Specification, else one reason (`sessions_disabled`, then `forbidden`, then `no_provider`). `path`
@@ -207,8 +201,7 @@ export interface StartSessionAction {
   readonly path?: string;
 }
 
-export type SpecificationSectionId =
-  'tasks' | 'documents' | 'sessions' | 'activity' | 'repository' | 'changes';
+export type SpecificationSectionId = 'tasks' | 'documents' | 'sessions' | 'activity' | 'repository';
 export type SpecificationSectionState = 'available' | 'unavailable' | 'forbidden';
 
 export interface SpecificationWorkspaceData {
@@ -235,11 +228,6 @@ export interface SpecificationWorkspaceData {
   readonly overviewDocumentId?: string;
   readonly isEmpty?: boolean;
   readonly isPreparing?: boolean;
-  /**
-   * A verified repository projection exists (the Changes destination): `false` when the source
-   * does not project one, unknown while it is temporarily unavailable.
-   */
-  readonly hasGit?: boolean;
   /**
    * The Specification has a Git checkout (the Repository destination): a registered checkout while
    * Git is on, or a repository projection. Unknown while a temporarily unavailable source says nothing.
@@ -281,5 +269,4 @@ export interface SpecificationWorkspaceData {
    * step a Next continuation goes to); absent when the Tasks could not be read.
    */
   readonly recentResults?: RecentResults;
-  readonly changes?: SpecificationChangesData;
 }

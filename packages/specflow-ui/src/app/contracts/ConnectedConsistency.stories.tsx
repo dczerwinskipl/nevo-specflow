@@ -1180,6 +1180,50 @@ export const DocumentFocusAndDisclosure: Story = {
   },
 };
 
+/**
+ * On a phone the page scrolls the source editor, not the editor itself. Wrapped lines (the default)
+ * stay inside the pane; without wrapping the pane scrolls sideways under pinned line numbers.
+ */
+export const PhoneSourceEditorWrapsLines: Story = {
+  args: { longDocument: true },
+  play: async ({ canvas, userEvent }) => {
+    localStorage.removeItem('nevo-specflow.documents.wrapLines');
+    await viewport(375, 812);
+    await invokeDocumentAction(canvas, userEvent, 'Edytuj dokument');
+    const input = await canvas.findByRole('textbox', { name: 'Treść specification.md' });
+    const editor = input.closest<HTMLElement>('.cm-editor')!;
+    const pane = editor.parentElement!;
+    const longLine = () =>
+      [...input.querySelectorAll<HTMLElement>('.cm-line')].find((line) =>
+        line.textContent.startsWith('Scenariusz'),
+      )!;
+    const lineHeight = () => parseFloat(getComputedStyle(input).lineHeight);
+    await expect(editor.closest('.mobile-workspace-scroll')).not.toBeNull();
+    await waitFor(() => expect(longLine().offsetHeight).toBeGreaterThan(lineHeight() * 1.5));
+    await expect(editor.offsetWidth).toBeLessThanOrEqual(pane.clientWidth);
+    await expect(pane.scrollWidth).toBe(pane.clientWidth);
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Więcej akcji' }));
+    await userEvent.click(
+      await within(document.body).findByRole('menuitemcheckbox', { name: 'Zawijaj wiersze' }),
+    );
+    await waitFor(() => expect(pane.scrollWidth).toBeGreaterThan(pane.clientWidth + 40));
+    await expect(longLine().offsetHeight).toBeLessThan(lineHeight() * 1.5);
+    pane.scrollLeft = pane.scrollWidth;
+    await expect(pane.scrollLeft).toBeGreaterThan(40);
+    const gutter = editor.querySelector<HTMLElement>('.cm-gutters')!;
+    await waitFor(() =>
+      expect(
+        Math.abs(
+          gutter.getBoundingClientRect().left -
+            (pane.getBoundingClientRect().left + pane.clientLeft),
+        ),
+      ).toBeLessThanOrEqual(1),
+    );
+    localStorage.removeItem('nevo-specflow.documents.wrapLines');
+  },
+};
+
 export const LongDocumentPosition: Story = {
   args: { longDocument: true },
   play: async ({ canvas, userEvent }) => {
@@ -1253,6 +1297,12 @@ export const LongDocumentPosition: Story = {
       const next = mobileEditor ? EditorView.findFromDOM(mobileEditor) : null;
       if (!next) {
         throw new Error('Mobile source editor did not mount after handoff');
+      }
+
+      // While the surface slides in, CodeMirror has only estimated line heights: a position read
+      // from them proves nothing.
+      if (!next.inView) {
+        throw new Error('Mobile source editor is not measured yet');
       }
 
       if (Math.abs(topLine(next) - scroll) > 1 || next.state.selection.main.anchor !== 1200) {

@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { AppBackground, Icon, MarkdownDocument } from '@nevo/ui';
+import { expect, waitFor, within } from 'storybook/test';
 import { StoryLocalization } from '../../i18n/StoryLocalization';
+import { settleViewport } from '../../test-support/viewportSettle.stories-support';
 import { productIcons } from '../product-icons';
 import { WorkspaceFileViewer } from './WorkspaceFileViewer';
 
@@ -142,6 +144,75 @@ export const NarrowPaneSourceCode: Story = {
       </div>
     ),
   ],
+};
+
+/**
+ * Wrap at a phone and a desktop width: the text stays inside the pane, whose sideways scrolling is
+ * off then. Without it the pane scrolls sideways under pinned line numbers.
+ */
+export const WrapsLongLines: Story = {
+  tags: ['contract'],
+  args: {
+    requestedPath: 'src/long-lines.ts',
+    state: {
+      status: 'ready',
+      file: {
+        relativePath: 'src/long-lines.ts',
+        name: 'long-lines.ts',
+        kind: 'text',
+        mediaType: 'text/typescript',
+        size: 420,
+        tooLarge: false,
+        text: [
+          'export const limit = 3;',
+          `// ${'This comment is wider than the pane on a phone and on a desktop. '.repeat(6)}`,
+          'export const retries = 2;',
+        ].join('\n'),
+      },
+    },
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const input = await canvas.findByRole('textbox', { name: 'long-lines.ts' });
+    const editor = input.closest<HTMLElement>('.cm-editor')!;
+    const pane = editor.closest<HTMLElement>('.scroll-area-viewport')!;
+    const longLine = input.querySelectorAll<HTMLElement>('.cm-line')[1]!;
+    const lineHeight = parseFloat(getComputedStyle(input).lineHeight);
+    // A button of its own in a wide pane, an item of the menu in a compact one.
+    const toggleWrap = async () => {
+      const compact = canvasElement.querySelector('[data-pane-compact="true"]') !== null;
+      if (compact) {
+        await userEvent.click(canvas.getByRole('button', { name: 'More actions' }));
+      }
+
+      await userEvent.click(
+        compact
+          ? await within(document.body).findByRole('menuitem', { name: 'Wrap' })
+          : canvas.getByRole('button', { name: 'Wrap' }),
+      );
+    };
+
+    for (const width of [375, 1280]) {
+      await settleViewport(width, 812);
+      await waitFor(() => expect(pane.scrollWidth).toBeGreaterThan(pane.clientWidth + 40));
+      pane.scrollLeft = pane.scrollWidth;
+      await expect(pane.scrollLeft).toBeGreaterThan(40);
+      const gutter = editor.querySelector<HTMLElement>('.cm-gutters')!;
+      await waitFor(() =>
+        expect(
+          Math.abs(gutter.getBoundingClientRect().left - pane.getBoundingClientRect().left),
+        ).toBeLessThanOrEqual(1),
+      );
+
+      await toggleWrap();
+      await waitFor(() => expect(longLine.offsetHeight).toBeGreaterThan(lineHeight * 1.5));
+      await expect(editor.offsetWidth).toBeLessThanOrEqual(pane.clientWidth);
+      await expect(pane.scrollWidth).toBe(pane.clientWidth);
+      await toggleWrap();
+    }
+
+    // Left wrapped: the state the story is about.
+    await toggleWrap();
+  },
 };
 
 export const AgentMessageWithReferences: Story = {

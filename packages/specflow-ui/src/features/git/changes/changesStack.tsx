@@ -23,9 +23,13 @@ export interface ChangesStackParams {
    * row). Not part of the instance id: it identifies the commit only.
    */
   readonly initialPath?: string;
+  /** See `ChangesViewerProps`. */
+  readonly namedByHost?: boolean;
+  readonly splitByDefault?: boolean;
+  readonly onMovedBranch?: () => void;
 }
 
-interface ChangesScreenData extends ChangesStackParams {
+export interface ChangesScreenData extends ChangesStackParams {
   readonly chrome: ChangesChrome;
   /** The entry's own params: one open, the same object when its screen mounts again. */
   readonly opened: ChangesStackParams;
@@ -55,10 +59,14 @@ function ChangesHeader({ data }: { readonly data: ChangesScreenData }) {
   if (!stacked) {
     // Generic on purpose: the viewer's toolbar names the attempt in every layout (a root tab
     // has no header), so the header says only which screen this is.
-    // A range's mark is the comparison's (GitCompare), a commit's the commit's.
-    const icon = data.source.kind === 'range' ? productIcons.changes : productIcons.commit;
+    // A commit's mark is the commit's, everything else's the comparison's (GitCompare).
+    const icon = data.source.kind === 'commit' ? productIcons.commit : productIcons.changes;
 
-    return <WorkspaceHeaderIdentity headingLevel={2} icon={icon} title={title} />;
+    return data.namedByHost ? (
+      <WorkspaceHeaderIdentity headingLevel={2} title={changesTitle(data.identity)} />
+    ) : (
+      <WorkspaceHeaderIdentity headingLevel={2} icon={icon} title={title} />
+    );
   }
 
   return (
@@ -138,6 +146,9 @@ export const changesStack = defineSecondaryStack<
           initialPath={data.initialPath}
           openKey={data.opened}
           chrome={data.chrome}
+          namedByHost={data.namedByHost}
+          splitByDefault={data.splitByDefault}
+          onMovedBranch={data.onMovedBranch}
         />
       ),
     },

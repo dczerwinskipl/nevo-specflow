@@ -169,7 +169,7 @@ export const Merged: Story = {
     await waitFor(() =>
       expect(within(canvasElement.ownerDocument.body).queryByRole('dialog')).toBeNull(),
     );
-    await expect(await canvas.findByRole('heading', { name: 'Merged today' })).toHaveFocus();
+    await expect(await canvas.findByRole('heading', { name: /^Merged today at / })).toHaveFocus();
   },
 };
 
@@ -235,7 +235,7 @@ export const MergedDuringRebase: Story = {
   play: async (context) => {
     await confirmMerge(context);
     await expect(
-      await context.canvas.findByRole('heading', { name: 'Merged today' }),
+      await context.canvas.findByRole('heading', { name: /^Merged today at / }),
     ).toBeVisible();
   },
 };

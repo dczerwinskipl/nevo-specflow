@@ -223,7 +223,11 @@ export function storyCommitChangesApi(
       throw new Error(`No story commit ${sha}`);
     }
 
-    return manifestOf(commit);
+    const answer = manifestOf(commit);
+    // The benchmark's first view starts here.
+    performance.mark('changes-manifest');
+
+    return answer;
   };
 
   const patches = async (sha: string, request: CommitPatchesRequest) => {
@@ -262,8 +266,14 @@ export function storyCommitChangesApi(
     });
   };
 
+  // The uncommitted files and a conflict have stories of their own (`sources.stories-support.tsx`).
+  const notServed = () => Promise.reject(new Error('not served by this story'));
+
   // A range is read as the fixture commit of its head, under the range's shas.
   return {
+    worktreeManifest: notServed,
+    worktreePatches: notServed,
+    conflictPatches: notServed,
     calls,
     inFlight: () => inFlight,
     manifest: (_specId, sha) => manifest(sha),
@@ -373,12 +383,12 @@ function StoryWorkspace({ args }: { readonly args: ChangesStoryArgs }) {
   );
 }
 
-function StoryProviders({
+export function StoryProviders({
   args,
   api,
   children,
 }: {
-  readonly args: ChangesStoryArgs;
+  readonly args: Pick<ChangesStoryArgs, 'locale' | 'theme'>;
   readonly api: CommitChangesApi;
   readonly children: React.ReactNode;
 }) {

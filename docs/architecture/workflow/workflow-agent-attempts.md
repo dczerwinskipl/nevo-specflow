@@ -208,7 +208,7 @@ progress), like a suspended one.
   attempt holds of the Specification's own checkout, see below). The execution state of an attempt
   that ended without its own commit (taken over, returned) goes with the owner's next commit of the
   same subject whose operations reach it (the same run record); anything else of it stays for the
-  owner to commit from Repository.
+  owner to commit on the Branch page.
   It is never `completed` while it left an owner change uncommitted because of agent work: an
   owner's change tied to waiting agent work (closed under operations, or inside the same entry)
   fails `WORKFLOW_ATTEMPT_COMMIT_REQUIRED`, and agent-written execution state while the attempt
@@ -276,7 +276,7 @@ record, with what travels with them; never another subject's records, an agent's
 owner's drafts another operation wrote). Any other uncommitted workflow state
 (`ownerWorkflowState`: another Task's take-over or edit, a held or failed commit) refuses the start
 `WORKFLOW_OWNER_STATE_UNCOMMITTED`, naming the files: before action in the start form (Runtime
-reason `owner-state-uncommitted`, "commit them from Repository"), in the start's probe before
+reason `owner-state-uncommitted`, "commit them on the Branch page"), in the start's probe before
 anything is committed, and again after the start's commit for what that commit held. An agent note and
 an owner's [decision about a finding](workflow-findings.md#the-owners-decision-outside-a-finish) never
 refuse it. A Take over

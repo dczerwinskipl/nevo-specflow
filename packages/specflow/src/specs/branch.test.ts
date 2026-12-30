@@ -33,6 +33,20 @@ vi.mock('../engine-at', () => ({ engineAt: vi.fn(() => Promise.resolve({})) }));
 
 const SPEC = '00000000-0000-4000-8000-000000000001';
 const OPERATION = '00000000-0000-4000-8000-000000000002';
+/** What the checkout holds as the command reads it, and what Continue is told was reviewed. */
+const READINESS = {
+  reviewFingerprint: 'r'.repeat(64),
+  conflicts: [
+    { path: 'src/a.ts', present: true, content: 'a'.repeat(64) },
+    { path: 'gone.ts', present: false },
+  ],
+  included: [{ path: 'b.txt', change: 'untracked', present: true, content: 'b'.repeat(64) }],
+} as unknown as Awaited<ReturnType<typeof readContinueReadiness>>;
+const REVIEWED = [
+  { path: 'src/a.ts', shown: 'a'.repeat(64) },
+  { path: 'gone.ts', shown: 'absent' },
+  { path: 'b.txt', shown: 'b'.repeat(64) },
+];
 
 function command() {
   const stdout: string[] = [];
@@ -166,9 +180,7 @@ describe('specs branch', () => {
   });
 
   it('continues with the repeated --include paths and prints a refusal with its reason', async () => {
-    vi.mocked(readContinueReadiness).mockResolvedValue({
-      reviewFingerprint: 'r'.repeat(64),
-    } as Awaited<ReturnType<typeof readContinueReadiness>>);
+    vi.mocked(readContinueReadiness).mockResolvedValue(READINESS);
     vi.mocked(continueBranchUpdate).mockRejectedValue(
       new BranchUpdateError('BRANCH_UPDATE_CONTINUE_BLOCKED', 'Markers remain in 1 file.', {
         reason: 'markers-remaining',
@@ -201,6 +213,7 @@ describe('specs branch', () => {
       include: ['a.txt', 'b.txt'],
       acceptedAsIs: [],
       reviewFingerprint: 'r'.repeat(64),
+      reviewed: REVIEWED,
     });
     expect(stderr).toEqual([
       'BRANCH_UPDATE_CONTINUE_BLOCKED: Markers remain in 1 file. (markers-remaining)',
@@ -212,9 +225,7 @@ describe('specs branch', () => {
   });
 
   it('continues with the repeated --accept conflicts and prints a choice refusal', async () => {
-    vi.mocked(readContinueReadiness).mockResolvedValue({
-      reviewFingerprint: 'r'.repeat(64),
-    } as Awaited<ReturnType<typeof readContinueReadiness>>);
+    vi.mocked(readContinueReadiness).mockResolvedValue(READINESS);
     vi.mocked(continueBranchUpdate).mockRejectedValue(
       new BranchUpdateError(
         'BRANCH_UPDATE_CONTINUE_BLOCKED',
@@ -252,6 +263,7 @@ describe('specs branch', () => {
       include: [],
       acceptedAsIs: ['bin.dat', 'dm.txt'],
       reviewFingerprint: 'r'.repeat(64),
+      reviewed: REVIEWED,
     });
     expect(stderr).toEqual([
       'BRANCH_UPDATE_CONTINUE_BLOCKED: 1 conflicts have no markers to show them resolved. (choice-required)',

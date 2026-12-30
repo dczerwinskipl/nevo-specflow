@@ -93,13 +93,22 @@ export class ClientRead {
     }
   }
 
-  /** Counts a Git read that runs, and calls `stop` when the client leaves before it ended. */
-  startGit(stop: () => void): () => void {
-    const ended = this.git.start();
+  /** Calls `stop` when the client leaves; the returned function ends that. */
+  whenLeft(stop: () => void): () => void {
     this.#stops.add(stop);
 
     return () => {
       this.#stops.delete(stop);
+    };
+  }
+
+  /** Counts a Git read that runs, and calls `stop` when the client leaves before it ended. */
+  startGit(stop: () => void): () => void {
+    const ended = this.git.start();
+    const release = this.whenLeft(stop);
+
+    return () => {
+      release();
       ended();
     };
   }
@@ -127,4 +136,54 @@ export function runSharedWork<T>(work: () => T): T {
 
 export function currentClientRead(): ClientRead | undefined {
   return scope.getStore();
+}
+
+/**
+ * A read whose result several clients wait for. It ends when the last of them has left, as the read of
+ * a single client does; one that waits outside of a {@link ClientRead} never leaves.
+ */
+export class SharedRead<T> {
+  readonly #read = new ClientRead();
+  readonly #result: Promise<T>;
+  #waiting = 0;
+
+  constructor(work: () => Promise<T>) {
+    this.#result = runClientRead(this.#read, () => outsideOfRead(() => outsideOfRequest(work)));
+    // Without a client that still waits there is nobody to tell.
+    this.#result.catch(() => undefined);
+  }
+
+  /** Everybody left before it ended: it has no result, and a new client needs a new one. */
+  get isAbandoned(): boolean {
+    return this.#read.left;
+  }
+
+  /** The result for whoever keeps it, without waiting for it as a client does. */
+  get settled(): Promise<T> {
+    return this.#result;
+  }
+
+  /** The result for the client of the current read. */
+  async result(): Promise<T> {
+    const client = currentClientRead();
+    this.#waiting += 1;
+    let release: (() => void) | undefined;
+    const left = new Promise<never>((_, reject) => {
+      release = client?.whenLeft(() => reject(new ClientLeftError()));
+    });
+    try {
+      client?.throwIfLeft();
+
+      return await Promise.race([this.#result, left]);
+    } catch (error) {
+      this.#waiting -= 1;
+      if (this.#waiting === 0 && error instanceof ClientLeftError) {
+        this.#read.leave();
+      }
+
+      throw error;
+    } finally {
+      release?.();
+    }
+  }
 }

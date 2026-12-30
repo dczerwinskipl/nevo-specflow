@@ -7,7 +7,7 @@ import type {
 import type { SquashText } from '../../read-model';
 
 /** Whether the host would merge it now, so that the user can confirm it. */
-export const isOffered = ({ state, merge }: ChangeRequest): boolean =>
+export const isOffered = ({ state, merge }: Pick<ChangeRequest, 'state' | 'merge'>): boolean =>
   state === 'open' && (merge?.state === 'ready' || merge?.state === 'allowed-without-ci');
 
 /**

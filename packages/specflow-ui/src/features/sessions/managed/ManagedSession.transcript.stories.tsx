@@ -232,7 +232,7 @@ export const InterruptionMobile: Story = {
   tags: ['contract'],
   args: {
     api: transcriptApi(interruptionSnapshot()),
-    workspaceChanges: { count: 3, refresh: () => Promise.resolve(true) },
+    workspaceChanges: { hasCheckout: true, count: 3, refresh: () => Promise.resolve(true) },
   },
   globals: NARROW_VIEWPORT,
   play: interruptionPlay,
@@ -241,7 +241,7 @@ export const InterruptionDesktop: Story = {
   tags: ['contract'],
   args: {
     api: transcriptApi(interruptionSnapshot()),
-    workspaceChanges: { count: 3, refresh: () => Promise.resolve(true) },
+    workspaceChanges: { hasCheckout: true, count: 3, refresh: () => Promise.resolve(true) },
   },
   globals: WIDE_VIEWPORT,
   play: interruptionPlay,
@@ -255,7 +255,11 @@ export const InterruptionChangesNotReadYet: Story = {
   tags: ['contract'],
   args: {
     api: transcriptApi(interruptionSnapshot()),
-    workspaceChanges: { count: 0, refresh: () => new Promise<never>(() => undefined) },
+    workspaceChanges: {
+      hasCheckout: true,
+      count: 0,
+      refresh: () => new Promise<never>(() => undefined),
+    },
   },
   globals: NARROW_VIEWPORT,
   play: async ({ canvasElement }) => {
@@ -281,7 +285,7 @@ export const InterruptionChangesReadFailed: Story = {
   tags: ['contract'],
   args: {
     api: transcriptApi(interruptionSnapshot()),
-    workspaceChanges: { count: 0, refresh: () => Promise.resolve(false) },
+    workspaceChanges: { hasCheckout: true, count: 0, refresh: () => Promise.resolve(false) },
   },
   globals: NARROW_VIEWPORT,
   play: (context) => InterruptionChangesNotReadYet.play!(context),

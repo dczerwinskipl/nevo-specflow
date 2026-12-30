@@ -99,13 +99,15 @@ export function attachSourceScroll(
   };
 
   // The editor estimates the heights of lines it has not measured yet (wrapped lines above the
-  // target): the restore re-applies until the view reads back the target.
+  // target): the restore re-applies until the view reads back the target. Out of view, as on a phone
+  // while the document slides in, it measures nothing, and a restore checked against estimates alone
+  // would end on the wrong line.
   const target = initial && clampAnchor(initial, editor.state.doc.lines);
   const cancelRestore = target
     ? restoreWhileIdle(
         scroller,
         () => applyAnchor(target),
-        () => sameAnchor(readAnchor(), target),
+        () => editor.inView && sameAnchor(readAnchor(), target),
       )
     : undefined;
   const restore = requestAnimationFrame(() => {

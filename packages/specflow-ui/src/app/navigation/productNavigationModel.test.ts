@@ -10,7 +10,6 @@ describe('product navigation model', () => {
       'tasks',
       'documents',
       'notes',
-      'changes',
       'repository',
     ]);
     expect(items.find((item) => item.id === 'tasks')).toMatchObject({
@@ -19,9 +18,7 @@ describe('product navigation model', () => {
     });
     expect(items.filter((item) => item.active).map((item) => item.id)).toEqual(['documents']);
     expect(
-      productNavigationItems('a', '/specs/a', { git: false, checkout: false }).map(
-        (item) => item.id,
-      ),
+      productNavigationItems('a', '/specs/a', { checkout: false }).map((item) => item.id),
     ).toEqual(['overview', 'sessions', 'tasks', 'documents', 'notes']);
   });
   it('marks Sessions active on a Session of the Specification, off its own route', () => {
@@ -43,7 +40,7 @@ describe('product navigation model', () => {
   });
   it('keeps Tasks active on the Tasks page and on a Full Task under it', () => {
     const active = (pathname: string) =>
-      productNavigationItems('a', pathname, { git: true, checkout: true })
+      productNavigationItems('a', pathname, { checkout: true })
         .filter((item) => item.active)
         .map((item) => item.id);
 
@@ -51,34 +48,17 @@ describe('product navigation model', () => {
     expect(active('/specs/a/tasks/T-01')).toEqual(['tasks']);
   });
   it('does not render Git destinations until navigation metadata has settled', () => {
-    const ids = (settled: boolean, hasGit?: boolean) =>
-      productNavigationItems('a', '/specs/a', { git: hasGit, checkout: hasGit }, settled).map(
-        (item) => item.id,
-      );
+    const ids = (settled: boolean, checkout?: boolean) =>
+      productNavigationItems('a', '/specs/a', { checkout }, settled).map((item) => item.id);
     expect(ids(false)).toEqual(['overview', 'sessions', 'tasks', 'documents', 'notes']);
     expect(ids(false, true)).toEqual(['overview', 'sessions', 'tasks', 'documents', 'notes']);
     // Settled unknown (source_unavailable) is not absent; settled unsupported hides.
-    expect(ids(true)).toContain('changes');
-    expect(ids(true, false)).not.toContain('changes');
-  });
-  it('shows Repository for a Git checkout without a repository projection, Changes only with one', () => {
-    // The Engine Runtime: a registered checkout, the repository section not implemented.
-    const ids = productNavigationItems('a', '/specs/a', { git: false, checkout: true }).map(
-      (item) => item.id,
-    );
-    expect(ids).toContain('repository');
-    expect(ids).not.toContain('changes');
-    // Git off: neither.
-    expect(
-      productNavigationItems('a', '/specs/a', { git: false, checkout: false }).map(
-        (item) => item.id,
-      ),
-    ).not.toContain('repository');
+    expect(ids(true)).toContain('repository');
+    expect(ids(true, false)).not.toContain('repository');
   });
   it('shows CI/CD only once a pull request is known to exist', () => {
     const ids = (changeRequests: boolean | undefined) =>
       productNavigationItems('a', '/specs/a/ci', {
-        git: false,
         checkout: true,
         changeRequests,
       }).map((item) => item.id);

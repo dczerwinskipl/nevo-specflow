@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from 'react';
 import { cn } from '../../../lib';
+import { labelledControlClassName } from '../../../design-system/interactionRecipes';
 import { Checkbox } from '../Checkbox';
 import { RadioGroup, RadioGroupItem } from '../RadioGroup';
 
@@ -53,8 +54,8 @@ function ChoiceRow({
     <div
       data-selected={selected ? '' : undefined}
       className={cn(
-        'flex min-h-target-touch w-full gap-3 rounded-control px-3 text-left transition-colors',
-        description ? 'items-start py-2.5' : 'items-center py-2',
+        'flex min-h-target-touch w-full gap-3 rounded-control px-3 text-left text-body-sm transition-colors',
+        description ? 'items-baseline py-2.5' : 'items-center py-2',
         blocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-surface-hover',
         selected && 'bg-surface-selected',
       )}
@@ -71,12 +72,12 @@ function ChoiceRow({
         document.getElementById(id)?.click();
       }}
     >
-      {control}
+      <span className={labelledControlClassName}>{control}</span>
       <div className="min-w-0 flex-1">
         <label
           htmlFor={id}
           className={cn(
-            'block whitespace-pre-wrap break-words text-body-sm text-content-primary',
+            'block whitespace-pre-wrap break-words text-content-primary',
             description ? 'font-medium' : undefined,
             blocked ? 'cursor-not-allowed' : 'cursor-pointer',
           )}
@@ -160,10 +161,7 @@ export function ChoiceList(props: ChoiceListProps) {
                   disabled={itemDisabled}
                   aria-disabled={itemAriaDisabled || undefined}
                   aria-describedby={descriptionId}
-                  className={cn(
-                    option.description && 'mt-0.5',
-                    itemAriaDisabled && 'cursor-not-allowed',
-                  )}
+                  className={itemAriaDisabled ? 'cursor-not-allowed' : undefined}
                   onCheckedChange={(nextChecked) => {
                     if (itemAriaDisabled) {
                       return;
@@ -213,7 +211,6 @@ export function ChoiceList(props: ChoiceListProps) {
                 value={option.value}
                 disabled={itemDisabled}
                 aria-describedby={descriptionId}
-                className={option.description ? 'mt-0.5' : undefined}
               />
             }
           />

@@ -81,7 +81,7 @@ describe('pull requests in the list of Specifications', () => {
       '#78Merged yesterday',
       '#77Merged into release/1.4-reservations-of-shared-calendars',
       '#76Open',
-      '#75Closed yesterday',
+      '#75Closed yesterday, not merged',
       '#85Waiting for review',
     ]);
     expect(current).toHaveBeenCalledOnce();

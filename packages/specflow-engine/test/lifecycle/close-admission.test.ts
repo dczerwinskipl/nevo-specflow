@@ -41,7 +41,12 @@ async function commitOn(branch: string, files: Record<string, string>, from = 'H
   return git(root, 'rev-parse', 'HEAD');
 }
 
-async function blockers(source: string, target: string, kind: BranchToMerge['kind']) {
+async function blockers(
+  source: string,
+  target: string,
+  kind: BranchToMerge['kind'],
+  throughRequest = false,
+) {
   const problems = await branchProblems({
     kind,
     root,
@@ -49,6 +54,7 @@ async function blockers(source: string, target: string, kind: BranchToMerge['kin
     target,
     targetBranch: 'main',
     specifications: [{ slug: 'own', location: 'active' }],
+    throughRequest,
   });
 
   return problems.flatMap((problem) => problem.repository);
@@ -125,6 +131,31 @@ it('merges an archive that empties specs/active with a file the target added the
     }),
   ).toMatchObject({ status: 'candidate' });
   expect(git(root, 'ls-files', 'specs')).toContain('specs/active/README.md');
+});
+
+it('never merges a branch that goes into the target through a change request', async () => {
+  const change = { 'code.ts': 'feature\n' };
+  const source = await commitOn('feature', change, base);
+  const kinds = ['worktree-close', 'workspace-close'] as const;
+  const main = await commitOn('main', { 'later.ts': 'main\n' }, base);
+  for (const kind of kinds) {
+    await expect(blockers(source, main, kind, true)).rejects.toMatchObject({
+      code: 'CLOSE_PREFLIGHT',
+      repository: [{ kind: 'merged-through-request' }],
+    });
+    // The target has its commits, so there is nothing to merge.
+    expect(await blockers(base, main, kind, true)).toEqual([]);
+  }
+
+  const squashed = await commitOn('main', change);
+  expect(await blockers(source, squashed, 'worktree-close', true)).toEqual([
+    { kind: 'already-merged' },
+  ]);
+  expect(await blockers(source, squashed, 'workspace-close', true)).toEqual([]);
+
+  // A commit without a change would still need a merge.
+  const empty = git(root, 'commit-tree', '-m', 'empty', '-p', base, base + '^{tree}');
+  expect(await blockers(empty, main, 'worktree-close', true)).toEqual([{ kind: 'already-merged' }]);
 });
 
 it('recognizes content merged outside SpecFlow, on the target or only on its upstream', async () => {

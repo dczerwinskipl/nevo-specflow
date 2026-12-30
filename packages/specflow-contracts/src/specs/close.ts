@@ -439,6 +439,8 @@ export type UncommittedPath = Static<typeof UncommittedPathSchema>;
  * ignores or was told not to compare. Only the merge itself finds them, never the preview.
  * `several-merge-bases`: the branch and the target were merged into each other, and the target has to
  * be merged into the branch again. `already-merged` (Worktree Close only): the target has the changes but not the commits; `finishAfterExternalMerge` closes it.
+ * `merged-through-request` (Worktree and Workspace Close only, always alone): the project brings
+ * branches into the target through pull requests, so the branch is merged there and not here.
  */
 export const RepositoryBlockerSchema = Type.Union([
   Type.Object(
@@ -532,6 +534,7 @@ export const RepositoryBlockerSchema = Type.Union([
   ),
   Type.Object({ kind: Type.Literal('several-merge-bases') }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal('already-merged') }, { additionalProperties: false }),
+  Type.Object({ kind: Type.Literal('merged-through-request') }, { additionalProperties: false }),
 ]);
 export type RepositoryBlocker = Static<typeof RepositoryBlockerSchema>;
 /**

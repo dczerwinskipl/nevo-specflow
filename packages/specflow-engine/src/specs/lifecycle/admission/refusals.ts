@@ -71,6 +71,13 @@ export function alreadyMergedRefusal(targetBranch: string): CloseOperationError 
   return refusal(`The branch is already in ${targetBranch}.`, { kind: 'already-merged' });
 }
 
+export function mergedThroughRequestRefusal(targetBranch: string): CloseOperationError {
+  return refusal(
+    `Branches go into ${targetBranch} through a pull request. Merge the branch there first.`,
+    { kind: 'merged-through-request' },
+  );
+}
+
 const FOLDER_PROBLEMS: Readonly<Record<SpecificationFolderProblem, string>> = {
   'archive-exists': 'The archive already has a folder with the name of the Specification. Move it.',
   'ignored-files':

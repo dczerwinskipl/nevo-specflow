@@ -20,6 +20,8 @@ import { FakeHost } from '../../src/specs/lifecycle/closing/host.test-support';
 import {
   bootstrapProjectHome,
   closeSpecification,
+  closeWorkspace,
+  closeWorktree,
   createSpecificationForTesting,
   listCloseJournals,
   previewCloseOperation,
@@ -199,6 +201,8 @@ describe('the start of a Close through a change request', () => {
     expect(await previewCloseOperation(engine, request())).toMatchObject({
       target: { branch: 'main' },
     });
+    const worktree = { kind: 'worktree-close' as const, specId: request().specId };
+    expect(await previewCloseOperation(engine, worktree)).toMatchObject({ kind: 'worktree-close' });
 
     await setting('pull-request');
     git(root, 'remote', 'remove', 'origin');
@@ -206,6 +210,39 @@ describe('the start of a Close through a change request', () => {
       message: 'The project has no remote SpecFlow can use.',
       notIntegrated: { reason: 'no-remote' },
     });
+    expect(await previewCloseOperation(engine, worktree)).toMatchObject({ kind: 'worktree-close' });
+  });
+});
+
+describe('a Close of the worktree where branches go through a change request', () => {
+  it('merges nothing here, and removes the worktree once main has its content', async () => {
+    const { root, work, engine, spec, mergeCode } = await project();
+    const { workspaceId } = (await readWorkspaceRegistry(engine.context)).workspaces.find(
+      ({ kind }) => kind === 'linked',
+    )!;
+    const close = () => closeWorkspace(engine, { operationId: randomUUID(), workspaceId });
+    // It would only be in the way of a merge.
+    await writeFile(join(root, 'notes.txt'), 'mine\n');
+    const before = headOf(root);
+    const worktree = () =>
+      closeWorktree(engine, { operationId: randomUUID(), specId: spec.specId });
+    for (const refused of [close, worktree]) {
+      await expect(refused()).rejects.toMatchObject({
+        repository: [{ kind: 'merged-through-request' }],
+      });
+    }
+
+    expect([headOf(root), await listCloseJournals(engine.context)]).toEqual([before, []]);
+    await rm(join(root, 'notes.txt'));
+
+    // The definitions the first Specification installed.
+    git(root, 'push', '-q', 'origin', 'main');
+    mergeCode();
+    git(root, 'pull', '-q', '--ff-only');
+    const main = headOf(root);
+    expect(await close()).toMatchObject({ status: 'completed' });
+    expect(headOf(root)).toBe(main);
+    expect(existsSync(work)).toBe(false);
   });
 });
 

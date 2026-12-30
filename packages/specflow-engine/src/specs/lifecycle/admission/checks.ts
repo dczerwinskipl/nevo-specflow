@@ -1,5 +1,6 @@
 import { executeGit } from '../../../git/process';
 import { readMergeBases } from '../../../version-control/git/integration';
+import { containsCommit } from '../../branch-update/git';
 import type { CloseKind, CloseOperationError } from '../model';
 import {
   changesProjectConfig,
@@ -13,6 +14,7 @@ import { predictMergeConflicts } from './merge-prediction';
 import {
   alreadyMergedRefusal,
   mergeConflictRefusal,
+  mergedThroughRequestRefusal,
   otherSpecificationRefusal,
   projectConfigRefusal,
   severalMergeBasesRefusal,
@@ -32,6 +34,8 @@ export interface BranchToMerge {
     readonly slug: string;
     readonly location: 'active' | 'archive';
   }[];
+  /** Branches go into the target through change requests: this one is never merged here. */
+  readonly throughRequest?: boolean;
 }
 
 /**
@@ -42,6 +46,9 @@ export interface BranchToMerge {
  * its remedy changes what is left to merge. A Specification Close whose
  * content the target already has continues, because its archive is still new. So does a Workspace
  * Close, which has no way to finish after an external merge.
+ *
+ * With `throughRequest` there is no merge to check: a branch the target does not have everything of is
+ * refused, and that is thrown, because nothing else that is in the way here matters then.
  */
 export async function branchProblems(
   branch: BranchToMerge,
@@ -57,6 +64,17 @@ export async function branchProblems(
     contents.incoming.length > 0 ? await readUpstream(root, source, targetBranch) : undefined;
   if (upstream && isTargetBehind(contents, upstream.contents, slugs)) {
     return [targetBehindUpstreamRefusal(targetBranch, upstream.name)];
+  }
+
+  if (branch.throughRequest === true) {
+    if (contents.incoming.length > 0) {
+      throw mergedThroughRequestRefusal(targetBranch);
+    }
+
+    // Commits without a change would still make a merge.
+    return branch.kind === 'worktree-close' && !(await containsCommit(root, target, source))
+      ? [alreadyMergedRefusal(targetBranch)]
+      : [];
   }
 
   const otherSpecifications = otherSpecificationPaths(contents, slugs);

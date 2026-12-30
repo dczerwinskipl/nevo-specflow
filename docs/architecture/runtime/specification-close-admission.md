@@ -200,6 +200,10 @@ An integrating Close compares the branch with the target by commits, before it r
 - `already-merged` (Worktree Close): the target has the changes and not the commits;
   `finishAfterExternalMerge` closes it. A Specification Close is allowed, and its preview says that
   only the archive is new (`contentOnTarget`).
+- `merged-through-request` (Worktree and Workspace Close, always alone): the project brings branches
+  into the target through pull requests (`git.integration`), so SpecFlow never merges one into the
+  local target. The branch is merged at the Git host; once the target has its content, the Close only
+  removes the worktree. A Close that was in the middle of its local merge finishes it.
 
 The Engine does not fetch for a Close. The Close dialog and the CLI do it before the check, and go on
 without an answer from the remote after 10 seconds. When the remote was not fetched after an external

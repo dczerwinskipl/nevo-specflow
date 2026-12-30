@@ -240,6 +240,13 @@ function describe(
           ? t('workflowExecution.close.repository.named.alreadyMerged.title', branch)
           : t('workflowExecution.close.repository.alreadyMerged.title'),
       };
+    case 'merged-through-request':
+      return {
+        title: named
+          ? t('workflowExecution.close.repository.named.throughRequest.title', branch)
+          : t('workflowExecution.close.repository.throughRequest.title'),
+        line: t('workflowExecution.close.repository.throughRequest.line'),
+      };
   }
 }
 

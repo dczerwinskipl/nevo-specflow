@@ -16,6 +16,7 @@ import { runGitFreeMutation } from '../../project/request-verification-memo';
 import { readProjectRemote } from '../../version-control/remote/branches';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import type { GitWorktreePolicy } from '../../version-control/worktrees/policy';
+import { containsCommit } from '../branch-update/git';
 import { resolveSpecification } from '../discovery';
 import { foldPathKey } from '../document-rules/document-paths';
 import { listWorkspaceSpecifications } from '../repository';
@@ -835,10 +836,10 @@ async function previewGitClose(
     }
   }
 
-  const via =
-    integrate && request.kind === 'specification-close'
-      ? await throughRequest(engine, repository.policy, sourceWorkspace)
-      : undefined;
+  const requested = integrate
+    ? await throughRequest(engine, repository.policy, sourceWorkspace, request.kind)
+    : undefined;
+  const via = request.kind === 'specification-close' ? requested : undefined;
   const needsTarget = (integrate || !linked) && via === undefined;
   const pinned =
     integrate && sourceWorkspace.kind === 'linked'
@@ -978,6 +979,7 @@ async function previewGitClose(
           target: targetCommit,
           targetBranch,
           specifications: sharedBy ?? [canonical.specification],
+          throughRequest: requested !== undefined,
         }),
       );
     }
@@ -998,9 +1000,14 @@ async function previewGitClose(
 
   const binding = registry.specBindings.find((item) => item.specId === request.specId);
   // Specification Close never carries finishAfterExternalMerge (owner decision 2026-11-20; refused
-  // unconditionally by `assertNoExternalMergeForSpecificationClose` before this function ever runs):
-  // only Worktree Close varies on it.
-  const finishAfterExternalMerge = finishesAfterExternalMerge(request);
+  // unconditionally by `assertNoExternalMergeForSpecificationClose` before this function ever runs).
+  // Of a project that merges through change requests only a Workspace Close gets here with a branch
+  // whose content is in the target and whose commits are not.
+  const finishAfterExternalMerge =
+    finishesAfterExternalMerge(request) ||
+    (requested !== undefined &&
+      target !== undefined &&
+      !(await containsCommit(source.root, target.head, source.head)));
   const normalized =
     request.kind === 'worktree-close'
       ? {
@@ -1043,14 +1050,15 @@ async function previewGitClose(
 }
 
 /**
- * The integration branch when the archive of a worktree goes there through a change request;
- * `undefined`: the Close merges here. Decided once, so a later change of the setting does not turn a
- * Close that runs.
+ * The integration branch when what is in a worktree goes there through a change request; `undefined`:
+ * the Close merges here. Decided once, so a later change of the setting does not turn a Close that
+ * runs. Without a remote only a Specification Close is refused: it is the one that opens the request.
  */
 async function throughRequest(
   engine: SpecFlowEngine,
   policy: GitWorktreePolicy,
   workspace: WorkspaceRegistration,
+  kind: 'specification-close' | 'worktree-close',
 ): Promise<{ readonly targetBranch: string } | undefined> {
   const targetBranch = policy.integrationTargetBranch;
   // Without one the checks of a local Close say what to set.
@@ -1063,6 +1071,10 @@ async function throughRequest(
     case 'local':
       return undefined;
     case 'no-remote':
+      if (kind === 'worktree-close') {
+        return undefined;
+      }
+
       throw notIntegrated({ reason: 'no-remote', branch: targetBranch });
     case 'pull-request':
       return { targetBranch };

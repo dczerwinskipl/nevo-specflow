@@ -131,7 +131,11 @@ export interface GitClosePlan extends ClosePlanIdentity {
   readonly target?: CloseWorkspaceEvidence;
   readonly targetBranch?: string;
   readonly integrateToTargetBranch?: boolean;
-  /** Person-initiated: finish after the content was already merged externally (#157). */
+  /**
+   * Finish after the content was already merged externally (#157), proved by content and without a
+   * merge. A Worktree Close does it only when the person asks; a Workspace Close when the project
+   * brings branches into the target through change requests, where nothing else is possible.
+   */
   readonly finishAfterExternalMerge?: boolean;
   readonly configRevision?: string;
   /**
@@ -560,7 +564,9 @@ export type CloseOperationErrorCode =
  * - `target-behind-upstream`: the last fetched `upstream` has changes that are on the branch and not on
  *   the local target `branch`: all of the branch, or what a Close must not bring;
  * - `already-merged`: Worktree Close only, the target already has the changes of the branch but not
- *   its commits (`finishAfterExternalMerge` closes it).
+ *   its commits (`finishAfterExternalMerge` closes it);
+ * - `merged-through-request`: Worktree and Workspace Close only, always alone: the project brings
+ *   branches into the target through change requests, so the branch is merged there and not here.
  * `paths` holds at most {@link REPOSITORY_PATHS_NAMED} of `count`. `checkout` names which checkout:
  * the Specification's own or the one it is integrated into.
  */
@@ -612,7 +618,8 @@ export type CloseRepositoryBlocker =
       readonly upstream: string;
     }
   | { readonly kind: 'several-merge-bases' }
-  | { readonly kind: 'already-merged' };
+  | { readonly kind: 'already-merged' }
+  | { readonly kind: 'merged-through-request' };
 
 /** Why a Specification folder cannot be archived. */
 export type SpecificationFolderProblem =

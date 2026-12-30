@@ -61,6 +61,10 @@ ever created in this mode. `GET /api/specs/:specId/worktree/close/preview` forwa
 (as `?finishAfterExternalMerge=true`); the Specification Close preview route ignores it, consistent
 with that kind never accepting the field.
 
+**Workspace Close.** In a project that brings branches into the target through pull requests, a
+Workspace Close uses the same proof by itself when the target has the content of the branch and not
+its commits: a local merge is never made there, so there is no choice to ask for.
+
 **Restricted to Worktree Close.** `finishAfterExternalMerge` is not
 offered on Specification Close at all: the field does not exist on its request type, its HTTP body
 schema and `specs close` CLI command, so a caller cannot even express the combination through those

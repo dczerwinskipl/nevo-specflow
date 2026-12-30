@@ -343,12 +343,6 @@ function isCoherentCloseScope(plan: Record<string, unknown>): boolean {
     if (!linked || plan.integrateToTargetBranch !== undefined) {
       return false;
     }
-
-    // A workspace-level Close never supports finishAfterExternalMerge; its own CloseIntent variant
-    // has no such field at all.
-    if (plan.kind === 'workspace-close' && plan.finishAfterExternalMerge !== undefined) {
-      return false;
-    }
   } else if (plan.kind === 'specification-close') {
     if ((typeof plan.integrateToTargetBranch === 'boolean') !== linked) {
       return false;

@@ -3618,6 +3618,10 @@
         "alreadyMerged": {
           "title": "Branch jest już w branchu integracyjnym"
         },
+        "throughRequest": {
+          "title": "Branch trafia do brancha integracyjnego przez pull request",
+          "line": "Najpierw zmerguj jego pull request."
+        },
         "named": {
           "projectConfig": {
             "line": "Zmerguj najpierw tę zmianę do {{branch}}."
@@ -3633,6 +3637,9 @@
           },
           "alreadyMerged": {
             "title": "Branch jest już w {{branch}}"
+          },
+          "throughRequest": {
+            "title": "Branch trafia do {{branch}} przez pull request"
           }
         },
         "folder": {

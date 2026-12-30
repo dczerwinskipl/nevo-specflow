@@ -76,7 +76,7 @@ export async function readCloseMergeFacts(plan: ClosePlan): Promise<CloseMergeFa
     throw new CloseOperationError('CLOSE_PREFLIGHT', 'The integration target is not planned.');
   }
 
-  if (plan.kind === 'worktree-close' && plan.finishAfterExternalMerge === true) {
+  if (plan.finishAfterExternalMerge === true) {
     return {
       status: 'not-integrated',
       reason: 'already-merged-externally',

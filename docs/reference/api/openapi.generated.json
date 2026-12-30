@@ -2877,6 +2877,21 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "merged-through-request"
+                    ]
+                  }
+                },
+                "additionalProperties": false
               }
             ]
           },
@@ -3547,6 +3562,21 @@
                           "type": "string",
                           "enum": [
                             "already-merged"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "merged-through-request"
                           ]
                         }
                       },
@@ -4958,6 +4988,21 @@
                                 }
                               },
                               "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "kind"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "merged-through-request"
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
                             }
                           ]
                         },
@@ -5920,6 +5965,21 @@
                         }
                       },
                       "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "merged-through-request"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
                     }
                   ]
                 },
@@ -6875,6 +6935,21 @@
                     "type": "string",
                     "enum": [
                       "already-merged"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "merged-through-request"
                     ]
                   }
                 },
@@ -8708,6 +8783,21 @@
                               "type": "string",
                               "enum": [
                                 "already-merged"
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "kind"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "merged-through-request"
                               ]
                             }
                           },
@@ -10808,6 +10898,21 @@
                       "type": "string",
                       "enum": [
                         "already-merged"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "kind"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "merged-through-request"
                       ]
                     }
                   },
@@ -12966,6 +13071,21 @@
                           "type": "string",
                           "enum": [
                             "already-merged"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "merged-through-request"
                           ]
                         }
                       },
@@ -77077,6 +77197,21 @@
                                           }
                                         },
                                         "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "merged-through-request"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
                                       }
                                     ]
                                   },
@@ -85488,6 +85623,21 @@
                                           }
                                         },
                                         "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "merged-through-request"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
                                       }
                                     ]
                                   },
@@ -87119,6 +87269,21 @@
                                           }
                                         },
                                         "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "merged-through-request"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
                                       }
                                     ]
                                   },
@@ -88700,6 +88865,21 @@
                                         "type": "string",
                                         "enum": [
                                           "already-merged"
+                                        ]
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "kind"
+                                    ],
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "merged-through-request"
                                         ]
                                       }
                                     },
@@ -96007,6 +96187,21 @@
                                             "type": "string",
                                             "enum": [
                                               "already-merged"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "merged-through-request"
                                             ]
                                           }
                                         },

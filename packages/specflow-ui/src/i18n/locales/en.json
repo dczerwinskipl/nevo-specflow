@@ -3618,6 +3618,10 @@
         "alreadyMerged": {
           "title": "The branch is already in the integration branch"
         },
+        "throughRequest": {
+          "title": "The branch goes into the integration branch through a pull request",
+          "line": "Merge its pull request first."
+        },
         "named": {
           "projectConfig": {
             "line": "Merge that change into {{branch}} first."
@@ -3633,6 +3637,9 @@
           },
           "alreadyMerged": {
             "title": "The branch is already in {{branch}}"
+          },
+          "throughRequest": {
+            "title": "The branch goes into {{branch}} through a pull request"
           }
         },
         "folder": {

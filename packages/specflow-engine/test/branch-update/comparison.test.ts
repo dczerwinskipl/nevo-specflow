@@ -125,6 +125,26 @@ describe('work of the branch that main has', { timeout: 60_000 }, () => {
     },
   );
 
+  it('is integrated when others took back a part of it, which is counted', async () => {
+    const f = await repository();
+    // Beside a line of its own: one order, and one repeated line.
+    const work = { 9: 'log();', 15: 'log();' };
+    await f.commit('main', { 'a.txt': text(work) });
+    update(f);
+    await f.commit('work', {
+      'a.txt': text({ ...work, 3: 'line 4', 4: 'line 3', 12: 'line 12\nlog();', 18: 'own' }),
+    });
+    const change = f.merge('squash');
+    expect(await compare(f, [change])).not.toHaveProperty('changedLater');
+
+    await f.commit('main', { 'a.txt': text({ ...work, 12: 'line 12\nlog();', 18: 'own' }) });
+    const part = { integration: INTEGRATED, changedLater: [{ reference: '#1', files: 1 }] };
+    expect(await compare(f, [change])).toMatchObject(part);
+
+    await f.commit('main', { 'a.txt': text({ ...work, 3: 'line 4', 4: 'line 3', 18: 'own' }) });
+    expect(await compare(f, [change])).toMatchObject(part);
+  });
+
   it('is integrated when its commits change nothing together', async () => {
     const f = await repository();
     await f.commit('work', own);
@@ -422,6 +442,78 @@ describe('work of the branch that main does not have', { timeout: 60_000 }, () =
       state: 'unknown',
       reason: 'merged-without-request',
     });
+  });
+
+  /** Work that single lines do not show: the file has none that only the work brought. */
+  const without = (start: string, work: string, equal: string) => ({ start, work, equal });
+  const places = {
+    'a repeated statement more': without('one\nlog();\ntwo', 'one\nlog();\ntwo\nlog();', 'log();'),
+    'a repeated statement less': without('one\nlog();\ntwo\nlog();', 'one\nlog();\ntwo', 'log();'),
+    'statements in another order': without('one\nlog();\ntwo', 'two\nlog();\none', 'log();'),
+    'an indentation in YAML': without('a:\n  b: 1\n  c: 2', 'a:\n  b: 1\nc: 2', 'c: 2'),
+    'an indentation in Python': without(
+      'if x:\n    a()\nb()',
+      'if x:\n    a()\n    b()',
+      '    b()',
+    ),
+    'only a removed line': without('one\ntwo\nthree', 'one\nthree', 'two'),
+  };
+
+  it.each(Object.entries(places))('is %s that was taken back', async (_, work) => {
+    const { equal } = work;
+    /** The place of the work, a place of others and one where they write an equal line. */
+    const file = (place: string, others = 'others', end = 'end') =>
+      ({ 'a.txt': `start\n${place}\nmiddle\n${others}\n${end}\n` }) as const;
+    const f = await repository(file(work.start));
+    await f.commit('work', file(work.work));
+    const change = f.merge('squash');
+    await f.commit('main', file(work.work, `others\n${equal}`));
+    const notUpdated = git(f.root, 'rev-parse', 'work');
+    expect((await compare(f, [change])).integration).toEqual(INTEGRATED);
+    update(f);
+    await f.commit('main', file(work.work, `others\n${equal}`, 'later'));
+    for (const facts of [[change], []]) {
+      expect((await compare(f, facts)).integration).toEqual(INTEGRATED);
+    }
+
+    await f.commit('main', file(work.start, `others\n${equal}`, 'later'));
+    await f.commit('main', file(work.start, `others\n${equal}`, `later\n${equal}`));
+    const taken = { state: 'changes', takenBack: { references: ['#1'], paths: ['a.txt'] } };
+    expect((await compare(f, [change])).integration).toMatchObject(taken);
+    expect((await compare(f, [])).integration).toEqual({
+      state: 'unknown',
+      reason: 'merged-without-request',
+    });
+    git(f.root, 'branch', '-f', 'work', notUpdated);
+    expect((await compare(f, [change])).integration).toMatchObject(taken);
+  });
+
+  it('is a single line, also when others write an equal one after the revert', async () => {
+    const f = await repository();
+    await f.commit('work', { 'a.txt': text({ 3: 'line 3\nreturn undefined;' }) });
+    const change = f.merge('squash');
+    update(f);
+    f.revert('HEAD');
+    await f.commit('main', { 'a.txt': text({ 15: 'line 15\nreturn undefined;' }) });
+    const taken = { state: 'changes', takenBack: { references: ['#1'], paths: ['a.txt'] } };
+    expect((await compare(f, [change])).integration).toMatchObject(taken);
+
+    // The work itself, next to a later change.
+    await f.commit('main', { 'a.txt': text({ 3: 'line 3\nreturn undefined;', 9: 'main' }) });
+    expect((await compare(f, [change])).integration).toEqual(INTEGRATED);
+  });
+
+  it('is an order of blocks between equal lines, although neighbours do not show it', async () => {
+    const blocks = (...names: readonly string[]) => ({
+      'a.txt': names.map((name) => `log();\n${name}\n`).join('') + 'log();\n',
+    });
+    const f = await repository(blocks('one', 'two', 'three'));
+    await f.commit('work', blocks('two', 'one', 'three'));
+    const change = f.merge('squash');
+    expect((await compare(f, [change])).integration).toEqual(INTEGRATED);
+    await f.commit('main', blocks('one', 'two', 'main'));
+
+    expect((await compare(f, [change])).integration).toMatchObject({ state: 'changes' });
   });
 
   it('is a submodule that .gitmodules says to ignore', async () => {

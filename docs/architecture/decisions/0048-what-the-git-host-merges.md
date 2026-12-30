@@ -206,12 +206,20 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
       does not call it a revert.
     - The work is there.
 
-    A file whose lines cannot be read counts as gone when it is exactly as before the work. Whether the
-    branch was updated in between makes no difference to any of this.
+    Single lines cannot show all work: one equal line more or less, lines in another order, or another
+    indentation. Where the work added no line of its own to a file, or one came back after a revert, the
+    neighbouring lines decide, with their indentation. They are counted, so an equal line that others
+    wrote elsewhere does not stand for the work. The same comparison counts a part of the work in
+    `changedLater` when only its order, indentation or repeated line was undone. When neighbours cannot
+    tell either, any later change of the file counts as taking the work back.
+
+    A file that cannot be read as text, or is larger than 1 MiB, counts as gone when it is exactly as
+    before the work. Whether the branch was updated in between makes no difference to any of this.
 
     SpecFlow says `integrated` only when no merged work is gone and the branch has no other work of its
     own that is missing. For the second, the lines its commits wrote in files that no known merge brought
-    are looked up in the integration branch. In every other case it says `unknown` with the reason: the
+    are looked up in the integration branch, at their place among the lines around them. In every other
+    case it says `unknown` with the reason: the
     host was not read, or is one SpecFlow does not read; the merged commits are not here or were replaced
     on the branch; or work is missing that no known pull request brought. When the host is unknown and a
     merge would bring something, it is `unknown` too, because that can be work that was squashed. Only a
@@ -324,13 +332,16 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
     as work of the named merge. To ask about each line there would make many ordinary branches `unknown`.
   - One commit took the work back and wrote other lines in its place. That looks like an ordinary edit, as
     in decision 8. The file is counted in `changedLater`.
-  - The work of a file was a single line, or at least half of its lines are common ones, and after a
-    revert somebody wrote equal lines elsewhere in the file. The work then looks as if it came back.
+  - After a revert somebody wrote the same lines again between the same neighbours, or most of them. The
+    work then looks as if it came back.
+  - A file that is no text or larger than 1 MiB was changed by others and then taken back.
   - Files with the same content were renamed at the same time, and Git took one for the other.
 - The comparison can say `changes` although nothing waits:
   - All the work in a file was moved within it in two commits: the first writes it at the new place, the
     next removes it from the old one. The second then looks like a revert. That is likely only for a
     small work. Moved in one commit it is integrated.
+  - The work in a file is only an order, an indentation or a repeated line, and somebody changed all the
+    lines next to it, or moved it.
   - Somebody removed the work on purpose later, for example a file a later pull request made unnecessary,
     or moved it to another file. The work is completely gone from its file, and Git does not know the
     intention.

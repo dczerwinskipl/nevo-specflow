@@ -83,6 +83,11 @@ export const CloseWaiting: Story = {
   ...visual,
   args: { pullRequest: 'merged-now', closing: 'ci-running' },
 };
+/** Closed before its workflow ended: nothing of the workflow and of the Tasks can be started. */
+export const CloseWaitingUnfinished: Story = {
+  ...visual,
+  args: { phase: 'not-started', pullRequest: 'merged-now', closing: 'ci-running' },
+};
 /** It stopped, and what helps is on the Git host. */
 export const CloseStopped: Story = {
   ...visual,

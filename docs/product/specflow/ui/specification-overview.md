@@ -295,6 +295,11 @@ dashboard configuration). The Overview renders what the reads deliver.
   "Closing the specification", then a bar with its five parts: the pull request with the archive, CI and the
   rules of the repository, the merge, the local integration branch, the worktree. Under it stands one line:
   what it does or waits for. The line is a link only when it names the pull request with the archive.
+  - Now has only this, also when the workflow has not ended: no step, no Tasks and no Last completed. The
+    Runtime refuses every change of the workflow and its Tasks and every start of a Session, so nothing of it
+    is offered: New task, New session, automation and the actions of a Task are gone, and the Task's Now reads
+    "Closing the specification". They are back once the Close is cancelled. The workflow, the Tasks and the
+    documents can be read.
   - SpecFlow goes on by itself, and nobody has to keep the page open. There is a button only when somebody has
     to act, and then the part it is at and the icon of the line are red: **Open PR #83** for what is settled at
     the host, **Cancel closing** when the files of the Specification changed, **Resume closing** when the person

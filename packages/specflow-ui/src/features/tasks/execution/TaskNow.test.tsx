@@ -8,8 +8,11 @@ import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { createSpecFlowAppServices } from '../../../services';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
+import { closings } from '../../git/next-action/closing.stories-support';
 import { checkoutGitKey } from '../../git/read-model';
+import { specificationKeys } from '../../specs/read-model';
 import { fakeTaskAuthoringApi } from '../authoring/authoring.test-support';
+import { whileClosing } from '../read-model';
 import {
   HOLD_REASON,
   SPEC,
@@ -103,6 +106,21 @@ function renderTaskNow(
 const now = (step: string) => screen.getByRole('region', { name: step });
 
 describe('the Task Now block', () => {
+  it.each(['first-start', 'ready-agent', 'rework'] as const)(
+    'can only be read while its Specification is being closed: %s',
+    (scenario) => {
+      const client = createSpecFlowQueryClient();
+      client.setQueryData(specificationKeys.detail(SPEC), {
+        sessions: [],
+        closing: closings['ci-running'](),
+      });
+      renderTaskNow(scenario, {}, client).show(whileClosing(taskWorkflowProjection(scenario)));
+
+      expect(screen.getByText('Closing the specification')).toBeTruthy();
+      expect(screen.queryAllByRole('button').map((one) => one.textContent)).toEqual([]);
+    },
+  );
+
   it('names the step in its heading, never "Then" or an empty "Done when"', () => {
     renderTaskNow('rework');
 

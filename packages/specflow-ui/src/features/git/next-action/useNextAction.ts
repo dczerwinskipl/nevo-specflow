@@ -26,17 +26,18 @@ export interface NextOfBranch {
 
 /**
  * Whether the work of the Specification is finished and not closed, so that it has a next action:
- * before that Now is about the next step of the workflow.
+ * before that Now is about the next step of the workflow. Work that is being closed is finished,
+ * wherever its workflow stands.
  */
 export function useIsWorkFinished(specId: string): boolean {
   const { data } = useSpecificationActions(specId);
   const workspace = useSpecificationWorkspace(specId).data;
 
   return (
-    data?.position.kind === 'terminal' &&
-    !data.position.abandonment &&
     workspace?.hasCheckout === true &&
-    workspace.closedAt === undefined
+    workspace.closedAt === undefined &&
+    (workspace.closing !== undefined ||
+      (data?.position.kind === 'terminal' && !data.position.abandonment))
   );
 }
 

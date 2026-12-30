@@ -267,6 +267,7 @@ export function useSpecificationNowVisible(): boolean {
   }
 
   return !(
+    !workflow.closing &&
     projection &&
     !projection.workflow &&
     projection.position.kind === 'blocked' &&

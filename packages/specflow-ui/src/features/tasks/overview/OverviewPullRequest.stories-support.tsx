@@ -37,6 +37,7 @@ import {
   controlCenterTaskList,
   controlCenterWorkspace,
 } from './controlCenter.stories-support';
+import { earlyProjection, earlyTaskList, earlyWorkspace } from './overviewEarly.stories-support';
 import {
   RoutedSpecificationApp,
   type ControlCenterSource,
@@ -47,8 +48,8 @@ const LONG_BRANCH =
   'feature/nevo-6-single-sign-on-with-the-company-identity-provider-and-return-urls';
 
 export interface OverviewPullRequestProps {
-  /** `working`: Tasks are open; `closing`: all are finished. */
-  readonly phase: 'working' | 'closing';
+  /** `not-started`: at the first step; `working`: Tasks are open; `closing`: all are finished. */
+  readonly phase: 'not-started' | 'working' | 'closing';
   /** What the Git host has for the branch; `reading`: it did not answer yet. */
   readonly pullRequest: ChangeRequestScenario | 'reading' | 'no-host';
   readonly longBranch?: boolean;
@@ -75,8 +76,10 @@ export interface OverviewPullRequestProps {
 /** The one of the work, in the scenarios with an open one. */
 const WORK_REQUEST = { number: 82, url: 'https://github.com/nevo/nevo-crm/pull/82' };
 
+const SCENARIOS = { working: 'waiting', closing: 'completed' } as const;
+
 async function workspaceOf(
-  scenario: 'completed' | 'waiting',
+  phase: OverviewPullRequestProps['phase'],
   without: OverviewPullRequestProps['tasks'],
   {
     closing,
@@ -84,7 +87,10 @@ async function workspaceOf(
     outcome,
   }: Pick<OverviewPullRequestProps, 'closing' | 'archived' | 'outcome'>,
 ): ReturnType<typeof controlCenterWorkspace> {
-  const workspace = await controlCenterWorkspace(scenario);
+  const workspace =
+    phase === 'not-started'
+      ? await earlyWorkspace('not-started')
+      : await controlCenterWorkspace(SCENARIOS[phase]);
   const { tasks } = workspace.sections;
   const cancelled = without === 'cancelled' ? 2 : 0;
   const branchChangeRequest = outcome && { ...WORK_REQUEST, outcome };
@@ -324,14 +330,20 @@ function requestsOf({ pullRequest, inMain, outcome, page }: OverviewPullRequestP
 
 export function overviewPullRequestSource(props: OverviewPullRequestProps): ControlCenterSource {
   const { phase, tasks } = props;
-  const scenario = phase === 'closing' ? 'completed' : 'waiting';
   let shown = props;
 
   return {
-    workspace: () => workspaceOf(scenario, tasks, shown),
-    projection: () => controlCenterProjection(scenario),
-    taskList: (query) => controlCenterTaskList(scenario, query),
-    history: () => controlCenterHistory(scenario),
+    workspace: () => workspaceOf(phase, tasks, shown),
+    ...(phase === 'not-started'
+      ? {
+          projection: () => earlyProjection('not-started'),
+          taskList: () => earlyTaskList('not-started'),
+        }
+      : {
+          projection: () => controlCenterProjection(SCENARIOS[phase]),
+          taskList: (query) => controlCenterTaskList(SCENARIOS[phase], query),
+          history: () => controlCenterHistory(SCENARIOS[phase]),
+        }),
     // The Runtime has the closing from the moment it accepts it.
     closes: closesOf(props, () => {
       shown = { ...props, ...(acceptedOf(props) ? { closing: acceptedOf(props)! } : {}) };

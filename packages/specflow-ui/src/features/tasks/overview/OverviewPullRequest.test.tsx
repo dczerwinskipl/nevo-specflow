@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { fakeChangeRequestsApi } from '../../git/change-requests/changeRequests.stories-support';
+import type { ClosingScenario } from '../../git/next-action/closing.stories-support';
 import type { ChangeRequestsApi } from '../../git/read-model';
 import { HOOK_REFUSAL, remoteRefusal } from '../../git/remote/remote.stories-support';
 import { SPEC } from '../execution/projections.stories-support';
@@ -571,6 +572,87 @@ describe('a Close through a pull request, on the Overview', () => {
     expect(names).not.toContain('Close specification');
     fireEvent.click(items[names.indexOf('Cancel closing')]!);
     await waitFor(() => expect(cancelClose).toHaveBeenCalledOnce());
+  });
+
+  describe('before the workflow ended', () => {
+    const props = { phase: 'not-started', pullRequest: 'merged-now' } as const;
+    const changes = () =>
+      screen
+        .queryAllByRole('button', {
+          name: /^(Run with|Start|Execute|New task|New session|Automat)/i,
+        })
+        .map((one) => one.textContent || one.getAttribute('aria-label'));
+
+    it.each<[ClosingScenario, string[]]>([
+      ['ci-running', ['PR #83 with the archive is waiting for CI > host']],
+      ['ci-failed', ['PR #83 with the archive: CI failed', '*Open PR #83']],
+      ['cancelling', ['The closing is being cancelled']],
+    ])('is alone in Now, and nothing else can be started: %s', async (closing, said) => {
+      show({ ...props, closing });
+
+      await waitFor(() => expect(next()).toEqual(said));
+      expect(await screen.findByRole('heading', { name: 'Tasks' })).toBeTruthy();
+      expect(
+        within(now())
+          .getAllByRole('button')
+          .map((one) => one.textContent),
+      ).toEqual(['Workflow', ...said.slice(1).map((one) => one.slice(1))]);
+      expect(now().textContent).not.toContain('Gather requirements');
+      expect(changes()).toEqual([]);
+    });
+
+    it('gives the step back once it is cancelled', async () => {
+      let shown = overviewPullRequestSource({ ...props, closing: 'ci-running' });
+      const cancelClose = vi.fn(() => {
+        shown = overviewPullRequestSource(props);
+
+        return Promise.resolve({} as never);
+      });
+      show(
+        { ...props, closing: 'ci-running' },
+        { workspace: () => shown.workspace(), closes: { ...shown.closes, cancelClose } },
+      );
+      await waitFor(() => expect(next()[0]).toContain('waiting for CI'));
+
+      fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' });
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Cancel closing' }));
+      await waitFor(() => expect(next()).toEqual(['', '*Run with agent…', '*']));
+      expect(document.querySelector('[data-now-closing]')).toBeNull();
+      expect(changes()).toContain('New task');
+    });
+
+    it('names nothing to do next on the CI/CD page', async () => {
+      const page = (closing?: ClosingScenario) =>
+        show(
+          { ...props, pullRequest: 'merged-behind', ...(closing ? { closing } : {}) },
+          {},
+          `/specs/${SPEC}/ci?collection=current&number=82`,
+        );
+      page();
+      expect(await screen.findByRole('button', { name: 'Update branch' })).toBeTruthy();
+      cleanup();
+
+      page('ci-running');
+      await screen.findAllByText(/#82/);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(document.querySelector('[data-next-after-merge]')).toBeNull();
+    });
+
+    it('offers no change on the Tasks page', async () => {
+      const page = (closing?: ClosingScenario) =>
+        show(
+          { phase: 'working', pullRequest: 'merged-now', ...(closing ? { closing } : {}) },
+          {},
+          `/specs/${SPEC}/tasks`,
+        );
+      page();
+      expect(await screen.findByRole('button', { name: 'New task' })).toBeTruthy();
+      cleanup();
+
+      page('ci-running');
+      await screen.findAllByText('T-05');
+      await waitFor(() => expect(changes()).toEqual([]));
+    });
   });
 
   it('shows when it was closed and the pull request with the archive', async () => {

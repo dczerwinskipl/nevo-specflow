@@ -188,7 +188,8 @@ export function mapWorkspaceResponse(
       ? { sessionsHasMore: true }
       : {}),
     startSession: {
-      available: dto.actions.startSession.available,
+      // The Runtime starts no agent in a checkout that a closing holds.
+      available: dto.actions.startSession.available && !dto.closing,
       ...(dto.actions.startSession.reason ? { reason: dto.actions.startSession.reason } : {}),
       ...(dto.actions.startSession.path ? { path: dto.actions.startSession.path } : {}),
     },

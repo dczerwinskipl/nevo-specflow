@@ -61,7 +61,9 @@ export function TasksScreen({
   const request = openRequestOf(data.attentionItems);
   const automation = useAutomationControls({
     specId,
-    enabled: actions.data !== undefined && actions.data.position.kind !== 'terminal',
+    // While the Specification is being closed, every start would be refused.
+    enabled:
+      actions.data !== undefined && actions.data.position.kind !== 'terminal' && !data.closing,
     waiting: actions.data?.position.kind === 'waiting',
     step: actions.data?.outline?.current?.title,
     activeWorks: data.activeWorks ?? [],

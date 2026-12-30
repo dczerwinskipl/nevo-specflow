@@ -33,6 +33,7 @@ nevo-specflow specs resolve <spec-id> --json
 nevo-specflow specs close <spec-id> --preview
 nevo-specflow specs close <spec-id> --archive-only --yes
 nevo-specflow specs close <spec-id> --secured-work <ref>=<sha> --yes
+nevo-specflow specs close <spec-id> --resume
 nevo-specflow specs worktree close <spec-id> --preview
 nevo-specflow specs worktree close <spec-id> --yes
 nevo-specflow specs worktree close <spec-id> --finish-after-external-merge --yes
@@ -161,6 +162,17 @@ Without an answer it lists the files, prints the commands that answer, and chang
 `specs close-resume <operation-id>` continues a Close that stopped. A Close whose worktree could not be
 removed prints `Closed. The worktree <name> is still on disk.` with the reason and the commands to try
 again or keep it, and exits 0 (`status: "cleanup-pending"` in `--json`).
+
+In a project that merges its branches through pull requests, `specs close` needs the branch of the
+Specification to be merged on the remote first, then opens a pull request with nothing but the archive.
+The command makes one pass: it goes as far as the Git host allows now, prints the number and the address
+of the pull request and what it waits for, and exits 0 (`status: "in-progress"` with `closing` in
+`--json`). A running Runtime goes on with it by itself. Without one, run `specs close <spec-id> --resume`:
+it finds the unfinished Close of the Specification, so it needs no operation ID. `main-pending` in
+`--json` means that the Specification is closed and only the local integration branch does not have the
+archive yet. A Runtime where people sign in does not go on for the CLI: a person with the right to close
+continues it in the UI. A choice about the files of the worktree counts at the start of the Close and at
+the removal; in between the command says that it was not used.
 
 A Specification Close that archived the Specification and could not merge its branch prints
 `Archived, not merged` and the Worktree Close that merges it (`reason: "archived-not-merged"` in `--json`).

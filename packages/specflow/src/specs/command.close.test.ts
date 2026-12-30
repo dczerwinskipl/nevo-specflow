@@ -5,7 +5,10 @@ import {
   fetchProjectRemote,
   previewPublicWorkspaceCloseOperation,
   previewPublicCloseOperation,
+  pendingCloseOperation,
   resumeCloseOperation,
+  inspectPublicCloseOperation,
+  type PublicClosing,
 } from '@nevo/specflow-engine';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -21,6 +24,8 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   previewPublicCloseOperation: vi.fn(),
   closeSpecificationOperation: vi.fn(),
   resumeCloseOperation: vi.fn(),
+  inspectPublicCloseOperation: vi.fn(),
+  pendingCloseOperation: vi.fn(),
   closePreviewCheckoutBlocker: vi.fn(() => Promise.resolve(undefined)),
   readProjectIntegrationBranch: vi.fn(() => Promise.resolve('main')),
   fetchProjectRemote: vi.fn(() => Promise.resolve({ remote: null })),
@@ -28,6 +33,7 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
 vi.mock('@nevo/specflow-runtime', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/specflow-runtime')>()),
   sessionStoreCheckoutQuiescence: vi.fn(),
+  localClosingPort: vi.fn(),
 }));
 vi.mock('../engine-at', () => ({
   engineAt: vi.fn(() => Promise.resolve({ context: { project: { homeRoot: '/project' } } })),
@@ -245,7 +251,96 @@ describe('The decision about files in the Close commands', () => {
     expect(vi.mocked(resumeCloseOperation).mock.lastCall?.slice(1)).toMatchObject([
       WORKSPACE,
       { worktree: 'remove', delete: ['a.txt', 'b.txt'], seen: 'a'.repeat(64) },
+      undefined,
     ]);
     expect(stdout).toEqual(['Close: completed', 'Operation ID: ' + WORKSPACE]);
+  });
+});
+
+describe('specs close through a pull request', () => {
+  const closing: PublicClosing = {
+    operationId: WORKSPACE,
+    specId: SPEC,
+    step: 'waiting',
+    isCancelling: false,
+    startedAt: '2026-12-30T08:00:00Z',
+    startedBy: 'somebody',
+    changeRequest: { number: 81, url: 'https://host.example/shop/pull/81' },
+    standing: { kind: 'ci-running', at: '2026-12-30T08:01:00Z' },
+    workspaceId: WORKSPACE,
+  };
+  const operation = {
+    operationId: WORKSPACE,
+    specId: SPEC,
+    kind: 'specification-close',
+    status: 'in-progress',
+    closing,
+  } as const;
+  const goesOn = `A running SpecFlow goes on with it. Without one: nevo-specflow specs close ${SPEC} --resume`;
+
+  it('makes one pass, and says where it waits and what goes on with it', async () => {
+    vi.mocked(closeSpecificationOperation).mockReset().mockResolvedValue(operation);
+    const { command, stdout } = specsCommand();
+    await command.parseAsync(['close', SPEC, '--yes'], { from: 'user' });
+    expect(vi.mocked(closeSpecificationOperation).mock.lastCall?.[1]).toMatchObject({
+      startedBy: 'trusted-local',
+    });
+    expect(stdout).toEqual([
+      'Specification Close: waiting for its pull request',
+      'Pull request #81: https://host.example/shop/pull/81',
+      'Its CI has not finished.',
+      goesOn,
+      'Operation ID: ' + WORKSPACE,
+    ]);
+  });
+
+  it('resumes the one of the Specification for the person who started it', async () => {
+    vi.mocked(pendingCloseOperation).mockResolvedValueOnce(undefined);
+    await expect(
+      specsCommand().command.parseAsync(['close', SPEC, '--resume'], { from: 'user' }),
+    ).rejects.toThrow('There is no unfinished Close of this Specification.');
+
+    const recorded = {
+      ...operation,
+      integrationRequired: true,
+      sourceWorkspace: { workspaceId: WORKSPACE, kind: 'linked' },
+    } as const;
+    vi.mocked(pendingCloseOperation).mockResolvedValue(recorded);
+    vi.mocked(inspectPublicCloseOperation).mockResolvedValue(recorded);
+    vi.mocked(resumeCloseOperation).mockResolvedValue({
+      ...operation,
+      status: 'main-pending',
+      closing: {
+        ...closing,
+        step: 'local-branch',
+        closedAt: '2026-12-30T08:10:00Z',
+        standing: {
+          kind: 'main-not-level',
+          reason: 'dirty',
+          paths: ['notes.txt'],
+          count: 3,
+          at: '2026-12-30T08:11:00Z',
+        },
+      },
+    });
+    const { command, stdout, stderr } = specsCommand();
+    await command.parseAsync(['close', SPEC, '--resume', '--keep-worktree'], { from: 'user' });
+    expect(vi.mocked(resumeCloseOperation).mock.lastCall?.slice(1)).toEqual([
+      WORKSPACE,
+      { worktree: 'keep' },
+      'somebody',
+    ]);
+    expect(stdout).toEqual([
+      'Closed. The local integration branch does not have the archive yet.',
+      'Pull request #81: https://host.example/shop/pull/81',
+      'The local integration branch cannot be brought up to date. (dirty)',
+      '  notes.txt',
+      '  and 2 more',
+      goesOn,
+      'Operation ID: ' + WORKSPACE,
+    ]);
+    expect(stderr).toEqual([
+      'The choice about the files was not used: the worktree is not removed yet.',
+    ]);
   });
 });

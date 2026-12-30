@@ -11,6 +11,7 @@ const closing = (operationId: string, change: Partial<PublicClosing> = {}): Publ
   step: 'waiting',
   isCancelling: false,
   startedAt: '2026-12-30T08:00:00.000Z',
+  startedBy: 'owner',
   workspaceId: 'worktree',
   ...change,
 });

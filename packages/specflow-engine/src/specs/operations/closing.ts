@@ -22,6 +22,8 @@ export interface PublicClosing {
   readonly step: ClosingStep;
   readonly isCancelling: boolean;
   readonly startedAt: string;
+  /** The person whose rights it needs, as the host names people. */
+  readonly startedBy: string;
   /**
    * Since when the integration branch of the remote has the archive. The Specification is closed then,
    * although its files are still found in the worktree.
@@ -46,7 +48,7 @@ export function projectClosing(journal: CloseJournal): PublicClosing | undefined
     return undefined;
   }
 
-  const { startedAt, changeRequest, standing, merged } = request;
+  const { startedAt, startedBy, changeRequest, standing, merged } = request;
 
   return {
     operationId: plan.operationId,
@@ -54,6 +56,7 @@ export function projectClosing(journal: CloseJournal): PublicClosing | undefined
     step: stepOf(journal),
     isCancelling: stage === 'cancel-initiated',
     startedAt,
+    startedBy,
     ...(isCloseEffective(stage) && merged !== undefined ? { closedAt: merged.at } : {}),
     ...(changeRequest !== undefined ? { changeRequest } : {}),
     ...(standing !== undefined ? { standing } : {}),

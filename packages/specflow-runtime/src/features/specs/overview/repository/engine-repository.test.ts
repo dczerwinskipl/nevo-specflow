@@ -16,6 +16,7 @@ const closing: PublicClosing = {
   step: 'waiting',
   isCancelling: false,
   startedAt: '2026-12-30T08:00:00Z',
+  startedBy: 'owner',
   workspaceId: 'worktree',
 };
 

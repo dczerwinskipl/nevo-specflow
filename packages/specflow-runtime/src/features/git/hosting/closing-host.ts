@@ -6,16 +6,22 @@ import type {
 import type {
   ArchiveMergeInput,
   ClosingHost,
+  ClosingPort,
   ClosingRequest,
   Creation,
   HostAnswer as ClosingAnswer,
   Merging,
+  SpecFlowEngine,
 } from '@nevo/specflow-engine';
 
 import { mergedOf } from './merged-changes';
 import type { HostedChangeRequest } from './port';
 import type { HostedBranch, HostingRead } from './reads';
-import type { ChangeRequestHost, ChangeRequestSource } from './source';
+import {
+  createEngineChangeRequestSource,
+  type ChangeRequestHost,
+  type ChangeRequestSource,
+} from './source';
 import { mergeChangeRequest, MergingError, type MergeTiming } from './writes/merge';
 
 /** A merge takes the host a few seconds. A longer one is found by the next look of the closing. */
@@ -25,6 +31,13 @@ type NoAnswer = Extract<ClosingAnswer<never>, { readonly ok: false }>;
 
 const SILENT: NoAnswer = { ok: false, reason: 'silent' };
 const answered = <T>(value: T): ClosingAnswer<T> => ({ ok: true, value });
+
+/** The same host for a Close outside the Runtime (the CLI), whose user has the whole project. */
+export function localClosingPort(engine: SpecFlowEngine): ClosingPort {
+  const source = createEngineChangeRequestSource(engine);
+
+  return { host: () => closingHost(source), mayClose: () => Promise.resolve(true) };
+}
 
 /**
  * The project's Git host for a Close through a change request. Every read is sent now, because the

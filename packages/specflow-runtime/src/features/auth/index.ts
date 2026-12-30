@@ -17,6 +17,7 @@ export type {
   WithCapabilities,
 } from './authorization/request-authorization';
 
+export { TRUSTED_LOCAL_SUBJECT } from './authorization/request-authorization';
 export type { SpecFlowRoleId } from './authorization/roles';
 
 export {

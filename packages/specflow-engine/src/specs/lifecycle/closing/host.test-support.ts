@@ -17,6 +17,13 @@ export interface FakeRequest extends ClosingRequest {
   readonly branch: string;
 }
 
+export interface FakeHostGit {
+  /** The newest commit of the branch on the remote. */
+  headOf(branch: string): string | undefined;
+  /** Merges it into `base` and returns the commit that brought it. */
+  merge(request: FakeRequest): string;
+}
+
 /**
  * A Git host in memory that keeps the rules a closing relies on: one open change request for a branch
  * and base, and a merge or a close only of the newest commit. What the branch holds is for `git`.
@@ -39,14 +46,11 @@ export class FakeHost implements ClosingHost, ClosingPort {
     merge: { state: 'ready', blockers: [] },
   };
 
-  constructor(
-    private readonly git: {
-      /** The newest commit of the branch on the remote. */
-      headOf(branch: string): string | undefined;
-      /** Merges it into `base` and returns the commit that brought it. */
-      merge(request: FakeRequest): string;
-    },
-  ) {}
+  private readonly git: FakeHostGit;
+
+  constructor(git: FakeHostGit) {
+    this.git = git;
+  }
 
   host = (): Promise<ClosingHost> => Promise.resolve(this);
 

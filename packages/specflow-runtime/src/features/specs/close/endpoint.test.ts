@@ -347,6 +347,7 @@ describe('Routes of a Close through a pull request', () => {
     step: 'local-branch',
     isCancelling: false,
     startedAt: '2026-12-30T08:00:00.000Z',
+    startedBy: 'owner',
     closedAt: '2026-12-30T08:10:00.000Z',
     changeRequest: { number: 81, url: 'https://host.example/shop/pull/81' },
     standing: {
@@ -391,7 +392,13 @@ describe('Routes of a Close through a pull request', () => {
   it('tell how it stands, with the files in the way only to whoever may close', async () => {
     vi.mocked(resumeCloseOperation).mockResolvedValue(operation);
     const { paths: _paths, ...standing } = closing.standing!;
-    const { workspaceId: _workspace, specId: _spec, isCancelling: _is, ...shown } = closing;
+    const {
+      workspaceId: _workspace,
+      specId: _spec,
+      isCancelling: _is,
+      startedBy: _by,
+      ...shown
+    } = closing;
     const { app } = appWithClosings();
     const { changeRequest: _request, ...withoutRequest } = shown;
     const { app: withoutRepository } = appWithClosings([RepositoryCapabilities.capabilities.View]);

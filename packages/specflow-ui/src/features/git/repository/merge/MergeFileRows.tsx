@@ -1,12 +1,14 @@
-import { CheckboxField, Icon } from '@nevo/ui';
+import { CheckboxField } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../i18n/message';
 import { FileRow } from '../../changes/list/FileRow';
 import type { ConflictFile } from '../../branch-update/statusView';
 import { keepsWhat, whatHappened } from '../model/merge';
 import type { OutsideFile, PageFile } from '../model/model';
+import { markOf } from '../model/review';
 import type { RowEntry } from '../sections/Row';
 import { Note } from '../sections/Section';
+import { FileState } from './FileState';
 
 /** What the owner answers about a file. */
 export interface FileAnswer {
@@ -48,28 +50,6 @@ export function Choice({
   );
 }
 
-const STATE_ICONS = {
-  waits: { name: 'triangle-alert', className: 'text-status-attention' },
-  // Done by somebody, and not read yet: green is only what the owner has seen.
-  done: { name: 'circle-check', className: 'text-content-muted' },
-  reviewed: { name: 'circle-check', className: 'text-status-success' },
-} as const;
-
-function FileState({
-  state,
-  label,
-}: {
-  readonly state: keyof typeof STATE_ICONS;
-  readonly label: string;
-}) {
-  return (
-    <span className="flex shrink-0 items-center gap-1.5 text-body-sm text-content-secondary">
-      <Icon size="sm" {...STATE_ICONS[state]} />
-      {label}
-    </span>
-  );
-}
-
 /** A file of the merge. One that Git left without markers has its question under it. */
 export function ConflictRow({
   file,
@@ -81,7 +61,6 @@ export function ConflictRow({
   readonly status: PageFile['status'];
   readonly answer: FileAnswer;
 }) {
-  const { t } = useTranslation();
   const say = useMessage();
   const { path, state } = file;
   const happened = whatHappened(file);
@@ -92,17 +71,9 @@ export function ConflictRow({
   const row = (
     <FileRow opensScreen file={{ path, status }} {...entry}>
       <FileState
-        state={isReviewed ? 'reviewed' : isDone ? 'done' : 'waits'}
-        label={t(
-          state === 'open'
-            ? 'git.page.merge.state.open'
-            : isReviewed
-              ? 'git.page.merge.state.reviewed'
-              : state === 'resolved'
-                ? 'git.page.merge.state.resolved'
-                : isDone
-                  ? 'git.page.merge.state.chosen'
-                  : 'git.page.merge.state.choice',
+        mark={markOf(
+          state === 'open' ? 'open' : isReviewed ? 'reviewed' : isDone ? 'ready' : 'choice',
+          state === 'resolved',
         )}
       />
     </FileRow>
@@ -152,7 +123,7 @@ export function OutsideRow({
             {t('git.page.merge.state.staged')}
           </span>
         ) : isChosen && isReviewed ? (
-          <FileState state="reviewed" label={t('git.page.merge.state.reviewed')} />
+          <FileState mark={markOf('reviewed', false)} />
         ) : null}
       </FileRow>
       {isStaged || !onChange ? null : (

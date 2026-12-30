@@ -486,12 +486,25 @@ export const Completed: Story = {
   render: ({ scenario, locale }) => <RepositoryPageFixture {...{ scenario, locale }} />,
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
-    const press = async (name: string) => {
-      const button = await block.findByRole('button', { name });
+    const pressIt = async (button: HTMLElement) => {
       await waitFor(() => expect(button).toBeEnabled());
       await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled', 'true'));
       await userEvent.click(button);
     };
+
+    const press = async (name: string) => pressIt(await block.findByRole('button', { name }));
+    // Each open file has an answer of its own under its diff.
+    const nextFile = () =>
+      waitFor(() => {
+        const left = [...canvasElement.querySelectorAll<HTMLElement>('[data-merge-file]')].find(
+          (file) => within(file).queryByRole('button', { name: /^Mark as reviewed: / }),
+        );
+        if (!left) {
+          throw new Error('No open file is left to review.');
+        }
+
+        return left;
+      });
 
     await userEvent.click(
       block.getByRole('checkbox', {
@@ -500,8 +513,9 @@ export const Completed: Story = {
     );
     await press('Review files');
     for (let done = 0; done < 7; done += 1) {
-      await expect(await block.findByText(`Reviewed: ${done} of 7`)).toBeVisible();
-      await press('Mark as reviewed');
+      await expect(await block.findByText(new RegExp(`^Reviewed: ${done} of 7\\.`))).toBeVisible();
+      const file = within(await nextFile());
+      await pressIt(file.getByRole('button', { name: /^Mark as reviewed: / }));
     }
 
     await press('Finish merge');

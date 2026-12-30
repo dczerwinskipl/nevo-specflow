@@ -27,7 +27,7 @@ import {
 } from './toolbar/viewerPreferences';
 import { useElementSize } from './useElementSize';
 import { useSameSource } from './useSameSource';
-import { CODE_LINE_HEIGHT, type FileFooter, type ViewerFrame } from './viewerFrame';
+import { CODE_LINE_HEIGHT, type HostParts, type ViewerFrame } from './viewerFrame';
 
 /** Viewer widths (changes-viewer.md, "Diff presentation"): Split is offered from 1 100 px, one-line headers from 640 px. */
 const SPLIT_FROM = 1100;
@@ -68,8 +68,8 @@ export interface ChangesViewerProps {
   readonly namedByHost?: boolean | undefined;
   /** The branches of a `conflict` source moved, or the owner asks again: read the comparison again. */
   readonly onMovedBranch?: (() => void) | undefined;
-  /** What the host has to do with each file once it was read. */
-  readonly fileFooter?: FileFooter | undefined;
+  /** What the host asks about each file and knows of it. */
+  readonly hostParts?: HostParts | undefined;
 }
 
 const NOTHING_COVERED = () => 0;
@@ -135,7 +135,7 @@ export function ChangesViewer({
   chrome,
   namedByHost = false,
   onMovedBranch,
-  fileFooter,
+  hostParts,
 }: ChangesViewerProps) {
   const source = useSameSource(givenSource);
   const [viewer, setViewer] = useState<HTMLDivElement | null>(null);
@@ -285,7 +285,7 @@ export function ChangesViewer({
         keepsFocus={keepsFocus}
         conflictWith={identity.kind === 'conflict' ? identity.target : undefined}
         onMovedBranch={onMovedBranch}
-        fileFooter={fileFooter}
+        hostParts={hostParts}
       />
     );
   }

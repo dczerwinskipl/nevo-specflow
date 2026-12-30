@@ -14,6 +14,15 @@ export const CODE_LINE_HEIGHT = 20;
  */
 export type FileFooter = ComponentType<{ readonly path: string; readonly isRead: boolean }>;
 
+/** What a host that asks about each file says of them, where the viewer shows them. */
+export interface HostParts {
+  readonly FileFooter: FileFooter;
+  /** At the end of a file's row in Jump to file: an icon with its name. */
+  readonly RowState: ComponentType<{ readonly path: string }>;
+  /** Of all files together, after their counts in Jump to file. */
+  readonly Summary: ComponentType;
+}
+
 /**
  * The viewer's element, the element that scrolls it (itself, or a stacked layout's page) and how
  * much of the scroller's top the page's floating navigation row covers.

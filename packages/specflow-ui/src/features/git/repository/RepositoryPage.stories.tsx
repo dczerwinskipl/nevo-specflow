@@ -105,7 +105,22 @@ export const HalfReviewed: Story = { ...visual, args: { state: 'merge-review' } 
 export const HalfReviewedOnPhone: Story = { ...HalfReviewed, ...onPhone };
 export const ChangedAfterItsReview: Story = { args: { state: 'merge-review-changed' } };
 export const ChangedAfterItsReviewOnPhone: Story = { ...ChangedAfterItsReview, ...onPhone };
-export const LastFileToReview: Story = { args: { state: 'merge-review-last' } };
+/** It opens at the last file, before the diffs around it are read: its button is on the screen anyway. */
+export const LastFileToReview: Story = {
+  tags: ['contract'],
+  args: { state: 'merge-review-last' },
+  play: async ({ canvasElement }) => {
+    const button = () =>
+      canvasElement.querySelector('[data-merge-file="src/ui/TimeRange.tsx"] [data-review-file]');
+    await waitFor(() => expect(button()).not.toBeNull(), { timeout: 10000 });
+    await waitFor(() => {
+      const { bottom } = button()!.closest('[data-changes-viewer]')!.getBoundingClientRect();
+      void expect(button()!.getBoundingClientRect().bottom).toBeLessThan(
+        Math.min(bottom, window.innerHeight),
+      );
+    });
+  },
+};
 export const LastFileToReviewOnPhone: Story = { ...LastFileToReview, ...onPhone };
 /** Newer work after a squash merge. */
 export const MergedWithNewerWork: Story = { args: { state: 'after-merge' } };

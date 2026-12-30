@@ -1,15 +1,16 @@
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
-import { Button, Icon, useSecondaryNavigation } from '@nevo/ui';
-import { useTranslation } from 'react-i18next';
+import { useSecondaryNavigation } from '@nevo/ui';
 import { message, useMessage, type Message } from '../../../../i18n/message';
 import { useAnnouncer } from '../../../../shared/a11y/useAnnouncer';
 import type { Selection } from '../address';
 import { keepsWhat, phaseOf, whatHappened } from '../model/merge';
 import {
   isSameFile,
+  markOf,
   nextToReview,
   reviewFiles,
   reviewProgress,
+  type FileMark,
   type MergeFile,
 } from '../model/review';
 import { shownFor, type SelectionReads, type Shown } from '../model/selection';
@@ -22,6 +23,8 @@ interface FileReview {
   readonly happened?: Message | undefined;
   /** Absent while there is nothing to answer, or for somebody who may only look. */
   readonly answer?: FileAnswer | undefined;
+  /** Absent for a file that the merge does not have. */
+  readonly mark?: FileMark | undefined;
 }
 
 interface FileAnswer {
@@ -34,6 +37,8 @@ interface FileAnswer {
 
 interface FileReviews {
   readonly of: (path: string) => FileReview;
+  /** How many files were read, of the ones that the merge commit takes. */
+  readonly progress: { readonly done: number; readonly all: number };
   /** `onNext`: where the next file is shown. */
   readonly onPress: (path: string, onNext?: (next: MergeFile) => void) => void;
   /** The changes of the merge as it is now, for a screen over the page. */
@@ -44,11 +49,6 @@ const Context = createContext<FileReviews | null>(null);
 
 /** The review of the merge the page shows; `null` where there is no page. */
 export const useFileReviews = (): FileReviews | null => useContext(Context);
-
-const NextFile = createContext<((next: MergeFile) => void) | undefined>(undefined);
-
-/** A screen over the page goes to the next file itself; without it, the choice of the page changes. */
-export const ShowNextFile = NextFile.Provider;
 
 /** Only the changes are asked for, not how a commit of them is called. */
 const NO_TEXTS: SelectionReads['texts'] = { unpushed: '', origin: '', commitDetail: () => '' };
@@ -186,8 +186,15 @@ export function FileReviewProvider({
     of: (path) => {
       const conflict = merge?.conflicts.find((file) => file.path === path);
 
-      return { happened: conflict && whatHappened(conflict), answer: answerOf(path) };
+      const state = fileOf(path)?.state;
+
+      return {
+        happened: conflict && whatHappened(conflict),
+        answer: answerOf(path),
+        mark: state && markOf(state, conflict?.state === 'resolved'),
+      };
     },
+    progress: reviewProgress(files),
     shown: (asked) => shownFor(asked, model, { unread, texts: NO_TEXTS }),
     onPress: (path, onNext = navigation.onShow) => {
       const answer = answerOf(path);
@@ -271,60 +278,4 @@ export function FileReviewProvider({
 
     requestAnimationFrame(() => focusSoon(key, mergeAction));
   }
-}
-
-/**
- * Under each open file of a merge: why there is a choice, and the answer about this file alone, held
- * until its diff is on the screen.
- */
-export function MergeFileFooter({
-  path,
-  isRead,
-}: {
-  readonly path: string;
-  readonly isRead: boolean;
-}) {
-  const { t } = useTranslation();
-  const say = useMessage();
-  const reviews = useFileReviews();
-  const onNext = useContext(NextFile);
-  const { happened, answer } = reviews?.of(path) ?? {};
-  if (!happened && !answer) {
-    return null;
-  }
-
-  // Held, the button keeps the focus: it waits for a moment.
-  const isHeld = answer !== undefined && (answer.isHeld || (!answer.isReviewed && !isRead));
-
-  return (
-    <div
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border-subtle px-4 py-3 text-body-sm text-content-secondary pointer-coarse:text-body-md"
-      data-merge-file={path}
-    >
-      {happened ? <p className="w-full">{say(happened)}</p> : null}
-      {answer ? (
-        <>
-          <Button
-            size="sm"
-            variant="secondary"
-            className="shrink-0 pointer-coarse:min-h-11"
-            aria-disabled={isHeld || undefined}
-            // A double click is one answer.
-            onClick={({ detail }) =>
-              detail > 1 || isHeld ? undefined : reviews?.onPress(path, onNext)
-            }
-            data-review-file=""
-          >
-            {say(answer.label)}
-          </Button>
-          {answer.isReviewed ? (
-            <span className="flex shrink-0 items-center gap-1.5">
-              <Icon name="circle-check" size="sm" className="text-status-success" />
-              {t('git.page.merge.state.reviewed')}
-            </span>
-          ) : null}
-        </>
-      ) : null}
-    </div>
-  );
 }

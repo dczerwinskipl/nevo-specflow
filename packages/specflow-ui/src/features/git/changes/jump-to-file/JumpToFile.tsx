@@ -28,14 +28,16 @@ import { FileList, useFileList } from '../list/FileList';
 import { FileRow, fileRowHeight } from '../list/FileRow';
 import { Counts } from '../list/fileParts';
 import type { ChangesListModel } from '../list/listModel';
+import type { HostParts } from '../viewerFrame';
 
 /** A commit with more files than this offers a search. */
 const SEARCH_FROM = 8;
 
-/** What the picker lists: the list's model and the commit's totals. */
+/** What the picker lists: the list's model and the commit's totals, and what the host says of the files. */
 export interface JumpFiles {
   readonly model: ChangesListModel;
   readonly totals: CommitChanges['totals'];
+  readonly hostParts?: HostParts | undefined;
 }
 
 function matches(file: ChangedFile, query: string): boolean {
@@ -56,8 +58,7 @@ const SHEET_HEIGHT = heightOf(true);
 const POPOVER_HEIGHT = heightOf(false);
 
 function JumpList({
-  model,
-  fileCount,
+  files: { model, totals, hostParts },
   current,
   query,
   sheet,
@@ -65,8 +66,7 @@ function JumpList({
   onQuery,
   onChoose,
 }: {
-  readonly model: ChangesListModel;
-  readonly fileCount: number;
+  readonly files: JumpFiles;
   readonly current: string | undefined;
   readonly query: string;
   readonly sheet: boolean;
@@ -77,7 +77,7 @@ function JumpList({
   const { t } = useTranslation();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const searchable = fileCount > SEARCH_FROM;
+  const searchable = totals.files > SEARCH_FROM;
   // A keystroke updates the field at once; the list follows when React has time (5 000 files).
   const filter = useDeferredValue(query);
   // Every file of the commit is searched, also the many that are not in the page.
@@ -118,6 +118,17 @@ function JumpList({
           />
         </TreeSearchBar>
       ) : null}
+      {hostParts && !sheet ? (
+        // The sheet has it in its heading.
+        <p
+          className={cn(
+            'px-3 pb-2 text-body-sm text-content-secondary empty:hidden',
+            !searchable && 'pt-2',
+          )}
+        >
+          <hostParts.Summary />
+        </p>
+      ) : null}
       <div
         ref={setScroller}
         className={cn('min-h-0 overflow-y-auto', sheet ? 'px-2 pb-3' : 'px-1 pb-1')}
@@ -138,6 +149,7 @@ function JumpList({
                 isNarrow={sheet}
                 selected={file.path === current}
                 onOpen={onRow}
+                State={hostParts?.RowState}
               />
             )}
           </FileList>
@@ -191,7 +203,7 @@ export function JumpToFileSheet({
   const [query, setQuery] = useState('');
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const { choosing, onCloseAutoFocus } = useFocusAfterChoice();
-  const { totals } = files;
+  const { totals, hostParts } = files;
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
@@ -217,12 +229,16 @@ export function JumpToFileSheet({
                 <Counts additions={totals.additions} deletions={totals.deletions} />
               </>
             ) : null}
+            {hostParts ? (
+              <span className="before:mr-1.5 before:content-['·'] empty:hidden">
+                <hostParts.Summary />
+              </span>
+            ) : null}
           </DrawerDescription>
         </DrawerHeader>
         <DrawerBody className="flex min-h-0 flex-col p-0">
           <JumpList
-            model={files.model}
-            fileCount={totals.files}
+            files={files}
             current={current}
             query={query}
             sheet
@@ -384,8 +400,7 @@ export function JumpToFile({ files, currentFile, sheet, viewerWidth, onChoose }:
       >
         {files ? (
           <JumpList
-            model={files.model}
-            fileCount={fileCount}
+            files={files}
             current={current}
             query={query}
             sheet={false}

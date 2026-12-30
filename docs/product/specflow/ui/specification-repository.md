@@ -610,6 +610,11 @@ Whether the resolution is right is the owner's judgement.
 - Every file of the merge commit is answered for on its own, under its diff: **Mark as reviewed**. A file that
   needs a choice says there what happened and has the choice in that place (**Keep it deleted**, **Include in
   the merge commit**); one press makes it and marks the file. No answer stands for several files.
+- A file that cannot be answered for yet says what it waits for in the same place, with the triangle and
+  without a button: "To resolve".
+- On a phone, where the changes cover the page, the line of the answer ends with "12 of 38".
+- [Jump to file](changes-viewer.md#jump-to-file) shows the state of every file, as the icon that the page has
+  for it, and "Reviewed: 12 of 38".
 
 A mark is the owner's word about the content on the screen. The button of a file is held until its own diff is
 on the screen and is as new as the file on the disk; a collapsed file has no button, and a large one has to be

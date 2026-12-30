@@ -23,7 +23,8 @@ import {
 import type { ListName, Selection } from '../address';
 import { FullList } from '../list/FullList';
 import { listCount, listTitle } from '../list/listOf';
-import { MergeFileFooter, ShowNextFile, useFileReviews } from '../merge/FileReview';
+import { useFileReviews } from '../merge/FileReview';
+import { MERGE_PARTS, ShowNextFile } from '../merge/MergeFileParts';
 import { isCommitList } from '../model/lists';
 import { modelOf, type RepositoryModel } from '../model/model';
 import { shownFor, type SelectionReads } from '../model/selection';
@@ -198,7 +199,7 @@ function MergeFilesScreen({ data }: { readonly data: ChangesScreenData }) {
         {...shown.params}
         chrome={data.chrome}
         openKey={file}
-        fileFooter={MergeFileFooter}
+        hostParts={MERGE_PARTS}
       />
     </ShowNextFile>
   );

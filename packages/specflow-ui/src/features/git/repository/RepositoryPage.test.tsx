@@ -1209,6 +1209,49 @@ describe('a merge that waits', () => {
     expect(calls[0]!.input).toMatchObject({ reviewed: [] });
   });
 
+  it.each(['desktop', 'phone'] as const)(
+    'says in Jump to file where each file stands: %s',
+    async (on) => {
+      open('conflict-resolved', '', on);
+      if (on === 'phone') {
+        await openFile(API);
+        await pressFile(API);
+      } else {
+        await review(API);
+      }
+
+      const [pill] = document.querySelectorAll<HTMLElement>('[data-changes-files-pill]');
+      fireEvent.click(pill!);
+      const picker = within(await screen.findByRole('dialog', { name: /Changed files|Jump to/ }));
+      expect(picker.getByText('Reviewed: 1 of 2')).toBeTruthy();
+      expect(picker.getByRole('button', { name: /api\.ts.*Reviewed$/ })).toBeTruthy();
+      expect(picker.getByRole('button', { name: /routes\.tsx.*Resolved$/ })).toBeTruthy();
+    },
+  );
+
+  it('says under a file that has conflict markers what it waits for', async () => {
+    open('conflict');
+    const under = () => document.querySelector<HTMLElement>(`[data-merge-file="${API}"]`);
+
+    await waitFor(() => expect(under()?.textContent).toBe('To resolve'));
+    expect(within(under()!).queryByRole('button')).toBeNull();
+  });
+
+  it('names the file in the answer, and counts the files beside it only over the page', async () => {
+    const name = `Mark as reviewed: ${API}`;
+    const count = () => document.querySelector(`[data-merge-file="${API}"] [data-review-count]`);
+    open('conflict-resolved');
+    await openFile(API);
+    expect(await screen.findByRole('button', { name })).toBeTruthy();
+    expect(count()).toBeNull();
+    cleanup();
+
+    open('conflict-resolved', '', 'phone');
+    await openFile(API);
+    expect(await screen.findByRole('button', { name })).toBeTruthy();
+    expect(count()?.firstElementChild?.textContent).toBe('0 of 2');
+  });
+
   it('leads to the files of a merge without conflicts, on a phone', async () => {
     open('merge-unconfirmed', '', 'phone');
     fireEvent.click(await screen.findByRole('button', { name: 'View merged files' }));

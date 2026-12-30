@@ -138,7 +138,8 @@ When no file of the list is left, it reads "This file is no longer on the list"
 
 A host can also put something of its own **under each open file**, and is told there whether the diff of that
 file is on the screen. The Branch page has the [answers about the files of a merge](specification-repository.md#checks-and-review)
-there.
+there. Such a host also gives each file a mark for its row in [Jump to file](#jump-to-file), and one line about
+all of them.
 
 ### Uncommitted files
 
@@ -218,7 +219,7 @@ its top, 44 px on every pointer:
   "Przychodzące zmiany") with the compare icon, then "base 3c1a2b4 → feature/x" ("baza …") muted,
   which truncates before the title; its tooltip names both commits in full and "base" says it is
   the merge base with the integration branch. ⋯ holds **Copy base commit id** and **Copy head
-  commit id**. In a row of its own (a phone, the range-level states) it reads "base 3c1a2b4 →
+  commit id**. In a row of its own (a phone, the range-level states) it has no icon, as no other title there, and reads "base 3c1a2b4 →
   feature/x a1a1a1a" with both commits copyable. A root tab reads the title alone; a pushed
   screen's header shows the compare icon.
 - **In a pane whose header names what is open** (the Branch page) the row leaves the title out, as it
@@ -234,6 +235,7 @@ its top, 44 px on every pointer:
 - **Identity in a row of its own:** on a phone (see [Phone layout](#phone-layout)) and in the
   commit-level states, the attempt, the short sha as a copyable identifier and `+14 −11` form the
   identity above the list, with no toolbar in it; the number of files is on the Jump to file pill.
+  The first file starts 8 px under it, whatever the source.
 - **Remembered per device:** Split view; Wrap lines separately for wide and narrow layouts (the
   Documents source editor's rule), off on wide and on on narrow by default. When the viewer narrows
   below 1 100 px Split leaves and the diff shows unified; the remembered Split comes back with the
@@ -305,7 +307,8 @@ letter, the path and `+N −M` where the counts are known.
 - **What it does** depends on the place: a diff's header opens and closes the diff, any other row goes to
   the file. A row that opens a screen over the page ends with a chevron on touch.
 - **State:** a list can put a state of the file at the end of the row, as a merge does ("To resolve",
-  "Reviewed").
+  "Reviewed"). In Jump to file the state is the icon alone, after the counts, with its words as the name and
+  the tooltip.
 
 Choosing a file goes to it among the others of its set, as [Jump to file](#jump-to-file) does, and never
 hides them.
@@ -317,6 +320,8 @@ hides them.
   pointer, and on a phone, a bottom sheet. The pill's tooltip names the keyboard moves.
 - The bottom sheet is titled "Changed files" ("Zmienione pliki") with "6 files · +183 −8" ("6
   plików · +183 −8") under the title; rows at 44 px.
+- **In a merge** the line also says how far the review is ("38 files · +114 −38 · Reviewed: 12 of 38"); the
+  popover has that alone, under the search. Each row ends with the state of its file.
 - **Find a file** when the commit has more than 8 files: a case-insensitive substring of the full
   path and of a rename's old path. It is focused on open with a fine pointer only. No match shows
   "No files match “{query}”" with **Clear search**. The counts never change with the search.
@@ -325,7 +330,8 @@ hides them.
   the viewer is marked as current.
 - **Choosing a file** closes the picker, opens the records group when needed, expands the file,
   scrolls its header under the toolbar (on a phone, fully visible below the floating row; the last
-  files stop where the page ends), reads its patch first and moves focus to the header, which
+  files stop where the page ends, and come up as the diffs around them are read, until the reader
+  moves), reads its patch first and moves focus to the header, which
   shows the selected-row surface for a moment. Up and Down move through rows, Home and End go to the
   first and the last (in the search field they stay with its text), Enter chooses, Esc closes and
   returns focus to the button. Only the rows near the visible part are mounted; the search and the

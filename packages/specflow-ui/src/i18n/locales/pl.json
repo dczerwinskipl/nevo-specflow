@@ -6839,6 +6839,7 @@
         "undoReview": "Cofnij",
         "toReview": "Przejrzane: {{done}} z {{all}}. Potem dokończysz merge.",
         "reviewProgress": "Przejrzane: {{done}} z {{all}}",
+        "reviewCount": "{{done}} z {{all}}",
         "changedAndReviewed": "{{changed}} Przejrzane: {{done}} z {{all}}.",
         "reviewedNext": "{{file}} przejrzany. {{next}}, {{index}} z {{all}}."
       },

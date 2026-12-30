@@ -7,7 +7,7 @@ import { changesStack, type ChangesStackParams } from '../../changes/changesStac
 import { useChangesTitle } from '../../changes/identity/identity';
 import { isOfMerge, sourceKey } from '../../changes/source';
 import { readCheckoutAgain } from '../../read-model';
-import { MergeFileFooter } from '../merge/FileReview';
+import { MERGE_PARTS } from '../merge/MergeFileParts';
 import type { Shown } from '../model/selection';
 import { NothingYet, NotShown, ShownLoading } from './ShownState';
 
@@ -79,7 +79,7 @@ export function DetailBody({
           keepsFocus
           namedByHost
           onMovedBranch={onMovedBranch}
-          fileFooter={isOfMerge(shown.params.source) ? MergeFileFooter : undefined}
+          hostParts={isOfMerge(shown.params.source) ? MERGE_PARTS : undefined}
         />
       );
     default:

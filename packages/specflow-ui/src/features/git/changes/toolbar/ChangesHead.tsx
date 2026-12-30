@@ -155,7 +155,7 @@ export function ChangesToolbarActions({
 export function ChangesHead({ facts }: { readonly facts: ReactNode }) {
   return (
     // The body's inset and top padding of the sibling screens (`AppWorkspaceBody` md: 16 px).
-    <div className={cn(FACTS_ROW, 'flex-wrap px-4 pt-4')} data-changes-identity="">
+    <div className={cn(FACTS_ROW, 'flex-wrap px-4 pt-4 pb-2')} data-changes-identity="">
       {facts}
     </div>
   );

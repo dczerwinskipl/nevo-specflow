@@ -1,3 +1,4 @@
+import { message, type Message } from '../../../../i18n/message';
 import type { MergeView } from '../../branch-update/statusView';
 import { compareListOrder } from '../../changes/list/listModel';
 import type { OpenMerge, PageFile } from './model';
@@ -46,6 +47,35 @@ export function reviewFiles(
       state: change === 'staged' ? 'staged' : included.has(path) ? read(path) : 'left',
     })),
   ];
+}
+
+/** How the state of a file is shown. `waits`: for somebody; `done`: resolved or chosen, and not read yet. */
+export interface FileMark {
+  readonly icon: 'waits' | 'done' | 'reviewed';
+  readonly label: Message;
+}
+
+/** `isResolved`: in its text, not by choosing one of the versions. */
+export function markOf(state: ReviewState, isResolved: boolean): FileMark {
+  switch (state) {
+    case 'open':
+      return { icon: 'waits', label: message('git.page.merge.state.open') };
+    case 'choice':
+    case 'left':
+      return { icon: 'waits', label: message('git.page.merge.state.choice') };
+    case 'staged':
+      return { icon: 'waits', label: message('git.page.merge.state.staged') };
+    case 'reviewed':
+      // Green is only what the owner has seen.
+      return { icon: 'reviewed', label: message('git.page.merge.state.reviewed') };
+    case 'ready':
+      return {
+        icon: 'done',
+        label: message(
+          isResolved ? 'git.page.merge.state.resolved' : 'git.page.merge.state.chosen',
+        ),
+      };
+  }
 }
 
 /** Of the files that the merge commit takes, how many were read. */

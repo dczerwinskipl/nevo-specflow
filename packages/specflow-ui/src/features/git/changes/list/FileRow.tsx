@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from 'react';
+import { memo, type ComponentType, type ReactNode } from 'react';
 import { Icon, cn } from '@nevo/ui';
 import { useCoarsePointer } from '../../../../shared/pointer/useCoarsePointer';
 import { Counts, StatusLetter } from './fileParts';
@@ -32,6 +32,8 @@ export interface FileRowProps<File extends RowFile = RowFile> {
   readonly opensScreen?: boolean;
   /** What a list says of the file beside its changes. */
   readonly children?: ReactNode;
+  /** The same from a host (`HostParts.RowState`), which knows it by the path. */
+  readonly State?: ComponentType<{ readonly path: string }> | undefined;
 }
 
 /** The status, the folder and the name, and the counts of a file. */
@@ -108,6 +110,7 @@ function Row<File extends RowFile>({
   card,
   opensScreen = false,
   children,
+  State,
 }: FileRowProps<File>) {
   const isTouch = useCoarsePointer();
   const isNarrow = asked ?? isTouch;
@@ -116,6 +119,7 @@ function Row<File extends RowFile>({
     <>
       <Parts file={file} isInFolder={isInFolder} isNarrow={isNarrow} />
       {children}
+      {State ? <State path={path} /> : null}
     </>
   );
   if (card) {

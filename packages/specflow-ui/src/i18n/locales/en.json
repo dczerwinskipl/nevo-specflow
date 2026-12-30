@@ -6839,6 +6839,7 @@
         "undoReview": "Undo",
         "toReview": "Reviewed: {{done}} of {{all}}. Then you finish the merge.",
         "reviewProgress": "Reviewed: {{done}} of {{all}}",
+        "reviewCount": "{{done}} of {{all}}",
         "changedAndReviewed": "{{changed}} Reviewed: {{done}} of {{all}}.",
         "reviewedNext": "{{file}} reviewed. {{next}}, {{index}} of {{all}}."
       },

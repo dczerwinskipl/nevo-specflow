@@ -50,9 +50,8 @@ export function AccountMenu({
       userName={userName}
       onSignOut={session.authenticated ? () => void handleSignOut() : undefined}
     >
-      <MenuItem onSelect={() => void navigate({ to: '/account/notifications' })}>
-        <Bell className="h-4 w-4" />
-        <span>{t('notifications.menuItem')}</span>
+      <MenuItem leadingIcon={Bell} onSelect={() => void navigate({ to: '/account/notifications' })}>
+        {t('notifications.menuItem')}
       </MenuItem>
       <MenuSeparator />
       <LocaleMenuItems />

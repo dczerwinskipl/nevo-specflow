@@ -24,6 +24,7 @@ function fixture() {
   let registryAbsent = true;
   let denied: string | undefined;
   let linked: string | undefined;
+  let configSize: number | undefined;
   let platform: NodeJS.Platform = 'win32';
   const environment: ProviderEnvironment = {
     values: { USERPROFILE: home, APPDATA: join(home, 'AppData', 'Roaming') },
@@ -55,7 +56,7 @@ function fixture() {
               isFile: () => path !== join(home, '.claude'),
               isDirectory: () => path === join(home, '.claude'),
               isSymbolicLink: () => path === linked,
-              size: 100,
+              size: path === configPath && configSize !== undefined ? configSize : 100,
             });
           },
           read: (path) =>
@@ -87,6 +88,9 @@ function fixture() {
     },
     setLinked: (value: string) => {
       linked = value;
+    },
+    setConfigSize: (value: number) => {
+      configSize = value;
     },
     setPlatform: (value: NodeJS.Platform) => {
       platform = value;
@@ -186,5 +190,15 @@ describe('Claude installation and policy inspection', () => {
     const env = fixture();
     Object.assign(env.environment.values, { CLAUDE_SECURESTORAGE_CONFIG_DIR: '/other' });
     await expect(env.run()).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+  });
+  it('accepts .claude.json larger than 256 KiB and rejects files over 16 MiB', async () => {
+    const large = fixture();
+    large.config.cachedFeatureFlags = { padding: 'x'.repeat(300 * 1024) };
+    large.setConfigSize(Buffer.byteLength(JSON.stringify(large.config)));
+    await expect(large.run()).resolves.toMatchObject({ sha256: bundledClaudeBuild.sha256 });
+
+    const oversized = fixture();
+    oversized.setConfigSize(16 * 1024 * 1024 + 1);
+    await expect(oversized.run()).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
   });
 });

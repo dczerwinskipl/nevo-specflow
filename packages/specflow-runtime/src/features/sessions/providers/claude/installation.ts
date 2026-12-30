@@ -50,6 +50,9 @@ export function authenticationFingerprintOf(token: string): Promise<string> {
   return lastFingerprint.fingerprint;
 }
 
+const CLAUDE_CONFIG_MAX_BYTES = 16 * 1024 * 1024;
+const CLAUDE_CREDENTIALS_MAX_BYTES = 256 * 1024;
+
 function unavailable(): never {
   throw new SessionError(
     'PROVIDER_UNAVAILABLE',
@@ -136,10 +139,10 @@ export async function inspectClaudeInstallation(
     }
   }
 
-  async function json(path: string) {
-    await regular(path, 256 * 1024);
+  async function json(path: string, maxBytes: number) {
+    await regular(path, maxBytes);
     const bytes = await io.read(path);
-    if (bytes.length > 256 * 1024) {
+    if (bytes.length > maxBytes) {
       unavailable();
     }
 
@@ -196,7 +199,7 @@ export async function inspectClaudeInstallation(
       }
     }
 
-    const config = await json(join(home, '.claude.json'));
+    const config = await json(join(home, '.claude.json'), CLAUDE_CONFIG_MAX_BYTES);
     if (config.primaryApiKey != null && config.primaryApiKey !== '') {
       unavailable();
     }
@@ -211,7 +214,8 @@ export async function inspectClaudeInstallation(
     }
 
     const credentials = record(
-      (await json(join(configDirectory, '.credentials.json'))).claudeAiOauth,
+      (await json(join(configDirectory, '.credentials.json'), CLAUDE_CREDENTIALS_MAX_BYTES))
+        .claudeAiOauth,
     );
     if (
       (credentials.subscriptionType !== 'pro' && credentials.subscriptionType !== 'max') ||

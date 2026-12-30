@@ -118,6 +118,42 @@ describe('attachSourceScroll', () => {
     detach();
   });
 
+  it('keeps restoring until an editor that starts out of view has measured its lines', () => {
+    const { editor } = createStubEditor([20]);
+    // Out of view the line sits at its estimated height; the measured one is lower.
+    let inView = false;
+    const topOfLine = () => (inView ? 560 : 500);
+    Object.assign(editor, {
+      lineBlockAt: (from: number) => ({ from, top: topOfLine(), height: 20 }),
+      lineBlockAtHeight: (height: number) => ({
+        from: editor.state.doc.line(height < topOfLine() ? 18 : 20).from,
+        top: topOfLine(),
+        height: 20,
+      }),
+    });
+    Object.defineProperty(editor, 'inView', { get: () => inView });
+
+    const detach = attachSourceScroll(
+      editor,
+      { line: 20, offset: 0, ratio: 0 },
+      undefined,
+      () => ({}),
+    );
+    for (let frame = 0; frame < 5; frame++) {
+      flushFrame();
+    }
+
+    expect(editor.scrollDOM.scrollTop).toBe(500);
+
+    inView = true;
+    for (let frame = 0; frame < 3; frame++) {
+      flushFrame();
+    }
+
+    expect(editor.scrollDOM.scrollTop).toBe(560);
+    detach();
+  });
+
   it('does not overwrite the anchor during a viewport resize quiet window even after a pre-resize wheel', () => {
     const { editor, advanceMeasure } = createStubEditor([20, 12, 12]);
     const anchors: ScrollAnchor[] = [];

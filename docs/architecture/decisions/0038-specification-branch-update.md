@@ -118,7 +118,7 @@ evidence and ledger heads. Any update has to keep those SHAs valid.
    hands the update back to `conflicts` for another review; the owner's acceptances are kept
    across it, each with the working file's hash at acceptance, so an accepted file edited later is
    no longer accepted. A conflict without markers is settled either way: kept as Git left it (the
-   Repository page's Keep this version or Keep deletion, the CLI's `--accept <path>`), or by staging
+   Branch page's Keep this version or Keep deletion, the CLI's `--accept <path>`), or by staging
    the version to keep with Git.
 
    **It commits only the content the owner was shown** (owner decision, 2026-12-30). The owner

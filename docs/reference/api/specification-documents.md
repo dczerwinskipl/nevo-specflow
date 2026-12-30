@@ -184,7 +184,7 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
     of the branch, such as the last one of a merged pull request. A range stays readable while the
     branches move forward. Every other range is `COMMIT_NOT_FOUND` (404) with the one body.
   - The branch update status (`GET /api/specs/{specId}/branch-update`) answers `canCompare`, true
-    with `repository.view` at `{projectId}`, for the Repository's View branch changes and View
+    with `repository.view` at `{projectId}`, for the Branch page's View branch changes and View
     incoming changes.
 - `GET /api/specs/{specId}/git/worktree/changes` and
   `POST /api/specs/{specId}/git/worktree/patches` read the uncommitted files of the

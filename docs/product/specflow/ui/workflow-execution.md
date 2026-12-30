@@ -287,16 +287,16 @@ opened by the header's history toggle.
   next attempt is active), keeping the change ("The step is finished.", "The run is back at the
   earlier step.", "The result is confirmed.", "The result is rejected.", "The commit was tried
   again.") apart from its commit: a file edited outside SpecFlow ("… stay uncommitted …. Commit those
-  files in Repository → Commit; otherwise Close includes them."), shared workflow files that also
+  files in Branch → Commit; otherwise Close includes them."), shared workflow files that also
   hold other uncommitted workflow changes ("The shared workflow files stay uncommitted because they
-  also hold other uncommitted workflow changes, … (<paths>). Commit them in Repository → Commit."),
+  also hold other uncommitted workflow changes, … (<paths>). Commit them in Branch → Commit."),
   earlier changes that cannot be separated from it ("The workflow files of this change also hold
   earlier changes that cannot be separated from it, so SpecFlow made no commit (files: <paths>).
-  Commit them together in Repository → Commit."), a change already recorded earlier, so no commit was
+  Commit them together in Branch → Commit."), a change already recorded earlier, so no commit was
   made now ("SpecFlow made no commit now, because this change was already recorded earlier. …"), a
   Retry commit with nothing left to commit ("Nothing was left to commit, so no new commit was
   made."), and a commit that failed ("Its workflow state
-  was not committed (<code>): it stays uncommitted. Commit it in Repository → Commit …"). A commit
+  was not committed (<code>): it stays uncommitted. Commit it in Branch → Commit …"). A commit
   that took everything says nothing more.
 - **Exit gates.** The selected result lists the gates it needs (met ones as satisfied checks, unmet
   ones with what is missing, in the attention tone, and an action such as opening or creating the
@@ -601,7 +601,7 @@ The outcomes:
 
 - **Checking:** a spinner with one line, "Checking whether it can close…", and after 3
   s a second line, "This can take a few seconds." The footer has only
-  **Cancel**. In a project with a Git remote the dialog first fetches, as the Repository screen does
+  **Cancel**. In a project with a Git remote the dialog first fetches, as the Branch page does
   when it opens, and says "Fetching from origin…". A fetch that fails, or does not answer in 10 s, does
   not stop the check: under the status one line says why and when the last fetch was. When saved
   documents in the checkout are still queued for their automatic commit (`DOCUMENT_COMMITS_PENDING`,
@@ -904,7 +904,7 @@ action order. Then, in order:
      files of the specification hold changes that are not committed yet and are not this step's own
      (another task's take-over or edit, a change a commit held back). Before an agent starts, SpecFlow
      commits only the workflow state of this step, and the agent must not start on top of other
-     uncommitted changes. The paths as above, then "Commit these files in Repository → Commit, then
+     uncommitted changes. The paths as above, then "Commit these files in Branch → Commit, then
      check again." Hand to agent shows the same blocker.
    - **No agent is chosen for <step>**: which agent role does the step and that the project names
      no agent and model for it yet; the fix is the project's agent settings (there is no link). The

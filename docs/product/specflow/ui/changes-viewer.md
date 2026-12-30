@@ -27,8 +27,8 @@ summary: >
   compared with its first parent, or of a pinned range of the branch against its integration branch
   (Branch changes, Incoming changes), of the uncommitted files (with the time they were read and
   Refresh) and of the conflict of a merge (each version under its name): where it opens (Session root
-  tab "Changes · sha7", pushed over Task, Activity and the Repository's commit history, replacing the
-  Secondary from Now, beside the Repository page), the pane's one compact toolbar row (narrow panes
+  tab "Changes · sha7", pushed over Task, Activity and the Branch page's commit history, replacing the
+  Secondary from Now, beside the Branch page), the pane's one compact toolbar row (narrow panes
   move actions into ⋯), the phone controls (files pill and actions in the header and the floating
   row), the list of collapsible file diffs with hairline separation, Jump to file, the SpecFlow
   records group, Load diff for large files,
@@ -53,7 +53,7 @@ who may read the project's repository (`repository.view`), every commit of the S
 branch ([ADR 0039](../../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
 
 The viewer is offered only for an attempt whose commit is `committed` with a `sha`, in the project
-Runtime (the demo has no commit of an attempt), and on the Repository's commit history only where the
+Runtime (the demo has no commit of an attempt), and on the Branch page's commit history only where the
 Runtime says the user may read its commits, in the demo too. No entry point is rendered without a
 commit to read, so the viewer never opens onto nothing. A commit is immutable: the viewer never refreshes and has no stale state.
 
@@ -77,14 +77,14 @@ that file.
 | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | The Session conversation's hand-off record (its commit row) and next-step notice, Session Context's Changes section, the Result preview | a root tab of the Session's Secondary; without a split it is pushed over the conversation |
 | Task history and Activity history ("Committed · sha7", and a file of the attempt's "N changed files")                                   | pushed onto the history's stack; Back returns to the history                              |
-| The Repository's commit history (each entry's commit line)                                                                              | pushed over the history; Back returns to the history                                      |
+| The Branch page's commit history (each entry's commit line)                                                                             | pushed over the history; Back returns to the history                                      |
 | Now: Last completed, Last hand-off, the agent's result waiting for confirmation                                                         | replaces the Secondary, as the Feedback view does; Back or Close returns to Now           |
-| The Repository page: a file, a commit, a pull request, **All changes** or another row of its sections                                   | beside the page; on a phone as a screen over it, whose Back returns to it                 |
+| The Branch page: a file, a commit, a pull request, **All changes** or another of its rows                                               | beside the page; on a phone as a screen over it, whose Back returns to it                 |
 
 Where each entry point sits is owned by its screen: Session Context's Changes section by
 [Full Session](full-session.md#context); the hand-off record, the Result preview, Now and the
 histories by [Manual workflow execution](workflow-execution.md#the-attempts-changes); the commit
-history by [Specification Repository](specification-repository.md#commit-history).
+history by [the Branch page](specification-repository.md#commit-history).
 
 - **One tab per commit.** A root tab's identity is the commit (`commit:<sha>`): opening the same
   commit again activates its tab. The tab reads "Changes · 37ca67b" ("Zmiany · 37ca67b"); a pushed
@@ -112,7 +112,7 @@ The host opens the viewer on a source; the viewer has one layout for all of them
 
 - **Commit** (`commit:<sha>`): one commit against its first parent, as above.
 - **Range** (`range:<base>..<head>`): `base` → `head`, as `git diff <base> <head>` reads it. The
-  [Repository page](specification-repository.md#the-changes-beside-the-page) uses it for the changes of the
+  [Branch page](specification-repository.md#the-changes-beside-the-page) uses it for the changes of the
   branch (the merge base → the branch's head), of the new commits in the integration branch (the same
   merge base → its head), of the commits of a list together and of a pull request. Both commits are
   **pinned** by the host: a diff never mixes two states of a branch, and every patch request names
@@ -213,7 +213,7 @@ its top, 44 px on every pointer:
   commit id**. In a row of its own (a phone, the range-level states) it reads "base 3c1a2b4 →
   feature/x a1a1a1a" with both commits copyable. A root tab reads the title alone; a pushed
   screen's header shows the compare icon.
-- **On a page whose header names what is open** (the Repository page) the row leaves the title out
+- **On a page whose header names what is open** (the Branch page) the row leaves the title out
   and keeps the facts: a commit's short sha with who made it and when, a range's base and branch
   (not for a pull request, nor for one file of it), when the uncommitted files were read. On a phone
   the title is the list's first line, set apart from the files.
@@ -229,7 +229,7 @@ its top, 44 px on every pointer:
 - **Remembered per device:** Split view; Wrap lines separately for wide and narrow layouts (the
   Documents source editor's rule), off on wide and on on narrow by default. When the viewer narrows
   below 1 100 px Split leaves and the diff shows unified; the remembered Split comes back with the
-  width. A host may start with Split where it is offered (the Repository page does); the owner's
+  width. A host may start with Split where it is offered (the Branch page does); the owner's
   choice, once made, wins everywhere.
 
 ## Phone layout
@@ -463,7 +463,7 @@ mounted rows is `shared/windowed-list/` (`useListWindow` for cards of any height
 rows of a known height with headings); it knows nothing of changes. The View
 changes action is the viewer's (`features/git/changes/ViewChangesAction.tsx`); the entry points are
 the workflow's, under `features/tasks/`, the commit history's, under
-`features/git/branch-update/`, and the Repository page's, under `features/git/repository/`.
+`features/git/branch-update/`, and the Branch page's, under `features/git/repository/`.
 
 Open items (more sources, hidden context, known limitations) are in the
 [Changes viewer idea note](../../../ideas/specflow-ui/changes-viewer.md).

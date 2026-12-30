@@ -125,5 +125,5 @@ Specification-scoped grant or a viewer can read, and without rebuilding the auth
   `canCompare` for the Branch status actions.
 - A pull request names its range only when both of its commits are here and readable. A read never
   fetches them: without a range the client links to the host.
-- The list's flag is page-wide: a viewer sees no View changes in the Repository's commit list, even
+- The list's flag is page-wide: a viewer sees no View changes in the Branch page's commit list, even
   for an attempt commit it could open from the workflow histories.

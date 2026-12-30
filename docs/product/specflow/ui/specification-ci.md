@@ -38,7 +38,7 @@ Git remote, with an unsupported host or with the host turned off, nothing of thi
 
 ## Which pull request
 
-`?number=82` names it, as a row of the Repository page does. Without it the page shows the newest
+`?number=82` names it, as a row of the Branch page does. Without it the page shows the newest
 open one, else the newest. A select changes it when the branch has more than one; a single one is
 named without a control.
 
@@ -99,7 +99,7 @@ The reasons and their actions (on touch each row is 32 px tall, as is the target
 | Draft                                          | **Mark as ready**                           |
 | Waiting for review                             | none                                        |
 
-**Update branch** opens the Repository page with the confirmation of its
+**Update branch** opens the Branch page with the confirmation of its
 [update](specification-repository.md#updating-the-branch). It is left out when the pull
 request goes to another branch than the integration one, as the update would merge the wrong one.
 
@@ -185,7 +185,7 @@ is next:
 | Has new work that includes the merge                   | "The branch has new changes"           | **Create pull request**            |
 | Nothing new and not behind                             | nothing                                |                                    |
 
-**Update branch** and **Create pull request** open the Repository page with their dialog.
+**Update branch** and **Create pull request** open the Branch page with their dialog.
 
 An unfinished rebase in the checkout holds nothing on this page: the host's pull request can still be
 marked as ready and merged. [The confirmation of a merge](#merging) says which commits that takes.
@@ -202,7 +202,7 @@ A failed check that has an error opens on it: the message, the file and line, th
 links.
 
 **Unpushed code.** On an open pull request a line says how many commits with code wait for a push,
-as CI has not seen them, and leads to the Repository page. Under "Ready to merge" the same words stand
+as CI has not seen them, and leads to the Branch page. Under "Ready to merge" the same words stand
 in the band instead, since a merge now would leave those commits out.
 
 ## When the host does not answer

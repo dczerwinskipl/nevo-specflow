@@ -219,7 +219,7 @@ dashboard configuration). The Overview renders what the reads deliver.
   the checkout is unfinished, one note above the groups [names it](workflow-execution.md#while-a-git-operation-is-unfinished)
   with **Open repository**, and neither place offers a commit. The note is shown only when it holds something here: a stopped
   agent, a start in Next or automation. The rows do not repeat it. A stopped agent's row leads with Open session. The
-  Overview's Repository block links to the Repository screen as always, the Task page's only then. SpecFlow's own update is continued or aborted
+  Overview's Repository block links to the Branch page as always, the Task page's only then. SpecFlow's own update is continued or aborted
   [there](specification-repository.md#conflicts); an operation started in Git is finished or aborted in Git, and that
   screen says so.
 
@@ -233,16 +233,16 @@ dashboard configuration). The Overview renders what the reads deliver.
 
   **The pull request** is in Now only when all Tasks are finished or the workflow ended, also without
   Tasks: one neutral line under the Tasks' summary, "Pull request #82 · CI running ›" ("CI failed" or "Waiting for review" the same way, in the
-  words of the [Repository page](specification-repository.md#pull-requests)), which leads to the
+  words of the [Branch page](specification-repository.md#pull-requests)), which leads to the
   [CI/CD page](specification-ci.md). It has no status icon or colour of its own, as Now has a status
   and a primary action already. A merged or closed one is left out: Now is then about the next action alone.
   While the workflow has steps left and there is work to propose, the same line is
   "Create pull request ›" and opens [that dialog](specification-repository.md#creating-a-pull-request)
-  on the Repository page. What a new one waits for is not said then: Now is about the next step.
+  on the Branch page. What a new one waits for is not said then: Now is about the next step.
 
   <a id="actions-of-finished-work"></a>**The actions of finished work** (the workflow ended) put the
   changes before Close. When a new pull request has to wait, the line of the open one says for what
-  instead, in the words of the Repository page, and leads there. There is never more than one: the
+  instead, in the words of the Branch page, and leads there. There is never more than one: the
   first row that applies wins, so an agent that resolves conflicts comes before the merge it resolves, and
   that merge before the update that started it.
 
@@ -581,7 +581,7 @@ Runtime stops), and its documents, Sessions and history are the demo data
   Rows are the Notes page's simplified rows, the title held to two lines. No actions, no disclosure.
 - **Repository** reads the checkout's Git state (`GET /api/specs/:specId/git`). One line, the
   same here and on the Task page, says what the files wait for ([below](#what-the-repository-block-says)). Its header's
-  **Open repository** opens the [Repository page](specification-repository.md). Under "N uncommitted files" one
+  **Open repository** opens the [Branch page](specification-repository.md). Under "N uncommitted files" one
   quieter line says whose they are, only the kinds there are: "15 by the agent · 2 saved by
   SpecFlow · 3 changed outside SpecFlow" (ADR 0029 kinds `attempt`, `saved`, `outside`). The agent's
   files are the ones the take-over dialog lists; "1 uncommitted file · 1 saved by SpecFlow" after a
@@ -590,7 +590,7 @@ Runtime stops), and its documents, Sessions and history are the demo data
   CI/CD page; it is absent without a pull request or a host that can be read. The open one is named,
   also when a newer one is merged; without an open one the newest ("#80 · Merged yesterday"). While
   the host cannot be read, its state is left out here and in Now ("#82 · Open"): the CI/CD and
-  Repository pages give the time of the old one. Both places share one read, which follows the checks
+  Branch pages give the time of the old one. Both places share one read, which follows the checks
   as the CI/CD page does, and keep the place of their line until its first answer.
 
 ### What the Repository block says

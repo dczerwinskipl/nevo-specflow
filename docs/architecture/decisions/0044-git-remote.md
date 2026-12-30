@@ -93,6 +93,8 @@ credentials the Engine does not have, and its result is on another machine.
 8. **Pull** is a fast-forward or nothing, for the Specification's branch and for the local integration
    branch. A **diverged** branch is merged by the branch update with the remote's branch as its
    source: the same preview, conflicts, Continue, Abort and recovery.
+   A pull never overwrites a file of the checkout that Git does not show as a change, such as an
+   ignored one: it moves nothing and names the files.
    The pull of the integration branch is the project's operation and moves only
    `git.integrationTargetBranch`. For a Specification pinned to another branch the state shows how that
    local branch stands and offers no pull: the branch may belong to another Specification, and a right

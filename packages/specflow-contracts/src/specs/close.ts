@@ -435,6 +435,8 @@ export type UncommittedPath = Static<typeof UncommittedPathSchema>;
  * `specification-folder`: the Specification folder cannot be archived for `reason`, at the
  * checkout-relative `path`. `target-behind-upstream`: `upstream`, as last fetched, has changes
  * that are on the branch and not on the local target `branch`, which has to be updated first.
+ * `ignored-file-in-the-way`: the merge would overwrite files in the checkout of the target that Git
+ * ignores or was told not to compare. Only the merge itself finds them, never the preview.
  * `several-merge-bases`: the branch and the target were merged into each other, and the target has to
  * be merged into the branch again. `already-merged` (Worktree Close only): the target has the changes but not the commits; `finishAfterExternalMerge` closes it.
  */
@@ -497,6 +499,7 @@ export const RepositoryBlockerSchema = Type.Union([
       kind: Type.Union([
         Type.Literal('other-specification-changes'),
         Type.Literal('merge-conflict'),
+        Type.Literal('ignored-file-in-the-way'),
       ]),
       /** At most 10 of `count`. */
       paths: Type.Array(Type.String({ maxLength: 4096 }), { maxItems: 10 }),

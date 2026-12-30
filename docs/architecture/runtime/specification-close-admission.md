@@ -194,6 +194,9 @@ An integrating Close compares the branch with the target by commits, before it r
   the branch and the local target does not. Pull the local target: in the Close dialog, with
   `specs branch pull --integration`, or with `git pull` when the Specification is pinned to another
   branch than the project's.
+- `ignored-file-in-the-way`: the merge would overwrite files in the checkout of the target that Git
+  ignores or was told not to compare. The preview does not look for them: Git refuses the merge, which
+  changes nothing, and the Close ends as after any other refusal before its merge.
 - `already-merged` (Worktree Close): the target has the changes and not the commits;
   `finishAfterExternalMerge` closes it. A Specification Close is allowed, and its preview says that
   only the archive is new (`contentOnTarget`).

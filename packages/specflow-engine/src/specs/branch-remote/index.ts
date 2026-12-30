@@ -5,6 +5,13 @@ export {
   type BranchRemoteErrorDetails,
 } from './errors';
 export { fetchProjectRemote, type RemoteFetchView, type RepositoryRemoteState } from './fetch';
+export {
+  levelMain,
+  type LevelMove,
+  type LevelObstacle,
+  type LevelRequest,
+  type LevelResult,
+} from './level';
 export { fetchMergedHeads } from './merged-heads';
 export {
   pullBranch,

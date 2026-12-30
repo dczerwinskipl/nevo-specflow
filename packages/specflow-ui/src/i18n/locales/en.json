@@ -3603,6 +3603,10 @@
           "title": "Conflicts with the integration branch",
           "line": "Update the branch."
         },
+        "ignoredFile": {
+          "title": "The merge would overwrite files in the integration branch folder",
+          "line": "Move or rename them."
+        },
         "behindUpstream": {
           "title": "Local {{branch}} is out of date",
           "line": "Pull the changes before closing."
@@ -3620,6 +3624,9 @@
           },
           "conflict": {
             "title": "Conflicts with {{branch}}"
+          },
+          "ignoredFile": {
+            "title": "The merge would overwrite files in the {{branch}} folder"
           },
           "severalMergeBases": {
             "title": "This branch and {{branch}} were merged into each other"
@@ -6248,6 +6255,14 @@
       "pullForbidden": "You may not pull this branch.",
       "pullDirty": "There are uncommitted changes. Commit or discard them.",
       "pullLocalDirty": "Local {{branch}} has uncommitted changes. Commit or discard them.",
+      "pullOverwrites_one": "Pull would overwrite {{path}}. Move or rename it.",
+      "pullOverwrites_few": "Pull would overwrite {{count}} files. Move or rename them.",
+      "pullOverwrites_many": "Pull would overwrite {{count}} files. Move or rename them.",
+      "pullOverwrites_other": "Pull would overwrite {{count}} files. Move or rename them.",
+      "pullLocalOverwrites_one": "Pull would overwrite {{path}} in the {{branch}} folder. Move or rename it.",
+      "pullLocalOverwrites_few": "Pull would overwrite {{count}} files in the {{branch}} folder. Move or rename them.",
+      "pullLocalOverwrites_many": "Pull would overwrite {{count}} files in the {{branch}} folder. Move or rename them.",
+      "pullLocalOverwrites_other": "Pull would overwrite {{count}} files in the {{branch}} folder. Move or rename them.",
       "pullBusy": "The branch is in use. Pull when the work has finished.",
       "pullAndMerge": "Pull and merge",
       "pullAndMergeTitle": "Pull and merge?",

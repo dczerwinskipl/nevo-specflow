@@ -3603,6 +3603,10 @@
           "title": "Konflikt z branchem integracyjnym",
           "line": "Zaktualizuj branch."
         },
+        "ignoredFile": {
+          "title": "Merge nadpisałby pliki w folderze brancha integracyjnego",
+          "line": "Przenieś je albo zmień im nazwy."
+        },
         "behindUpstream": {
           "title": "Lokalny {{branch}} jest nieaktualny",
           "line": "Zrób pull przed zamknięciem."
@@ -3620,6 +3624,9 @@
           },
           "conflict": {
             "title": "Konflikt z {{branch}}"
+          },
+          "ignoredFile": {
+            "title": "Merge nadpisałby pliki w folderze {{branch}}"
           },
           "severalMergeBases": {
             "title": "Ten branch i {{branch}} były mergowane w obie strony"
@@ -6248,6 +6255,14 @@
       "pullForbidden": "Nie masz uprawnień do pulla tego brancha.",
       "pullDirty": "Są niezacommitowane zmiany. Zrób commit albo je cofnij.",
       "pullLocalDirty": "Lokalny {{branch}} ma niezacommitowane zmiany. Zrób commit albo je cofnij.",
+      "pullOverwrites_one": "Pull nadpisałby plik {{path}}. Przenieś go albo zmień mu nazwę.",
+      "pullOverwrites_few": "Pull nadpisałby {{count}} pliki. Przenieś je albo zmień im nazwy.",
+      "pullOverwrites_many": "Pull nadpisałby {{count}} plików. Przenieś je albo zmień im nazwy.",
+      "pullOverwrites_other": "Pull nadpisałby {{count}} pliku. Przenieś je albo zmień im nazwy.",
+      "pullLocalOverwrites_one": "Pull nadpisałby plik {{path}} w folderze {{branch}}. Przenieś go albo zmień mu nazwę.",
+      "pullLocalOverwrites_few": "Pull nadpisałby {{count}} pliki w folderze {{branch}}. Przenieś je albo zmień im nazwy.",
+      "pullLocalOverwrites_many": "Pull nadpisałby {{count}} plików w folderze {{branch}}. Przenieś je albo zmień im nazwy.",
+      "pullLocalOverwrites_other": "Pull nadpisałby {{count}} pliku w folderze {{branch}}. Przenieś je albo zmień im nazwy.",
       "pullBusy": "Na branchu trwa praca. Zrób pull, gdy się skończy.",
       "pullAndMerge": "Pull i merge",
       "pullAndMergeTitle": "Zrobić pull i merge?",

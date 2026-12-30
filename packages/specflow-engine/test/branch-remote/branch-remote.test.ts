@@ -1,6 +1,16 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -722,6 +732,25 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
     git(bare, 'update-ref', '-d', 'refs/heads/main');
     expect(await pull()).toEqual({ moved: false, reason: 'not-on-remote' });
     expect(await inspectCreateOptions(engine)).toMatchObject({ defaultBaseRef: 'HEAD' });
+  });
+
+  it('leaves an ignored file alone that the integration branch of the remote now has', async () => {
+    const { engine, work, colleague } = await openProject();
+    const from = git(work, 'rev-parse', 'main');
+    await writeFile(join(work, '.git', 'info', 'exclude'), 'local.env\n');
+    await writeFile(join(work, 'local.env'), 'mine\n');
+    await commit(colleague, 'local.env', 'theirs\n');
+    git(colleague, 'push', 'origin', 'main');
+    const pull = async () => (await pullIntegrationBranch(engine, { branch: 'main' })).result;
+
+    const refused = { moved: false, reason: 'ignored-file-in-the-way', paths: ['local.env'] };
+    expect(await pull()).toEqual(refused);
+    expect(await readFile(join(work, 'local.env'), 'utf8')).toBe('mine\n');
+    expect(git(work, 'rev-parse', 'HEAD')).toBe(from);
+    expect(git(work, 'status', '--porcelain')).toBe('');
+
+    await rm(join(work, 'local.env'));
+    expect(await pull()).toMatchObject({ moved: true, from });
   });
 });
 

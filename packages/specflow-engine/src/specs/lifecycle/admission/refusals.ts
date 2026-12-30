@@ -37,6 +37,19 @@ export function mergeConflictRefusal(
   });
 }
 
+export function ignoredFileRefusal(
+  paths: readonly string[],
+  targetBranch: string,
+): CloseOperationError {
+  return refusal(
+    `The merge would overwrite files where ${targetBranch} is checked out. Move them.`,
+    {
+      kind: 'ignored-file-in-the-way',
+      ...named(paths),
+    },
+  );
+}
+
 export function severalMergeBasesRefusal(targetBranch: string): CloseOperationError {
   return refusal(`The branch and ${targetBranch} were merged into each other. Update the branch.`, {
     kind: 'several-merge-bases',

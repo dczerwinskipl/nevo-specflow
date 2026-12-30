@@ -129,10 +129,25 @@ export function pullErrorNotice(error: unknown): RemoteNotice {
 }
 
 /**
- * A pull that moved nothing. Only what the state read again does not say: uncommitted files and a
- * branch in use. `localBranch`: the integration branch that was pulled, not the Specification's.
+ * A pull that moved nothing. Only what the state read again does not say: uncommitted files, files it
+ * would overwrite and a branch in use. `localBranch`: the integration branch that was pulled, not the
+ * Specification's.
  */
 export function pullNotice(result: FastForward, localBranch?: string): RemoteNotice | undefined {
+  if (!result.moved && result.reason === 'ignored-file-in-the-way') {
+    const { paths } = result;
+    const files = { count: paths.length, path: paths[0] ?? '' };
+
+    return {
+      tone: 'attention',
+      text:
+        localBranch === undefined
+          ? message('git.remote.pullOverwrites', files)
+          : message('git.remote.pullLocalOverwrites', { ...files, branch: localBranch }),
+      ...(paths.length > 1 ? { detail: paths.join('\n') } : {}),
+    };
+  }
+
   if (result.moved || (result.reason !== 'dirty' && result.reason !== 'busy')) {
     return undefined;
   }

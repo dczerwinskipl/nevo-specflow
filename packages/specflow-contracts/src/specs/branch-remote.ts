@@ -213,6 +213,18 @@ export const FastForwardSchema = Type.Union([
     },
     closed,
   ),
+  Type.Object(
+    {
+      moved: Type.Literal(false),
+      /**
+       * The remote's branch has files whose place other files of the checkout take: ones Git ignores,
+       * or was told not to compare. A pull never overwrites them.
+       */
+      reason: Type.Literal('ignored-file-in-the-way'),
+      paths: Type.Array(Type.String(), { maxItems: 50 }),
+    },
+    closed,
+  ),
 ]);
 export type FastForward = Static<typeof FastForwardSchema>;
 

@@ -380,6 +380,8 @@ export type CloseOperationErrorCode =
  * - `project-config-changed`: the branch would bring a changed `.nevo/config.yaml` to the target;
  * - `merge-conflict`: the branch does not merge cleanly into the target, or the target changed files
  *   of the closing Specification that the branch does not have;
+ * - `ignored-file-in-the-way`: the merge would overwrite files in the checkout of the target that Git
+ *   ignores or was told not to compare. Only the merge itself finds them, never the preview;
  * - `specification-folder`: the Specification folder cannot be archived as it is;
  * - `several-merge-bases`: the branch and the target were merged into each other, and the branch needs
  *   the current target before it can be merged;
@@ -421,7 +423,7 @@ export type CloseRepositoryBlocker =
   | { readonly kind: 'git-operation-in-progress'; readonly checkout: CloseCheckoutRole }
   | { readonly kind: 'branch-detached'; readonly checkout: CloseCheckoutRole }
   | {
-      readonly kind: 'other-specification-changes' | 'merge-conflict';
+      readonly kind: 'other-specification-changes' | 'merge-conflict' | 'ignored-file-in-the-way';
       readonly paths: readonly string[];
       readonly count: number;
     }

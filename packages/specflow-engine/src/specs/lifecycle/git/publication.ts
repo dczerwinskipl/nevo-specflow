@@ -8,6 +8,7 @@ import {
   type WorkspaceRegistration,
   type WorkspaceRegistry,
 } from '../../../project/workspace/registry/registry';
+import { FilesInTheWayError } from '../../../version-control/git/checked-out-branch';
 import {
   inspectGitIntegrationEvidence,
   publishGitFastForward,
@@ -15,9 +16,10 @@ import {
   verifyGitTreePathEquivalent,
   verifyPublishedGitCheckout,
 } from '../../../version-control/git/integration';
-import { awaitGitRefLocks } from '../../../version-control/git/ref-locks';
+import { awaitGitRefLocks, REF_LOCK_CONTENDED } from '../../../version-control/git/ref-locks';
 import { readProjectGitPolicy } from '../../../version-control/worktrees/config';
 import { readWorkspaceSpecification, listWorkspaceSpecifications } from '../../repository';
+import { ignoredFileRefusal } from '../admission/refusals';
 import { inspectCloseGitIntegration } from './integration';
 import { disabledIntegrationHooksDirectory, requireRecordedDivergentCandidate } from './scratch';
 import { readCloseJournal } from '../journal/store';
@@ -26,6 +28,7 @@ import {
   REPOSITORY_PATHS_NAMED,
   type CloseJournal,
   type CloseCheckoutEvidence,
+  type CloseWorkspaceEvidence,
 } from '../model';
 import { inspectCleanGitWorkspace, removedWorktreeFolders } from '../preflight';
 
@@ -59,6 +62,39 @@ async function unfinishedMerge(
       unfinishedMerge: { branch, commit, ...(laterCommits ? { laterCommits } : {}) },
     },
   );
+}
+
+/**
+ * Why the publication of `published` failed. When Git would have had to overwrite files it changed
+ * nothing: the intent goes back to `before`, so the Close is released like one refused before it.
+ * Any other failure or lost child process is NOT evidence of no side effects.
+ */
+async function failedPublication(
+  engine: SpecFlowEngine,
+  error: unknown,
+  {
+    before,
+    published,
+    target,
+    commit,
+  }: {
+    readonly before: CloseJournal;
+    readonly published: CloseJournal;
+    readonly target: CloseWorkspaceEvidence;
+    readonly commit: string;
+  },
+): Promise<CloseOperationError> {
+  if (error instanceof FilesInTheWayError) {
+    const isBack = await persistStage(engine, published, before).then(
+      () => true,
+      () => false,
+    );
+    if (isBack) {
+      return ignoredFileRefusal(error.paths, target.branch);
+    }
+  }
+
+  return unfinishedMerge(target, commit);
 }
 
 /** Refuses with `unfinishedMerge` when the target checkout is not proven to be on `commit`. */
@@ -109,7 +145,7 @@ async function awaitPublicationLocks(target: { readonly root: string; readonly b
   try {
     await awaitGitRefLocks(target.root, target.branch);
   } catch (error) {
-    if (error instanceof GitCapabilityError && error.reason === 'ref-lock-contended') {
+    if (error instanceof GitCapabilityError && error.reason === REF_LOCK_CONTENDED) {
       throw new CloseOperationError('CLOSE_CONFLICT', error.message);
     }
 
@@ -239,7 +275,7 @@ export async function publishCloseGitFastForward(
   const integration = record.integration;
   const disabledHooksDirectory = await disabledIntegrationHooksDirectory(engine);
   await awaitPublicationLocks(target);
-  await persistStage(engine, record, {
+  const published = await persistStage(engine, record, {
     ...record,
     stage: 'integration-publish-initiated',
   });
@@ -253,9 +289,13 @@ export async function publishCloseGitFastForward(
       disabledHooksDirectory,
       sourceCommit: integration.sourceCommit,
     });
-  } catch {
-    // A failure or lost child process is NOT evidence of no side effects.
-    throw await unfinishedMerge(target, integration.sourceCommit);
+  } catch (error) {
+    throw await failedPublication(engine, error, {
+      before: record,
+      published,
+      target,
+      commit: integration.sourceCommit,
+    });
   }
 
   // Test-only crash point: Git has exited successfully but reconciliation
@@ -738,7 +778,7 @@ export async function publishDivergentCloseCandidate(
   const candidate = record.scratch.candidateCommit;
   const disabledHooksDirectory = await disabledIntegrationHooksDirectory(engine);
   await awaitPublicationLocks(target);
-  await persistStage(engine, record, {
+  const published = await persistStage(engine, record, {
     ...record,
     stage: 'integration-publish-initiated',
   });
@@ -751,8 +791,13 @@ export async function publishDivergentCloseCandidate(
       disabledHooksDirectory,
       sourceCommit: candidate,
     });
-  } catch {
-    throw await unfinishedMerge(target, candidate);
+  } catch (error) {
+    throw await failedPublication(engine, error, {
+      before: record,
+      published,
+      target,
+      commit: candidate,
+    });
   }
 
   return reconcileCloseGitPublication(engine, operationId, true);

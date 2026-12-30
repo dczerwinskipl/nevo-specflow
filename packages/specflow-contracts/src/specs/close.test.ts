@@ -51,6 +51,12 @@ describe('Close refusal contract', () => {
     expect(
       Value.Check(CloseErrorSchema, {
         ...refusal,
+        repository: [{ kind: 'ignored-file-in-the-way', paths: ['local.env'], count: 1 }],
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(CloseErrorSchema, {
+        ...refusal,
         repository: [
           {
             kind: 'uncommitted-changes',

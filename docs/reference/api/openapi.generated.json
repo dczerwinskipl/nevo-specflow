@@ -2727,6 +2727,12 @@
                         "enum": [
                           "merge-conflict"
                         ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "ignored-file-in-the-way"
+                        ]
                       }
                     ]
                   },
@@ -3394,6 +3400,12 @@
                               "type": "string",
                               "enum": [
                                 "merge-conflict"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "ignored-file-in-the-way"
                               ]
                             }
                           ]
@@ -4796,6 +4808,12 @@
                                       "enum": [
                                         "merge-conflict"
                                       ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "ignored-file-in-the-way"
+                                      ]
                                     }
                                   ]
                                 },
@@ -5752,6 +5770,12 @@
                               "enum": [
                                 "merge-conflict"
                               ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "ignored-file-in-the-way"
+                              ]
                             }
                           ]
                         },
@@ -6704,6 +6728,12 @@
                         "type": "string",
                         "enum": [
                           "merge-conflict"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "ignored-file-in-the-way"
                         ]
                       }
                     ]
@@ -8531,6 +8561,12 @@
                                   "type": "string",
                                   "enum": [
                                     "merge-conflict"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "ignored-file-in-the-way"
                                   ]
                                 }
                               ]
@@ -10625,6 +10661,12 @@
                           "type": "string",
                           "enum": [
                             "merge-conflict"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ignored-file-in-the-way"
                           ]
                         }
                       ]
@@ -12777,6 +12819,12 @@
                               "type": "string",
                               "enum": [
                                 "merge-conflict"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "ignored-file-in-the-way"
                               ]
                             }
                           ]
@@ -46867,6 +46915,36 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "moved",
+                            "reason",
+                            "paths"
+                          ],
+                          "properties": {
+                            "moved": {
+                              "type": "boolean",
+                              "enum": [
+                                false
+                              ]
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "ignored-file-in-the-way"
+                              ]
+                            },
+                            "paths": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "maxItems": 50
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       ]
                     },
@@ -76752,6 +76830,12 @@
                                                 "enum": [
                                                   "merge-conflict"
                                                 ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "ignored-file-in-the-way"
+                                                ]
                                               }
                                             ]
                                           },
@@ -84031,6 +84115,36 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "moved",
+                            "reason",
+                            "paths"
+                          ],
+                          "properties": {
+                            "moved": {
+                              "type": "boolean",
+                              "enum": [
+                                false
+                              ]
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "ignored-file-in-the-way"
+                              ]
+                            },
+                            "paths": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "maxItems": 50
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       ]
                     },
@@ -85121,6 +85235,12 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "merge-conflict"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "ignored-file-in-the-way"
                                                 ]
                                               }
                                             ]
@@ -86747,6 +86867,12 @@
                                                 "enum": [
                                                   "merge-conflict"
                                                 ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "ignored-file-in-the-way"
+                                                ]
                                               }
                                             ]
                                           },
@@ -88325,6 +88451,12 @@
                                             "type": "string",
                                             "enum": [
                                               "merge-conflict"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "ignored-file-in-the-way"
                                             ]
                                           }
                                         ]
@@ -95626,6 +95758,12 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "merge-conflict"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "ignored-file-in-the-way"
                                                 ]
                                               }
                                             ]

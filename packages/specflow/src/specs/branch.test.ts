@@ -147,6 +147,16 @@ describe('specs branch', () => {
 
     expect(vi.mocked(pullIntegrationBranch).mock.lastCall![1]).toEqual({ branch: 'main' });
     expect(stdout).toEqual(['main: has commits that are not on the remote.']);
+
+    vi.mocked(pullIntegrationBranch).mockResolvedValue({
+      branch: 'main',
+      result: { moved: false, reason: 'ignored-file-in-the-way', paths: ['local.env'] },
+      state: { remote: { name: 'origin' } },
+    });
+    await branch.parseAsync(['pull', '--integration'], { from: 'user' });
+    expect(stdout.at(-1)).toBe(
+      'main: a pull would overwrite these files. Move or rename them.\n  local.env',
+    );
   });
 
   it('updates against the current preview, with the start point and its confirmations', async () => {

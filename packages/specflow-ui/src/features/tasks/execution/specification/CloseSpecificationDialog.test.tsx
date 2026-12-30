@@ -307,6 +307,23 @@ describe('the integration branch on the remote', () => {
     expect(closePreview).toHaveBeenCalledTimes(2);
   });
 
+  it('says which files of the main folder the merge would overwrite', async () => {
+    const refused = refusal('CLOSE_PREFLIGHT', 422);
+    (refused.cause as { data: Record<string, unknown> }).data.repository = [
+      { kind: 'ignored-file-in-the-way', paths: ['local.env'], count: 1 },
+    ];
+    const dialog = renderDialog({
+      closePreview: vi.fn(() => Promise.reject(refused)),
+      branchRemoteApi: fakeBranchRemoteApi(localMain()),
+    });
+
+    expect(await within(dialog).findByText(/^The merge would overwrite files in/)).toBeTruthy();
+    expect(within(dialog).getByText('Move or rename them.')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Show files' }));
+    expect(within(dialog).getByText('local.env')).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Check again' })).toBeTruthy();
+  });
+
   it('is pulled at its row when something else is in the way too', async () => {
     const calls: { name: string; input?: unknown }[] = [];
     const both = refusal('CLOSE_PREFLIGHT', 422);

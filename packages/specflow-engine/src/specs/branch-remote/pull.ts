@@ -2,7 +2,7 @@ import type { SpecFlowEngine } from '../../application';
 import { GitCapabilityError } from '../../git/errors';
 import { executeGitMutation } from '../../git/mutation';
 import { withProjectControlLock } from '../../project/control-lock';
-import { createLocalGitClient } from '../../version-control/git/client';
+import { FilesInTheWayError } from '../../version-control/git/checked-out-branch';
 import { publishGitFastForward } from '../../version-control/git/integration';
 import { isGitLockFileHeld, retryOnGitLockContention } from '../../version-control/git/ref-locks';
 import { remoteBranchRef } from '../../version-control/git/refs';
@@ -17,8 +17,8 @@ import {
   statusEntries,
   type MergedChange,
 } from '../branch-update';
-import { assertSharedResourcesAvailable, SharedResourceError } from '../coordination/resources';
 import { disabledIntegrationHooksDirectory } from '../lifecycle/git/scratch-directories';
+import { checkoutOf, isHeld, refResource, type Checkout } from './checkout';
 import { BranchRemoteError } from './errors';
 import { enabledGitPolicy, fetchProjectRemote, type RepositoryRemoteState } from './fetch';
 import { readTargetRemoteState, type BranchRemoteState } from './state';
@@ -41,6 +41,15 @@ export type FastForward =
         | 'dirty'
         /** An agent or another SpecFlow operation holds the branch or its checkout. */
         | 'busy';
+    }
+  /**
+   * The remote's branch has files whose place other files of the checkout take: ones Git ignores, or
+   * was told not to compare. `paths` names them, at most 50.
+   */
+  | {
+      readonly moved: false;
+      readonly reason: 'ignored-file-in-the-way';
+      readonly paths: readonly string[];
     };
 
 export interface BranchPullRequest {
@@ -149,40 +158,6 @@ export async function pullIntegrationBranch(
   return { branch, result, state };
 }
 
-interface Checkout {
-  readonly root: string;
-  readonly resources: readonly string[];
-}
-
-/** The checkout that has `branch`, or `undefined` when none does. */
-async function checkoutOf(engine: SpecFlowEngine, branch: string): Promise<Checkout | undefined> {
-  const [worktrees, registry] = await Promise.all([
-    createLocalGitClient(engine.context.project.homeRoot).listWorktrees(),
-    engine.readRegistry(),
-  ]);
-  const root = worktrees.find(
-    (entry) => entry.branch === 'refs/heads/' + branch && !entry.prunable,
-  )?.root;
-  if (root === undefined) {
-    return undefined;
-  }
-
-  const registered = registry.workspaces.find((entry) => samePath(entry.root, root));
-
-  return {
-    root,
-    resources: [
-      refResource(branch),
-      ...(registered !== undefined ? ['checkout:' + registered.workspaceId] : []),
-    ],
-  };
-}
-
-const samePath = (left: string, right: string): boolean =>
-  process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
-
-const refResource = (branch: string): string => 'ref:refs/heads/' + branch.toLowerCase();
-
 /**
  * Moves `branch` forward to the remote's, as of the last fetch, or says why not. Local only; the
  * caller holds the control lock. No journal: Git moves the ref last, so a pull killed in the middle
@@ -226,30 +201,24 @@ async function fastForward(
   } else if (await isDirty(checkout.root)) {
     return { moved: false, reason: 'dirty' };
   } else {
-    await publishGitFastForward({
-      root: checkout.root,
-      expectedTargetCommit: from,
-      expectedTargetBranch: branch,
-      disabledHooksDirectory: await disabledIntegrationHooksDirectory(engine),
-      sourceCommit: to,
-    });
+    try {
+      await publishGitFastForward({
+        root: checkout.root,
+        expectedTargetCommit: from,
+        expectedTargetBranch: branch,
+        disabledHooksDirectory: await disabledIntegrationHooksDirectory(engine),
+        sourceCommit: to,
+      });
+    } catch (error) {
+      if (error instanceof FilesInTheWayError) {
+        return { moved: false, reason: 'ignored-file-in-the-way', paths: error.paths };
+      }
+
+      throw error;
+    }
   }
 
   return { moved: true, from, to };
-}
-
-async function isHeld(engine: SpecFlowEngine, resources: readonly string[]): Promise<boolean> {
-  try {
-    await assertSharedResourcesAvailable(engine.context, resources);
-
-    return false;
-  } catch (error) {
-    if (error instanceof SharedResourceError && error.code === 'RESOURCE_CONFLICT') {
-      return true;
-    }
-
-    throw error;
-  }
 }
 
 async function isDirty(root: string): Promise<boolean> {

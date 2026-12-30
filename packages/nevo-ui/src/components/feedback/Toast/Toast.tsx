@@ -8,18 +8,76 @@ import { Icon, type IconGlyph } from '../../foundations/Icon';
 import { usePortalScope } from '../../foundations/Environment/usePortalScope';
 
 const defaultToastDismissLabel = 'Dismiss notification';
+
+export type ToastViewportPlacement =
+  'bottom-start' | 'bottom-center' | 'bottom-end' | 'top-start' | 'top-center' | 'top-end';
+
+export interface ToastViewportProps extends ComponentPropsWithoutRef<
+  typeof ToastPrimitive.Viewport
+> {
+  /** Edge of the viewport where notifications appear. Defaults to `'bottom-end'`. */
+  placement?: ToastViewportPlacement;
+  /** Extra distance from the top edge (for example header or floating navigation height). */
+  offsetTop?: string | number;
+  /** Extra distance from the bottom edge (for example a docked action bar height). */
+  offsetBottom?: string | number;
+}
+
+const toastViewportHorizontalPadding =
+  'pl-[calc(1rem+env(safe-area-inset-left))] pr-[calc(1rem+env(safe-area-inset-right))]';
+const toastViewportBottomBase =
+  'bottom-[var(--toast-viewport-offset-bottom,0px)] pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))]';
+const toastViewportTopBase =
+  'top-[var(--toast-viewport-offset-top,0px)] pt-[calc(1rem+env(safe-area-inset-top))] pb-4';
+
+const toastViewportPlacements = {
+  'bottom-start': `${toastViewportBottomBase} left-0`,
+  'bottom-center': `${toastViewportBottomBase} left-1/2 -translate-x-1/2`,
+  'bottom-end': `${toastViewportBottomBase} right-0`,
+  'top-start': `${toastViewportTopBase} left-0`,
+  'top-center': `${toastViewportTopBase} left-1/2 -translate-x-1/2`,
+  'top-end': `${toastViewportTopBase} right-0`,
+} as const satisfies Record<ToastViewportPlacement, string>;
+
+function toCssLength(value: string | number | undefined): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  return typeof value === 'number' ? `${value}px` : value;
+}
+
 export const ToastProvider = ToastPrimitive.Provider;
 export const ToastViewport = forwardRef<
   ComponentRef<typeof ToastPrimitive.Viewport>,
-  ComponentPropsWithoutRef<typeof ToastPrimitive.Viewport>
->(function ToastViewport({ className, ...props }, ref) {
+  ToastViewportProps
+>(function ToastViewport(
+  { className, offsetBottom, offsetTop, placement = 'bottom-end', style, ...props },
+  ref,
+) {
+  const offsetStyle: Record<string, string> = {};
+  const resolvedTop = toCssLength(offsetTop);
+  const resolvedBottom = toCssLength(offsetBottom);
+
+  if (resolvedTop !== undefined) {
+    offsetStyle['--toast-viewport-offset-top'] = resolvedTop;
+  }
+
+  if (resolvedBottom !== undefined) {
+    offsetStyle['--toast-viewport-offset-bottom'] = resolvedBottom;
+  }
+
   return (
     <ToastPrimitive.Viewport
       ref={ref}
       className={cn(
-        'fixed bottom-0 right-0 z-[100] flex w-full flex-col gap-2 p-4 outline-none sm:max-w-sm',
+        'fixed z-[100] flex w-full max-w-full flex-col gap-2 outline-none sm:max-w-sm',
+        toastViewportHorizontalPadding,
+        toastViewportPlacements[placement],
         className,
       )}
+      data-placement={placement}
+      style={Object.keys(offsetStyle).length > 0 ? { ...offsetStyle, ...style } : style}
       {...props}
     />
   );

@@ -197,6 +197,7 @@ export function AppShell({
   const geometryStyle = {
     '--app-navigation-width': `${APP_NAVIGATION_WIDTH}px`,
     '--app-shell-gap': wide ? `${APP_SHELL_GAP}px` : '0px',
+    '--toast-viewport-offset-top': wide ? '4.5rem' : '3.5rem',
     height: '100dvh',
     ...style,
   } as CSSProperties;

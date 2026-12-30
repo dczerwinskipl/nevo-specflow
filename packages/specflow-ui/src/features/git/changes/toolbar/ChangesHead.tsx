@@ -43,6 +43,11 @@ const TITLE_MIN = 120;
  * time needs their room; Jump to file has them.
  */
 const COUNTS_BESIDE_TIME = 440;
+/**
+ * The least width of a viewer that shows Full width beside that time. Below it Full width is in ⋯:
+ * the clock stays whole, also after a failed refresh of a list of a thousand files read the day before.
+ */
+const FULL_WIDTH_BESIDE_TIME = 380;
 
 /**
  * One icon action, drawn as the Documents screen draws its tool buttons (Contents, Guidance, Edit):
@@ -200,7 +205,8 @@ function MenuToggle({
  * it truncates before the title. Where the host's header names what is shown (`namedByHost`) the row
  * leaves the title out and keeps the rest: a commit's sha and who made it when, a range's base and
  * branch, when the uncommitted files were read. ⋯ names the commit over its items. When the viewer is too narrow
- * for the diff actions beside a readable title, they move into ⋯: the row never wraps.
+ * for the diff actions beside a readable title, they move into ⋯, and so does Full width where the time
+ * needs its room: the row never wraps.
  */
 export function ChangesToolbar({
   identity,
@@ -260,7 +266,9 @@ export function ChangesToolbar({
       TITLE_MIN <=
       width;
   // By the width alone: the counts are part of what `actionsInline` measures.
-  const countsGiveWay = freshness !== undefined && width > 0 && width < COUNTS_BESIDE_TIME;
+  const timeNeeds = (least: number) => freshness !== undefined && width > 0 && width < least;
+  const countsGiveWay = timeNeeds(COUNTS_BESIDE_TIME);
+  const fullWidthInMenu = actions.fullWidthOffered && timeNeeds(FULL_WIDTH_BESIDE_TIME);
   const toggleAllLabel = actions.anyExpanded
     ? t('git.changes.collapseAll')
     : t('git.changes.expandAll');
@@ -370,7 +378,7 @@ export function ChangesToolbar({
           </span>
           {actionsInline ? inlineActions : null}
           <span ref={setTailElement} className="flex items-center gap-0.5">
-            {actions.fullWidthOffered ? (
+            {actions.fullWidthOffered && !fullWidthInMenu ? (
               <ToolbarIconAction
                 icon="fullscreen"
                 label={t('git.changes.fullWidth')}
@@ -379,13 +387,21 @@ export function ChangesToolbar({
               />
             ) : null}
             {/* Uncommitted files and a conflict have no commit to copy: no menu while it has no item. */}
-            {sha || range || !actionsInline ? (
+            {sha || range || !actionsInline || fullWidthInMenu ? (
               <OverflowMenu
                 size="sm"
                 label={menuLabel}
                 triggerLabel={t('common.moreActions')}
                 title={t('common.moreActions')}
               >
+                {fullWidthInMenu ? (
+                  <MenuToggle
+                    icon="fullscreen"
+                    label={t('git.changes.fullWidth')}
+                    checked={actions.fullWidth}
+                    onSelect={actions.onFullWidth}
+                  />
+                ) : null}
                 {actionsInline ? null : (
                   <>
                     {actions.splitOffered ? (

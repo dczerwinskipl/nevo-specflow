@@ -53,17 +53,78 @@ export const RefreshFailed: Story = {
   },
 };
 
-/** In a pane of 330 px the time is whole, and the icon says that the refresh failed. */
+/**
+ * The narrowest pane with a long file count: the time is whole, the icon says that the refresh
+ * failed, and Full width is in ⋯.
+ */
 export const RefreshFailedNarrow: Story = {
   tags: ['contract'],
-  args: { unreadable: true, paneWidth: 330 },
-  play: async ({ canvasElement }) => {
+  args: { unreadable: true, files: 128, paneWidth: 330 },
+  play: async ({ canvasElement, args }) => {
+    const polish = args.locale === 'pl';
     const view = within(canvasElement);
-    await userEvent.click(await view.findByRole('button', { name: 'Odśwież' }));
+    await userEvent.click(
+      await view.findByRole('button', { name: polish ? 'Odśwież' : 'Refresh' }),
+    );
     const status = view.getByRole('status');
-    await waitFor(() => expect(status).toHaveTextContent(/nie odświeżono$/));
+    await waitFor(() =>
+      expect(status).toHaveTextContent(polish ? /nie odświeżono$/ : /not refreshed$/),
+    );
     await expect(status.querySelector('svg')).toBeVisible();
     await expect(status.scrollWidth).toBeLessThanOrEqual(status.clientWidth);
+    const toolbar = view.getByRole('toolbar');
+    await expect(toolbar.scrollWidth).toBeLessThanOrEqual(toolbar.clientWidth);
+
+    await userEvent.click(
+      within(toolbar).getByRole('button', { name: polish ? 'Więcej akcji' : 'More actions' }),
+    );
+    await within(canvasElement.ownerDocument.body).findByRole('menuitemcheckbox', {
+      name: polish ? 'Pełna szerokość' : 'Full width',
+    });
+    await userEvent.keyboard('{Escape}');
+  },
+};
+
+export const RefreshFailedNarrowEnglish: Story = {
+  tags: ['contract'],
+  args: { ...RefreshFailedNarrow.args, locale: 'en' },
+  play: RefreshFailedNarrow.play,
+};
+
+/** Twelve new files above the one being read take the list past 50: nothing collapses or moves. */
+export const RefreshedPastTheLimit: Story = {
+  tags: ['contract'],
+  args: { files: 48, filesThen: 60 },
+  play: async ({ canvasElement }) => {
+    const view = within(canvasElement);
+    const viewer = await waitFor(async () => {
+      const element = canvasElement.querySelector<HTMLElement>('[data-changes-viewer]');
+      await expect(element?.querySelector('[data-changes-card]')).toBeTruthy();
+
+      return element!;
+    });
+    const READ = 'src/f040.ts';
+    const card = () => viewer.querySelector(`[data-changes-card="${READ}"]`);
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 300));
+    await waitFor(async () => {
+      viewer.scrollTop = viewer.scrollHeight * (40.3 / 48);
+      await expect(card()).toBeTruthy();
+    });
+    await settled();
+    const toggle = card()!.querySelector<HTMLElement>('[data-changes-file-toggle]')!;
+    toggle.focus({ preventScroll: true });
+    const top = card()!.getBoundingClientRect().top;
+
+    // Without the focus and the scroll a pointer would take.
+    view.getByRole('button', { name: 'Odśwież' }).click();
+
+    await view.findByText('60 plików');
+    await settled();
+    await expect(Math.abs(card()!.getBoundingClientRect().top - top)).toBeLessThan(2);
+    await expect(document.activeElement).toBe(toggle);
+    await expect(
+      viewer.querySelector('[aria-expanded="false"][data-changes-file-toggle]'),
+    ).toBeNull();
   },
 };
 

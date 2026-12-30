@@ -112,7 +112,10 @@ const PATCHES: Readonly<Record<string, string>> = {
   [PLAN]: `diff --git a/${PLAN} b/${PLAN}\nBinary files a/${PLAN} and b/${PLAN} differ\n`,
 };
 
-const READ_AT = '2026-12-30T21:14:00.000Z';
+/** Today, so that the time stands without its day whenever the stories run. */
+const today = (hours: number, minutes: number) =>
+  new Date(new Date().setHours(hours, minutes, 0, 0)).toISOString();
+const READ_AT = today(22, 14);
 const NEWER = '2'.repeat(64);
 
 export interface SourceStoryArgs {
@@ -130,6 +133,9 @@ export interface SourceStoryArgs {
   readonly theme?: 'dark' | 'light';
   /** `slots.ts` is written again right after the list was read. */
   readonly written?: boolean;
+  /** That many files of 40 new lines, and how many there are once the list is read again. */
+  readonly files?: number;
+  readonly filesThen?: number;
   /** Reading the list again fails. */
   readonly unreadable?: boolean;
   /** The width of the viewer's pane, in px; the split's own otherwise. */
@@ -180,8 +186,8 @@ function unreadFiles(): WorktreeChanges['files'] {
   ]).files.map(({ content: _content, ...file }) => file);
 }
 
-function storyApi({ show, written, unreadable }: SourceStoryArgs) {
-  const read = fakeWorktree(
+const fewFiles = (show: SourceStoryArgs['show']) =>
+  fakeWorktree(
     show === 'none'
       ? []
       : show === 'unmerged'
@@ -192,6 +198,24 @@ function storyApi({ show, written, unreadable }: SourceStoryArgs) {
           ],
     READ_AT,
   );
+
+/** Up to 48 files in `src`; the ones after them in `app`, which the list puts first. */
+const manyFiles = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    path: `${index < 48 ? 'src' : 'app'}/f${String(index).padStart(3, '0')}.ts`,
+    additions: 40,
+    deletions: 0,
+  }));
+
+const linesOf = (path: string) =>
+  patchOf(
+    path,
+    '-1,1 +1,41',
+    [' //', ...Array.from({ length: 40 }, (_, line) => `+${path} ${String(line)}`)].join('\n'),
+  );
+
+function storyApi({ show, files, filesThen, written, unreadable }: SourceStoryArgs) {
+  const read = files === undefined ? fewFiles(show) : fakeWorktree(manyFiles(files), READ_AT);
   const listed: WorktreeChanges =
     show === 'unread'
       ? {
@@ -203,18 +227,20 @@ function storyApi({ show, written, unreadable }: SourceStoryArgs) {
   const now = written
     ? {
         ...listed,
-        readAt: '2026-12-30T21:16:00.000Z',
+        readAt: today(22, 16),
         files: listed.files.map((file) =>
           file.path === SLOTS ? { ...file, content: NEWER } : file,
         ),
       }
-    : listed;
+    : filesThen === undefined
+      ? listed
+      : fakeWorktree(manyFiles(filesThen), READ_AT);
   const { readAt: _readAt, ...committed } = listed;
   const api = createFakeCommitChangesApi({
     commits: { [FAKE_SHA]: { ...committed, sha: FAKE_SHA, parent: null } },
     answer: (_file, path) => ({ path, state: 'patch', patch: PATCHES[path] ?? '', bytes: 0 }),
     worktree: () => now,
-    worktreePatch: (file) => PATCHES[file.path] ?? '',
+    worktreePatch: (file) => PATCHES[file.path] ?? linesOf(file.path),
     conflictPatch: (path) => PATCHES[path] ?? '',
     delayMs: 100,
   });
@@ -265,16 +291,18 @@ function RepositoryPane({ args }: { readonly args: SourceStoryArgs }) {
 }
 
 export function ChangesSourceFixture(args: SourceStoryArgs) {
-  const { show, written, unreadable, locale } = args;
+  const { show, files, filesThen, written, unreadable, locale } = args;
   const api = useMemo(
     () =>
       storyApi({
         show,
         locale,
+        ...(files === undefined ? {} : { files }),
+        ...(filesThen === undefined ? {} : { filesThen }),
         ...(written ? { written } : {}),
         ...(unreadable ? { unreadable } : {}),
       }),
-    [show, locale, written, unreadable],
+    [show, locale, files, filesThen, written, unreadable],
   );
 
   return (

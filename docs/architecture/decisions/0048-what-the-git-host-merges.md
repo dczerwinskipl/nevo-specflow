@@ -15,7 +15,8 @@ summary: >
   work back, the user decides whether the Specification's branch keeps it. SpecFlow creates and merges
   a pull request only as the user confirmed it, asks once, and says when the result is unknown.
   A squash commit gets the title and the description of its pull request, with the co-authors, as the
-  user saw them.
+  user saw them. Whether the integration branch has the work of a branch is decided by content, with a
+  simulated merge, and never by counting commits.
 related:
   - adr.0038-specification-branch-update
   - adr.0044-git-remote
@@ -30,6 +31,7 @@ related:
 Current. The owner accepted the direction for issue #477 on 2026-12-27. All decisions
 are implemented for GitHub. Decisions 17 to 20 were added for issue #569, where the owner decided that
 SpecFlow sends the text of a squash commit, shows it before the merge and does not rewrite the branch.
+Decisions 21 and 22 were added on 2026-12-30 for the Repository page.
 
 It **extends** [ADR 0046](0046-pull-requests-of-the-git-host.md), which left creating and merging
 undecided, and changes its decision 10: Update branch now uses what the host says was merged. It
@@ -182,6 +184,28 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
 20. **Other ways to merge keep the host's text.** The one of a merge commit names the pull request and
     its title and repeats nothing, and a rebase writes no commit of its own. A merge queue and
     auto-merge take no text from SpecFlow.
+21. **History and content are two answers.** After a squash the commits of the branch stay out of the
+    history of the integration branch for good. Their number, and which pull requests brought how many of
+    them, is shown as history and never as work that waits. Whether work is missing is decided by a merge of
+    the branch that is only simulated, with the base of decision 6: the files that differ from the
+    integration branch after it, or conflict, are not integrated. The records of the Specification do not
+    count.
+
+    A merge that brings nothing is not proof enough. Git sees no change where merged work was reverted and
+    the branch has the merge, or got it with an update. So the Engine also looks, for every merged pull
+    request, whether the integration branch lost a part of its work that the branch still has
+    (`takenBack`). SpecFlow says `integrated` only when that is excluded. In every other case it says
+    `unknown` with the reason: the host was never read, the merged commits are not here or were replaced on
+    the branch, or Git's history shows a merge that no pull request names. When the host is unknown and a
+    merge would bring something, it is `unknown` too, because that can be work that was squashed.
+
+22. **Conflicts are predicted by the same merge.** The files Update branch would stop at come from Git's own
+    merge of the same two sides, not from the files both sides changed. A read does it and may be
+    abandoned, so its objects go to a temporary folder that has the repository as its alternate, and the
+    folder is removed when the read ends. Nothing is written to the repository and no lock is taken. A
+    merge driver from the Git configuration is a program that could write to the checkout, so a read does
+    not start it and answers `unknown`. An answer is kept in memory for the two commits, the facts of the
+    merged pull requests and the merge settings, and an update never uses it.
 
 ## Consequences
 
@@ -190,6 +214,9 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
   of files that were taken back. It already named the paths that both sides changed. Titles and checks still need `repository.view`.
 - The first read of a branch after a start of the Runtime can wait for the host. Later ones show what
   was known, so a merge that was not fetched yet can appear one read later.
+- The simulated merge takes about 0.1 to 1 second in repositories of up to 6,000 files, and about 4
+  seconds with 60,000 files and 2,350 changed ones (measured on Windows). It runs once for each pair of
+  commits.
 - The comparison "incoming changes" still starts at Git's own merge base, so after a squash it also
   shows work the branch already has.
 
@@ -256,6 +283,16 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
 - A request to merge can last two minutes. When the connection of the browser ends before, the merge goes
   on and the pull request shows the result.
 - The CLI asks no host, so `specs branch update` works from Git's own history.
+- A branch whose merge was a fast-forward leaves no trace of having been a branch. When no pull request
+  names it and its work was reverted, the comparison says `integrated`.
+- A squash that somebody made without a pull request is not known to SpecFlow. While its text is unchanged
+  the comparison says `integrated`. After somebody changed the same lines, the work counts as not
+  integrated.
+- In work whose merge the branch already has, only a place that is gone counts as taken back, as in
+  decision 8. A line that was changed is an ordinary edit.
+- Any merge driver in the Git configuration makes the comparison `unknown`, also when no file uses it.
+- The comparison needs Git 2.38 for the conflicts and Git 2.43 for the content. An older Git gives
+  `unknown`.
 
 ## Rejected
 
@@ -263,6 +300,10 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
   host may have deleted the branch, and the part the branch has is enough to compare with.
 - **Finding squashes in Git** from messages, numbers or similar content. It can be wrong, and the host
   knows.
+- **Calling a branch integrated because its pull request is merged.** New commits can follow, and a revert
+  can take the work back.
+- **Comparing the files of the branch with the integration branch.** Later work of others in the same files
+  makes them differ although nothing of the branch is missing.
 - **Always keeping what was taken back, or always removing it.** Neither can tell a mistake
   from a decision: one brings a reverted error back, the other loses work.
 - **Refusing a squash whose description changed since the user saw it.** The user confirmed a text and

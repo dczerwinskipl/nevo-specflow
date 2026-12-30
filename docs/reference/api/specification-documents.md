@@ -11,6 +11,7 @@ read_when:
   - reading document revisions and raw content
   - mapping document error codes in the UI
   - reading the changed files and patches of an agent attempt commit
+  - comparing a branch with its integration branch, or reading its predicted conflicts
 summary: >
   Specification and Task document routes for tree browsing, exact-revision reads,
   document writes, asynchronous operations, Git commit status and the changes of
@@ -205,6 +206,25 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
   - The readiness of a branch update (`conflicts`, `outsideChanges`, `included`) carries the same
     `content`, so a client can tell whether the text it shows is the one the review fingerprint
     covers.
+- `GET /api/specs/{specId}/branch/comparison` compares the branch with its integration branch as of the
+  last fetch, and `POST /api/specs/{specId}/branch/comparison/conflict-patches` reads the predicted
+  conflicts ([ADR 0048](../../architecture/decisions/0048-what-the-git-host-merges.md), decisions 21 and
+  22). Neither writes to the repository.
+  - `commits` is history: `total` commits that the integration branch does not have, those a `merged` pull
+    request brought, and the `rest`. A client must not say of any of them that it waits to be integrated.
+  - `integration` is the content. `integrated`: a merge would bring nothing and no merged work is known to
+    be taken back. A branch without changes is `integrated` too. `changes`: the files the integration branch
+    lacks, with the diff `base`..`head`; `takenBack` names those whose work was merged and is gone since,
+    with the diff `takenBack.base`..`head`. `unknown` has a `reason`, and a client never shows it as
+    integrated.
+  - `conflicts` are the files Update branch would stop at now, or `unknown` with a `reason`.
+  - `head` and `tip` are the compared commits. A client drops an answer that is not for the commits it
+    shows, and sends both with a conflict patches request: 409 `BRANCH_UPDATE_STALE` when either moved.
+  - The patches go from the file of the branch to the merged file with its conflict markers, 1 to 15 paths
+    at a time, answered as those of a commit. A path that is hidden, or that the merge leaves as it is, is
+    `missing`. Neither path of a rename is paired with the other.
+  - The comparison needs `spec.view`, and the patches also `repository.view` at `{projectId}`. Refusals are
+    those of the branch update (`BRANCH_UPDATE_*`).
 
 Task document writes use the Task-scoped `.../documents` and
 `.../document-operations` routes. Saving content and committing it to Git are

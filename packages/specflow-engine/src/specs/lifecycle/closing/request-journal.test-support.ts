@@ -13,6 +13,7 @@ const specId = '5e8727ff-d2f3-4876-abd3-ac3d62b77f98';
 const at = '2026-12-30T10:16:00.000Z';
 const sha = (digit: string): string => digit.repeat(40);
 
+export const WORK_BRANCH = 'feature/nevo-12-Checkout';
 export const MAIN_FOLDER = '9886d107-1c01-4599-b32c-e0fa84edb5e6';
 
 const start: CloseArchiveRequest = {
@@ -78,7 +79,7 @@ export function requestJournal(
       workspaceId: '88f45ddf-ad70-411d-84f4-f4bfa9e0eb17',
       instanceId: '1ffdc807-0eaa-41ec-be4b-0335e3bc9ca8',
       root: '/work/shop-worktrees/checkout',
-      branch: 'feature/nevo-12-Checkout',
+      branch: WORK_BRANCH,
       head: sha('5'),
     },
     targetBranch: 'main',

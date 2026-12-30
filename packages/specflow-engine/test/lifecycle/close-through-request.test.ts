@@ -319,16 +319,30 @@ describe('a whole Close through a change request', () => {
     await mkdir(dirname(join(work, state)), { recursive: true });
     await writeFile(join(work, state), 'run: 1\n');
     mergeCode();
+    // Nothing is left to merge of these: only the one into main is the closing's to close.
+    const { number, url, headCommit } = host.open({ branch, base: 'main' });
+    host.open({ branch, base: 'release' });
 
     const result = await closeSpecification(engine, request());
     expect(result).toMatchObject({
       status: 'completed',
       journal: { stage: 'completed', outcome: 'integrated-and-removed' },
     });
-    expect(host.requestsMade.map(({ number, state: is }) => [number, is])).toEqual([
-      [81, 'merged'],
+    expect(host.requestsMade.map(({ number: made, state: is }) => [made, is])).toEqual([
+      [83, 'merged'],
+      [82, 'open'],
+      [81, 'closed'],
       [80, 'merged'],
     ]);
+    expect(result.journal.request?.branchRequest).toEqual({
+      number,
+      url,
+      headCommit,
+      outcome: 'closed',
+    });
+    expect(await readClosingsOf(engine, spec.specId)).toMatchObject({
+      closed: { branchRequest: { number, url, outcome: 'closed' } },
+    });
 
     const archived = result.journal.request!;
     expect(headOf(root)).toBe(headOf(bare, 'main'));

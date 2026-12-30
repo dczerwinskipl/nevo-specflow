@@ -29,6 +29,7 @@ import type { FastifyPluginCallback } from 'fastify';
 import { contractRef } from '../../../server/shared-contracts';
 import type { LastMergedChangesOf } from '../branch-update/reads';
 import type { Closings } from '../closing/closings';
+import { seesRepository } from '../closing/shown';
 import { toWire } from '../../workflow/wire';
 import { answerClose, closeResult, errors, isSettled, type CloseAnswerOptions } from './answers';
 import {
@@ -37,6 +38,7 @@ import {
   projectIntegrationAllowed,
   projectWorkspaceCloseAllowed,
 } from './authorization';
+import { requestToClose, type OpenChangeRequestOf } from './open-request';
 import { registerCloseOperationRoutes } from './operations';
 import {
   assertNoRunningTurns,
@@ -58,6 +60,8 @@ export interface SpecsCloseEndpointOptions extends CloseAnswerOptions {
   readonly closings?: Closings;
   /** The merged pull requests of the branch, as the host said last: a preview names the newest. */
   readonly lastMergedChanges?: LastMergedChangesOf;
+  /** A preview names the one the Close closes. */
+  readonly openChangeRequest?: OpenChangeRequestOf;
 }
 
 export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions> = (
@@ -218,13 +222,15 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
 
           await assertNoRunningTurns(options.runningSessions, preview.sourceWorkspace);
           const merged =
-            preview.via === undefined
-              ? undefined
-              : (await options.lastMergedChanges?.(specId))?.[0];
+            preview.via === undefined ? [] : ((await options.lastMergedChanges?.(specId)) ?? []);
+          const open = seesRepository(request.authz, projectId())
+            ? await requestToClose(engine, preview, merged, options.openChangeRequest)
+            : undefined;
 
           return reply.code(200).send({
             ...toWire(preview),
-            ...(merged ? { mergedRequest: { reference: merged.reference } } : {}),
+            ...(merged[0] ? { mergedRequest: { reference: merged[0].reference } } : {}),
+            ...(open ? { openChangeRequest: open } : {}),
           });
         }),
     );

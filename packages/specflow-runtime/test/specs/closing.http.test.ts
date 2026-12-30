@@ -91,6 +91,8 @@ async function mergedSpecification() {
   const branch = git(work, 'symbolic-ref', '--short', 'HEAD');
   git(work, 'push', '-q', 'origin', branch);
   host.mergeNow(host.open({ branch, base: 'main' }).number);
+  // Nothing of it is left to merge.
+  host.open({ branch, base: 'main' });
 
   return { engine, host, spec, work };
 }
@@ -157,7 +159,7 @@ it('answers 202, tells everybody how it stands, and goes on after a restart whil
       closing: {
         step: 'waiting',
         standing: { kind: 'ci-running' },
-        changeRequest: { number: 81 },
+        changeRequest: { number: 82 },
       },
     });
 
@@ -224,15 +226,22 @@ it('answers 202, tells everybody how it stands, and goes on after a restart whil
     expect(await workspaceOf(third.owner)).toMatchObject({
       closedAt: archivedAt,
       archiveChangeRequest: { number: archive },
+      branchChangeRequest: { number: 81, outcome: 'closed' },
     });
+    expect(host.find(81)?.state).toBe('closed');
     const forViewer = await workspaceOf(third.guest);
     expect(forViewer.closedAt).toBe(archivedAt);
     expect(forViewer).not.toHaveProperty('archiveChangeRequest');
+    expect(forViewer).not.toHaveProperty('branchChangeRequest');
     expect(existsSync(work)).toBe(false);
     const again = await third.owner<CloseResult>(
       `/api/specs/${specId}/close/operations/${operationId}`,
     );
-    expect(again.body).toMatchObject({ status: 'completed', outcome: 'integrated-and-removed' });
+    expect(again.body).toMatchObject({
+      status: 'completed',
+      outcome: 'integrated-and-removed',
+      branchChangeRequest: { number: 81, outcome: 'closed' },
+    });
   } finally {
     await third.app.close();
   }

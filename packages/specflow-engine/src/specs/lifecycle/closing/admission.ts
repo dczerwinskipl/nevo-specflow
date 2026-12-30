@@ -32,6 +32,7 @@ import {
   REPOSITORY_PATHS_NAMED,
   type CloseArchiveInventory,
   type CloseArchiveRequest,
+  type CloseBranchRequest,
   type GitClosePlan,
   type NotIntegrated,
 } from '../model';
@@ -64,7 +65,7 @@ export async function startArchiveRequest(
     throw new CloseOperationError('CLOSE_INVALID', 'Nobody is named as the one who closes.');
   }
 
-  const main = await requireIntegrated(engine, plan);
+  const { main, branchRequest } = await requireIntegrated(engine, plan);
   const { root, head } = plan.source;
   const { archiveTree, activeFiles } = await recordUnchanged(root, plan);
   const since = await startOf(plan, { slug: plan.slug, archiveTree }, { main, head });
@@ -76,6 +77,7 @@ export async function startArchiveRequest(
     archiveTree,
     activeFiles,
     branch: archiveBranch(await closedFolderName(plan), plan.operationId),
+    ...(branchRequest !== undefined ? { branchRequest } : {}),
   };
 }
 
@@ -165,15 +167,21 @@ async function recordUnchanged(root: string, plan: GitClosePlan): Promise<Record
   }
 }
 
+interface Integrated {
+  /** The commit of the integration branch of the remote that has everything of the branch. */
+  readonly main: string;
+  readonly branchRequest?: CloseBranchRequest;
+}
+
 /**
- * The commit of the integration branch of the remote that has everything of the branch, fetched now.
+ * The proof that everything of the branch is in the integration branch of the remote, fetched now.
  * Refused with one `NotIntegratedReason` when that is not proved: what cannot be told is not
  * integrated.
  */
 export async function requireIntegrated(
   engine: SpecFlowEngine,
   { source, specId, targetBranch }: GitClosePlan,
-): Promise<string> {
+): Promise<Integrated> {
   const branch = targetBranch!;
   if (engine.closing === undefined) {
     throw explainedRefusal(
@@ -226,7 +234,12 @@ export async function requireIntegrated(
       throw notIntegrated({ reason: 'pull-first', branch });
     }
 
-    return main;
+    const request =
+      theirs !== undefined && changeRequests
+        ? await stillOpen(host, { branch: source.branch, base: branch, headCommit: theirs })
+        : undefined;
+
+    return { main, ...(request !== undefined ? { branchRequest: request } : {}) };
   }
 
   const open = changeRequests ? await openRequest(host, source.branch, branch) : undefined;
@@ -270,9 +283,28 @@ async function openRequest(
   branch: string,
   base: string,
 ): Promise<ClosingRequest | undefined> {
-  return answered(await host.requests(branch), base).find(
-    (request) => request.state === 'open' && request.base === base,
-  );
+  return openInto(answered(await host.requests(branch), base), base);
+}
+
+const openInto = (requests: readonly ClosingRequest[], base: string): ClosingRequest | undefined =>
+  requests.find((request) => request.state === 'open' && request.base === base);
+
+/**
+ * The open change request the closing closes later, with the commit that was compared. Everything of it
+ * is integrated, so a host that does not answer about it is no reason against the Close.
+ */
+async function stillOpen(
+  host: ClosingHost,
+  {
+    branch,
+    base,
+    headCommit,
+  }: { readonly branch: string; readonly base: string; readonly headCommit: string },
+): Promise<CloseBranchRequest | undefined> {
+  const read = await host.requests(branch);
+  const open = read.ok ? openInto(read.value, base) : undefined;
+
+  return open && { number: open.number, url: open.url, headCommit };
 }
 
 interface Unknown {

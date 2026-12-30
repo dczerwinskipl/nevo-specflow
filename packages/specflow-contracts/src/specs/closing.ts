@@ -12,6 +12,26 @@ export const ChangeRequestLink = Type.Object(
 );
 
 /**
+ * The pull request of the branch itself, when it is still open although all of its work is in the
+ * integration branch. SpecFlow closes it without a comment once the archive is merged, only at the
+ * commit it compared, and the closing goes on whatever comes of it.
+ */
+export const BranchChangeRequestSchema = Type.Object(
+  {
+    number: Type.Integer({ minimum: 1 }),
+    url: Type.String(),
+    /**
+     * Absent: not settled yet. `closed`: it is not open any more. `new-commits` (it got commits after
+     * the comparison) and `not-closed` (no right, no answer or a refusal): SpecFlow left it open, and
+     * somebody can have closed it since.
+     */
+    outcome: Type.Optional(closedUnion(['closed', 'new-commits', 'not-closed'] as const)),
+  },
+  closed,
+);
+export type BranchChangeRequest = Static<typeof BranchChangeRequestSchema>;
+
+/**
  * Its parts, in their order: SpecFlow opens a pull request with nothing but the archive, waits for the
  * checks and rules of the repository, merges it, brings the merge into the local integration branch,
  * and removes the worktree.
@@ -115,6 +135,8 @@ export const SpecificationClosingSchema = Type.Object(
     closedAt: Type.Optional(Type.String()),
     /** Only for a person with `repository.view`. */
     changeRequest: Type.Optional(ChangeRequestLink),
+    /** Only for a person with `repository.view`. */
+    branchChangeRequest: Type.Optional(BranchChangeRequestSchema),
     standing: Type.Optional(
       Type.Object(
         {

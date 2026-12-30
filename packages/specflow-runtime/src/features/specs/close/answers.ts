@@ -166,7 +166,7 @@ export interface CloseResultOptions {
 }
 
 export function closeResult(
-  { refusal, closing, ...operation }: PublicCloseOperation,
+  { refusal, closing, branchRequest, ...operation }: PublicCloseOperation,
   { log, authz }: Pick<FastifyRequest, 'log' | 'authz'>,
   { closings, filesSent = false }: CloseResultOptions = {},
 ): CloseResult {
@@ -186,6 +186,9 @@ export function closeResult(
         }
       : {}),
     ...(closing && closings ? { closing: closings.show(closing, authz) } : {}),
+    ...(branchRequest && closings?.seesRepository(authz)
+      ? { branchChangeRequest: branchRequest }
+      : {}),
     ...(obstacle ? { obstacle } : {}),
     ...(closing && closing.step !== 'worktree' && filesSent ? { filesNotUsed: true as const } : {}),
   };

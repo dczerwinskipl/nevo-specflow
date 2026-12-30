@@ -2,6 +2,7 @@
 import { GitCapabilityError } from '../../../git/errors';
 import type { LevelResult } from '../../branch-remote';
 import { REPOSITORY_PATHS_NAMED, type CloseJournal, type LevelStop } from '../model';
+import { closeBranchRequest, settleBranchRequest } from './branch-request';
 import { goOn, moveTo, movedTo, proposedOf, waitFor, type ClosingWorld, type Step } from './step';
 
 /**
@@ -12,7 +13,7 @@ export async function bringToMainFolder(world: ClosingWorld, journal: CloseJourn
   const { mainFolder } = world;
   const { merged, level } = journal.request!;
   const workspaceId = await mainFolder.workspaceId();
-  let current = journal;
+  let current = await closeBranchRequest(world, journal);
   let retryAt: string | undefined;
   let result: LevelResult | { readonly level: false; readonly reason: 'git-failed' };
   try {
@@ -73,7 +74,7 @@ export async function bringToMainFolder(world: ClosingWorld, journal: CloseJourn
 
   return goOn(
     await world.journal.publish(current, {
-      ...movedTo(current, 'binding-rebound', proposedOf(current.request!)),
+      ...settleBranchRequest(movedTo(current, 'binding-rebound', proposedOf(current.request!))),
       reboundRevision,
     }),
   );

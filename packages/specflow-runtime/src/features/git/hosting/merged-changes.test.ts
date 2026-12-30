@@ -58,6 +58,24 @@ it('are the merged change requests, also from before a read that failed', async 
   expect(asked).toHaveBeenCalledExactlyOnceWith('feature/a', { fresh: true });
 });
 
+it('tells the one of the branch into its integration branch that is still open', async () => {
+  const url = 'https://host.example/shop/pull/5';
+  const open = { ...merged, number: 5, url, state: 'open' } as HostedChangeRequest;
+  const stillOpen = (...changes: HostedChangeRequest[]) => {
+    const { host } = hostOf(never, { value: { changes, fork: false } });
+
+    return mergedAt(host, {
+      branchOf: () => Promise.resolve({ branch: 'feature/a', integration: 'main' }),
+    }).stillOpen('spec');
+  };
+
+  expect(await stillOpen({ ...open, number: 6, base: 'release' }, open)).toEqual({
+    number: 5,
+    url,
+  });
+  expect(await stillOpen({ ...open, state: 'closed' }, merged)).toBeUndefined();
+});
+
 it('fetches the commits they brought for an operation, never for a screen', async () => {
   const { host } = hostOf(() => Promise.resolve(answer));
   const fetchHeads = vi.fn<ChangeRequestSource['fetchHeads']>(() =>

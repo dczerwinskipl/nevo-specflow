@@ -38,7 +38,10 @@ export const goOn = (journal: CloseJournal): Step => ({ then: 'go-on', journal }
 export const wait = (journal: CloseJournal): Step => ({ then: 'wait', journal });
 export const isStep = (value: object): value is Step => 'then' in value;
 
-type Parts = Omit<Partial<CloseArchiveRequest>, 'since' | 'archiveTree' | 'activeFiles' | 'branch'>;
+type Parts = Omit<
+  Partial<CloseArchiveRequest>,
+  'since' | 'archiveTree' | 'activeFiles' | 'branch' | 'branchRequest'
+>;
 
 /** What every stage still knows of the proposed archive, and of its merge once it is there. */
 export const proposedOf = ({
@@ -66,12 +69,22 @@ export function moveTo(
 }
 
 export function movedTo(journal: CloseJournal, stage: CloseStage, parts: Parts): CloseJournal {
-  const { startedAt, startedBy, since, archiveTree, activeFiles, branch } = journal.request!;
+  const { startedAt, startedBy, since, archiveTree, activeFiles, branch, branchRequest } =
+    journal.request!;
 
   return {
     ...journal,
     stage,
-    request: { startedAt, startedBy, since, archiveTree, activeFiles, branch, ...parts },
+    request: {
+      startedAt,
+      startedBy,
+      since,
+      archiveTree,
+      activeFiles,
+      branch,
+      ...(branchRequest !== undefined ? { branchRequest } : {}),
+      ...parts,
+    },
   };
 }
 

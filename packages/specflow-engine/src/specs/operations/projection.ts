@@ -11,7 +11,12 @@ import type {
   PendingCleanup,
   WorktreeFiles,
 } from '../lifecycle';
-import { projectClosing, type PublicClosing } from './closing';
+import {
+  branchRequestOf,
+  projectClosing,
+  type PublicBranchRequest,
+  type PublicClosing,
+} from './closing';
 import type { CloseRefusal } from './refusal';
 import type {
   SecuredWorkSummary,
@@ -49,6 +54,8 @@ export interface PublicCloseOperation {
   readonly refusal?: CloseRefusal;
   /** Of a Close through a change request until it is over. */
   readonly closing?: PublicClosing;
+  /** What came of it once the Close is over; until then it is in `closing`. */
+  readonly branchRequest?: PublicBranchRequest;
 }
 
 /** The checkout a Close plan was made for, from the immutable plan (not the live bindings). */
@@ -160,7 +167,7 @@ export function projectCloseOperation(
     specId: journal.plan.specId,
     kind: journal.plan.kind,
     ...projectCloseJournalState(journal, progress),
-    ...(closing ? { closing } : {}),
+    ...(closing ? { closing } : journal.request ? branchRequestOf(journal.request) : {}),
   };
 }
 

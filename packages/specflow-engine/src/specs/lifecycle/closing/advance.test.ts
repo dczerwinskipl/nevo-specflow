@@ -848,6 +848,138 @@ describe('a closed Specification', () => {
   });
 });
 
+describe('the open change request of the branch itself', () => {
+  const outcomeOf = ({ journal }: ClosingInMemory) => journal?.request?.branchRequest?.outcome;
+
+  it('is closed once the archive is merged, also while the main folder waits', async () => {
+    const closing = new ClosingInMemory();
+    closing.proposeBranch();
+    closing.host.opened = { ci: 'running', merge: blocked() };
+    await closing.look();
+    expect([closing.stage, closing.host.find(80)?.state]).toEqual(['request-waiting', 'open']);
+
+    closing.host.change(81, { ci: 'passed', merge: ready });
+    await closing.look({ after: MINUTE });
+    expect([closing.stage, closing.host.find(80)?.state]).toEqual(['merge-confirmed', 'closed']);
+    expect(closing.standing?.kind).toBe('main-not-level');
+
+    closing.obstacle = undefined;
+    await closing.look({ after: MINUTE });
+    expect([closing.stage, outcomeOf(closing)]).toEqual(['binding-rebound', 'closed']);
+    expect(sent(closing, 'close')).toBe(1);
+  });
+
+  it.each<[string, (closing: ClosingInMemory) => void, string, number]>([
+    ['closed already', ({ host }) => host.change(80, { state: 'closed' }), 'closed', 0],
+    ['merged already', ({ host }) => host.change(80, { state: 'merged' }), 'closed', 0],
+    [
+      'merged right before',
+      (closing) => {
+        closing.before.close = () => closing.host.change(80, { state: 'merged' });
+      },
+      'closed',
+      1,
+    ],
+    [
+      'left open with a new commit',
+      (closing) => {
+        closing.worked = '6'.repeat(40);
+      },
+      'new-commits',
+      0,
+    ],
+    [
+      'left open with a commit that came right before',
+      (closing) => {
+        closing.before.close = () => {
+          closing.worked = '6'.repeat(40);
+        };
+      },
+      'new-commits',
+      1,
+    ],
+    [
+      'left open when it leads to another branch now',
+      ({ host }) => host.change(80, { base: 'release' }),
+      'not-closed',
+      0,
+    ],
+    [
+      'left open when the host does not answer about it',
+      ({ host }) => {
+        host.close = () => Promise.resolve({ ok: false, reason: 'silent' });
+      },
+      'not-closed',
+      1,
+    ],
+    [
+      'left open when the host does not let it be closed',
+      ({ host }) => {
+        host.close = () => Promise.resolve({ ok: false, reason: 'no-access' });
+      },
+      'not-closed',
+      1,
+    ],
+    [
+      'left open without the rights of the person who closes',
+      (closing) => {
+        closing.before.merge = () => {
+          closing.host.allowed = [];
+        };
+      },
+      'not-closed',
+      0,
+    ],
+    [
+      'left open at a host that cannot be asked any more',
+      (closing) => {
+        closing.before.merge = () => {
+          closing.host.capabilities = {
+            changeRequests: false,
+            boundMerge: false,
+            mergedHeads: false,
+          };
+        };
+      },
+      'not-closed',
+      0,
+    ],
+  ])('is %s, and the closing goes on', async (_name, happens, outcome, calls) => {
+    const closing = new ClosingInMemory();
+    closing.obstacle = undefined;
+    closing.proposeBranch();
+    happens(closing);
+    await closing.look();
+
+    expect([closing.stage, outcomeOf(closing)]).toEqual(['binding-rebound', outcome]);
+    expect(sent(closing, 'close')).toBe(calls);
+    expect(closing.archivedTimes).toBe(1);
+  });
+
+  it('is asked for again while the closing still waits', async () => {
+    const closing = new ClosingInMemory();
+    closing.proposeBranch();
+    closing.host.lost.add('close');
+    await closing.look();
+    expect([closing.stage, outcomeOf(closing)]).toEqual(['merge-confirmed', undefined]);
+
+    await closing.look({ after: MINUTE });
+    expect(outcomeOf(closing)).toBe('closed');
+    expect(sent(closing, 'close')).toBe(1);
+  });
+
+  it('stays open when the closing is cancelled', async () => {
+    const closing = new ClosingInMemory();
+    closing.proposeBranch();
+    closing.host.opened = { ci: 'running', merge: blocked() };
+    await closing.look();
+    await closing.cancel();
+    await closing.look({ after: MINUTE });
+    expect(closing.journal).toBeUndefined();
+    expect([80, 81].map((number) => closing.host.find(number)?.state)).toEqual(['open', 'closed']);
+  });
+});
+
 /** The process dies at every write, before it is done and after it; then others go on. */
 describe('a closing that stops anywhere', () => {
   const stories: readonly [
@@ -858,6 +990,14 @@ describe('a closing that stops anywhere', () => {
     [
       'is merged once',
       async (closing) => {
+        await closing.look();
+      },
+      'binding-rebound',
+    ],
+    [
+      'closes the change request of the branch too',
+      async (closing) => {
+        closing.proposeBranch();
         await closing.look();
       },
       'binding-rebound',
@@ -917,7 +1057,8 @@ describe('a closing that stops anywhere', () => {
         }
 
         for (let looks = 0; looks < 4 && closing.stage !== end; looks += 1) {
-          if (closing.host.find(80)?.state === 'open') {
+          const { branchRequest } = closing.journal!.request!;
+          if (branchRequest === undefined && closing.host.find(80)?.state === 'open') {
             pass(closing);
           }
 
@@ -927,7 +1068,10 @@ describe('a closing that stops anywhere', () => {
         expect(closing.stage, name).toBe(end);
         expect(closing.archivedTimes, name).toBe(1);
         expect(closing.kept, name).toBeUndefined();
-        expect(closing.host.requestsMade, name).toHaveLength(1);
+        expect(closing.host.requestsMade, name).toHaveLength(whole.host.requestsMade.length);
+        expect(closing.journal?.request?.branchRequest, name).toEqual(
+          whole.journal?.request?.branchRequest,
+        );
       }
     }
   });

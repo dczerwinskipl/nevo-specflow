@@ -6,12 +6,17 @@ import {
   pendingCloseOperation,
   previewPublicCloseOperation,
   previewPublicWorkspaceCloseOperation,
+  readBranchComparison,
   resumeCloseOperation,
   type PublicClosing,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 import { RepositoryCapabilities } from '@nevo/specflow-contracts/documents';
-import { ProjectGitCapabilities, type CloseError } from '@nevo/specflow-contracts/specs';
+import {
+  ProjectGitCapabilities,
+  type CloseError,
+  type ClosePreview,
+} from '@nevo/specflow-contracts/specs';
 import Fastify from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -32,6 +37,7 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   planPublicCloseOperation: vi.fn(),
   previewPublicCloseOperation: vi.fn(),
   previewPublicWorkspaceCloseOperation: vi.fn(),
+  readBranchComparison: vi.fn(),
   resumeCloseOperation: vi.fn(),
 }));
 
@@ -125,6 +131,41 @@ describe('Close preview routes', () => {
     } finally {
       await app.close();
     }
+  });
+
+  it('name the open pull request the Close closes only once all of the work is integrated', async () => {
+    vi.mocked(previewPublicCloseOperation).mockResolvedValue({
+      operationId: '00000000-0000-4000-8000-000000000003',
+      specId: SPEC,
+      kind: 'specification-close',
+      location: 'active',
+      via: 'pull-request',
+      integrationRequired: true,
+      sourceWorkspace: { workspaceId: WORKSPACE, kind: 'linked' },
+      merge: { status: 'integrates', sourceBranch: 'a', targetBranch: 'main', commitsAhead: 0 },
+    });
+    const open = { number: 5, url: 'https://host.example/shop/pull/5' };
+    const named = async (state: 'integrated' | 'changes', denied: readonly string[] = []) => {
+      vi.mocked(readBranchComparison).mockResolvedValue({
+        integration: { state },
+      } as Awaited<ReturnType<typeof readBranchComparison>>);
+      const app = appWithEngine(denied, { openChangeRequest: () => Promise.resolve(open) });
+      try {
+        const response = await app.inject({
+          method: 'GET',
+          url: `/api/specs/${SPEC}/close/preview`,
+        });
+        expect(response.statusCode, response.body).toBe(200);
+
+        return response.json<ClosePreview>().openChangeRequest;
+      } finally {
+        await app.close();
+      }
+    };
+
+    expect(await named('integrated')).toEqual(open);
+    expect(await named('changes')).toBeUndefined();
+    expect(await named('integrated', ['repository.view'])).toBeUndefined();
   });
 
   it('take the archive-only choice of a Specification Close as text', async () => {

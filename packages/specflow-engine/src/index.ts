@@ -504,6 +504,7 @@ export {
   readClosingsOf,
   type ClosedSpecification,
   type ClosingStep,
+  type PublicBranchRequest,
   type PublicClosing,
   type SpecificationClosings,
 } from './specs/operations/closing';

@@ -23,6 +23,8 @@ export {
   type IntegrationBranchFact,
   type CloseCheckoutRole,
   type UnfinishedMerge,
+  type CloseArchiveRequest,
+  type CloseBranchRequest,
   type CloseJournal,
   type CloseStanding,
   type ClosePlan,

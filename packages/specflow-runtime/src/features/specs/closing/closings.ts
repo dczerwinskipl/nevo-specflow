@@ -25,6 +25,8 @@ export interface Closings extends Pick<ClosingLoop, 'alone' | 'lookAfterCancel'>
   /** {@link readIfReadable} for one Specification, as it is now. */
   readonly readOfIfReadable: (specId: string) => Promise<SpecificationClosings | undefined>;
   readonly show: (closing: PublicClosing, authz: RequestAuthorization) => SpecificationClosing;
+  /** Whether the pull requests are told to this caller, as {@link show} does. */
+  readonly seesRepository: (authz: RequestAuthorization) => boolean;
 }
 
 /** By Specification. */
@@ -77,6 +79,9 @@ export function createClosings({
   const bySpec = <T extends { readonly specId: string }>(all: readonly T[]) =>
     new Map(all.map((one) => [one.specId, one]));
 
+  const sees = (authz: RequestAuthorization) =>
+    seesRepository(authz, engine.context.project.projectId);
+
   return {
     ...loop,
     list: async () => bySpec(await listClosings(engine)),
@@ -92,9 +97,10 @@ export function createClosings({
       const failedAt = loop.failedAt(closing.operationId);
 
       return shownClosing(closing, {
-        seesRepository: seesRepository(authz, engine.context.project.projectId),
+        seesRepository: sees(authz),
         ...(failedAt !== undefined ? { failedAt } : {}),
       });
     },
+    seesRepository: sees,
   };
 }

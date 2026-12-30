@@ -4,6 +4,8 @@ import {
   isCleanupPending,
   isCloseEffective,
   listCloseJournals,
+  type CloseArchiveRequest,
+  type CloseBranchRequest,
   type CloseJournal,
   type CloseStanding,
   type PendingCleanup,
@@ -15,6 +17,9 @@ import {
  * the worktree is removed.
  */
 export type ClosingStep = 'request' | 'waiting' | 'merge' | 'local-branch' | 'worktree';
+
+/** The change request of the branch itself, which was still open when the closing started. */
+export type PublicBranchRequest = Omit<CloseBranchRequest, 'headCommit'>;
 
 /** A Close through a change request that is not over, as its journal tells it without any host. */
 export interface PublicClosing {
@@ -31,6 +36,7 @@ export interface PublicClosing {
    */
   readonly closedAt?: string;
   readonly changeRequest?: { readonly number: number; readonly url: string };
+  readonly branchRequest?: PublicBranchRequest;
   /** What it waits for. `paths` and `detail` are for a person who may close. */
   readonly standing?: CloseStanding;
   /** With the step `worktree`: the last try to remove it; without a `reason` it runs or was cut off. */
@@ -60,6 +66,7 @@ export function projectClosing(journal: CloseJournal): PublicClosing | undefined
     startedBy,
     ...(isCloseEffective(stage) && merged !== undefined ? { closedAt: merged.at } : {}),
     ...(changeRequest !== undefined ? { changeRequest } : {}),
+    ...branchRequestOf(request),
     ...(standing !== undefined ? { standing } : {}),
     ...(isCleanupPending(stage)
       ? {
@@ -71,6 +78,18 @@ export function projectClosing(journal: CloseJournal): PublicClosing | undefined
       : {}),
     workspaceId: plan.source.workspaceId,
   };
+}
+
+export function branchRequestOf({ branchRequest }: CloseArchiveRequest): {
+  readonly branchRequest?: PublicBranchRequest;
+} {
+  if (branchRequest === undefined) {
+    return {};
+  }
+
+  const { headCommit: _headCommit, ...shown } = branchRequest;
+
+  return { branchRequest: shown };
 }
 
 function stepOf({ stage, request }: CloseJournal): ClosingStep {
@@ -107,6 +126,8 @@ export interface ClosedSpecification {
   readonly integration?: string;
   /** The one that brought the archive. Absent on a host without an API. */
   readonly changeRequest?: { readonly number: number; readonly url: string };
+  /** As the closing left it: somebody can have closed it since. */
+  readonly branchRequest?: PublicBranchRequest;
 }
 
 /**
@@ -134,6 +155,7 @@ export async function readClosings(engine: SpecFlowEngine): Promise<{
                 ...(request.changeRequest !== undefined
                   ? { changeRequest: request.changeRequest }
                   : {}),
+                ...branchRequestOf(request),
               },
             ],
       )

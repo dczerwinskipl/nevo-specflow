@@ -14,6 +14,7 @@ import {
   type FirstStepStarter,
 } from './create/first-step';
 import { specsCloseEndpoint, type ReleaseWorkspace, type RunningSessions } from './close/endpoint';
+import type { OpenChangeRequestOf } from './close/open-request';
 import { specsBranchComparisonEndpoint } from './branch-update/comparison-endpoint';
 import { specsBranchUpdateEndpoint } from './branch-update/endpoint';
 import type { BranchReads, LastMergedChangesOf, MergedChangesOf } from './branch-update/reads';
@@ -70,6 +71,7 @@ export interface SpecsFeatureDependencies {
   /** The merged change requests of a Specification's branch, from its Git host (ADR 0048). */
   readonly mergedChanges?: MergedChangesOf;
   readonly lastMergedChanges?: LastMergedChangesOf;
+  readonly openChangeRequest?: OpenChangeRequestOf;
   /** Explicit reads of a Specification's branch where there is no Engine (the demo). */
   readonly branchReads?: BranchReads;
   /**
@@ -213,6 +215,9 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
           : {}),
         ...(options.dependencies?.lastMergedChanges
           ? { lastMergedChanges: options.dependencies.lastMergedChanges }
+          : {}),
+        ...(options.dependencies?.openChangeRequest
+          ? { openChangeRequest: options.dependencies.openChangeRequest }
           : {}),
         ...shown,
       });

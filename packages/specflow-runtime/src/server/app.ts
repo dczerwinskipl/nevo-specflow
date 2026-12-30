@@ -608,7 +608,11 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       projectId,
       ...(demo ? { branchReads: demo.branchReads } : {}),
       ...(mergedChanges
-        ? { mergedChanges: mergedChanges.read, lastMergedChanges: mergedChanges.last }
+        ? {
+            mergedChanges: mergedChanges.read,
+            lastMergedChanges: mergedChanges.last,
+            openChangeRequest: mergedChanges.stillOpen,
+          }
         : {}),
       // Branch update's Resolve with agent runs a Turn in a Session of the Specification (#264).
       ...(mode === 'project' && engine

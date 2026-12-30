@@ -83,16 +83,15 @@ export const specificationWorkspaceEndpoint: FastifyPluginCallback<
       if (result.kind === 'ok') {
         const { closings } = options;
         const { closing, closed } = (await closings?.readOfIfReadable(request.params.specId)) ?? {};
-        const changeRequest =
-          closed && seesRepository(request.authz, options.projectId?.())
-            ? closed.changeRequest
-            : undefined;
+        const { changeRequest, branchRequest } =
+          closed && seesRepository(request.authz, options.projectId?.()) ? closed : {};
 
         return {
           ...result.value,
           ...(closings && closing ? { closing: closings.show(closing, request.authz) } : {}),
           ...(closed ? { closedAt: closed.closedAt } : {}),
           ...(changeRequest ? { archiveChangeRequest: changeRequest } : {}),
+          ...(branchRequest ? { branchChangeRequest: branchRequest } : {}),
         };
       }
 

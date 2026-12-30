@@ -105,6 +105,21 @@ describe('the journal of a Close through a change request', () => {
     expect(isValid(changed('request-waiting', change))).toBe(false);
   });
 
+  it('may know an open change request of the branch, in every stage', () => {
+    const open = {
+      number: 80,
+      url: 'https://github.example/acme/shop/pull/80',
+      headCommit: '5'.repeat(40),
+    };
+    for (const stage of stages) {
+      expect(isValid(changed(stage, { branchRequest: open })), stage).toBe(true);
+    }
+
+    for (const change of [{ headCommit: undefined }, { url: 'pull/80' }, { outcome: 'merged' }]) {
+      expect(isValid(changed('completed', { branchRequest: { ...open, ...change } }))).toBe(false);
+    }
+  });
+
   it('is refused when it merges another commit than the one it pushed', () => {
     const merge = { headCommit: '9'.repeat(40), startedAt: '2026-12-30T10:16:00.000Z' };
 

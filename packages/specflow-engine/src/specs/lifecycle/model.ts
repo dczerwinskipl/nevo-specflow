@@ -305,6 +305,22 @@ export type LevelStop =
   | 'binding-changed';
 
 /**
+ * The change request of the branch itself into the integration branch that was still open at the start,
+ * although all of its work is there. The closing closes it once the archive is merged.
+ */
+export interface CloseBranchRequest {
+  readonly number: number;
+  readonly url: string;
+  /** The commit of the remote branch that was compared: with another one it is left open. */
+  readonly headCommit: string;
+  /**
+   * Absent until it is settled. `closed`: it is not open any more, whoever did it. Left open:
+   * `new-commits` came after the comparison, or it is `not-closed` for any other reason.
+   */
+  readonly outcome?: 'closed' | 'new-commits' | 'not-closed';
+}
+
+/**
  * The archive of a Close with `via: 'pull-request'` on its way into the integration branch. Which part
  * is there follows from the stage; what is written before an outside call is there from that stage on.
  */
@@ -321,6 +337,7 @@ export interface CloseArchiveRequest {
   readonly activeFiles: readonly CloseArchiveInventory[];
   /** The branch of the change request. It is on the remote only. */
   readonly branch: string;
+  readonly branchRequest?: CloseBranchRequest;
   /** The archive commit made last, and the commit of the integration branch it stands on. */
   readonly prepared?: { readonly commit: string; readonly base: string };
   /** The head of `branch` last known to be right: a commit SpecFlow pushed, or one it accepted. */

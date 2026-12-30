@@ -5,7 +5,13 @@ import { ExitBlockerSchema } from '../workflow/projection';
 import { SecuredWorkSummarySchema, SetAsideBlockerSchema } from '../workflow/commands';
 import { WorkspaceIdSchema } from '../identifiers';
 import { OperationIdSchema } from '../operations/progress';
-import { ClosingObstacleSchema, NotIntegratedSchema, SpecificationClosingSchema } from './closing';
+import {
+  BranchChangeRequestSchema,
+  ChangeRequestLink,
+  ClosingObstacleSchema,
+  NotIntegratedSchema,
+  SpecificationClosingSchema,
+} from './closing';
 
 export const CloseUuidSchema = Type.String({
   pattern:
@@ -320,6 +326,12 @@ export const ClosePreviewSchema = Type.Object(
     mergedRequest: Type.Optional(
       Type.Object({ reference: Type.String() }, { additionalProperties: false }),
     ),
+    /**
+     * With `via`, when all of the work is in the integration branch: the pull request of the branch
+     * into it that is still open there, as the host said last. The Close closes it. Only for a person
+     * with `repository.view`.
+     */
+    openChangeRequest: Type.Optional(ChangeRequestLink),
     integrationRequired: Type.Boolean(),
     merge: CloseMergeSchema,
     /**
@@ -643,6 +655,11 @@ export const CloseResultSchema = Type.Object(
     refusal: Type.Optional(CloseRefusalSchema),
     /** Of a Close through a pull request until it is over. SpecFlow goes on with it by itself. */
     closing: Type.Optional(SpecificationClosingSchema),
+    /**
+     * What came of the pull request of the branch once the Close is over; until then it is in
+     * `closing`. Only for a person with `repository.view`.
+     */
+    branchChangeRequest: Type.Optional(BranchChangeRequestSchema),
     /** What is in its way, for `closing.standing`. */
     obstacle: Type.Optional(ClosingObstacleSchema),
     /**

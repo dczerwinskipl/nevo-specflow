@@ -11,7 +11,7 @@ import { FakeHost } from './host.test-support';
 import type { LevelObstacle, LevelRequest } from '../../branch-remote';
 import type { MainFolder } from './main-folder';
 import type { ClosingRepository, Fetched } from './repository';
-import { MAIN_FOLDER, requestJournal } from './request-journal.test-support';
+import { MAIN_FOLDER, requestJournal, WORK_BRANCH } from './request-journal.test-support';
 import { JournalMovedError, type ClosingWorld, type Step } from './step';
 
 const context = {
@@ -57,6 +57,8 @@ export class ClosingInMemory {
   readonly host: FakeHost;
   main = '1'.repeat(40);
   branch: string | undefined;
+  /** The head of the branch of the Specification on the remote. */
+  worked = '5'.repeat(40);
   /** The ref that keeps the archive commit. */
   kept: string | undefined;
   journal: CloseJournal | undefined;
@@ -85,7 +87,7 @@ export class ClosingInMemory {
     this.commits.set(this.main, { parents: [] });
     this.journal = requestJournal(context.project, 'reserved');
     this.host = new FakeHost({
-      headOf: () => this.branch,
+      headOf: (branch) => (branch === WORK_BRANCH ? this.worked : this.branch),
       merge: ({ headCommit }) => this.mergeToMain(headCommit),
     });
   }
@@ -102,6 +104,16 @@ export class ClosingInMemory {
     const step = await startCancel(world, this.journal!, 'local:other');
 
     return step.then === 'go-on' ? advance(world, step.journal) : step;
+  }
+
+  /** Starts it with an open change request of the branch of the Specification: number 80. */
+  proposeBranch(): void {
+    const { number, url, headCommit } = this.host.open({ branch: WORK_BRANCH, base: 'main' });
+    const journal = this.journal!;
+    this.journal = {
+      ...journal,
+      request: { ...journal.request!, branchRequest: { number, url, headCommit } },
+    };
   }
 
   get stage() {

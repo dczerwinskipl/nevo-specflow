@@ -567,7 +567,8 @@ function isArchiveRequest(
   plan: Record<string, unknown>,
   operationId: string,
 ): boolean {
-  const { prepared, changeRequest, merge, refusedMerge, merged, level, standing } = request;
+  const { prepared, changeRequest, branchRequest, merge, refusedMerge, merged, level, standing } =
+    request;
 
   return (
     isTime(request.startedAt) &&
@@ -584,11 +585,12 @@ function isArchiveRequest(
     (prepared === undefined ||
       (isRecord(prepared) && isCommit(prepared.commit) && isCommit(prepared.base))) &&
     (request.pushed === undefined || isCommit(request.pushed)) &&
-    (changeRequest === undefined ||
-      (isRecord(changeRequest) &&
-        isCount(changeRequest.number) &&
-        typeof changeRequest.url === 'string' &&
-        /^https?:\/\//u.test(changeRequest.url))) &&
+    (changeRequest === undefined || isRequestLink(changeRequest)) &&
+    (branchRequest === undefined ||
+      (isRequestLink(branchRequest) &&
+        isCommit(branchRequest.headCommit) &&
+        (branchRequest.outcome === undefined ||
+          ['closed', 'new-commits', 'not-closed'].includes(branchRequest.outcome as string)))) &&
     (merge === undefined ||
       (isRecord(merge) && merge.headCommit === request.pushed && isTime(merge.startedAt))) &&
     (refusedMerge === undefined ||
@@ -607,6 +609,12 @@ function isArchiveRequest(
     (standing === undefined || isStanding(standing))
   );
 }
+
+const isRequestLink = (value: unknown): value is Record<string, unknown> =>
+  isRecord(value) &&
+  isCount(value.number) &&
+  typeof value.url === 'string' &&
+  /^https?:\/\//u.test(value.url);
 
 /** It is only shown, so a `kind` this code does not know is no reason to refuse every journal. */
 const isStanding = (value: unknown): boolean =>

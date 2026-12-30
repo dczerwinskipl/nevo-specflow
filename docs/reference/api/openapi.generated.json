@@ -11627,6 +11627,23 @@
             },
             "additionalProperties": false
           },
+          "openChangeRequest": {
+            "type": "object",
+            "required": [
+              "number",
+              "url"
+            ],
+            "properties": {
+              "number": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
           "integrationRequired": {
             "type": "boolean"
           },
@@ -13436,6 +13453,45 @@
                 },
                 "additionalProperties": false
               },
+              "branchChangeRequest": {
+                "type": "object",
+                "required": [
+                  "number",
+                  "url"
+                ],
+                "properties": {
+                  "number": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "closed"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "new-commits"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "not-closed"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
               "standing": {
                 "type": "object",
                 "required": [
@@ -13804,6 +13860,45 @@
               },
               "failedAt": {
                 "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "branchChangeRequest": {
+            "type": "object",
+            "required": [
+              "number",
+              "url"
+            ],
+            "properties": {
+              "number": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "url": {
+                "type": "string"
+              },
+              "outcome": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "closed"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "new-commits"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "not-closed"
+                    ]
+                  }
+                ]
               }
             },
             "additionalProperties": false
@@ -74130,6 +74225,45 @@
                                     },
                                     "additionalProperties": false
                                   },
+                                  "branchChangeRequest": {
+                                    "type": "object",
+                                    "required": [
+                                      "number",
+                                      "url"
+                                    ],
+                                    "properties": {
+                                      "number": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                      },
+                                      "url": {
+                                        "type": "string"
+                                      },
+                                      "outcome": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "closed"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "new-commits"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "not-closed"
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
                                   "standing": {
                                     "type": "object",
                                     "required": [
@@ -76130,6 +76264,45 @@
                                       },
                                       "url": {
                                         "type": "string"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "branchChangeRequest": {
+                                    "type": "object",
+                                    "required": [
+                                      "number",
+                                      "url"
+                                    ],
+                                    "properties": {
+                                      "number": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                      },
+                                      "url": {
+                                        "type": "string"
+                                      },
+                                      "outcome": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "closed"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "new-commits"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "not-closed"
+                                            ]
+                                          }
+                                        ]
                                       }
                                     },
                                     "additionalProperties": false
@@ -98177,6 +98350,45 @@
                                   },
                                   "additionalProperties": false
                                 },
+                                "branchChangeRequest": {
+                                  "type": "object",
+                                  "required": [
+                                    "number",
+                                    "url"
+                                  ],
+                                  "properties": {
+                                    "number": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    },
+                                    "outcome": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "closed"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "new-commits"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "not-closed"
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
                                 "standing": {
                                   "type": "object",
                                   "required": [
@@ -98545,6 +98757,45 @@
                                 },
                                 "failedAt": {
                                   "type": "string"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "branchChangeRequest": {
+                              "type": "object",
+                              "required": [
+                                "number",
+                                "url"
+                              ],
+                              "properties": {
+                                "number": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "url": {
+                                  "type": "string"
+                                },
+                                "outcome": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "closed"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "new-commits"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "not-closed"
+                                      ]
+                                    }
+                                  ]
                                 }
                               },
                               "additionalProperties": false
@@ -99311,6 +99562,45 @@
                             },
                             "url": {
                               "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "branchChangeRequest": {
+                          "type": "object",
+                          "required": [
+                            "number",
+                            "url"
+                          ],
+                          "properties": {
+                            "number": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "url": {
+                              "type": "string"
+                            },
+                            "outcome": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "closed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "new-commits"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not-closed"
+                                  ]
+                                }
+                              ]
                             }
                           },
                           "additionalProperties": false
@@ -168203,6 +168493,45 @@
                           },
                           "additionalProperties": false
                         },
+                        "branchChangeRequest": {
+                          "type": "object",
+                          "required": [
+                            "number",
+                            "url"
+                          ],
+                          "properties": {
+                            "number": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "url": {
+                              "type": "string"
+                            },
+                            "outcome": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "closed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "new-commits"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not-closed"
+                                  ]
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
                         "standing": {
                           "type": "object",
                           "required": [
@@ -168592,6 +168921,45 @@
                         },
                         "url": {
                           "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "branchChangeRequest": {
+                      "type": "object",
+                      "required": [
+                        "number",
+                        "url"
+                      ],
+                      "properties": {
+                        "number": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "url": {
+                          "type": "string"
+                        },
+                        "outcome": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "closed"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "new-commits"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "not-closed"
+                              ]
+                            }
+                          ]
                         }
                       },
                       "additionalProperties": false

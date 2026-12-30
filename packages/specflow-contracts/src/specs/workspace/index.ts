@@ -13,7 +13,11 @@ import { AgentStepOriginSchema, SessionIdSchema } from '../../sessions/model';
 import { SpecIdSchema, TaskIdSchema, WorkspaceIdSchema } from '../../identifiers';
 import { DocumentContentStateSchema } from '../../documents/vocabulary';
 import { CommitShaSchema } from '../../documents/commit-changes';
-import { ChangeRequestLink, SpecificationClosingSchema } from '../closing';
+import {
+  BranchChangeRequestSchema,
+  ChangeRequestLink,
+  SpecificationClosingSchema,
+} from '../closing';
 import {
   AGENT_UNAVAILABLE_CAUSES,
   AGENT_UNAVAILABLE_REASONS,
@@ -580,6 +584,8 @@ export const SpecificationWorkspaceResponseSchema = Type.Object({
    * `repository.view`. Absent when it was merged on a host without an API.
    */
   archiveChangeRequest: Type.Optional(ChangeRequestLink),
+  /** With `closedAt`: the pull request of the branch, as the closing left it. The same person sees it. */
+  branchChangeRequest: Type.Optional(BranchChangeRequestSchema),
   specification: Type.Object({
     id: IdSchema,
     /** The human key Create gave the Specification (`nevo-2`); absent for one created without. */

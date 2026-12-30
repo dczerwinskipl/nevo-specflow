@@ -340,6 +340,7 @@ describe('attempt commit changes routes', () => {
       { readKey: KEY, files: sixteen },
       { readKey: KEY, files: [] },
       { readKey: KEY, files: [{ path: '' }] },
+      { readKey: KEY, files: [{ path: 'a\0.txt' }] },
       { files: [{ path: 'a.txt' }] },
       { readKey: 'stale', files: [{ path: 'a.txt' }] },
     ]) {

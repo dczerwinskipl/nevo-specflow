@@ -83096,7 +83096,8 @@
                               "items": {
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 4096
+                                "maxLength": 4096,
+                                "pattern": "^[^\\u0000]*$"
                               },
                               "maxItems": 10000
                             },
@@ -83227,7 +83228,8 @@
                               "items": {
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 4096
+                                "maxLength": 4096,
+                                "pattern": "^[^\\u0000]*$"
                               },
                               "maxItems": 10000
                             },
@@ -83259,7 +83261,8 @@
                                   "items": {
                                     "type": "string",
                                     "minLength": 1,
-                                    "maxLength": 4096
+                                    "maxLength": 4096,
+                                    "pattern": "^[^\\u0000]*$"
                                   },
                                   "maxItems": 10000
                                 },
@@ -83336,6 +83339,26 @@
                           "additionalProperties": false
                         }
                       ]
+                    },
+                    "changedLater": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "files"
+                        ],
+                        "properties": {
+                          "reference": {
+                            "type": "string"
+                          },
+                          "files": {
+                            "type": "integer",
+                            "minimum": 1
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "minItems": 1
                     }
                   },
                   "additionalProperties": false
@@ -83485,7 +83508,8 @@
                     "items": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 4096
+                      "maxLength": 4096,
+                      "pattern": "^[^\\u0000]*$"
                     },
                     "minItems": 1,
                     "maxItems": 15,
@@ -83555,7 +83579,8 @@
                               "path": {
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 4096
+                                "maxLength": 4096,
+                                "pattern": "^[^\\u0000]*$"
                               },
                               "state": {
                                 "type": "string",
@@ -83585,7 +83610,8 @@
                               "path": {
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 4096
+                                "maxLength": 4096,
+                                "pattern": "^[^\\u0000]*$"
                               },
                               "state": {
                                 "type": "string",
@@ -83626,7 +83652,8 @@
                               "path": {
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 4096
+                                "maxLength": 4096,
+                                "pattern": "^[^\\u0000]*$"
                               },
                               "state": {
                                 "type": "string",
@@ -83648,7 +83675,8 @@
                               "path": {
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 4096
+                                "maxLength": 4096,
+                                "pattern": "^[^\\u0000]*$"
                               },
                               "state": {
                                 "type": "string",
@@ -103375,12 +103403,14 @@
                           "path": {
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 4096
+                            "maxLength": 4096,
+                            "pattern": "^[^\\u0000]*$"
                           },
                           "previousPath": {
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 4096
+                            "maxLength": 4096,
+                            "pattern": "^[^\\u0000]*$"
                           },
                           "status": {
                             "anyOf": [
@@ -103680,12 +103710,14 @@
                         "path": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 4096
+                          "maxLength": 4096,
+                          "pattern": "^[^\\u0000]*$"
                         },
                         "previousPath": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 4096
+                          "maxLength": 4096,
+                          "pattern": "^[^\\u0000]*$"
                         }
                       },
                       "additionalProperties": false
@@ -103761,7 +103793,8 @@
                               "path": {
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 4096
+                                "maxLength": 4096,
+                                "pattern": "^[^\\u0000]*$"
                               },
                               "state": {
                                 "type": "string",
@@ -103791,7 +103824,8 @@
                               "path": {
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 4096
+                                "maxLength": 4096,
+                                "pattern": "^[^\\u0000]*$"
                               },
                               "state": {
                                 "type": "string",
@@ -103832,7 +103866,8 @@
                               "path": {
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 4096
+                                "maxLength": 4096,
+                                "pattern": "^[^\\u0000]*$"
                               },
                               "state": {
                                 "type": "string",
@@ -103854,7 +103889,8 @@
                               "path": {
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 4096
+                                "maxLength": 4096,
+                                "pattern": "^[^\\u0000]*$"
                               },
                               "state": {
                                 "type": "string",
@@ -104113,12 +104149,14 @@
                           "path": {
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 4096
+                            "maxLength": 4096,
+                            "pattern": "^[^\\u0000]*$"
                           },
                           "previousPath": {
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 4096
+                            "maxLength": 4096,
+                            "pattern": "^[^\\u0000]*$"
                           },
                           "status": {
                             "anyOf": [
@@ -104418,12 +104456,14 @@
                         "path": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 4096
+                          "maxLength": 4096,
+                          "pattern": "^[^\\u0000]*$"
                         },
                         "previousPath": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 4096
+                          "maxLength": 4096,
+                          "pattern": "^[^\\u0000]*$"
                         }
                       },
                       "additionalProperties": false
@@ -104513,7 +104553,8 @@
                               "path": {
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 4096
+                                "maxLength": 4096,
+                                "pattern": "^[^\\u0000]*$"
                               },
                               "state": {
                                 "type": "string",
@@ -104543,7 +104584,8 @@
                               "path": {
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 4096
+                                "maxLength": 4096,
+                                "pattern": "^[^\\u0000]*$"
                               },
                               "state": {
                                 "type": "string",
@@ -104584,7 +104626,8 @@
                               "path": {
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 4096
+                                "maxLength": 4096,
+                                "pattern": "^[^\\u0000]*$"
                               },
                               "state": {
                                 "type": "string",
@@ -104606,7 +104649,8 @@
                               "path": {
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 4096
+                                "maxLength": 4096,
+                                "pattern": "^[^\\u0000]*$"
                               },
                               "state": {
                                 "type": "string",
@@ -104842,12 +104886,14 @@
                           "path": {
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 4096
+                            "maxLength": 4096,
+                            "pattern": "^[^\\u0000]*$"
                           },
                           "previousPath": {
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 4096
+                            "maxLength": 4096,
+                            "pattern": "^[^\\u0000]*$"
                           },
                           "status": {
                             "anyOf": [
@@ -105157,12 +105203,14 @@
                         "path": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 4096
+                          "maxLength": 4096,
+                          "pattern": "^[^\\u0000]*$"
                         },
                         "previousPath": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 4096
+                          "maxLength": 4096,
+                          "pattern": "^[^\\u0000]*$"
                         },
                         "content": {
                           "type": "string",
@@ -105228,7 +105276,8 @@
                               "path": {
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 4096
+                                "maxLength": 4096,
+                                "pattern": "^[^\\u0000]*$"
                               },
                               "state": {
                                 "type": "string",
@@ -105258,7 +105307,8 @@
                               "path": {
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 4096
+                                "maxLength": 4096,
+                                "pattern": "^[^\\u0000]*$"
                               },
                               "state": {
                                 "type": "string",
@@ -105299,7 +105349,8 @@
                               "path": {
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 4096
+                                "maxLength": 4096,
+                                "pattern": "^[^\\u0000]*$"
                               },
                               "state": {
                                 "type": "string",
@@ -105321,7 +105372,8 @@
                               "path": {
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 4096
+                                "maxLength": 4096,
+                                "pattern": "^[^\\u0000]*$"
                               },
                               "state": {
                                 "type": "string",
@@ -105347,7 +105399,8 @@
                               "path": {
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 4096
+                                "maxLength": 4096,
+                                "pattern": "^[^\\u0000]*$"
                               },
                               "state": {
                                 "type": "string",

@@ -98,5 +98,6 @@ describe('the comparison of a branch', () => {
     expect(response.statusCode).toBe(409);
     expect(response.json()).toMatchObject({ code: 'BRANCH_UPDATE_STALE' });
     expect((await patches({ head: 'main', tip, paths: ['a.txt'] })).statusCode).toBe(400);
+    expect((await patches({ head, tip, paths: ['a\0.txt'] })).statusCode).toBe(400);
   });
 });

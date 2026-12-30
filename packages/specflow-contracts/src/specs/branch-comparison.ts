@@ -3,6 +3,7 @@ import { Type, type Static, type TSchema } from 'typebox';
 import {
   COMMIT_PATCHES_BATCH_MAX,
   CommitFilePatchSchema,
+  CommitPathSchema,
   CommitShaSchema,
 } from '../documents/commit-changes';
 
@@ -13,12 +14,11 @@ import {
  */
 
 const closed = { additionalProperties: false } as const;
-const Path = Type.String({ minLength: 1, maxLength: 4096 });
 const Count = Type.Integer({ minimum: 0 });
 
 /** Most paths one list names; its `total` is always whole. */
 export const BRANCH_COMPARISON_PATHS_MAX = 10_000;
-const Paths = Type.Array(Path, { maxItems: BRANCH_COMPARISON_PATHS_MAX });
+const Paths = Type.Array(CommitPathSchema, { maxItems: BRANCH_COMPARISON_PATHS_MAX });
 
 const state = <S extends string, P extends Record<string, TSchema>>(name: S, properties: P) =>
   Type.Object({ state: Type.Literal(name), ...properties }, closed);
@@ -154,7 +154,11 @@ export const ConflictPatchesRequestSchema = Type.Object(
   {
     head: CommitShaSchema,
     tip: CommitShaSchema,
-    paths: Type.Array(Path, { minItems: 1, maxItems: COMMIT_PATCHES_BATCH_MAX, uniqueItems: true }),
+    paths: Type.Array(CommitPathSchema, {
+      minItems: 1,
+      maxItems: COMMIT_PATCHES_BATCH_MAX,
+      uniqueItems: true,
+    }),
     full: Type.Optional(Type.Literal(true)),
   },
   closed,

@@ -17,9 +17,14 @@ export interface MergeTiming {
   readonly stepMs: number;
   /** After it the answer is that the host did not confirm the merge. */
   readonly limitMs: number;
+  /**
+   * How long the host has to call it closed. A change request that is closed while its merge runs is
+   * merged all the same, and until then the host says closed.
+   */
+  readonly closedMs: number;
 }
 
-const TIMING: MergeTiming = { stepMs: 2_000, limitMs: 120_000 };
+const TIMING: MergeTiming = { stepMs: 2_000, limitMs: 120_000, closedMs: 10_000 };
 /** At a change request of which the host still works out whether it can be merged. */
 const LOOKS = 4;
 
@@ -207,10 +212,11 @@ async function watch(
   look: Look,
   number: number,
   input: MergeChangeRequestRequest,
-  { stepMs, limitMs }: MergeTiming,
+  { stepMs, limitMs, closedMs }: MergeTiming,
   id?: string,
 ): Promise<MergeChangeRequestResult> {
   const until = Date.now() + limitMs;
+  let closedSince: number | undefined;
   for (;;) {
     await delay(stepMs);
     const isLast = Date.now() >= until;
@@ -236,7 +242,14 @@ async function watch(
       return end;
     }
 
-    if (change?.state === 'closed') {
+    if (change !== undefined) {
+      closedSince = change.state === 'closed' ? (closedSince ?? Date.now()) : undefined;
+    }
+
+    if (
+      change?.state === 'closed' &&
+      (isLast || (closedSince !== undefined && Date.now() - closedSince >= closedMs))
+    ) {
       return { result: 'not-merged', reason: 'not-open', changeRequest: shownChange(change, read) };
     }
 

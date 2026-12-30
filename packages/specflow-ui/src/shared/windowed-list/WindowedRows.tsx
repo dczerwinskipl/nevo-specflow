@@ -118,10 +118,11 @@ export function WindowedRows({
     target: focus?.index ?? start,
   });
   useStartAt(scroller, () => {
-    if (!list || start === undefined || start < 0) {
+    if (start === undefined || start < 0) {
       return null;
     }
 
+    // Neither the list nor a row far down is there with the first render.
     return elementOf(start) ?? undefined;
   });
   const positions = useMemo(() => {

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import { GitCapabilityError } from '../../../git/errors';
 import type { ResolvedProjectHome } from '../../../project/home/home';
 import { isCloseJournal } from '../journal/codec';
 import type { CloseJournal } from '../model';
@@ -7,8 +8,10 @@ import { advance } from './advance';
 import type { ArchiveOnMain } from './archive-tree';
 import { finishCancel, startCancel } from './cancel';
 import { FakeHost } from './host.test-support';
+import type { LevelObstacle, LevelRequest } from '../../branch-remote';
+import type { MainFolder } from './main-folder';
 import type { ClosingRepository, Fetched } from './repository';
-import { requestJournal } from './request-journal.test-support';
+import { MAIN_FOLDER, requestJournal } from './request-journal.test-support';
 import { JournalMovedError, type ClosingWorld, type Step } from './step';
 
 const context = {
@@ -33,7 +36,17 @@ interface Commit {
 /** The process stopped here. */
 export class Stopped extends Error {}
 
-type Write = 'push' | 'publish' | 'withdraw' | 'keep' | 'release' | 'create' | 'merge' | 'close';
+type Write =
+  | 'move'
+  | 'rebind'
+  | 'push'
+  | 'publish'
+  | 'withdraw'
+  | 'keep'
+  | 'release'
+  | 'create'
+  | 'merge'
+  | 'close';
 
 /**
  * One closing with a remote and a host in memory. Commits know their parents and what they are, not
@@ -52,8 +65,18 @@ export class ClosingInMemory {
   isSourceUnchanged = true;
   fetchFails: Extract<Fetched, { readonly ok: false }>['reason'] | undefined;
   pushAnswers: Awaited<ReturnType<ClosingRepository['push']>> | undefined;
+  /** What keeps the main folder from its new main; it stays there after the merge. */
+  obstacle: LevelObstacle | undefined = { reason: 'dirty', paths: ['notes.txt'] };
+  /** The move of the main folder fails once it has begun: before its end, before its start, or in Git. */
+  moveFails: 'halfway' | 'at-once' | 'in-git' | undefined;
+  localMain = this.main;
+  isDetached = false;
+  hasArchive = true;
+  isHeldElsewhere = false;
+  reboundRevision: number | undefined;
   /** Done before the next write of its kind, by somebody else. */
   before: Partial<Record<Write, () => void>> = {};
+  mergedChanges: Awaited<ReturnType<LevelRequest['mergedChanges']>> | undefined;
   readonly writes: Write[] = [];
   /** Stops at the write with this number, before or after it is done. */
   stop: { readonly at: number; readonly when: 'before' | 'after' } | undefined;
@@ -118,6 +141,18 @@ export class ClosingInMemory {
     const write = <T>(name: Write, effect: () => T | Promise<T>): Promise<T> =>
       this.write(name, effect);
 
+    const publish = (expected: CloseJournal, next: CloseJournal) =>
+      write('publish', () => {
+        this.compare(expected);
+        if (!isCloseJournal(context, next, next.plan.operationId)) {
+          throw new Error(`Not a journal: ${JSON.stringify(next)}`);
+        }
+
+        this.journal = JSON.parse(JSON.stringify(next)) as CloseJournal;
+
+        return this.journal;
+      });
+
     return {
       port: {
         mayClose: host.mayClose,
@@ -132,18 +167,10 @@ export class ClosingInMemory {
           }),
       },
       repository: this.repository(write),
+      mainFolder: this.mainFolder(write),
       journal: {
-        publish: (expected, next) =>
-          write('publish', () => {
-            this.compare(expected);
-            if (!isCloseJournal(context, next, next.plan.operationId)) {
-              throw new Error(`Not a journal: ${JSON.stringify(next)}`);
-            }
-
-            this.journal = JSON.parse(JSON.stringify(next)) as CloseJournal;
-
-            return this.journal;
-          }),
+        publish,
+        publishUnderLock: publish,
         withdraw: (expected) =>
           write('withdraw', () => {
             this.compare(expected);
@@ -152,6 +179,56 @@ export class ClosingInMemory {
       },
       now: () => this.now,
       ...(asked ? { askedAt: this.now } : {}),
+    };
+  }
+
+  private mainFolder(
+    write: <T>(name: Write, effect: () => T | Promise<T>) => Promise<T>,
+  ): MainFolder {
+    return {
+      workspaceId: () => Promise.resolve(MAIN_FOLDER),
+      level: async ({ interrupted, beforeMove, mergedChanges }) => {
+        this.mergedChanges = await mergedChanges(['main']);
+        if (this.isDetached && interrupted?.to === this.localMain) {
+          this.isDetached = false;
+        }
+
+        if (this.localMain === this.main) {
+          return { level: true, commit: this.main };
+        }
+
+        if (this.obstacle !== undefined) {
+          return { level: false, ...this.obstacle };
+        }
+
+        await beforeMove({ from: this.localMain, to: this.main });
+        if (this.moveFails === 'at-once') {
+          return { level: false, reason: 'changed-meanwhile' };
+        }
+
+        if (this.moveFails === 'in-git') {
+          throw new GitCapabilityError('GIT_OPERATION_FAILED', 'Git failed.');
+        }
+
+        await write('move', () => {
+          this.localMain = this.main;
+          this.isDetached = this.moveFails === 'halfway';
+        });
+
+        return this.isDetached
+          ? { level: false, reason: 'changed-meanwhile' }
+          : { level: true, commit: this.main };
+      },
+      isDetachedAt: (commit) => Promise.resolve(this.isDetached && this.localMain === commit),
+      hasArchive: () => Promise.resolve(this.hasArchive),
+      rebind: () =>
+        this.isHeldElsewhere
+          ? Promise.resolve(undefined)
+          : write('rebind', () => {
+              this.reboundRevision ??= 7;
+
+              return this.reboundRevision;
+            }),
     };
   }
 

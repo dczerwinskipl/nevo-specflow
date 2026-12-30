@@ -618,7 +618,10 @@ const isStanding = (value: unknown): boolean =>
   (value.retryAt === undefined || isTime(value.retryAt)) &&
   (value.failedLooks === undefined || isCount(value.failedLooks)) &&
   (value.reason === undefined || typeof value.reason === 'string') &&
-  (value.detail === undefined || typeof value.detail === 'string');
+  (value.detail === undefined || typeof value.detail === 'string') &&
+  (value.paths === undefined ||
+    (Array.isArray(value.paths) && value.paths.every((path) => typeof path === 'string'))) &&
+  (value.count === undefined || isCount(value.count));
 
 const isCommit = (value: unknown): boolean => typeof value === 'string' && COMMIT.test(value);
 

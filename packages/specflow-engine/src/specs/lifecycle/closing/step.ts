@@ -2,15 +2,19 @@ import { isDeepStrictEqual } from 'node:util';
 
 import type { CloseArchiveRequest, CloseJournal, CloseStage, CloseStanding } from '../model';
 import type { ClosingPort, ClosingRequest, HostAnswer } from './host';
+import type { MainFolder } from './main-folder';
 import type { ClosingRepository } from './repository';
 
 /** Everything outside of one closing. */
 export interface ClosingWorld {
   readonly port: ClosingPort;
   readonly repository: ClosingRepository;
+  readonly mainFolder: MainFolder;
   readonly journal: {
     /** Replaces exactly `expected`; throws {@link JournalMovedError} when it is another one by now. */
     publish(expected: CloseJournal, next: CloseJournal): Promise<CloseJournal>;
+    /** The same for a caller that holds the control lock. */
+    publishUnderLock(expected: CloseJournal, next: CloseJournal): Promise<CloseJournal>;
     /** Deletes exactly `expected`, and with it everything the closing holds. */
     withdraw(expected: CloseJournal): Promise<void>;
   };
@@ -34,11 +38,17 @@ export const isStep = (value: object): value is Step => 'then' in value;
 
 type Parts = Omit<Partial<CloseArchiveRequest>, 'since' | 'archiveTree' | 'activeFiles' | 'branch'>;
 
-/** What every stage before and after the merge still knows of the proposed archive. */
-export const proposedOf = ({ prepared, pushed, changeRequest }: CloseArchiveRequest): Parts => ({
+/** What every stage still knows of the proposed archive, and of its merge once it is there. */
+export const proposedOf = ({
+  prepared,
+  pushed,
+  changeRequest,
+  merged,
+}: CloseArchiveRequest): Parts => ({
   ...(prepared !== undefined ? { prepared } : {}),
   ...(pushed !== undefined ? { pushed } : {}),
   ...(changeRequest !== undefined ? { changeRequest } : {}),
+  ...(merged !== undefined ? { merged } : {}),
 });
 
 /** Moves the closing to `stage` with exactly `parts`: what a stage does not name is over. */
@@ -48,13 +58,17 @@ export function moveTo(
   stage: CloseStage,
   parts: Parts,
 ): Promise<CloseJournal> {
+  return world.journal.publish(journal, movedTo(journal, stage, parts));
+}
+
+export function movedTo(journal: CloseJournal, stage: CloseStage, parts: Parts): CloseJournal {
   const { startedAt, startedBy, since, archiveTree, activeFiles, branch } = journal.request!;
 
-  return world.journal.publish(journal, {
+  return {
     ...journal,
     stage,
     request: { startedAt, startedBy, since, archiveTree, activeFiles, branch, ...parts },
-  });
+  };
 }
 
 /** Waits for a reason, which is written only when it is another one. */
@@ -67,7 +81,10 @@ export async function waitFor(
   const before = request.standing;
   const next: CloseStanding = {
     ...standing,
-    at: before?.kind === standing.kind ? before.at : timeOf(world),
+    at:
+      before?.kind === standing.kind && before.reason === standing.reason
+        ? before.at
+        : timeOf(world),
   };
 
   return wait(

@@ -1,21 +1,29 @@
 // A Close through a change request in real repositories, with the host in memory.
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { withClosing } from '../../src';
+import {
+  advanceClosing,
+  withCheckoutQuiescence,
+  withClosing,
+  type SpecFlowEngine,
+} from '../../src';
 import { withdrawClose } from '../../src/specs/lifecycle/close/checkpoint';
 import { commitArchive } from '../../src/specs/lifecycle/closing/archive-tree';
 import { FakeHost } from '../../src/specs/lifecycle/closing/host.test-support';
 import {
   bootstrapProjectHome,
+  closeSpecification,
   createSpecificationForTesting,
   listCloseJournals,
   previewCloseOperation,
+  readWorkspaceRegistry,
   reserveCloseOperation,
 } from '../../src/testing';
 
@@ -198,5 +206,116 @@ describe('the start of a Close through a change request', () => {
       message: 'The project has no remote SpecFlow can use.',
       notIntegrated: { reason: 'no-remote' },
     });
+  });
+});
+
+describe('a whole Close through a change request', () => {
+  const stateOf = async ({ context }: SpecFlowEngine, specId: string) => {
+    const { primaryWorkspaceId, specBindings, workspaces } = await readWorkspaceRegistry(context);
+
+    return {
+      isInMainFolder:
+        specBindings.find((binding) => binding.specId === specId)?.workspaceId ===
+        primaryWorkspaceId,
+      worktrees: workspaces.length - 1,
+    };
+  };
+
+  it('archives, merges with a squash, levels main and removes the worktree in one call', async () => {
+    const { root, work, bare, host, engine, spec, branch, request, mergeCode } = await project();
+    // Written by an agent run and never committed: it goes into the archive as it is.
+    const state = `specs/active/${spec.slug}/.execution/notes.yaml`;
+    await mkdir(dirname(join(work, state)), { recursive: true });
+    await writeFile(join(work, state), 'run: 1\n');
+    mergeCode();
+
+    const result = await closeSpecification(engine, request());
+    expect(result).toMatchObject({
+      status: 'completed',
+      journal: { stage: 'completed', outcome: 'integrated-and-removed' },
+    });
+    expect(host.requestsMade.map(({ number, state: is }) => [number, is])).toEqual([
+      [81, 'merged'],
+      [80, 'merged'],
+    ]);
+
+    const archived = result.journal.request!;
+    expect(headOf(root)).toBe(headOf(bare, 'main'));
+    expect(headOf(root)).toBe(archived.merged!.commit);
+    expect(git(root, 'status', '--porcelain')).toBe('');
+    expect(git(root, 'diff', '--name-only', 'HEAD^', 'HEAD', '--', '.', ':!specs')).toBe('');
+    expect(headOf(root, `HEAD:specs/archive/${spec.slug}`)).toBe(archived.archiveTree);
+    expect(git(root, 'show', `HEAD:${state.replace('active', 'archive')}`)).toBe('run: 1');
+    expect(git(root, 'ls-tree', 'HEAD', `specs/active/${spec.slug}`)).toBe('');
+    expect(await stateOf(engine, spec.specId)).toEqual({ isInMainFolder: true, worktrees: 0 });
+    expect(existsSync(work)).toBe(false);
+    expect(git(root, 'for-each-ref', 'refs/nevo/closing')).toBe('');
+    // The branches stay, here and there.
+    expect(headOf(root, branch)).toBe(headOf(bare, branch));
+    expect(headOf(bare, archived.branch)).toBe(archived.pushed);
+  });
+
+  it('waits at a host without an API, for the main folder, and for work in the worktree', async () => {
+    const { root, work, there, host, engine, spec, branch, request } = await project();
+    host.capabilities = { changeRequests: false, boundMerge: false, mergedHeads: false };
+    const mergeByHand = (merged: string) => {
+      git(there, 'fetch', '-q', 'origin');
+      git(there, 'checkout', '-q', '-B', 'main', 'origin/main');
+      git(there, 'merge', '-q', '--no-ff', '-m', `Merge ${merged}`, `origin/${merged}`);
+      git(there, 'push', '-q', 'origin', 'main');
+    };
+
+    git(work, 'push', '-q', 'origin', branch);
+    mergeByHand(branch);
+
+    // An agent starts after the admission asked, and nothing of the Close stays.
+    let asked = 0;
+    const busy = withCheckoutQuiescence(engine, () =>
+      Promise.resolve(
+        (asked += 1) === 1
+          ? { quiet: true }
+          : { quiet: false, message: 'An agent works here.', sessionIds: [] },
+      ),
+    );
+    await expect(closeSpecification(busy, request())).rejects.toMatchObject({
+      code: 'CLOSE_BLOCKED',
+    });
+    expect(asked).toBe(2);
+    expect(await listCloseJournals(engine.context)).toEqual([]);
+
+    const { journal } = await closeSpecification(engine, request());
+    expect(journal).toMatchObject({
+      stage: 'request-waiting',
+      request: { standing: { kind: 'merge-by-hand' } },
+    });
+    expect(existsSync(join(work, 'specs', 'active', spec.slug))).toBe(true);
+    const look = () => advanceClosing(engine, journal.plan.operationId);
+
+    mergeByHand(journal.request!.branch);
+    await writeFile(join(root, 'notes.txt'), 'mine\n');
+    const before = headOf(root);
+    expect(await look()).toMatchObject({
+      status: 'in-progress',
+      journal: {
+        stage: 'merge-confirmed',
+        request: { standing: { kind: 'main-not-level', reason: 'dirty', paths: ['notes.txt'] } },
+      },
+    });
+    expect(headOf(root)).toBe(before);
+
+    await rm(join(root, 'notes.txt'));
+    await writeFile(join(work, 'code.txt'), 'not committed\n');
+    expect(await look()).toMatchObject({
+      status: 'cleanup-pending',
+      cleanup: { reason: 'worktree-changed' },
+    });
+    expect(headOf(root)).toBe(headOf(there));
+    expect(await stateOf(engine, spec.specId)).toEqual({ isInMainFolder: true, worktrees: 1 });
+    expect(await readFile(join(work, 'code.txt'), 'utf8')).toBe('not committed\n');
+
+    git(work, 'checkout', '-q', '--', 'code.txt');
+    expect(await look()).toMatchObject({ status: 'completed' });
+    expect(existsSync(work)).toBe(false);
+    expect(host.calls).toEqual([]);
   });
 });

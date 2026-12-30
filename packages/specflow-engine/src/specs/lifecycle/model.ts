@@ -242,7 +242,9 @@ export type CloseStandingKind =
   | 'request-closed'
   /** The worktree has a new commit, or other files of the Specification than the archived ones. */
   | 'files-changed'
-  | 'not-allowed';
+  | 'not-allowed'
+  /** Closed: only the main folder does not have the archive yet, for `reason`. */
+  | 'main-not-level';
 
 export interface CloseStanding {
   readonly kind: CloseStandingKind;
@@ -253,6 +255,9 @@ export interface CloseStanding {
   /** Looks in a row without an answer, counted to three; `kind` is still the last known one. */
   readonly failedLooks?: number;
   readonly reason?: CloseStandingReason;
+  /** With `main-not-level`: the first files in the way, and how many files or own commits there are. */
+  readonly paths?: readonly string[];
+  readonly count?: number;
   /** With `push-refused`: what the hook or the remote printed, bounded and without credentials. */
   readonly detail?: string;
 }
@@ -268,7 +273,24 @@ export type CloseStandingReason =
   | 'other-repository'
   /** `request-refused` and `merge-refused`. */
   | CreationRefusal
-  | MergeRefusal;
+  | MergeRefusal
+  | LevelStop;
+
+/** `main-not-level`: the obstacles of `levelMain`, and what else keeps the archive out of the main folder. */
+export type LevelStop =
+  | 'not-fetched'
+  | 'not-on-remote'
+  | 'main-folder-elsewhere'
+  | 'busy'
+  | 'unfinished-operation'
+  | 'dirty'
+  | 'host-silent'
+  | 'own-commits'
+  | 'ignored-file-in-the-way'
+  | 'changed-meanwhile'
+  | 'git-failed'
+  /** The integration branch does not have the archive any more. */
+  | 'archive-missing';
 
 /**
  * The archive of a Close with `via: 'pull-request'` on its way into the integration branch. Which part

@@ -2,26 +2,37 @@ import type { SpecFlowEngine } from '../../../application';
 import { GitCapabilityError } from '../../../git/errors';
 import { requireQuietCheckoutBeforeClose } from '../checkout-quiescence';
 import type { CloseFilesChoice } from '../cleanup/model';
-import { publishCloseCheckpoint, withdrawClose } from '../close/checkpoint';
+import { cleanUpClosedWorktree, type FinishedClose } from '../cleanup/resume';
+import {
+  publishCheckpointUnderLock,
+  publishCloseCheckpoint,
+  withdrawClose,
+} from '../close/checkpoint';
 import { readCloseJournal } from '../journal/store';
 import {
   CloseOperationError,
   explainedRefusal,
+  isCleanupPending,
   isCloseEffective,
   type CloseJournal,
 } from '../model';
 import { finishCancel, startCancel } from './cancel';
 import { lookAtMerge, lookAtRequest } from './look';
 import { openRequest, prepareFirst, pushPrepared } from './propose';
+import { bringToMainFolder } from './level';
+import { mainFolderOf } from './main-folder';
 import { closingRepository } from './repository';
 import { JournalMovedError, wait, waitFor, type ClosingWorld, type Step } from './step';
 
 /** What {@link advanceClosing} came to. */
-export interface ClosingAdvance {
-  /** `cancelled`: `journal` was its last one and is deleted. */
-  readonly status: 'in-progress' | 'cancelled';
-  readonly journal: CloseJournal;
-}
+export type ClosingAdvance =
+  | {
+      /** `cancelled`: `journal` was its last one and is deleted. */
+      readonly status: 'in-progress' | 'cancelled';
+      readonly journal: CloseJournal;
+    }
+  /** Everything is done, or everything but the removal of the worktree. */
+  | FinishedClose;
 
 /** A closing gets to its next wait in fewer moves: more are two answers that contradict each other. */
 const MOVES_MAX = 20;
@@ -46,10 +57,6 @@ export async function advance(world: ClosingWorld, start: CloseJournal): Promise
 }
 
 async function stepFrom(world: ClosingWorld, journal: CloseJournal): Promise<Step> {
-  if (isCloseEffective(journal.stage)) {
-    return wait(journal);
-  }
-
   const { standing, startedBy } = journal.request!;
   if (standing?.retryAt !== undefined && world.now() < Date.parse(standing.retryAt)) {
     return wait(journal);
@@ -61,6 +68,14 @@ async function stepFrom(world: ClosingWorld, journal: CloseJournal): Promise<Ste
         return await lookAtMerge(world, journal);
       case 'cancel-initiated':
         return await finishCancel(world, journal);
+      case 'merge-confirmed':
+      case 'main-level-initiated':
+        return await bringToMainFolder(world, journal);
+      case 'binding-rebound':
+      case 'disposal-initiated':
+      case 'completed':
+        // Only the worktree is left, whose removal has a way of its own.
+        return wait(journal);
       default:
         break;
     }
@@ -99,12 +114,17 @@ export interface AdvanceOptions {
 }
 
 /** {@link advance} for the closing with this operation ID. */
-export function advanceClosing(
+export async function advanceClosing(
   engine: SpecFlowEngine,
   operationId: string,
-  { startedBy }: AdvanceOptions = {},
+  { files, startedBy }: AdvanceOptions = {},
 ): Promise<ClosingAdvance> {
-  return withClosingOf(engine, operationId, startedBy, async (world, found) => {
+  const recorded = await readCloseJournal(engine.context, operationId);
+  if (recorded?.request !== undefined && isDoneButForWorktree(recorded)) {
+    return cleanUpClosedWorktree(engine, operationId, files);
+  }
+
+  const advanced = await withClosingOf(engine, operationId, startedBy, async (world, found) => {
     let journal = found;
     if (journal.stage === 'reserved') {
       await requireQuietOrWithdraw(engine, journal);
@@ -123,9 +143,19 @@ export function advanceClosing(
 
     return advance(world, journal);
   });
+
+  return isDoneButForWorktree(advanced.journal)
+    ? cleanUpClosedWorktree(engine, operationId, files)
+    : advanced;
 }
 
-/** Cancels it for the person `by`; `in-progress`: the host has not confirmed it yet. */
+const isDoneButForWorktree = ({ stage }: CloseJournal): boolean =>
+  stage === 'completed' || isCleanupPending(stage);
+
+/**
+ * Cancels it for the person `by`; `in-progress`: the host has not confirmed it yet, or the archive was
+ * merged after all and {@link advanceClosing} goes on.
+ */
 export function cancelClosing(
   engine: SpecFlowEngine,
   operationId: string,
@@ -193,6 +223,11 @@ async function withClosingOf(
   return { status: 'in-progress', journal: last! };
 }
 
+const CHECKPOINT = {
+  onConflict: 'Another call moved the Close on.',
+  onReadbackFailure: 'The Close could not be stored.',
+};
+
 function worldOf(
   engine: SpecFlowEngine,
   { plan, request }: CloseJournal,
@@ -208,14 +243,12 @@ function worldOf(
   return {
     port: engine.closing,
     repository: closingRepository(engine, plan, request!),
+    mainFolder: mainFolderOf(engine, plan),
     journal: {
       publish: (expected, next) =>
-        orMoved(
-          publishCloseCheckpoint(engine, expected, next, {
-            onConflict: 'Another call moved the Close on.',
-            onReadbackFailure: 'The Close could not be stored.',
-          }),
-        ),
+        orMoved(publishCloseCheckpoint(engine, expected, next, CHECKPOINT)),
+      publishUnderLock: (expected, next) =>
+        orMoved(publishCheckpointUnderLock(engine, expected, next, CHECKPOINT)),
       withdraw: (expected) => orMoved(withdrawClose(engine, expected)),
     },
     now: Date.now,

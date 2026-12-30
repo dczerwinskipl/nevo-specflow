@@ -120,6 +120,15 @@ describe('the journal of a Close through a change request', () => {
     expect(isValid(changed('request-waiting', { standing: { kind: 'of-later', at } }))).toBe(true);
     expect(isValid(changed('request-waiting', { standing: { kind: 'ci-running' } }))).toBe(false);
   });
+
+  it('names the files that are in the way in the main folder', () => {
+    const at = '2026-12-30T10:16:00.000Z';
+    const dirty = { kind: 'main-not-level', reason: 'dirty', at, paths: ['README.md'], count: 1 };
+
+    expect(isValid(changed('merge-confirmed', { standing: dirty }))).toBe(true);
+    expect(isValid(changed('merge-confirmed', { standing: { ...dirty, paths: [1] } }))).toBe(false);
+    expect(isValid(changed('merge-confirmed', { standing: { ...dirty, count: '1' } }))).toBe(false);
+  });
 });
 
 describe('a Close of the other ways', () => {

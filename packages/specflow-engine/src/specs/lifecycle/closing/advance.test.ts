@@ -572,19 +572,104 @@ describe('a cancelled closing', () => {
   });
 });
 
+describe('a closed Specification', () => {
+  const at = '2026-12-30T10:16:00.000Z';
+
+  it('waits for the main folder and holds it only while it moves', async () => {
+    const closing = new ClosingInMemory();
+    closing.obstacle = { reason: 'ignored-file-in-the-way', paths: ['.env'], count: 3 };
+    await closing.look();
+    expect(closing.standing).toEqual({
+      kind: 'main-not-level',
+      reason: 'ignored-file-in-the-way',
+      paths: ['.env'],
+      count: 3,
+      at,
+    });
+    const before = closing.writes.length;
+    await closing.look({ after: MINUTE });
+    expect(closing.writes).toHaveLength(before);
+
+    closing.obstacle = undefined;
+    closing.moveFails = 'at-once';
+    await closing.look({ after: MINUTE });
+    expect(closing.stage).toBe('merge-confirmed');
+    expect(closing.standing).toMatchObject({ reason: 'changed-meanwhile' });
+    expect(closing.journal?.request).not.toHaveProperty('level');
+
+    closing.moveFails = 'in-git';
+    await closing.look({ after: MINUTE });
+    expect(closing.stage).toBe('merge-confirmed');
+    expect(closing.standing).toMatchObject({ kind: 'main-not-level', reason: 'git-failed' });
+
+    // Only this closing can end a move that stopped in the middle.
+    closing.moveFails = 'halfway';
+    await closing.look({ after: MINUTE });
+    expect(closing.stage).toBe('main-level-initiated');
+    expect(closing.journal?.request?.level?.to).toBe(closing.main);
+    await closing.look({ after: MINUTE });
+    expect(closing.stage).toBe('binding-rebound');
+    expect(closing.journal).toMatchObject({ reboundRevision: 7 });
+    expect(closing.kept).toBeUndefined();
+  });
+
+  it('names the first files that are in the way and says how many there are', async () => {
+    const closing = new ClosingInMemory();
+    const paths = Array.from({ length: 30 }, (_, at) => `notes-${String(at)}.txt`);
+    closing.obstacle = { reason: 'dirty', paths };
+    await closing.look();
+    expect(closing.standing).toMatchObject({ paths: paths.slice(0, 10), count: 30 });
+  });
+
+  it('does not lose its worktree without its archive in the main folder', async () => {
+    const closing = new ClosingInMemory();
+    closing.obstacle = undefined;
+    closing.hasArchive = false;
+    await closing.look();
+    expect(closing.standing).toMatchObject({ kind: 'main-not-level', reason: 'archive-missing' });
+    closing.hasArchive = true;
+    closing.isHeldElsewhere = true;
+    await closing.look({ after: MINUTE });
+    expect(closing.standing).toMatchObject({ kind: 'main-not-level', reason: 'busy' });
+    expect(closing.stage).toBe('merge-confirmed');
+    expect(closing.kept).toBeDefined();
+  });
+
+  it('knows of merged work only what the host says now', async () => {
+    const closing = new ClosingInMemory();
+    await closing.look();
+    expect(closing.mergedChanges).toEqual([]);
+    closing.host.silence = { ok: false, reason: 'silent' };
+    await closing.look({ after: MINUTE });
+    expect(closing.mergedChanges).toBe('unknown');
+    closing.host.capabilities = { changeRequests: false, boundMerge: false, mergedHeads: false };
+    await closing.look({ after: MINUTE });
+    expect(closing.mergedChanges).toEqual([]);
+  });
+
+  it('stays one when the person who closed it loses the right', async () => {
+    const closing = new ClosingInMemory();
+    await closing.look();
+    closing.host.allowed = [];
+    closing.obstacle = undefined;
+    await closing.look({ after: MINUTE });
+    expect(closing.stage).toBe('binding-rebound');
+  });
+});
+
 /** The process dies at every write, before it is done and after it; then others go on. */
 describe('a closing that stops anywhere', () => {
   const stories: readonly [
     string,
     (closing: ClosingInMemory) => Promise<void>,
-    'merge-confirmed' | undefined,
+    'binding-rebound' | undefined,
   ][] = [
     [
       'is merged once',
       async (closing) => {
         await closing.look();
       },
-      'merge-confirmed',
+      'binding-rebound',
     ],
     [
       'is merged once after main moved',
@@ -595,7 +680,7 @@ describe('a closing that stops anywhere', () => {
         pass(closing);
         await closing.look({ after: MINUTE });
       },
-      'merge-confirmed',
+      'binding-rebound',
     ],
     [
       'is cancelled',
@@ -611,12 +696,14 @@ describe('a closing that stops anywhere', () => {
 
   it.each(stories)('%s', async (_name, story, end) => {
     const whole = new ClosingInMemory();
+    whole.obstacle = undefined;
     await story(whole);
     expect(whole.stage).toBe(end);
 
     for (let at = 0; at < whole.writes.length; at += 1) {
       for (const when of ['before', 'after'] as const) {
         const closing = new ClosingInMemory();
+        closing.obstacle = undefined;
         closing.stop = { at, when };
         await story(closing).catch((error: unknown) => {
           expect(error).toBeInstanceOf(Stopped);
@@ -648,6 +735,7 @@ describe('a closing that stops anywhere', () => {
 
         expect(closing.stage, name).toBe(end);
         expect(closing.archivedTimes, name).toBe(1);
+        expect(closing.kept, name).toBeUndefined();
         expect(closing.host.requestsMade, name).toHaveLength(1);
       }
     }

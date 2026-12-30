@@ -111,11 +111,7 @@ first paint and its longest task the work that follows it.
 |   140 | 4× slower | S0 first view    | 512 ms / 4.90 s | 409 ms / 1.94 s |
 | 1 200 | 4× slower | S0 first view    | 468 ms / 2.94 s | 446 ms / 1.97 s |
 | 5 040 | 4× slower | S0 first view    | 678 ms / 3.70 s | 620 ms / 2.20 s |
-| 1 200 | full      | S5 open the list |       44 ms / — |       30 ms / — |
-| 1 200 | 4× slower | S5 open the list | 143 ms / 114 ms | 172 ms / 142 ms |
 | 5 040 | 4× slower | S5 open the list | 485 ms / 257 ms | 203 ms / 170 ms |
-| 1 200 | full      | S6 search        |       28 ms / — |       69 ms / — |
-| 1 200 | 4× slower | S6 search        |      246 ms / — |      138 ms / — |
 | 5 040 | 4× slower | S6 search        | 857 ms / 144 ms |      141 ms / — |
 | 1 200 | full      | S1 expand all    | 905 ms / 146 ms |      454 ms / — |
 | 1 200 | 4× slower | S1 expand all    | 3.61 s / 520 ms | 1.87 s / 113 ms |
@@ -135,14 +131,27 @@ What the page holds after the first view:
 
 - The page's size no longer depends on the number of files, and a resize meets the 200 ms target
   at every size, at the end of the list too, also on the slower processor.
-- Opening the list of 1 200 files takes 30 ms, and 172 ms on the slower processor, 29 ms more than
-  before in this one run although 25 rows are mounted instead of 100. The cause was not looked for.
-- The search at 1 200 files on the full processor takes 69 ms instead of 28 ms. On the slower one,
-  where it is felt, it takes 138 ms instead of 246 ms.
+- Opening the list and searching it at 1 200 files are too short for one run: single runs on
+  2026-12-30 showed 29 ms more for the list on the slower processor and 41 ms more for the search on
+  the full one, and neither came back. They are measured on their own in the next table.
 - Scrolling 1 200 expanded files to the end (S2) finishes in 18.9 s; before, 20 s reached 91 %.
   5 040 files reach 20 % in 20 s, where 30 s reached 9 %. At the end 13 and 15 cards are mounted, with
   32 728 and 79 099 nodes instead of 139 176 and 228 144.
 - The first view's longest task on the slower processor is still about 2 s, at every number of files.
+
+The list of 1 200 files, medians of six alternating runs of the two builds (independent review,
+2026-12-30). The first search follows the opening, the second one is the next change of the query:
+
+| Processor | Scenario      | Baseline |  After |
+| --------- | ------------- | -------: | -----: |
+| full      | open the list |    47 ms |  31 ms |
+| full      | first search  |   106 ms |  50 ms |
+| full      | second search |    57 ms |  51 ms |
+| 4× slower | open the list |   292 ms | 190 ms |
+| 4× slower | first search  |   260 ms | 128 ms |
+| 4× slower | second search |   173 ms | 116 ms |
+
+`results.csv` keeps the single runs of `baseline-windowing` and `windowing` as they were measured.
 
 ## Commit provenance (#429)
 

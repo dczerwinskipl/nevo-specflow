@@ -723,9 +723,29 @@ export const BranchUpdateStopAndAbortRequestSchema = Type.Object(
   closed,
 );
 
+/**
+ * - `branch`: on the branch and not on its integration branch;
+ * - `incoming`: on the integration branch and not on the branch;
+ * - `outgoing`: what a push sends that is new, the commits `outgoing` of the state against the remote
+ *   counts;
+ * - `origin`: on the branch of the same name on the remote and not here, as of the last fetch.
+ */
+export const BranchCommitRangeSchema = Type.Union([
+  Type.Literal('branch'),
+  Type.Literal('incoming'),
+  Type.Literal('outgoing'),
+  Type.Literal('origin'),
+]);
+export type BranchCommitRange = Static<typeof BranchCommitRangeSchema>;
+
 export const BranchCommitsQuerySchema = Type.Object(
   {
-    range: Type.Union([Type.Literal('branch'), Type.Literal('incoming')]),
+    range: BranchCommitRangeSchema,
+    /**
+     * Only the commits of the range with this text, in any case, in the subject, the author's name or
+     * the Task, or at the start of the commit id. A cursor continues the same search.
+     */
+    q: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
     cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 512 })),
     /** 1 to 200 (default 50). */
     limit: Type.Optional(Type.String({ pattern: '^(?:[1-9][0-9]?|1[0-9]{2}|200)$' })),
@@ -747,6 +767,11 @@ export const BranchCommitSchema = Type.Object(
     authoredAt: Type.String(),
     parents: Type.Array(Sha),
     merge: Type.Boolean(),
+    /**
+     * It changes only SpecFlow's files, by the rule `outgoing.records` of the state against the remote
+     * counts by. Never a merge.
+     */
+    recordsOnly: Type.Optional(Type.Literal(true)),
     /** The SpecFlow record of a commit the Engine made; absent for any other commit. */
     specflow: Type.Optional(
       Type.Object(
@@ -786,19 +811,22 @@ export const BranchCommitSchema = Type.Object(
 );
 export const BranchCommitPageSchema = Type.Object(
   {
-    range: Type.Union([Type.Literal('branch'), Type.Literal('incoming')]),
-    integration: Type.Object(
-      { branch: Type.String(), remote: Type.Optional(Type.String()), commit: Sha },
-      closed,
+    range: BranchCommitRangeSchema,
+    /** Only for `branch` and `incoming`. */
+    integration: Type.Optional(
+      Type.Object(
+        { branch: Type.String(), remote: Type.Optional(Type.String()), commit: Sha },
+        closed,
+      ),
     ),
     head: Sha,
+    /** Of the whole range, and with `q` of the commits that match. */
     total: Type.Integer({ minimum: 0 }),
     commits: Type.Array(BranchCommitSchema),
     nextCursor: Type.Optional(Type.String()),
     /**
-     * Whether the caller may open the changes of every listed commit: `range=branch` and
-     * `repository.view` at the project. Its own attempt commits stay readable under `spec.view`
-     * where the workflow histories open them.
+     * Whether the caller may open the changes of every listed commit: `repository.view` at the
+     * project. Attempt commits stay readable under `spec.view` where the workflow histories open them.
      */
     canViewChanges: Type.Boolean(),
   },

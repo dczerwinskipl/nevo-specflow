@@ -1,5 +1,9 @@
 import { useEffect, useEffectEvent, useState } from 'react';
-import type { BranchUpdatePreview, TakenBackChoice } from '@nevo/specflow-contracts/specs';
+import type {
+  BranchUpdatePreview,
+  ContinueReadiness,
+  TakenBackChoice,
+} from '@nevo/specflow-contracts/specs';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { newId } from '../../../shared/ids/newId';
@@ -94,6 +98,8 @@ export interface BranchUpdate {
   /** The owner has read it. */
   readonly onEndedRead: () => void;
   readonly refusal: string | undefined;
+  /** What the owner's review of the merge confirms, once it is read for the last choice. */
+  readonly confirmed: ContinueReadiness | undefined;
   readonly actions: MergeActions & CheckoutLinks;
   readonly onUpdate: () => void;
   /** Offered where the branch began from commits the integration branch has by now. */
@@ -333,6 +339,7 @@ export function useBranchUpdate(
     ended: isReplaced || !operation ? ended.how : undefined,
     onEndedRead: ended.forget,
     refusal,
+    confirmed: review.isRechecking ? undefined : readiness,
     actions: {
       ...links,
       gitOperation,
@@ -394,9 +401,7 @@ export function useBranchUpdate(
       onReviewed: review.onReviewed,
       onReadAgain: () => {
         void status.refetch();
-        if (review.isUnread) {
-          review.readAgain();
-        }
+        review.readAgain();
       },
     },
     onUpdate: () => openDialog('preview'),

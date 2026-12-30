@@ -515,6 +515,7 @@ export const pageStates = {
   'conflict-staged': () =>
     mergeState({ outside: [{ path: 'src/rooms/index.ts', change: 'staged' }] }),
   'conflict-resolved': () => mergeState(),
+  'conflict-outside': () => mergeState({ outside: [{ path: 'src/booking/week.ts' }] }),
   /** Git left no conflict: it solved the files the way they were solved before. */
   'conflict-remembered': () =>
     mergeState({ conflicts: [], readiness: { rerereResolved: ['src/booking/api.ts'] } }),

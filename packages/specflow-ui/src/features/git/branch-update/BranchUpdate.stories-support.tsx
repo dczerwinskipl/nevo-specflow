@@ -38,6 +38,8 @@ import type {
   BranchUpdateAbortReport,
   BranchUpdateApi,
 } from './api';
+import type { CommitChangesApi } from '../changes/api';
+import { fakeChangedFile, fakeWorktree, samplePatch } from '../changes/api.stories-support';
 import { CommitHistoryPanel } from './CommitHistoryPanel';
 import type { ResolverSessionOption } from './ResolveWithAgentDialog';
 import { branchUpdateKeys, type BranchRemoteApi, type CheckoutGitApi } from '../read-model';
@@ -1097,6 +1099,31 @@ export function workingSession(): SessionSnapshot {
   };
 }
 
+/** The uncommitted files while a merge waits: they hold what its readiness says. */
+const mergeOnDisk = (
+  api: BranchUpdateApi,
+): Pick<CommitChangesApi, 'worktreeManifest' | 'worktreePatches'> => ({
+  worktreeManifest: async (specId) => {
+    const status = await api.status(specId);
+    const files = status.kind === 'operation' ? status.readiness : undefined;
+
+    return fakeWorktree(
+      [...(files?.conflicts ?? []), ...(files?.outsideChanges ?? [])].map(({ path, content }) => ({
+        path,
+        content,
+      })),
+    );
+  },
+  worktreePatches: (_specId, { files }) =>
+    Promise.resolve({
+      files: files.map(({ path }) => {
+        const patch = samplePatch(fakeChangedFile(path));
+
+        return { path, state: 'patch' as const, patch, bytes: patch.length };
+      }),
+    }),
+});
+
 /** The app's services with the fake branch update and the story provider catalogue. */
 export function branchUpdateServices(
   api: BranchUpdateApi,
@@ -1112,6 +1139,7 @@ export function branchUpdateServices(
   return createSpecFlowAppServices({
     branchUpdateApi: api,
     branchRemoteApi: remote,
+    commitChangesApi: { ...defaults.commitChangesApi, ...mergeOnDisk(api) },
     managedSessionsApi: {
       ...defaults.managedSessionsApi,
       providers: () => Promise.resolve({ items: PROVIDERS }),

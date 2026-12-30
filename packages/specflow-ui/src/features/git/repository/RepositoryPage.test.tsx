@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { manyPaths, pageStates, type PageStateName } from './pageStates.stories-support';
 import { SPEC, shaOf } from './reads.stories-support';
-import { RepositoryPageStory } from './RepositoryPage.stories-support';
+import { RepositoryPageStory, type MergeDisk } from './RepositoryPage.stories-support';
 
 /** The commit that is not pushed yet. */
 const LATEST = 'feat(booking): wyłącz zajęte godziny na liście';
@@ -449,6 +449,46 @@ describe('a merge that waits', () => {
 
     expect(await screen.findByText(/^Merged main\./)).toBeTruthy();
   });
+
+  it.each([
+    ['an included file', 'conflict-outside', 'src/booking/week.ts', 'written'],
+    ['a kept version', 'conflict-choice', 'docs/images/kalendarz.png', 'written'],
+    ['an included file', 'conflict-outside', 'src/booking/week.ts', 'deleted'],
+    ['a kept version', 'conflict-choice', 'docs/images/kalendarz.png', 'deleted'],
+  ] as const)(
+    'cannot be confirmed while %s is another one than the page shows: %s, %s, %s',
+    async (_what, state, path, how) => {
+      const disk: MergeDisk = { files: new Map([[path, 'a'.repeat(64)]]) };
+      render(
+        <RepositoryPageStory
+          state={state}
+          history={createMemoryHistory({ initialEntries: [`/specs/${SPEC}/repository`] })}
+          disk={disk}
+          locale="en"
+        />,
+      );
+      await box(REVIEWED);
+      const choices = screen
+        .getAllByRole('checkbox')
+        .filter((one) => one.getAttribute('aria-label')?.includes(': '));
+      expect(choices.length).toBeGreaterThan(0);
+
+      // Written while the page keeps the focus: only the read for the choice notices it.
+      disk.files.set(path, how === 'written' ? 'b'.repeat(64) : undefined);
+      const list = Promise.withResolvers<void>();
+      disk.listAfter = list.promise;
+      choices.forEach((one) => fireEvent.click(one));
+
+      expect(await screen.findByText('The files changed. Loading the new changes.')).toBeTruthy();
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect((await box(REVIEWED)).disabled).toBe(true);
+      expect(finish().disabled).toBe(true);
+
+      act(() => list.resolve());
+      await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
+      expect((await box(REVIEWED)).getAttribute('aria-checked')).toBe('false');
+    },
+  );
 
   it('keeps an answer given in the list in full, also on the page', async () => {
     open('scale-conflict', 'list=outside');

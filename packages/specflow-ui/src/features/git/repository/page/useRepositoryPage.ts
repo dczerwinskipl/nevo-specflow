@@ -78,9 +78,12 @@ export function useRepositoryPage(
     onUpdateAnswered: asked.onAnswered,
   });
   const { status } = read.reads;
+  // Somebody who may not see the changes has none to compare the files with.
+  const ofStatus =
+    model.merge && model.canView && status?.kind === 'operation' ? status.readiness : undefined;
   const mergeDiff = useMergeDiff(
     specId,
-    model.merge && status?.kind === 'operation' ? status.readiness : undefined,
+    ofStatus && { ofStatus, confirmed: update.confirmed ?? ofStatus },
     update.actions.onReadAgain,
   );
   const creation = useCreatePullRequest(specId, { onOpenPullRequest: links.onOpenPullRequest });

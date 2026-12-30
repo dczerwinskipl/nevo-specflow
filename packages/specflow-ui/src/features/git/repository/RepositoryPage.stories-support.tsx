@@ -1,5 +1,6 @@
 import type { AuthSessionResponse } from '@nevo/specflow-contracts/authentication';
 import type { CommitFilePatch } from '@nevo/specflow-contracts/documents';
+import type { ContinueReadiness } from '@nevo/specflow-contracts/specs';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider, type RouterHistory } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -63,8 +64,45 @@ const FEW = [
   'src/booking/week.ts',
 ];
 
+/** The files of a merge that a test writes: every read says what they hold when it is asked. */
+export interface MergeDisk {
+  /** The content by path, `undefined` for a deleted file; one that is not named never changes. */
+  readonly files: Map<string, string | undefined>;
+  /** The list of uncommitted files waits for this. */
+  listAfter?: Promise<void>;
+}
+
+const FIRST = '1'.repeat(64);
+
+function writtenOn({ files }: MergeDisk) {
+  const at = <File extends { readonly path: string }>(file: File): File => {
+    if (!files.has(file.path)) {
+      return file;
+    }
+
+    const content = files.get(file.path);
+
+    return {
+      ...file,
+      content,
+      ...('present' in file ? { present: content !== undefined } : {}),
+    };
+  };
+
+  return (readiness: ContinueReadiness): ContinueReadiness => ({
+    ...readiness,
+    conflicts: readiness.conflicts.map(at),
+    outsideChanges: readiness.outsideChanges.map(at),
+    included: readiness.included.map(at),
+    reviewFingerprint: [...files].reduce(
+      (hash, [, content]) => (content ?? '0').slice(0, 1) + hash.slice(0, -1),
+      readiness.reviewFingerprint,
+    ),
+  });
+}
+
 /** Every commit and comparison answers with the state's files for its last commit, or with a few. */
-function changesApi(state: PageState): CommitChangesApi {
+function changesApi(state: PageState, disk?: MergeDisk): CommitChangesApi {
   const filesOf = (sha: string) =>
     fakeManifest((state.changed?.[sha] ?? FEW).map((path) => fakeChangedFile(path)));
   const patches = (paths: readonly { readonly path: string }[]) =>
@@ -89,8 +127,20 @@ function changesApi(state: PageState): CommitChangesApi {
       isHeld ? never() : Promise.resolve({ base, head, ...range(head) }),
     rangePatches: (_spec, base, head, { files }) =>
       Promise.resolve({ base, head, files: patches(files) }),
-    worktreeManifest: () =>
-      isHeld ? never() : Promise.resolve(fakeWorktree(onDisk.map((path) => ({ path })))),
+    worktreeManifest: async () => {
+      if (isHeld) {
+        return never();
+      }
+
+      await disk?.listAfter;
+
+      return fakeWorktree(
+        onDisk.map((path) => ({
+          path,
+          content: disk?.files.has(path) ? disk.files.get(path) : FIRST,
+        })),
+      );
+    },
     worktreePatches: (_spec, { files }) =>
       Promise.resolve({
         files: files.map(({ path }) => {
@@ -113,6 +163,8 @@ export interface RepositoryPageStoryProps {
   readonly history?: RouterHistory;
   /** In place of the reads that fail in this state: a test can let them answer again. */
   readonly fails?: Set<PageRead>;
+  /** Files of the merge that a test writes meanwhile. */
+  readonly disk?: MergeDisk;
 }
 
 function createApplication({
@@ -146,7 +198,7 @@ function createApplication({
     checkout: { kind: 'linked' },
     hasCheckout: true,
   });
-  const branches = fakeBranchUpdateApi(status!, {
+  const answers = fakeBranchUpdateApi(status!, {
     commits: lists?.branch ?? chain(comparison?.commits.total ?? 0),
     ...(lists ? { lists } : {}),
     ...(comparison ? { comparison: () => comparison } : {}),
@@ -154,6 +206,18 @@ function createApplication({
       ? { runsAt: { stage: 'merge-initiated' as const } }
       : { merges: true }),
   });
+  const written = props.disk ? writtenOn(props.disk) : (readiness: ContinueReadiness) => readiness;
+  const branches: BranchUpdateApi = {
+    ...answers,
+    status: async (...input) => {
+      const read = await answers.status(...input);
+
+      return read.kind === 'operation' && read.readiness
+        ? { ...read, readiness: written(read.readiness) }
+        : read;
+    },
+    readiness: async (...input) => written(await answers.readiness(...input)),
+  };
   /** Of a merge that ended in the story, nothing is left on the disk. */
   const gitState = async () => {
     const isOver = status?.kind === 'operation' && (await branches.status(SPEC)).kind === 'preview';
@@ -162,7 +226,7 @@ function createApplication({
     return isOver ? { ...git, files: [], waits: {} } : state.git!;
   };
 
-  const changes = changesApi(state);
+  const changes = changesApi(state, props.disk);
   const remotes = fakeBranchRemoteApi(remote?.remote ? remote : undefined);
   const services = createSpecFlowAppServices({
     authStore: createAuthStore(

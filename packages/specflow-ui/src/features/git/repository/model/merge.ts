@@ -78,8 +78,11 @@ export function leftOf(
   };
 }
 
-/** Whether the changes beside the page show the files as they are now. */
-export type ShownDiff = 'current' | 'reading' | 'behind';
+/**
+ * Whether the changes beside the page show the files as they are now. `loading`, `unread`: there are
+ * none yet, and the first read runs or failed.
+ */
+export type ShownDiff = 'current' | 'loading' | 'unread' | 'reading' | 'behind';
 
 export interface FinishState {
   readonly action: ActionState;
@@ -149,12 +152,12 @@ export function finishState(
     return held(message('git.page.merge.outsideFirst'));
   }
 
-  if (view.isUnread) {
+  if (view.isUnread || diff === 'unread') {
     return held(message('git.page.merge.unread'), { canReadAgain: true });
   }
 
   // A read that takes a moment: the button waits, and nothing appears to say so.
-  if (!readiness || view.rechecking) {
+  if (!readiness || view.rechecking || diff === 'loading') {
     return held();
   }
 

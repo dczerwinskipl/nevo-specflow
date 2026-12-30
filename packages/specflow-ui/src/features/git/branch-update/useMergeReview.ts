@@ -20,6 +20,7 @@ export interface MergeReview {
   readonly onReviewed: (isReviewed: boolean) => void;
   /** The Engine refused Continue because the reviewed files are not the ones there. */
   readonly onRefused: () => void;
+  /** Reads again what Continue needs for the owner's choice, if there is one. */
   readonly readAgain: () => void;
 }
 
@@ -80,6 +81,10 @@ export function useMergeReview(
     onAccept: answers.onAccept,
     onReviewed: (isReviewed) => answers.onReviewed(isReviewed ? readiness : undefined),
     onRefused: answers.onRefused,
-    readAgain: () => void chosen.refetch(),
+    readAgain: () => {
+      if (isChosen) {
+        void chosen.refetch();
+      }
+    },
   };
 }

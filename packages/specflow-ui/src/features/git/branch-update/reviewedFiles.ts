@@ -43,3 +43,19 @@ export function changedSince(before: ReviewedFiles, now: ReviewedFiles): readonl
     })
     .sort();
 }
+
+/**
+ * Whether two readings of one merge name the same files with the same content. Both come from the
+ * Engine in the same way, so a content that only one of them names is another one: the file was
+ * deleted or written between them.
+ */
+export function isSameFiles(one: ReviewedFiles, other: ReviewedFiles): boolean {
+  return (
+    one.size === other.size &&
+    [...one].every(([path, { content, isThere }]) => {
+      const found = other.get(path);
+
+      return found?.isThere === isThere && found.content === content;
+    })
+  );
+}

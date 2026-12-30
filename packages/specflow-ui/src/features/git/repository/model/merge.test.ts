@@ -95,7 +95,12 @@ describe('what the end of a merge waits for', () => {
       expect(state).toEqual({ action: { kind: 'held' }, canReview: false });
     }
 
-    expect(finish({ isUnread: true })).toMatchObject({ canReadAgain: true, canReview: false });
+    expect(finish({}, { diff: 'loading' })).toEqual({ action: { kind: 'held' }, canReview: false });
+
+    for (const state of [finish({ isUnread: true }), finish({}, { diff: 'unread' })]) {
+      expect(reasonOf(state)).toBe('unread');
+      expect(state).toMatchObject({ canReadAgain: true, canReview: false });
+    }
   });
 
   it('names the files that are other ones since the review, or says that it changed', () => {

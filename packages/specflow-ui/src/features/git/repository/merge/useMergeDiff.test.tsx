@@ -66,9 +66,11 @@ describe('the changes beside a merge that waits', () => {
         <TestServicesRouterContext services={services}>{children}</TestServicesRouterContext>
       </QueryClientProvider>
     );
-    const hook = renderHook(({ files }) => useMergeDiff(SPEC, files, readStatus), {
+    const mergeAt = (ofStatus?: ContinueReadiness, confirmed = ofStatus) =>
+      ofStatus && confirmed && { ofStatus, confirmed };
+    const hook = renderHook(({ merge }) => useMergeDiff(SPEC, merge, readStatus), {
       wrapper,
-      initialProps: { files: first },
+      initialProps: { merge: mergeAt(first) },
     });
 
     return {
@@ -77,7 +79,9 @@ describe('the changes beside a merge that waits', () => {
       readStatus,
       shown: () => hook.result.current.shown,
       readAgain: () => act(() => hook.result.current.readAgain()),
-      now: (files: ContinueReadiness | undefined) => hook.rerender({ files }),
+      /** `confirmed`: what was read for the owner's choice, when it is not the status. */
+      now: (files: ContinueReadiness | undefined, confirmed?: ContinueReadiness) =>
+        hook.rerender({ merge: mergeAt(files, confirmed) }),
     };
   }
 
@@ -132,6 +136,33 @@ describe('the changes beside a merge that waits', () => {
     page.now(filesAt(at('2')));
     await waitFor(() => expect(page.shown()).toBe('behind'));
 
+    page.readAgain();
+    await waitFor(() => expect(page.shown()).toBe('current'));
+  });
+
+  it('are read again with the status, once, when the choice was answered for another content', async () => {
+    const page = follow(filesAt(at('1')), { content: at('1') });
+    await waitFor(() => expect(page.shown()).toBe('current'));
+
+    // It goes on to differ: nothing asks again and again.
+    page.now(filesAt(at('1')), filesAt(at('2')));
+    expect(page.shown()).not.toBe('current');
+    await waitFor(() => expect(page.shown()).toBe('behind'));
+    expect(page.readStatus).toHaveBeenCalledTimes(1);
+    expect(page.read).toHaveBeenCalledTimes(2);
+
+    page.now(filesAt(at('1')));
+    await waitFor(() => expect(page.shown()).toBe('current'));
+  });
+
+  it('are none before the first read, and after one that failed', async () => {
+    const page = follow(undefined, { content: at('1') });
+    page.read.mockRejectedValue(new Error('offline'));
+    page.now(filesAt(at('1')));
+    expect(page.shown()).toBe('loading');
+    await waitFor(() => expect(page.shown()).toBe('unread'));
+
+    page.read.mockResolvedValue(listAt(at('1')));
     page.readAgain();
     await waitFor(() => expect(page.shown()).toBe('current'));
   });

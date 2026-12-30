@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -450,9 +450,40 @@ describe('branch update against real Git', () => {
     const f = await fixture({ '.gitattributes': '*.lock -merge\n', 'deps.lock': 'base\n' });
     await put(f.work, { 'deps.lock': 'branch\n' });
     await put(f.root, { 'deps.lock': 'main\n' });
+    const sub = join(f.work, 'sub');
+    await mkdir(sub);
+    git(sub, 'init', '-q');
+    git(
+      sub,
+      '-c',
+      'user.name=T',
+      '-c',
+      'user.email=t@t',
+      'commit',
+      '-q',
+      '--allow-empty',
+      '-m',
+      's',
+    );
+    git(f.work, '-c', 'advice.addEmbeddedRepo=false', 'add', '--', 'sub');
+    commitStaged(f.work, 'submodule');
     const { operationId } = await start(f);
     const id = { specId: f.specId, operationId };
 
+    // A file in a linked folder is not the checkout's: its content is not named.
+    const outside = await mkdtemp(join(tmpdir(), 'branch-update-outside-'));
+    cleanup.push(outside);
+    await writeFile(join(outside, 'secret.txt'), 'outside\n');
+    await symlink(outside, join(f.work, 'jun'), 'junction');
+    const linked = await readContinueReadiness(f.engine, id);
+    expect(linked.outsideChanges).toMatchObject([{ change: 'untracked' }]);
+    expect(JSON.stringify(linked)).not.toContain(
+      createHash('sha256').update('outside\n').digest('hex'),
+    );
+    await rm(join(f.work, 'jun'));
+
+    // A new file in a submodule is nothing the merge commit can have.
+    await writeFile(join(sub, 'new.txt'), 'new\n');
     // Only its time differs from the index: no change, and the index is not written anew for it.
     await utimes(join(f.work, '.gitattributes'), new Date(0), new Date(0));
     const indexPath = join(git(f.work, 'rev-parse', '--absolute-git-dir'), 'index');

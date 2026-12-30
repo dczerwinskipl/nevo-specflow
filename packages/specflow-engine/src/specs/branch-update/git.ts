@@ -298,9 +298,16 @@ interface StatusEntry {
 }
 
 /** Every path `git status` reports (staged, modified, removed, untracked), each with its XY code. */
-export async function statusEntries(root: string): Promise<readonly StatusEntry[]> {
+export async function statusEntries(
+  root: string,
+  options: readonly string[] = [],
+): Promise<readonly StatusEntry[]> {
   const fields = (
-    await gitRead(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames'])
+    await gitRead(
+      root,
+      ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames', ...options],
+      { maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES },
+    )
   ).split('\0');
   const entries: StatusEntry[] = [];
   for (const field of fields) {
@@ -315,13 +322,14 @@ export async function statusEntries(root: string): Promise<readonly StatusEntry[
 /**
  * Paths whose working file differs from the index (unmerged ones included), and the untracked ones
  * (ignored excepted). From `git status`: `git diff` would write the index anew for a file of which
- * only the time differs, also without optional locks.
+ * only the time differs, also without optional locks. A submodule with only a new file in it is no
+ * change: no commit here can have that file.
  */
 export async function worktreeChanges(root: string): Promise<{
   readonly modified: readonly string[];
   readonly untracked: readonly string[];
 }> {
-  const entries = await statusEntries(root);
+  const entries = await statusEntries(root, ['--ignore-submodules=untracked']);
   const untracked = entries.filter(({ status }) => status === '??');
   const modified = entries.filter(({ status }) => status !== '??' && status[1] !== ' ');
 

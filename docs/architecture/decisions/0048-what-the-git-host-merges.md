@@ -229,6 +229,11 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
     merge driver from the Git configuration is a program that could write to the checkout, so a read does
     not start it and answers `unknown`. The filters that `merge.renormalize` would start are off.
 
+    The prediction is for the update that follows the integration branch. It is the merge that decides
+    decision 21 as well, so an integrated branch has no conflicts, apart from the records of the
+    Specification. An update that keeps work that was taken back can conflict. Its dialog asks about that
+    work first and shows its own preview.
+
     An answer is kept in memory for the two commits, the facts of the merged pull requests, which of their
     commits are here, the merge settings and the attributes files outside the commits. A failed one is kept
     for a minute. An update never uses any of them. Several clients share one comparison, and it stops when
@@ -242,11 +247,11 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
 - The first read of a branch after a start of the Runtime can wait for the host. Later ones show what
   was known, so a merge that was not fetched yet can appear one read later.
 - The simulated merge takes about 0.1 to 1 second in repositories of up to 6,000 files, and about 4
-  seconds with 60,000 files and 2,350 changed ones (measured on Windows). One comparison runs several of
-  them, more with every merged pull request. On this repository a comparison took 1 to 7 seconds for a
-  branch that was updated after its squash, and 2 to 30 seconds for one that was not. The long ones are
-  branches of 70 to 240 changed files, and most of the time goes to the question of decision 7, which the
-  preview of an update asks as well. The answer is kept for the pair of commits.
+  seconds with 60,000 files and 2,350 changed ones (measured on Windows). One comparison runs
+  one or two of them, more when merged commits were rewritten. On this repository it took 1 to 4.5 seconds for 16
+  squashed branches of 11 to 306 changed files, updated after the squash or not. The answer is kept for
+  the pair of commits. The comparison does not ask the question of decision 7, which takes up to 30
+  seconds for the same branches in the preview of an update.
 - The comparison "incoming changes" still starts at Git's own merge base, so after a squash it also
   shows work the branch already has.
 

@@ -110,6 +110,11 @@ interface Input {
   readonly merged: readonly MergedChange[];
   /** Whether a path is a record of a Specification of the checkout. */
   readonly isRecord: (path: string) => boolean;
+  /**
+   * `false`: only the `update` that follows the integration branch is asked for. What was taken back,
+   * `rewritten` and `foreignRecords` stay empty; to find them takes most of the time.
+   */
+  readonly asksTakenBack?: boolean;
 }
 
 /** What the change requests brought together: the files of `last` compared with `base`. */
@@ -126,7 +131,7 @@ interface Work {
  */
 export async function readMergedChanges(
   root: string,
-  { head, integration: { branch, commit }, merged, isRecord }: Input,
+  { head, integration: { branch, commit }, merged, isRecord, asksTakenBack = true }: Input,
 ): Promise<MergedChanges | undefined> {
   const merges = await mergesToLearn(root, head, { branch, commit }, merged, isRecord);
   const pending = merges.filter((change): change is PendingChange => change.lastHere !== undefined);
@@ -152,7 +157,9 @@ export async function readMergedChanges(
       : {
           changes: [],
           unsure: true,
-          foreignRecords: await foreignRecordsOf(root, input, base, unsure, isUnsureTakenBack),
+          foreignRecords: asksTakenBack
+            ? await foreignRecordsOf(root, input, base, unsure, isUnsureTakenBack)
+            : [],
           update: await updateOf(root, isRecord, base, await treeOf(root, commit)),
           rewritten: [],
         };
@@ -173,18 +180,24 @@ export async function readMergedChanges(
   }
 
   const work = { base: start, last: newest.headCommit, isRecord };
-  const fate = await fateOf(root, commit, work, pending);
+  const fate = asksTakenBack
+    ? await fateOf(root, commit, work, pending)
+    : (await canApplyAgain(root, commit))
+      ? NOT_ASKED
+      : undefined;
   if (fate === undefined) {
     return onlyUnsure();
   }
 
-  const foreignRecords = await foreignRecordsOf(
-    root,
-    input,
-    mergeBaseOfHead,
-    merges,
-    async () => fate.takenBack.size > 0 || (await isUnsureTakenBack()),
-  );
+  const foreignRecords = asksTakenBack
+    ? await foreignRecordsOf(
+        root,
+        input,
+        mergeBaseOfHead,
+        merges,
+        async () => fate.takenBack.size > 0 || (await isUnsureTakenBack()),
+      )
+    : [];
   const updateFrom = (from: string, tree: string, contained?: string) =>
     updateOf(root, isRecord, from, tree, contained);
 
@@ -636,6 +649,8 @@ interface Fate {
   /** The files of the integration branch with what was taken back; absent when that conflicts. */
   readonly restored?: string;
 }
+
+const NOT_ASKED: Fate = { takenBack: new Set(), rewritten: new Set() };
 
 /**
  * Applies the work again to the integration branch. Where that changes nothing, it is still there.

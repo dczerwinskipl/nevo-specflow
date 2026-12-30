@@ -23,8 +23,8 @@ afterEach(async () => {
 
 type Repository = Awaited<ReturnType<typeof repository>>;
 
-const compare = ({ root }: Repository, merged: MergedFacts) =>
-  askGitOnce(() =>
+const compare = async ({ root }: Repository, merged: MergedFacts) => {
+  const comparison = await askGitOnce(() =>
     withScratchObjects(
       root,
       () =>
@@ -39,6 +39,13 @@ const compare = ({ root }: Repository, merged: MergedFacts) =>
       COMPARING,
     ),
   );
+  // In no case here: a branch with nothing to integrate would stop its update.
+  if (comparison.integration.state === 'integrated' && comparison.conflicts.state === 'exact') {
+    expect(comparison.conflicts.paths.filter((path) => !path.startsWith('specs/'))).toEqual([]);
+  }
+
+  return comparison;
+};
 
 const INTEGRATED = { state: 'integrated' };
 const HOST_UNREAD = { state: 'unknown', reason: 'host-unread' };
@@ -110,6 +117,8 @@ describe('work of the branch that main has', { timeout: 60_000 }, () => {
 
       await f.commit('main', { 'a.txt': text({ 15: 'work too' }), 'new.txt': 'one\nthree\n' });
       expect(await compare(f, [change])).toMatchObject({
+        // Update branch follows main here, and brings nothing back.
+        conflicts: { state: 'none' },
         integration: INTEGRATED,
         changedLater: [{ reference: '#1', files: 2 }],
       });

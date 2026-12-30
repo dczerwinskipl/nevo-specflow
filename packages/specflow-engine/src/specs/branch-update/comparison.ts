@@ -148,7 +148,7 @@ export async function readConflictPatches(
     async () => {
       const merge = (await hasMergeProgram(root))
         ? undefined
-        : await simulateUpdate(branch, updateToRun(await mergedOf(branch)));
+        : await simulateUpdate(branch, (await mergedOf(branch))?.update);
       if (merge === undefined || 'failed' in merge) {
         throw branchUpdateError('BRANCH_UPDATE_BLOCKED', 'The merge cannot be simulated.', {
           reason: 'merge-not-simulated',
@@ -303,7 +303,7 @@ export async function compareBranch(branch: ComparedBranch): Promise<Compared> {
   let conflicts: PredictedConflicts = unknown('failed');
   try {
     const merged = await mergedOf(branch);
-    const update = updateToRun(merged);
+    const update = merged?.update;
     const merge = await simulateUpdate(branch, update);
     conflicts = conflictsOf(merge);
 
@@ -381,7 +381,9 @@ async function readIntegration(
   const changed = [...merge.conflicts, ...(await changedPaths(root, tip, merge.tree))].filter(
     (path) => !isRecord(path),
   );
-  if (reason !== undefined && changed.length > 0) {
+  // An update that knows some of the merges can stop where Git's own merge does not.
+  const stops = 'conflicts' in ran.merge && ran.merge.conflicts.some((path) => !isRecord(path));
+  if (reason !== undefined && (changed.length > 0 || stops)) {
     return { integration: { state: 'unknown', reason } };
   }
 
@@ -558,13 +560,18 @@ async function hasUnnamedWork(branch: ComparedBranch, works: readonly Work[]): P
   return hasOwnWorkMissing(root, { head, tip, since }, partly, new Set(open), known);
 }
 
-/** What the host says was merged, as an update takes it into account. */
+/**
+ * What the host says was merged, as an update that follows the integration branch takes it into
+ * account. Whether work was taken back is decided in `work-fate.ts`, not by the question of Update
+ * branch.
+ */
 const mergedOf = (branch: ComparedBranch): Promise<MergedChanges | undefined> =>
   readMergedChanges(branch.root, {
     head: branch.head,
     integration: branch.integration,
     merged: knownOf(branch),
     isRecord: isRecordIn(branch),
+    asksTakenBack: false,
   });
 
 /**
@@ -591,10 +598,6 @@ const commitsOf = async (root: string, args: readonly string[]): Promise<readonl
   (await gitRead(root, ['rev-list', ...args], { maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES }))
     .split('\n')
     .filter(Boolean);
-
-/** What Update branch would merge, or for work that was taken back what it offers first. */
-const updateToRun = (merged: MergedChanges | undefined): MergedUpdate | undefined =>
-  merged?.takenBack?.keep ?? merged?.update;
 
 /** Merges `update` into the branch as Update branch does; `undefined`: the integration branch as it is. */
 async function simulateUpdate(

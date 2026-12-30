@@ -67,6 +67,11 @@ const failureOf = async () => {
 };
 
 describe('a pull request', () => {
+  it('has the number of its commits also when nothing says whether it can be merged', async () => {
+    expect((await read(pull([run('build')]))).change.commits).toBe(5);
+    expect((await read(pull([], { commits: { nodes: [] } }))).change).not.toHaveProperty('commits');
+  });
+
   it('has a link made from the configured host and its texts as plain text', async () => {
     const { change } = await read(
       pull(null, {
@@ -86,6 +91,7 @@ describe('a pull request', () => {
       state: 'merged',
       draft: false,
       base: 'main',
+      commits: 5,
       openedAt: '2026-12-26T17:00:00.000Z',
       endedAt: '2026-12-26T18:00:00.000Z',
       ci: { result: 'not-started', required: false, passed: 0, total: 0 },

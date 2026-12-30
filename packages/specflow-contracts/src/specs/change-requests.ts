@@ -259,6 +259,8 @@ export const ChangeRequestSchema = Type.Object(
      * only when both commits are in this repository and readable; nothing is fetched for it.
      */
     range: Type.Optional(Type.Object({ base: CommitId, head: CommitId }, closed)),
+    /** How many commits the host counts in it; absent when it does not say. */
+    commits: Type.Optional(Count),
     openedAt: Type.String(),
     /** When it was merged or closed. */
     endedAt: Type.Optional(Type.String()),

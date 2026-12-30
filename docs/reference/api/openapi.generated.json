@@ -45828,6 +45828,10 @@
                                     },
                                     "additionalProperties": false
                                   },
+                                  "commits": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
                                   "openedAt": {
                                     "type": "string"
                                   },
@@ -89208,6 +89212,10 @@
                                 },
                                 "additionalProperties": false
                               },
+                              "commits": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
                               "openedAt": {
                                 "type": "string"
                               },
@@ -91315,6 +91323,10 @@
                               },
                               "additionalProperties": false
                             },
+                            "commits": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
                             "openedAt": {
                               "type": "string"
                             },
@@ -92527,6 +92539,10 @@
                                 }
                               },
                               "additionalProperties": false
+                            },
+                            "commits": {
+                              "type": "integer",
+                              "minimum": 0
                             },
                             "openedAt": {
                               "type": "string"

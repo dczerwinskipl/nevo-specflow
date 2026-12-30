@@ -153,6 +153,7 @@ export function demoPullRequests(now: number): readonly Required<HostedDetails>[
       state: pull.state,
       draft: false,
       base: pull.base,
+      commits: commits.length,
       openedAt: new Date(now - pull.opened * MINUTE).toISOString(),
       ...(pull.ended !== undefined
         ? { endedAt: new Date(now - pull.ended * MINUTE).toISOString() }

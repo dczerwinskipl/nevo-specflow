@@ -112,7 +112,7 @@ export const UpdateBranch: Story = {
     await waitFor(() =>
       expect(within(canvasElement.ownerDocument.body).queryByRole('dialog')).toBeNull(),
     );
-    await expect(await canvas.findByRole('heading', { name: 'Branch status' })).toBeVisible();
+    await expect(await canvas.findByRole('heading', { name: 'New commits in main' })).toBeVisible();
   },
 };
 

@@ -266,7 +266,7 @@ export const Repository: Story = {
   tags: ['contract'],
   args: { path: '/specs/admission/repository' },
   play: async ({ canvas }) => {
-    await canvas.findByRole('heading', { name: 'Branch status' }, { timeout: 10000 });
+    await canvas.findByRole('heading', { name: 'New commits in main' }, { timeout: 10000 });
     await canvas.findByRole('button', { name: 'Update branch' }, { timeout: 10000 });
   },
 };
@@ -275,11 +275,14 @@ export const RepositoryNavigation: Story = {
   tags: ['integration'],
   args: { path: '/specs/admission/repository' },
   play: async ({ canvas, userEvent }) => {
-    const toChanges = await canvas.findByRole('button', {
-      name: /View changes|Zobacz zmiany/i,
-    });
-    await userEvent.click(toChanges);
-    await canvas.findByRole('heading', { name: /Changes|Zmiany/i, level: 1 }, { timeout: 10000 });
+    await userEvent.click(
+      await canvas.findByRole(
+        'button',
+        { name: /Changes of the whole branch/ },
+        { timeout: 10000 },
+      ),
+    );
+    await canvas.findByRole('heading', { name: 'Branch changes' }, { timeout: 10000 });
   },
 };
 

@@ -4,7 +4,7 @@ import { BranchUpdateFixture, branchUpdateScenarios } from './BranchUpdate.stori
 
 /*
  * Updating a Specification branch from its integration branch (#264) on the Repository screen: the
- * real Branch status section and commit history against an in-memory Runtime. Default switches
+ * real page and commit history against an in-memory Runtime. Default switches
  * every status through Controls; one story per status, the dialogs opened the way the owner does.
  */
 const meta = {
@@ -23,18 +23,13 @@ type Story = StoryObj<typeof meta>;
 
 const phone = { viewport: { value: 'mobile1', isRotated: false } };
 
-/** The Branch status section, once the status is read. */
+/** The page, once the branch is read. */
 async function section(canvasElement: HTMLElement) {
-  const body = await waitFor(() => {
-    const found = canvasElement.querySelector<HTMLElement>('[data-branch-status]');
-    if (!found || found.dataset.branchStatus === 'loading') {
-      throw new Error('Branch status not read yet');
-    }
+  await waitFor(() =>
+    expect(canvasElement.querySelector('[data-repository-page]')).toBeInTheDocument(),
+  );
 
-    return found;
-  });
-
-  return within(body);
+  return within(canvasElement);
 }
 
 const dialog = (role: 'dialog' | 'alertdialog' = 'dialog') =>
@@ -47,7 +42,7 @@ export const UpToDate: Story = {
   args: { scenario: 'up-to-date' },
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
-    await expect(block.getByText(/Up to date with main/)).toBeVisible();
+    await expect(block.getByText(/up to date with main/)).toBeVisible();
     await expect(block.queryByRole('button', { name: 'Update branch' })).toBeNull();
   },
 };
@@ -58,9 +53,6 @@ export const Behind: Story = {
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
     await expect(block.getByRole('button', { name: 'Update branch' })).toBeEnabled();
-    // Advanced only where the start point applies.
-    await expect(block.queryByRole('button', { name: 'Advanced' })).toBeNull();
-    await userEvent.click(block.getByRole('button', { name: 'View incoming commits' }));
     await expect(
       await block.findByText('fix(identity): keep the return URL after a session refresh (#409)'),
     ).toBeVisible();
@@ -83,7 +75,7 @@ export const BehindBlocked: Story = {
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
     await expect(block.getByRole('button', { name: 'Update branch' })).toBeDisabled();
-    await expect(block.getByRole('button', { name: 'Open documents' })).toBeVisible();
+    await expect(block.getByText(/^Commit or stash /u)).toBeVisible();
   },
 };
 
@@ -275,8 +267,8 @@ export const StartPoint: Story = {
   args: { scenario: 'behind-advanced' },
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
-    await userEvent.click(block.getByRole('button', { name: 'Advanced' }));
-    await userEvent.click(block.getByRole('button', { name: 'Update from start point…' }));
+    await userEvent.click(block.getByRole('button', { name: 'Repository details' }));
+    await userEvent.click(block.getByRole('button', { name: 'Update from the start point…' }));
     const confirm = within(await dialog());
     await expect(confirm.getByRole('button', { name: 'Update from start point' })).toBeDisabled();
   },
@@ -305,7 +297,7 @@ export const Updating: Story = {
   args: { scenario: 'updating' },
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
-    await expect(block.getByText('Updating…')).toBeVisible();
+    await expect(block.getByRole('group', { name: 'Branch update progress' })).toBeVisible();
   },
 };
 
@@ -474,8 +466,7 @@ export const ReadOnly: Story = {
   args: { scenario: 'read-only' },
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
-    await expect(block.queryByRole('button', { name: 'Update branch' })).toBeNull();
-    await expect(block.getByText(/updating it needs the permission/u)).toBeVisible();
+    await expect(block.getByRole('button', { name: 'Update branch' })).toBeDisabled();
   },
 };
 
@@ -489,7 +480,7 @@ export const Aborted: Story = {
     await userEvent.click(confirm.getByRole('button', { name: 'Abort update' }));
     const canvas = within(canvasElement);
     await expect(await canvas.findByText('Update aborted.')).toBeVisible();
-    // The branch is behind again: Update branch is back under the note.
+    // The branch is behind again: Update branch is back under the note, which can be dismissed.
     await expect(await canvas.findByRole('button', { name: 'Update branch' })).toBeEnabled();
   },
 };
@@ -508,8 +499,7 @@ export const Completed: Story = {
     await waitFor(() => expect(block.getByRole('button', { name: 'Continue' })).toBeEnabled());
     await userEvent.click(block.getByRole('button', { name: 'Continue' }));
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText('Updated with main.')).toBeVisible();
-    await expect(canvas.getByRole('button', { name: 'Dismiss' })).toBeVisible();
+    await expect(await canvas.findByText('Merged main.')).toBeVisible();
   },
 };
 
@@ -576,7 +566,7 @@ export const LongNames: Story = {
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
     await expect(block.getByText('2 merge conflicts')).toBeVisible();
-    const root = canvasElement.querySelector<HTMLElement>('[data-repository-panel]')!;
+    const root = canvasElement.querySelector<HTMLElement>('[data-repository-page]')!;
     await waitFor(() => expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth));
   },
 };

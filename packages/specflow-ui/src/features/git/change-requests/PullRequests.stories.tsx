@@ -112,13 +112,13 @@ export const SpecificationsOpenChecks: Story = {
   },
 };
 
-/** The whole row leads to the checks of its pull request. */
+/** "CI/CD" under a pull request leads to its checks. */
 export const OpensChecks: Story = {
   tags: ['contract'],
   args: { scenario: 'passed', locale: 'en' },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('link', { name: /#80/ }));
-    await expect(await canvas.findByRole('heading', { name: 'Merged yesterday' })).toBeVisible();
+    await userEvent.click(await canvas.findByRole('button', { name: 'CI/CD' }));
+    await expect(await canvas.findByRole('heading', { name: 'CI passed' })).toBeVisible();
     await expect(await canvas.findByRole('link', { name: 'CI/CD' })).toHaveAttribute(
       'aria-current',
       'page',

@@ -28,6 +28,7 @@ import {
   branchUpdateScenarios,
   fakeBranchUpdateApi,
 } from '../features/git/branch-update/BranchUpdate.stories-support';
+import { fakeBranchRemoteApi } from '../features/git/remote/remote.stories-support';
 import { specificationKeys } from '../features/specs/read-model/queries';
 import { taskKeys } from '../features/tasks/queries';
 import { documentKeys } from '../features/documents/read-model/queries';
@@ -327,6 +328,7 @@ export function RoutedApplication({
     return createSpecFlowAppServices({
       // The Repository screen's Branch status: a branch behind its integration branch (#264).
       branchUpdateApi: fakeBranchUpdateApi(branchUpdateScenarios.behind()),
+      branchRemoteApi: fakeBranchRemoteApi(undefined),
       // Its commit history names each agent from the provider catalogue.
       managedSessionsApi: {
         ...defaults.managedSessionsApi,

@@ -37,11 +37,7 @@ const visual = {
 const phone = { viewport: { value: 'mobile1', isRotated: false } };
 
 const openForm: Play = async ({ canvas, canvasElement, userEvent }) => {
-  await userEvent.click(
-    await canvas.findByRole('button', {
-      name: /^(Utwórz (pull|merge) request|Create (pull|merge) request)$/,
-    }),
-  );
+  await userEvent.click(await canvas.findByRole('button', { name: /^(Utwórz|Create) PR$/ }));
   await within(canvasElement.ownerDocument.body).findByRole('dialog');
 };
 
@@ -159,7 +155,7 @@ export const Created: Story = {
     await waitFor(() =>
       expect(within(canvasElement.ownerDocument.body).queryByRole('dialog')).toBeNull(),
     );
-    await waitFor(() => expect(canvas.getByRole('link', { name: /^#82/ })).toHaveFocus());
+    await waitFor(() => expect(canvas.getByRole('button', { name: /^#82/ })).toHaveFocus());
   },
 };
 

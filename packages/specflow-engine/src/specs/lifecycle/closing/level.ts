@@ -13,6 +13,7 @@ export async function bringToMainFolder(world: ClosingWorld, journal: CloseJourn
   const { merged, level } = journal.request!;
   const workspaceId = await mainFolder.workspaceId();
   let current = journal;
+  let retryAt: string | undefined;
   let result: LevelResult | { readonly level: false; readonly reason: 'git-failed' };
   try {
     result = await mainFolder.level({
@@ -25,8 +26,13 @@ export async function bringToMainFolder(world: ClosingWorld, journal: CloseJourn
         }
 
         const answer = await host.merged(branches);
+        if (answer.ok) {
+          return answer.value;
+        }
 
-        return answer.ok ? answer.value : 'unknown';
+        retryAt = answer.retryAt;
+
+        return 'unknown';
       },
       beforeMove: async (move) => {
         const { standing } = current.request!;
@@ -49,16 +55,17 @@ export async function bringToMainFolder(world: ClosingWorld, journal: CloseJourn
   }
 
   if (!result.level) {
-    return stopped(world, current, result);
+    return stopped(world, current, { ...result, retryAt });
   }
 
-  if (!(await mainFolder.hasArchive())) {
-    return stopped(world, current, { reason: 'archive-missing' });
+  const problem = await mainFolder.archiveProblem();
+  if (problem !== undefined) {
+    return stopped(world, current, { reason: problem });
   }
 
   const reboundRevision = await mainFolder.rebind(current);
-  if (reboundRevision === undefined) {
-    return stopped(world, current, { reason: 'busy' });
+  if (typeof reboundRevision === 'string') {
+    return stopped(world, current, { reason: reboundRevision });
   }
 
   // The integration branch keeps the archive now.
@@ -80,10 +87,12 @@ async function stopped(
     reason,
     paths,
     count = paths?.length,
+    retryAt,
   }: {
     readonly reason: LevelStop;
     readonly paths?: readonly string[];
     readonly count?: number;
+    readonly retryAt?: string | undefined;
   },
 ): Promise<Step> {
   const request = journal.request!;
@@ -101,5 +110,6 @@ async function stopped(
     reason,
     ...(paths !== undefined ? { paths: paths.slice(0, REPOSITORY_PATHS_NAMED) } : {}),
     ...(count !== undefined ? { count } : {}),
+    ...(retryAt !== undefined ? { retryAt } : {}),
   });
 }

@@ -567,7 +567,7 @@ function isArchiveRequest(
   plan: Record<string, unknown>,
   operationId: string,
 ): boolean {
-  const { prepared, changeRequest, merge, merged, level, standing } = request;
+  const { prepared, changeRequest, merge, refusedMerge, merged, level, standing } = request;
 
   return (
     isTime(request.startedAt) &&
@@ -591,6 +591,11 @@ function isArchiveRequest(
         /^https?:\/\//u.test(changeRequest.url))) &&
     (merge === undefined ||
       (isRecord(merge) && merge.headCommit === request.pushed && isTime(merge.startedAt))) &&
+    (refusedMerge === undefined ||
+      (isRecord(refusedMerge) &&
+        isCommit(refusedMerge.headCommit) &&
+        isTime(refusedMerge.at) &&
+        typeof refusedMerge.reason === 'string')) &&
     (merged === undefined || (isRecord(merged) && isCommit(merged.commit) && isTime(merged.at))) &&
     (level === undefined ||
       (isRecord(level) &&

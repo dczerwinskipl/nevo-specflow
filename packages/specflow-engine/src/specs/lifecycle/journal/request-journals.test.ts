@@ -121,6 +121,21 @@ describe('the journal of a Close through a change request', () => {
     expect(isValid(changed('request-waiting', { standing: { kind: 'ci-running' } }))).toBe(false);
   });
 
+  it('remembers the merge that did not happen, with its commit and time', () => {
+    const refusedMerge = {
+      headCommit: '3'.repeat(40),
+      at: '2026-12-30T10:16:00.000Z',
+      reason: 'not-confirmed',
+    };
+
+    expect(isValid(changed('request-waiting', { refusedMerge }))).toBe(true);
+    for (const wrong of [{ headCommit: 'main' }, { at: 'now' }, { reason: undefined }]) {
+      expect(
+        isValid(changed('request-waiting', { refusedMerge: { ...refusedMerge, ...wrong } })),
+      ).toBe(false);
+    }
+  });
+
   it('names the files that are in the way in the main folder', () => {
     const at = '2026-12-30T10:16:00.000Z';
     const dirty = { kind: 'main-not-level', reason: 'dirty', at, paths: ['README.md'], count: 1 };

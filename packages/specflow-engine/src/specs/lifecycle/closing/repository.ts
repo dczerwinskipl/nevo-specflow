@@ -14,6 +14,7 @@ import {
   holdsOnlyArchive,
   readArchiveOnMain,
   type ArchiveOnMain,
+  type JudgedHeads,
 } from './archive-tree';
 
 /** What Git here and on the remote does for one closing. No checkout, index or local branch changes. */
@@ -32,9 +33,9 @@ export interface ClosingRepository {
   keep(commit: string): Promise<void>;
   release(): Promise<void>;
   /** Whether merging `head` into `main` archives the Specification and does nothing else. */
-  holdsOnlyArchive(main: string, head: string): Promise<boolean>;
+  holdsOnlyArchive(heads: JudgedHeads): Promise<boolean>;
   /** The same for `main` as it was when `head` last took it in. */
-  heldOnlyArchive(main: string, head: string): Promise<boolean>;
+  heldOnlyArchive(heads: JudgedHeads): Promise<boolean>;
   push(
     commit: string,
   ): Promise<RemotePushResult | { readonly kind: 'refused'; readonly by: 'other-repository' }>;
@@ -73,11 +74,11 @@ export function closingRepository(
     prepare: (on) => commitArchive(root, archive, { operationId, startedAt, ...on }),
     keep: (commit) => keepArchiveCommit(root, operationId, commit),
     release: () => releaseArchiveCommit(root, operationId),
-    holdsOnlyArchive: (main, head) => holdsOnlyArchive(root, archive, { main, head }),
-    heldOnlyArchive: async (main, head) => {
-      const base = await mergeBase(root, main, head);
+    holdsOnlyArchive: (heads) => holdsOnlyArchive(root, archive, heads),
+    heldOnlyArchive: async (heads) => {
+      const base = await mergeBase(root, heads.main, heads.head);
 
-      return base !== undefined && holdsOnlyArchive(root, archive, { main: base, head });
+      return base !== undefined && holdsOnlyArchive(root, archive, { ...heads, main: base });
     },
     push: async (commit) => {
       const to = await remote.describe(engine.context.project.homeRoot, plan.targetBranch);

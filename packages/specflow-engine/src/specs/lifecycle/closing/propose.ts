@@ -20,21 +20,18 @@ import {
 /** What the host or a hook refused is asked for again after this time, or when a person asks. */
 const ASK_AGAIN_MS = 10 * 60_000;
 
-/** Whether this was refused a moment ago: then nobody asks for it at every look. */
-export const wasJustRefused = (
-  world: ClosingWorld,
-  journal: CloseJournal,
-  kind: CloseStanding['kind'],
-): boolean => {
-  const { standing } = journal.request!;
-  if (standing?.kind !== kind) {
-    return false;
-  }
-
-  const at = Date.parse(standing.at);
+/** Whether what was refused at `time` waits: nobody asks for it again at every look. */
+export const isTooSoonAfter = (world: ClosingWorld, time: string): boolean => {
+  const at = Date.parse(time);
 
   return world.now() - at < ASK_AGAIN_MS && !(world.askedAt !== undefined && world.askedAt > at);
 };
+
+const wasJustRefused = (
+  world: ClosingWorld,
+  { request }: CloseJournal,
+  kind: CloseStanding['kind'],
+): boolean => request?.standing?.kind === kind && isTooSoonAfter(world, request.standing.at);
 
 /** Waits after a refusal that came now, which also counts as a new one of the same kind. */
 export async function refused(

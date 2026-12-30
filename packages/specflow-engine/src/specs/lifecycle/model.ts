@@ -298,7 +298,11 @@ export type LevelStop =
   | 'changed-meanwhile'
   | 'git-failed'
   /** The integration branch does not have the archive any more. */
-  | 'archive-missing';
+  | 'archive-missing'
+  /** The main folder has a Specification that cannot be read, this one or another. */
+  | 'specification-unreadable'
+  /** The Specification is not registered in the worktree any more as it was when the Close started. */
+  | 'binding-changed';
 
 /**
  * The archive of a Close with `via: 'pull-request'` on its way into the integration branch. Which part
@@ -325,6 +329,12 @@ export interface CloseArchiveRequest {
   readonly changeRequest?: { readonly number: number; readonly url: string };
   /** `merge-initiated` only: the merge that was asked for, bound to one commit. */
   readonly merge?: { readonly headCommit: string; readonly startedAt: string };
+  /** The last merge that was asked for and did not happen: the same commit waits before the next one. */
+  readonly refusedMerge?: {
+    readonly headCommit: string;
+    readonly at: string;
+    readonly reason: MergeRefusal | 'not-confirmed';
+  };
   /** The commit with which the integration branch of the remote got the archive. */
   readonly merged?: { readonly commit: string; readonly at: string };
   /** `main-level-initiated` only: the move of the local branch in the main folder, `workspaceId`. */

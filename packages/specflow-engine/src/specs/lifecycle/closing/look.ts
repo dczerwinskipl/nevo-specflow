@@ -1,8 +1,8 @@
 /** The looks at a proposed archive until the integration branch has it, and its merge. */
-import type { CloseJournal } from '../model';
+import type { CloseArchiveRequest, CloseJournal } from '../model';
 import type { ClosingHost, ClosingRequest, HostAnswer } from './host';
 import { mergeWaitsFor } from './merge-gate';
-import { prepareAgain, wasJustRefused } from './propose';
+import { isTooSoonAfter, prepareAgain } from './propose';
 import {
   goOn,
   isStep,
@@ -107,7 +107,7 @@ async function judge(
   }
 
   const isKnown = head === request.pushed;
-  if (await repository.holdsOnlyArchive(main, head)) {
+  if (await repository.holdsOnlyArchive({ main, head, judged: request.pushed })) {
     // Made by the host, which took the integration branch in ("Update branch").
     return isKnown
       ? undefined
@@ -121,7 +121,8 @@ async function judge(
   }
 
   // Right on an older integration branch, and wrong on this one: the archive has to be made on it.
-  const wasRight = isKnown || (await repository.heldOnlyArchive(main, head));
+  const wasRight =
+    isKnown || (await repository.heldOnlyArchive({ main, head, judged: request.pushed }));
 
   return wasRight && !(await repository.contains(head, main))
     ? prepareAgain(world, journal, seen)
@@ -147,8 +148,10 @@ async function mergeWhenReady(
     return waitFor(world, journal, { kind: waitsFor });
   }
 
-  if (wasJustRefused(world, journal, 'merge-refused')) {
-    return wait(journal);
+  // Kept apart from the standing, which says something else as soon as the host works it out again.
+  const { refusedMerge } = journal.request!;
+  if (refusedMerge?.headCommit === seen.head && isTooSoonAfter(world, refusedMerge.at)) {
+    return waitFor(world, journal, { kind: 'merge-refused', reason: refusedMerge.reason });
   }
 
   const refusal = await mayNotSend(world, journal);
@@ -174,15 +177,27 @@ async function mergeWhenReady(
 
   if (answer.value.outcome === 'refused') {
     // The next look says why, when the change request shows it.
-    return goOn(
-      await moveTo(world, asked, 'request-waiting', {
-        ...parts,
-        standing: { kind: 'merge-refused', reason: answer.value.reason, at: timeOf(world) },
-      }),
-    );
+    return mergeRefused(world, asked, answer.value.reason);
   }
 
   return goOn(asked);
+}
+
+async function mergeRefused(
+  world: ClosingWorld,
+  journal: CloseJournal,
+  reason: NonNullable<CloseArchiveRequest['refusedMerge']>['reason'],
+): Promise<Step> {
+  const { headCommit } = journal.request!.merge!;
+  const at = timeOf(world);
+
+  return goOn(
+    await moveTo(world, journal, 'request-waiting', {
+      ...proposedOf(journal.request!),
+      refusedMerge: { headCommit, at, reason },
+      standing: { kind: 'merge-refused', reason, at },
+    }),
+  );
 }
 
 /**
@@ -195,7 +210,6 @@ export async function lookAtMerge(world: ClosingWorld, journal: CloseJournal): P
     return seen;
   }
 
-  const parts = proposedOf(journal.request!);
   const host = await world.port.host();
   if (host.capabilities.changeRequests) {
     const answer = await requestNow(host, journal);
@@ -217,7 +231,7 @@ export async function lookAtMerge(world: ClosingWorld, journal: CloseJournal): P
 
       return goOn(
         await moveTo(world, known, 'request-waiting', {
-          ...parts,
+          ...proposedOf(known.request!),
           ...(standing !== undefined ? { standing } : {}),
         }),
       );
@@ -230,12 +244,7 @@ export async function lookAtMerge(world: ClosingWorld, journal: CloseJournal): P
 
   return world.now() - Date.parse(journal.request!.merge!.startedAt) < MERGE_RUNS_MS
     ? wait(journal)
-    : goOn(
-        await moveTo(world, journal, 'request-waiting', {
-          ...parts,
-          standing: { kind: 'merge-refused', reason: 'not-confirmed', at: timeOf(world) },
-        }),
-      );
+    : mergeRefused(world, journal, 'not-confirmed');
 }
 
 /** The change request of the closing as the host has it now; `undefined`: the host does not show it. */

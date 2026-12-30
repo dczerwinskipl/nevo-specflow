@@ -71,8 +71,8 @@ export class ClosingInMemory {
   moveFails: 'halfway' | 'at-once' | 'in-git' | undefined;
   localMain = this.main;
   isDetached = false;
-  hasArchive = true;
-  isHeldElsewhere = false;
+  archiveProblem: Awaited<ReturnType<MainFolder['archiveProblem']>>;
+  rebindFails: 'busy' | 'binding-changed' | undefined;
   reboundRevision: number | undefined;
   /** Done before the next write of its kind, by somebody else. */
   before: Partial<Record<Write, () => void>> = {};
@@ -221,10 +221,10 @@ export class ClosingInMemory {
           : { level: true, commit: this.main };
       },
       isDetachedAt: (commit) => Promise.resolve(this.isDetached && this.localMain === commit),
-      hasArchive: () => Promise.resolve(this.hasArchive),
+      archiveProblem: () => Promise.resolve(this.archiveProblem),
       rebind: () =>
-        this.isHeldElsewhere
-          ? Promise.resolve(undefined)
+        this.rebindFails !== undefined
+          ? Promise.resolve(this.rebindFails)
           : write('rebind', () => {
               this.reboundRevision ??= 7;
 
@@ -264,7 +264,7 @@ export class ClosingInMemory {
         write('release', () => {
           this.kept = undefined;
         }),
-      holdsOnlyArchive: (main, head) =>
+      holdsOnlyArchive: ({ main, head }) =>
         answer(
           !this.isForeign(head) &&
             this.historyOf(main).every(
@@ -273,7 +273,7 @@ export class ClosingInMemory {
                 this.historyOf(head).includes(id),
             ),
         ),
-      heldOnlyArchive: (_main, head) => answer(!this.isForeign(head)),
+      heldOnlyArchive: ({ head }) => answer(!this.isForeign(head)),
       push: (commit) =>
         write('push', () => {
           if (this.pushAnswers !== undefined && this.pushAnswers.kind !== 'failed') {

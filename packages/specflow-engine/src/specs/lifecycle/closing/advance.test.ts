@@ -305,6 +305,18 @@ describe('a merge', () => {
     expect(closing.stage).toBe('merge-confirmed');
   });
 
+  it('that was refused does not hold back another commit', async () => {
+    const closing = await waiting();
+    pass(closing);
+    closing.host.refuses.add('merge');
+    await closing.look({ after: MINUTE });
+    closing.host.refuses.clear();
+    closing.moveMain();
+    closing.moveBranch({ withMain: true });
+    await closing.look({ after: MINUTE });
+    expect(closing.stage).toBe('merge-confirmed');
+  });
+
   it('that was refused for a reason the change request shows waits for that', async () => {
     const closing = await waiting();
     pass(closing);
@@ -347,7 +359,7 @@ describe('a merge', () => {
     expect(closing.standing?.kind).toBe('ci-failed');
     expect(sent(closing, 'merge')).toBe(1);
     pass(closing);
-    await closing.look({ after: MINUTE });
+    await closing.look({ after: TEN_MINUTES });
     expect(closing.stage).toBe('merge-confirmed');
     expect(sent(closing, 'merge')).toBe(2);
   });
@@ -420,7 +432,15 @@ describe('a merge', () => {
       expect(closing.standing).toMatchObject({ kind: 'merge-refused', reason: 'not-confirmed' });
     }
 
+    // The host works it out again for a moment, and that is no reason to ask at once.
+    closing.host.change(80, { merge: { state: 'checking', blockers: [] } });
+    await closing.look({ after: MINUTE });
+    expect(closing.standing?.kind).toBe('ci-running');
+    pass(closing);
+    await closing.look({ after: MINUTE });
+    expect(closing.standing).toMatchObject({ kind: 'merge-refused', reason: 'not-confirmed' });
     expect(sent(closing, 'merge')).toBe(1);
+
     await closing.look({ after: TEN_MINUTES });
     expect(sent(closing, 'merge')).toBe(2);
     await closing.look({ after: 2 * MINUTE });
@@ -772,15 +792,29 @@ describe('a closed Specification', () => {
   it('does not lose its worktree without its archive in the main folder', async () => {
     const closing = new ClosingInMemory();
     closing.obstacle = undefined;
-    closing.hasArchive = false;
-    await closing.look();
-    expect(closing.standing).toMatchObject({ kind: 'main-not-level', reason: 'archive-missing' });
-    closing.hasArchive = true;
-    closing.isHeldElsewhere = true;
+    for (const reason of ['archive-missing', 'specification-unreadable'] as const) {
+      closing.archiveProblem = reason;
+      await closing.look({ after: MINUTE });
+      expect(closing.standing).toMatchObject({ kind: 'main-not-level', reason });
+    }
+
+    closing.archiveProblem = undefined;
+    for (const reason of ['busy', 'binding-changed'] as const) {
+      closing.rebindFails = reason;
+      await closing.look({ after: MINUTE });
+      expect(closing.standing).toMatchObject({ kind: 'main-not-level', reason });
+      expect(closing.stage).toBe('merge-confirmed');
+      expect(closing.kept).toBeDefined();
+    }
+
+    // Until then only the ref keeps the archive commit.
+    closing.rebindFails = undefined;
+    closing.before.rebind = () => {
+      expect(closing.kept).toBeDefined();
+    };
+
     await closing.look({ after: MINUTE });
-    expect(closing.standing).toMatchObject({ kind: 'main-not-level', reason: 'busy' });
-    expect(closing.stage).toBe('merge-confirmed');
-    expect(closing.kept).toBeDefined();
+    expect([closing.stage, closing.before.rebind]).toEqual(['binding-rebound', undefined]);
   });
 
   it('knows of merged work only what the host says now', async () => {
@@ -790,6 +824,15 @@ describe('a closed Specification', () => {
     closing.host.silence = { ok: false, reason: 'silent' };
     await closing.look({ after: MINUTE });
     expect(closing.mergedChanges).toBe('unknown');
+
+    const retryAt = new Date(closing.now + 5 * MINUTE).toISOString();
+    closing.host.silence = { ok: false, reason: 'silent', retryAt };
+    await closing.look({ after: MINUTE });
+    expect(closing.standing).toMatchObject({ kind: 'main-not-level', retryAt });
+    const { length } = closing.host.calls;
+    await closing.look({ after: MINUTE });
+    expect(closing.host.calls).toHaveLength(length);
+    closing.now += 5 * MINUTE;
     closing.host.capabilities = { changeRequests: false, boundMerge: false, mergedHeads: false };
     await closing.look({ after: MINUTE });
     expect(closing.mergedChanges).toEqual([]);

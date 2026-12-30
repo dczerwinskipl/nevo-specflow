@@ -45,11 +45,13 @@ export const proposedOf = ({
   prepared,
   pushed,
   changeRequest,
+  refusedMerge,
   merged,
 }: CloseArchiveRequest): Parts => ({
   ...(prepared !== undefined ? { prepared } : {}),
   ...(pushed !== undefined ? { pushed } : {}),
   ...(changeRequest !== undefined ? { changeRequest } : {}),
+  ...(refusedMerge !== undefined ? { refusedMerge } : {}),
   ...(merged !== undefined ? { merged } : {}),
 });
 

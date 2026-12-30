@@ -180,6 +180,19 @@ export async function commitArchive(
   );
 }
 
+export interface JudgedHeads {
+  readonly main: string;
+  readonly head: string;
+  /** A commit that was found right before, so what it contains is not looked at again. */
+  readonly judged?: string | undefined;
+}
+
+/**
+ * The heads found right last, for each archive. Commits do not change, so the same two stay right,
+ * and a closing that only waits does not try its merge again at every look.
+ */
+const right = new Map<string, string>();
+
 /**
  * Whether `head` holds the archive and nothing else, and merging it into `main` gives exactly that,
  * whoever made `head`: an "Update branch" of the host passes, a commit with another change does not,
@@ -190,9 +203,20 @@ export async function commitArchive(
 export async function holdsOnlyArchive(
   root: string,
   archive: SpecificationArchive,
-  { main, head }: { readonly main: string; readonly head: string },
+  { main, head, judged }: JudgedHeads,
 ): Promise<boolean> {
-  const commits = await readFixed(root, ['rev-list', head, `^${main}`], [head, main], [main]);
+  const heads = `${main} ${head}`;
+  if (right.get(archive.archiveTree) === heads) {
+    return true;
+  }
+
+  const known = judged === undefined ? [main] : [main, judged];
+  const commits = await readFixed(
+    root,
+    ['rev-list', head, ...known.map((commit) => `^${commit}`)],
+    [head, ...known],
+    known,
+  );
   for (const commit of commits.split('\n').filter(Boolean)) {
     const base = await mergeBase(root, main, commit);
     if (
@@ -213,7 +237,12 @@ export async function holdsOnlyArchive(
     throw new GitCapabilityError('GIT_OPERATION_FAILED', 'Git could not try the merge.');
   }
 
-  return merge.isClean && merge.tree === (await archivedOn(root, archive, main));
+  const isRight = merge.isClean && merge.tree === (await archivedOn(root, archive, main));
+  if (isRight) {
+    right.set(archive.archiveTree, heads);
+  }
+
+  return isRight;
 }
 
 /**

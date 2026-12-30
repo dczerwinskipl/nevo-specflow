@@ -272,7 +272,11 @@ describe('a head that holds only the archive', () => {
 
     const head = idOf('HEAD');
     expect(git(main, 'diff', '--name-only', ours, head)).toBe('');
-    expect(await holdsOnlyArchive(main, archive, { main: idOf('main'), head })).toBe(false);
+    const heads = { main: idOf('main'), head };
+    expect(await holdsOnlyArchive(main, archive, heads)).toBe(false);
+    expect(await holdsOnlyArchive(main, archive, { ...heads, judged: ours })).toBe(false);
+    // Only what was judged before is left out.
+    expect(await holdsOnlyArchive(main, archive, { ...heads, judged: head })).toBe(true);
   });
 
   it('is not one whose merge would remove work of main', async () => {

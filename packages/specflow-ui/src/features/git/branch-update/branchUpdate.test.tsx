@@ -27,10 +27,15 @@ import {
   type BranchUpdateCall,
 } from './BranchUpdate.stories-support';
 import { fakeBranchRemoteApi, remoteScenarios } from '../remote/remote.stories-support';
+import type { RepositoryPageState } from '../repository';
+import { reviewFiles } from '../repository/model/review';
 import { ResolveWithAgentDialog, type ResolverSessionOption } from './ResolveWithAgentDialog';
+
+const READ_FILES = 'Read every file';
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -50,6 +55,25 @@ const SESSIONS: readonly ResolverSessionOption[] = [
     status: 'active',
   },
 ];
+
+/** In place of the diffs beside the page: reads every file that is still to be read, in one press. */
+function ReadEveryFile({ page: { model, update, mergeDiff } }: { page: RepositoryPageState }) {
+  const files =
+    model.merge && update.view?.kind === 'merge' ? reviewFiles(model.merge, update.view) : [];
+  const shown = files.flatMap(({ item: path, state }) => {
+    const content = state === 'ready' ? mergeDiff.shownOf(path) : undefined;
+
+    return content === undefined ? [] : [{ path, shown: content }];
+  });
+  const isReadable =
+    shown.length > 0 && shown.length === files.filter(({ state }) => state === 'ready').length;
+
+  return (
+    <button type="button" disabled={!isReadable} onClick={() => update.actions.onReview(shown)}>
+      {READ_FILES}
+    </button>
+  );
+}
 
 function renderPanel(
   status: BranchUpdateStatusView,
@@ -79,6 +103,7 @@ function renderPanel(
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
           <RepositoryScreenFixture
             sessions={SESSIONS}
+            beside={(page) => <ReadEveryFile page={page} />}
             {...(onUpdateAnswered ? { operation: 'update', onAnswered: onUpdateAnswered } : {})}
           />
         </LocalizationProvider>
@@ -92,7 +117,6 @@ function renderPanel(
 const button = (name: string | RegExp) => screen.findByRole('button', { name });
 const stopped = () => screen.findByRole('heading', { name: 'Conflict with main' });
 const FINISH = 'Finish merge';
-const REVIEWED = 'The resolved files are reviewed';
 const INCLUDE = 'Include in the merge commit: src/Persistence/OutboxWriter.cs';
 const KEEPS = [
   'Keep the version that is in the worktree now: docs/assets/sign-in-flow.png',
@@ -101,10 +125,11 @@ const KEEPS = [
 ];
 const pathOf = (name: string) => name.slice(name.indexOf(': ') + 2);
 const box = (name: string) => screen.findByRole<HTMLButtonElement>('checkbox', { name });
-/** Confirms the review, once the page shows what it is about. */
+/** Reads the files, once the page shows them as the merge has them. */
 const review = async () => {
-  await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
-  fireEvent.click(await box(REVIEWED));
+  const read = await screen.findByRole<HTMLButtonElement>('button', { name: READ_FILES });
+  await waitFor(() => expect(read.disabled).toBe(false));
+  fireEvent.click(read);
 };
 
 /** All resolved but for these files, of which a version has to be kept: {@link KEEPS}. */
@@ -536,9 +561,9 @@ describe('the branch update of the Branch page', () => {
     expect(ids[0]).not.toBe(ids[1]);
   });
 
-  describe('the confirmation of the reviewed files', () => {
+  describe('the review of the files', () => {
     const finish = () => screen.getByRole<HTMLButtonElement>('button', { name: FINISH });
-    const isTicked = async () => (await box(REVIEWED)).getAttribute('aria-checked') === 'true';
+    const toReview = () => screen.findByRole('button', { name: 'Review files' });
     const readAgain = () => {
       fireEvent.blur(window);
       fireEvent.focus(window);
@@ -547,9 +572,7 @@ describe('the branch update of the Branch page', () => {
     it('waits for the changes outside the conflict, and falls with another choice', async () => {
       const calls = renderPanel(branchUpdateScenarios.ready());
       const include = await box(INCLUDE);
-      // What it would be about is not settled yet, so there is nothing to confirm.
-      const asked = () => screen.queryByRole('checkbox', { name: REVIEWED });
-      expect(asked()).toBeNull();
+      // A file outside the conflict is not decided yet, and that comes first.
       expect(finish().disabled).toBe(true);
       expect(screen.getByText(/Include or undo the changes outside the conflict/)).toBeTruthy();
 
@@ -558,12 +581,10 @@ describe('the branch update of the Branch page', () => {
       await waitFor(() => expect(finish().disabled).toBe(false));
 
       fireEvent.click(include);
-      expect(asked()).toBeNull();
       expect(finish().disabled).toBe(true);
       fireEvent.click(include);
-      await waitFor(async () => expect((await box(REVIEWED)).disabled).toBe(false));
-      expect(await isTicked()).toBe(false);
-      expect(finish().disabled).toBe(true);
+      expect(await toReview()).toBeTruthy();
+      expect(await screen.findByText(/^Reviewed: 6 of 7\./)).toBeTruthy();
 
       await review();
       await waitFor(() => expect(finish().disabled).toBe(false));
@@ -600,8 +621,7 @@ describe('the branch update of the Branch page', () => {
       expect(
         await screen.findByText('Inbox.cs changed after the review. Review it again.'),
       ).toBeTruthy();
-      expect(await isTicked()).toBe(false);
-      expect(finish().disabled).toBe(true);
+      expect(await toReview()).toBeTruthy();
 
       await review();
       await waitFor(() => expect(finish().disabled).toBe(false));
@@ -652,8 +672,10 @@ describe('the branch update of the Branch page', () => {
     cleanup();
 
     renderPanel(resolvedOperation());
+    expect(await button('Review files')).toBeTruthy();
+    expect(await screen.findByText(/^Reviewed: 0 of 6\./)).toBeTruthy();
+    await review();
     expect(await button(FINISH)).toBeTruthy();
-    expect(await screen.findByText(/Confirm that they were reviewed/)).toBeTruthy();
   });
 
   it('drops an acceptance of a file staged since, so a refused Continue never blocks for good', async () => {
@@ -685,7 +707,8 @@ describe('the branch update of the Branch page', () => {
     fireEvent.click(await continueButton());
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: KEEPS[0]! })).toBeNull());
 
-    await review();
+    // The files are the ones that were read: the Engine says why, and nothing is asked again.
+    expect(screen.getByText(/^The index changed while/)).toBeTruthy();
     await waitFor(async () => expect((await continueButton()).disabled).toBe(false));
     fireEvent.click(await continueButton());
     expect(await screen.findByText('Merged main.')).toBeTruthy();
@@ -704,13 +727,13 @@ describe('the branch update of the Branch page', () => {
     const calls = renderPanel(toChoose(names.map(pathOf)));
     const continueButton = async () => (await button(FINISH)) as HTMLButtonElement;
     expect(await screen.findByText(first)).toBeTruthy();
-    expect(screen.queryByRole('checkbox', { name: REVIEWED })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Review files' })).toBeNull();
 
     for (const name of names) {
       fireEvent.click(await box(name));
     }
 
-    expect(await screen.findByText(/Confirm that they were reviewed/)).toBeTruthy();
+    expect(await button('Review files')).toBeTruthy();
     await review();
     await waitFor(async () => expect((await continueButton()).disabled).toBe(false));
     fireEvent.click(await continueButton());

@@ -6181,7 +6181,9 @@
       "worktreeEmptyDescription": "Wszystko jest w commitach. Wybierz commit albo zmiany całego brancha.",
       "goneTitle": "Tego pliku nie ma już na liście",
       "goneUncommittedDescription": "Został zacommitowany albo zmiany cofnięto. Wybierz inny plik lub commit.",
-      "goneDescription": "Wybierz inny plik lub commit."
+      "goneDescription": "Wybierz inny plik lub commit.",
+      "sameFileTitle": "Ten plik jest taki sam jak w ostatnim commicie",
+      "sameFileDescription": "Merge commit go nie zmieni."
     },
     "remote": {
       "fetch": "Fetch",
@@ -6563,7 +6565,8 @@
           "choice": "Do wyboru",
           "chosen": "Wybrany",
           "resolved": "Rozwiązany",
-          "staged": "W indeksie"
+          "staged": "W indeksie",
+          "reviewed": "Przejrzany"
         },
         "happened": {
           "binary": "Obie strony mają inną wersję tego pliku.",
@@ -6622,11 +6625,17 @@
         "filesAndMore_many": "{{files}} i {{count}} innych",
         "filesAndMore_other": "{{files}} i {{count}} inne",
         "reviewed": "Rozwiązane pliki są przejrzane",
-        "notChecked": "SpecFlow sprawdza tylko, czy zostały znaczniki konfliktu. Kod oceniasz Ty.",
         "reviewInEditor": "Nie możesz tu otworzyć tych plików, więc przejrzyj je w edytorze. SpecFlow sprawdza tylko, czy zostały znaczniki konfliktu.",
         "willFinish": "SpecFlow doda rozwiązane pliki i utworzy merge commit. Push zrobisz osobno.",
         "finish": "Dokończ merge",
-        "finishing": "Kończenie merge…"
+        "finishing": "Kończenie merge…",
+        "reviewFiles": "Przejrzyj pliki",
+        "markReviewed": "Oznacz jako przejrzany",
+        "undoReview": "Cofnij",
+        "toReview": "Przejrzane: {{done}} z {{all}}. Potem dokończysz merge.",
+        "reviewProgress": "Przejrzane: {{done}} z {{all}}",
+        "reviewCount": "{{done}} z {{all}}",
+        "reviewedNext": "{{file}} przejrzany. {{next}}, {{index}} z {{all}}."
       },
       "title": {
         "unpushed": "Zmiany w niewypchniętych commitach",

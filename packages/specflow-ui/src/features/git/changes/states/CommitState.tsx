@@ -35,12 +35,15 @@ export function CommitState({
   kind,
   source,
   error,
+  isMergeFile = false,
   onRetry,
 }: {
   readonly kind: CommitStateKind;
   readonly source: ChangesSource;
   /** The manifest read's failure: the Runtime's reason of an unavailable repository. */
   readonly error?: unknown;
+  /** Empty: a file of a merge that is the same as in the last commit. */
+  readonly isMergeFile?: boolean;
   readonly onRetry: () => void;
 }) {
   const { t } = useTranslation();
@@ -58,13 +61,21 @@ export function CommitState({
       <EmptyState
         variant="pane"
         icon={productIcons.changes}
-        title={isWholeCheckout ? t('git.changes.worktreeEmptyTitle') : t('git.changes.goneTitle')}
+        title={
+          isWholeCheckout
+            ? t('git.changes.worktreeEmptyTitle')
+            : isMergeFile
+              ? t('git.changes.sameFileTitle')
+              : t('git.changes.goneTitle')
+        }
         description={
           isWholeCheckout
             ? t('git.changes.worktreeEmptyDescription')
-            : source.kind === 'worktree'
-              ? t('git.changes.goneUncommittedDescription')
-              : t('git.changes.goneDescription')
+            : isMergeFile
+              ? t('git.changes.sameFileDescription')
+              : source.kind === 'worktree'
+                ? t('git.changes.goneUncommittedDescription')
+                : t('git.changes.goneDescription')
         }
         data-changes-state={kind}
       />

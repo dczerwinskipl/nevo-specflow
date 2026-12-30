@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { HttpClientError } from '@nevo/http-client';
 import type {
@@ -46,9 +46,11 @@ import { branchUpdateKeys, type BranchRemoteApi, type CheckoutGitApi } from '../
 import {
   DetailBody,
   DetailHeader,
+  FileReviewProvider,
   RepositoryContent,
   useRepositoryPage,
   useRepositorySelection,
+  type RepositoryPageState,
   type Selection,
 } from '../repository';
 import {
@@ -1221,6 +1223,8 @@ interface RepositoryScreenProps {
   /** What another page asked for with a link. */
   readonly operation?: 'update' | 'create';
   readonly onAnswered?: () => void;
+  /** What a test puts beside the page, where the workspace has the changes. */
+  readonly beside?: (page: RepositoryPageState) => ReactNode;
 }
 
 export function RepositoryScreenFixture(props: RepositoryScreenProps) {
@@ -1232,10 +1236,13 @@ export function RepositoryScreenFixture(props: RepositoryScreenProps) {
 }
 
 function RepositoryScreen(props: RepositoryScreenProps) {
+  const { page, selection } = useRepositoryFixture(props);
+
   return (
     <div className="max-w-md p-4">
       <RepositoryContent
-        {...useRepositoryFixture(props)}
+        page={page}
+        selection={selection}
         registered={
           props.longNames
             ? {
@@ -1246,6 +1253,7 @@ function RepositoryScreen(props: RepositoryScreenProps) {
         }
         title="Single sign-on"
       />
+      {props.beside?.(page)}
     </div>
   );
 }
@@ -1410,29 +1418,33 @@ function RepositoryWorkspace() {
   const { page, selection } = useRepositoryFixture();
 
   return (
-    <AppWorkspace fit="available" split="balanced" primaryMaxPx={selection.pageWidth}>
-      <AppWorkspace.Primary header={<WorkspaceHeader title="Single sign-on" />}>
-        <AppContent className="w-full">
-          <AppWorkspaceBody scroll="area">
-            <RepositoryContent
-              page={page}
-              selection={selection}
-              registered={REGISTERED}
-              title="Single sign-on"
+    <FileReviewProvider page={page} selection={selection}>
+      <AppWorkspace fit="available" split="balanced" primaryMaxPx={selection.pageWidth}>
+        <AppWorkspace.Primary header={<WorkspaceHeader title="Single sign-on" />}>
+          <AppContent className="w-full">
+            <AppWorkspaceBody scroll="area">
+              <RepositoryContent
+                page={page}
+                selection={selection}
+                registered={REGISTERED}
+                title="Single sign-on"
+              />
+            </AppWorkspaceBody>
+          </AppContent>
+        </AppWorkspace.Primary>
+        {selection.isSplit ? (
+          <AppWorkspace.Secondary
+            header={<DetailHeader specId={SPEC_ID} shown={selection.shown} />}
+          >
+            <DetailBody
+              specId={SPEC_ID}
+              shown={selection.shown}
+              openKey={selection.openKey}
+              onMovedBranch={page.readAgain}
             />
-          </AppWorkspaceBody>
-        </AppContent>
-      </AppWorkspace.Primary>
-      {selection.isSplit ? (
-        <AppWorkspace.Secondary header={<DetailHeader specId={SPEC_ID} shown={selection.shown} />}>
-          <DetailBody
-            specId={SPEC_ID}
-            shown={selection.shown}
-            openKey={selection.openKey}
-            onMovedBranch={page.readAgain}
-          />
-        </AppWorkspace.Secondary>
-      ) : null}
-    </AppWorkspace>
+          </AppWorkspace.Secondary>
+        ) : null}
+      </AppWorkspace>
+    </FileReviewProvider>
   );
 }

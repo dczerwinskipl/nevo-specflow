@@ -29,7 +29,7 @@ export interface ChangesStackParams {
   readonly onMovedBranch?: () => void;
 }
 
-interface ChangesScreenData extends ChangesStackParams {
+export interface ChangesScreenData extends ChangesStackParams {
   readonly chrome: ChangesChrome;
   /** The entry's own params: one open, the same object when its screen mounts again. */
   readonly opened: ChangesStackParams;

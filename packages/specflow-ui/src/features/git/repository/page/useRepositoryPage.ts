@@ -17,6 +17,7 @@ import {
   type RepositoryModel,
   type RepositoryReads,
 } from '../model/model';
+import { firstOfMerge, reviewFiles, type MergeFile } from '../model/review';
 import { useComparisonWithHost } from '../reads/useComparisonWithHost';
 import { useSourceFiles } from '../reads/sourceFiles';
 import { useRepositoryReads, type PageReads } from '../reads/useRepositoryReads';
@@ -49,6 +50,8 @@ export interface RepositoryPageState extends PageReads {
   readonly update: BranchUpdate;
   /** Of a merge that waits: whether the changes beside the page are the files as they are now. */
   readonly mergeDiff: ReturnType<typeof useMergeDiff>;
+  /** Of an open merge, the file that needs somebody first. */
+  readonly firstOfMerge: MergeFile | undefined;
   readonly creation: CreatePullRequest;
   readonly links: RepositoryLinks;
   readonly isCommitting: boolean;
@@ -148,6 +151,10 @@ export function useRepositoryPage(
     upstream,
     update,
     mergeDiff,
+    firstOfMerge:
+      model.merge && update.view?.kind === 'merge'
+        ? firstOfMerge(reviewFiles(model.merge, update.view))
+        : undefined,
     creation,
     links,
     isCommitting,

@@ -1,5 +1,6 @@
 export { parseSelection, selectionSearch, type Selection, type SelectionSearch } from './address';
 export { DetailBody, DetailHeader } from './detail/DetailPane';
+export { FileReviewProvider } from './merge/FileReview';
 export { RepositoryContent, RepositoryListBeside } from './page/RepositoryContent';
 export {
   useRepositoryPage,

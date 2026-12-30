@@ -17,6 +17,7 @@ import {
   type RepositoryModel,
 } from './model';
 import { whatHappened } from './merge';
+import type { MergeFile } from './review';
 import { baseOfCommits } from './ranges';
 
 /** Titles the viewer has no identity of its own for, in the reader's language. */
@@ -137,6 +138,8 @@ export function firstOfList(model: RepositoryModel, list: ListName): Selection {
 export function firstSelection(
   model: RepositoryModel,
   unread: SelectionReads['unread'],
+  /** The file of an open merge that needs somebody first, by the owner's answers. */
+  ofMerge?: MergeFile,
 ): Selection | 'loading' {
   const { merge, files, held, origin, unpushed, willConflict } = model;
   if (unread.has('files') || unread.has('branch')) {
@@ -152,7 +155,7 @@ export function firstSelection(
     const [next] = merge.conflicts;
 
     // Without one, Git solved them all from what it remembers: the merged files are what to read.
-    return next ? { show: 'conflict', item: next.path } : { show: 'uncommitted' };
+    return ofMerge ?? (next ? { show: 'conflict', item: next.path } : { show: 'uncommitted' });
   }
 
   // Of an update that SpecFlow lost sight of, what it left on the disk is the thing to read.
@@ -211,13 +214,16 @@ export function selectionOf(
   asked: Selection,
   model: RepositoryModel,
   unread: SelectionReads['unread'],
+  ofMerge?: MergeFile,
 ): Selection | 'loading' {
   if (!asked.show && asked.list && !model.canView) {
     return { show: 'history', list: asked.list };
   }
 
   if (!asked.show) {
-    const first = asked.list ? firstOfList(model, asked.list) : firstSelection(model, unread);
+    const first = asked.list
+      ? firstOfList(model, asked.list)
+      : firstSelection(model, unread, ofMerge);
 
     return first === 'loading' ? first : { ...first, ...(asked.list ? { list: asked.list } : {}) };
   }

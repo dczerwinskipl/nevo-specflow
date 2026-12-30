@@ -1,26 +1,11 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
-import type { ContinueReadiness, ReviewedFile } from '@nevo/specflow-contracts/specs';
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { useAppServices } from '../../../app/useAppServices';
 import {
   createKeyedStore,
   useKeyedStoreValue,
   type KeyedStore,
 } from '../../../shared/state/keyedStore';
-import { filesOfReadiness, type ReviewedFiles } from './reviewedFiles';
-
-/** The owner's word that the resolved files were read, with what they were at that moment. */
-export interface Reviewed {
-  readonly fingerprint: string;
-  /** The one of the status, read without the owner's choices: it can know of a change earlier. */
-  readonly statusFingerprint: string | undefined;
-  readonly files: ReviewedFiles;
-  /** What the page showed of them then; it is what the Engine compares with the merge. */
-  readonly shown: readonly ReviewedFile[];
-  /**
-   * These files were found to be other ones since, by the page or by the Engine: it is over, also
-   * when they hold again what they did.
-   */
-  readonly outdated?: readonly string[];
-}
+import { savedMarksOf, type ChosenAs, type ReviewMark, type SavedMark } from './reviewMarks';
 
 /** The owner's part in one stopped merge. */
 export interface MergeAnswers {
@@ -28,12 +13,23 @@ export interface MergeAnswers {
   readonly included: ReadonlySet<string>;
   /** Conflicts kept as Git left them. */
   readonly accepted: ReadonlySet<string>;
-  readonly reviewed: Reviewed | undefined;
+  /** The files that were read, each with what it was then. */
+  readonly marks: ReadonlyMap<string, ReviewMark>;
+  /**
+   * Files that were read and are other ones since, until they are read again; writing the old content
+   * back does not change that. `false`: only the merge is known to be another one, not this file.
+   */
+  readonly changed: ReadonlyMap<string, boolean>;
 }
 
 type Answers = KeyedStore<MergeAnswers>;
 
-const NONE: MergeAnswers = { included: new Set(), accepted: new Set(), reviewed: undefined };
+const NONE: MergeAnswers = {
+  included: new Set(),
+  accepted: new Set(),
+  marks: new Map(),
+  changed: new Map(),
+};
 
 const Context = createContext<Answers | null>(null);
 
@@ -50,49 +46,87 @@ export function MergeAnswersProvider({ children }: { readonly children: ReactNod
 const withPath = (paths: ReadonlySet<string>, path: string, isIn: boolean) =>
   new Set(isIn ? [...paths, path] : [...paths].filter((one) => one !== path));
 
+const without = <Value,>(entries: ReadonlyMap<string, Value>, paths: ReadonlySet<string>) =>
+  new Map([...entries].filter(([path]) => !paths.has(path)));
+
+const chosenAs = ({ accepted, included }: MergeAnswers, path: string): ChosenAs | undefined =>
+  accepted.has(path) ? 'accepted' : included.has(path) ? 'included' : undefined;
+
+const toSave = (answers: MergeAnswers): readonly SavedMark[] =>
+  [...answers.marks].map(([path, mark]) => ({ path, ...mark, chosen: chosenAs(answers, path) }));
+
+const pathsOf = (saved: readonly SavedMark[], as: ChosenAs) =>
+  new Set(saved.flatMap(({ path, chosen }) => (chosen === as ? [path] : [])));
+
+const fromSaved = (saved: readonly SavedMark[]): MergeAnswers => ({
+  ...NONE,
+  included: pathsOf(saved, 'included'),
+  accepted: pathsOf(saved, 'accepted'),
+  marks: new Map(
+    saved.map(({ path, shown, content, fingerprint }) => [path, { shown, content, fingerprint }]),
+  ),
+});
+
+/** One file that was read. */
+export interface FileMark {
+  readonly path: string;
+  readonly mark: ReviewMark;
+  /** The same press makes the choice about it. */
+  readonly chosen?: ChosenAs | undefined;
+}
+
 /** The answers given about one merge; outside the application those of this component. */
 export function useMergeAnswers(operationId: string | undefined) {
   const visit = useContext(Context);
   const [own] = useState(() => createKeyedStore<MergeAnswers>());
+  const { authStore } = useAppServices();
+  const saved = useMemo(() => savedMarksOf(authStore), [authStore]);
   const store = visit ?? own;
   const key = operationId ?? '';
-  const answers = useKeyedStoreValue(store, key) ?? NONE;
-  const change = (next: (current: MergeAnswers) => MergeAnswers) =>
-    store.update(key, (current) => next(current ?? NONE));
+  // Read once, for a page that was loaded again; from the first answer on the store has them.
+  const before = useMemo(
+    () => (operationId === undefined ? NONE : fromSaved(saved.load(operationId))),
+    [saved, operationId],
+  );
+  const answers = useKeyedStoreValue(store, key) ?? before;
+  const change = (next: (current: MergeAnswers) => MergeAnswers) => {
+    store.update(key, (current) => next(current ?? before));
+    saved.save(key, toSave(store.get(key) ?? NONE));
+  };
+
+  /** Another choice about a file is another file in the commit: its review was not of that one. */
+  const choose = (as: ChosenAs) => (path: string, isChosen: boolean) =>
+    change((current) => ({
+      ...current,
+      [as]: withPath(current[as], path, isChosen),
+      marks: without(current.marks, new Set([path])),
+    }));
 
   return {
     ...answers,
-    // Another choice is another merge commit: what was reviewed before is not it.
-    onInclude: (path: string, isIncluded: boolean) =>
+    onInclude: choose('included'),
+    onAccept: choose('accepted'),
+    onReview: (files: readonly FileMark[]) =>
       change((current) => ({
-        ...current,
-        included: withPath(current.included, path, isIncluded),
-        reviewed: undefined,
+        included: new Set([
+          ...current.included,
+          ...files.flatMap(({ path, chosen }) => (chosen === 'included' ? [path] : [])),
+        ]),
+        accepted: new Set([
+          ...current.accepted,
+          ...files.flatMap(({ path, chosen }) => (chosen === 'accepted' ? [path] : [])),
+        ]),
+        marks: new Map([...current.marks, ...files.map(({ path, mark }) => [path, mark] as const)]),
+        changed: without(current.changed, new Set(files.map(({ path }) => path))),
       })),
-    onAccept: (path: string, isAccepted: boolean) =>
+    onUndoReview: (paths: readonly string[]) =>
+      change((current) => ({ ...current, marks: without(current.marks, new Set(paths)) })),
+    /** These are other files now. */
+    onOutdated: (files: ReadonlyMap<string, boolean>, gone: readonly string[] = []) =>
       change((current) => ({
         ...current,
-        accepted: withPath(current.accepted, path, isAccepted),
-        reviewed: undefined,
-      })),
-    onReviewed: (
-      readiness: ContinueReadiness,
-      statusFingerprint: string | undefined,
-      shown: readonly ReviewedFile[] | undefined,
-    ) =>
-      change((current) => ({
-        ...current,
-        reviewed: shown && {
-          fingerprint: readiness.reviewFingerprint,
-          statusFingerprint,
-          files: filesOfReadiness(readiness),
-          shown,
-        },
-      })),
-    onOutdated: (paths: readonly string[]) =>
-      change((current) => ({
-        ...current,
-        reviewed: current.reviewed && { ...current.reviewed, outdated: paths },
+        marks: without(current.marks, new Set([...files.keys(), ...gone])),
+        changed: new Map([...current.changed, ...files]),
       })),
   };
 }

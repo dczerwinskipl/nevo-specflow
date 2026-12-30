@@ -40,6 +40,10 @@ export interface PageState extends RepositoryReads {
   readonly holds?: readonly ('all' | 'comparison' | 'files')[];
   /** Reads that fail. */
   readonly fails?: readonly PageRead[];
+  /** The files of the merge that were read before the page was loaded. */
+  readonly reviewed?: readonly string[];
+  /** Of those, the ones that hold something else by now. */
+  readonly changedSince?: readonly string[];
   /** The first push, pull or update stays at this. */
   readonly runs?: 'update';
 }
@@ -403,6 +407,10 @@ const mergeOfPull = (options: Parameters<typeof mergeState>[0]): PageState => ({
   lists: { incoming: fiveInMain, outgoing: twoToPush },
 });
 
+/** Every conflict of the pull request is resolved: what is left is to read them. */
+const ofPullResolved = () =>
+  mergeOfPull({ conflicts: IN_PULL.map((path) => ({ path, kind: 'content' })) });
+
 const AGENT_WORKS = {
   kind: 'agent-turn',
   summary: 'An agent works.',
@@ -450,6 +458,8 @@ export const pageStates = {
       merge: REVIEW,
     }),
   /** The host did not say how many commits it has, and its commits are not in this repository. */
+  /** The commit is on the remote, and the host still answers for the one before it. */
+  'pull-after-push': () => allPushed({ headline: 'ready', headCommit: PUSHED }),
   'pull-elsewhere': () => allPushed({ headline: 'ready', commits: undefined, range: undefined }),
   'pull-conflict': () => ({ ...localWork(), requests: withoutTwo(CONFLICTED) }),
   'no-pull': () => ({ ...localWork(), requests: requestsOf([], { create: 'available' }) }),
@@ -487,6 +497,14 @@ export const pageStates = {
       conflicts: IN_PULL.map((path) => ({ path, kind: 'content' })),
       outside: ['docs/booking.md', 'docs/rooms.md', 'src/index.ts'].map((path) => ({ path })),
     }),
+  'merge-review': () => ({ ...ofPullResolved(), reviewed: IN_PULL.slice(0, 12) }),
+  'merge-review-changed': () => ({
+    ...ofPullResolved(),
+    reviewed: IN_PULL.slice(0, 13),
+    changedSince: ['src/booking/api.ts'],
+  }),
+  'merge-review-last': () => ({ ...ofPullResolved(), reviewed: IN_PULL.slice(0, -1) }),
+  'merge-reviewed': () => ({ ...ofPullResolved(), reviewed: IN_PULL }),
   'merged-all': () =>
     stateOf({
       ...merged,

@@ -37,8 +37,13 @@ export const OpenPullRequest: Story = { ...visual, args: { state: 'local-work' }
 export const OpenPullRequestOnPhone: Story = { ...OpenPullRequest, ...onPhone };
 export const PullRequestReady: Story = { args: { state: 'pull-ready' } };
 export const PullRequestReadyOnPhone: Story = { ...PullRequestReady, ...onPhone };
-export const ChecksFailedOnPhone: Story = { args: { state: 'pull-ci-failed' }, ...onPhone };
-export const ChecksRunOnPhone: Story = { args: { state: 'pull-ci-running' }, ...onPhone };
+export const ChecksFailed: Story = { args: { state: 'pull-ci-failed' } };
+export const ChecksFailedOnPhone: Story = { ...ChecksFailed, ...onPhone };
+export const ChecksRun: Story = { args: { state: 'pull-ci-running' } };
+export const ChecksRunOnPhone: Story = { ...ChecksRun, ...onPhone };
+/** The host still speaks of the commit before the push. */
+export const RightAfterAPush: Story = { args: { state: 'pull-after-push' } };
+export const RightAfterAPushOnPhone: Story = { ...RightAfterAPush, ...onPhone };
 export const WaitsForReviewOnPhone: Story = { args: { state: 'pull-review' }, ...onPhone };
 export const ConflictOnTheHostOnPhone: Story = { args: { state: 'pull-conflict' }, ...onPhone };
 export const NoPullRequest: Story = { args: { state: 'no-pull' } };
@@ -63,6 +68,19 @@ export const ReviewOfTheConflictOnPhone: Story = {
   args: { state: 'conflict-resolved' },
   ...onPhone,
 };
+/** Files that Git left without markers: a version is chosen beside its diff, and one is binary. */
+export const VersionsToChooseBesideTheDiff: Story = { args: { state: 'conflict-choice' } };
+export const VersionsToChooseBesideTheDiffOnPhone: Story = {
+  ...VersionsToChooseBesideTheDiff,
+  ...onPhone,
+};
+/** 38 files are resolved, and 12 of them were read. */
+export const HalfReviewed: Story = { ...visual, args: { state: 'merge-review' } };
+export const HalfReviewedOnPhone: Story = { ...HalfReviewed, ...onPhone };
+export const ChangedAfterItsReview: Story = { args: { state: 'merge-review-changed' } };
+export const ChangedAfterItsReviewOnPhone: Story = { ...ChangedAfterItsReview, ...onPhone };
+export const LastFileToReview: Story = { args: { state: 'merge-review-last' } };
+export const LastFileToReviewOnPhone: Story = { ...LastFileToReview, ...onPhone };
 /** Newer work after a squash merge. */
 export const MergedWithNewerWork: Story = { args: { state: 'after-merge' } };
 export const MergedWithNewerWorkOnPhone: Story = { ...MergedWithNewerWork, ...onPhone };

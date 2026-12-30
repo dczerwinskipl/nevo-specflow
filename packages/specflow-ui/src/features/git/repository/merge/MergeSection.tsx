@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { InlineNote } from '@nevo/ui';
 import { Trans, useTranslation } from 'react-i18next';
-import { message } from '../../../../i18n/message';
+import { message, useMessage } from '../../../../i18n/message';
 import { TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
-import type { MergeView } from '../../branch-update/statusView';
+import type { ConflictFile, MergeView } from '../../branch-update/statusView';
 import {
   areConflictsDone,
   finishState,
@@ -13,7 +13,8 @@ import {
   phaseOf,
   type FinishState,
 } from '../model/merge';
-import type { OpenMerge } from '../model/model';
+import type { OpenMerge, OutsideFile } from '../model/model';
+import { nextToReview, reviewFiles, unreadFirst } from '../model/review';
 import { Counted, inPlace, type BranchPart } from '../sections/BranchState';
 import { entryOf } from '../sections/navigation';
 import { More, Said } from '../sections/Row';
@@ -28,7 +29,10 @@ interface Props extends BranchPart {
 }
 
 /** A list of the merge on the page: only its first rows, when there are too many. */
-type ListProps = Omit<Props, 'refusal'> & { readonly shown: number };
+type ListProps<File> = Omit<Props, 'refusal'> & {
+  readonly files: readonly File[];
+  readonly shown: number;
+};
 
 /**
  * An update that stopped on its conflicts, from the first unresolved file to the merge commit. The
@@ -41,16 +45,27 @@ export function MergeSection({ refusal, ...part }: Props) {
   const { update, mergeDiff } = page;
   const { actions } = update;
   const phase = phaseOf(merge, view);
-  const finish = finishState(merge, view, mergeDiff.shown);
+  const canOpenFiles = page.model.canViewWorktree;
+  const finish = finishState(merge, view, mergeDiff.shown, canOpenFiles);
   const isFinishing = view.isFinishing === true;
   const left = leftOf(merge, view);
-  // What can be confirmed is there from the last answer on, held only while its changes are read.
+  // Only where no file can be opened, so that none can be marked beside its diff. It is there from the
+  // last answer on.
+  const files = reviewFiles(merge, view);
+  const isReviewed = files.every(({ state }) => state === 'reviewed');
   const asksForReview =
-    isFinishing ||
-    (areConflictsDone(left) && left.outside + left.staged === 0 && finish.canReadAgain !== true);
+    !canOpenFiles &&
+    areConflictsDone(left) &&
+    left.outside + left.staged === 0 &&
+    finish.canReadAgain !== true;
   const canAct = merge.canAnswer && !isFinishing;
   const isStopped = view.stoppedByOwner === true || view.agentStopped !== undefined;
-  const shown = mergeRows(merge, {
+  // What was read makes room for what was not, in a list that is cut.
+  const ordered = {
+    conflicts: unreadFirst(merge.conflicts, view.reviewed),
+    outside: unreadFirst(merge.outside, view.reviewed),
+  };
+  const shown = mergeRows(ordered, {
     left,
     isOneColumn: !navigation.isSplit,
     isOutsideOpen: rows.isOpen('outside'),
@@ -76,27 +91,21 @@ export function MergeSection({ refusal, ...part }: Props) {
     >
       {/* Every row brings its own space. */}
       <div>
-        <Conflicts {...part} shown={shown.conflicts} />
-        <Outside {...part} shown={shown.outside} />
+        <Conflicts {...part} files={ordered.conflicts} shown={shown.conflicts} />
+        <Outside {...part} files={ordered.outside} shown={shown.outside} />
       </div>
       {phase === 'finishing' && merge.canAnswer && asksForReview ? (
         <div className="grid gap-1 pt-1" data-merge-review="">
           <Choice
             label={t('git.page.merge.reviewed')}
-            checked={view.reviewed || isFinishing}
+            checked={isReviewed}
             disabled={!finish.canReview}
-            onChange={(isReviewed) => actions.onReviewed(isReviewed ? mergeDiff.files : undefined)}
+            onChange={confirmAll}
           />
           {isFinishing ? null : (
             // The row of the tick is as high as a finger needs: its sentence still belongs to it.
             <div className="pointer-coarse:-mt-2">
-              <Note>
-                {t(
-                  page.model.canViewWorktree
-                    ? 'git.page.merge.notChecked'
-                    : 'git.page.merge.reviewInEditor',
-                )}
-              </Note>
+              <Note>{t('git.page.merge.reviewInEditor')}</Note>
             </div>
           )}
         </div>
@@ -123,6 +132,21 @@ export function MergeSection({ refusal, ...part }: Props) {
     </Section>
   );
 
+  function confirmAll(isConfirmed: boolean) {
+    const paths = files.map(({ item }) => item);
+    if (isConfirmed) {
+      actions.onReview(
+        paths.flatMap((path) => {
+          const content = mergeDiff.shownOf(path);
+
+          return content === undefined ? [] : [{ path, shown: content }];
+        }),
+      );
+    } else {
+      actions.onUndoReview(paths);
+    }
+  }
+
   function actionOf(): SectionAction {
     const waits = { kind: 'held' } as const;
     if (phase === 'agent') {
@@ -146,11 +170,22 @@ export function MergeSection({ refusal, ...part }: Props) {
           state: view.busy ? waits : { kind: 'ready' },
           onPress: actions.onResolveWithAgent,
         }
-      : {
-          label: t('git.page.merge.finish'),
-          state: finish.action,
-          onPress: actions.onContinue,
-        };
+      : finish.does === 'review'
+        ? {
+            label: t('git.page.merge.reviewFiles'),
+            state: finish.action,
+            onPress: () => {
+              const next = nextToReview(files);
+              if (next) {
+                navigation.onShow(next);
+              }
+            },
+          }
+        : {
+            label: t('git.page.merge.finish'),
+            state: finish.action,
+            onPress: actions.onContinue,
+          };
   }
 }
 
@@ -162,6 +197,7 @@ function Lead({
   page: { actions, mergeDiff, update },
 }: Pick<Props, 'merge' | 'view' | 'page'> & { readonly finish: FinishState }) {
   const { t } = useTranslation();
+  const say = useMessage();
   const phase = phaseOf(merge, view);
   const left = leftOf(merge, view);
   // A page that nobody but its owner can change says so once, above.
@@ -224,8 +260,8 @@ function Lead({
             { open: left.open, count: merge.conflicts.length, choices: left.choices },
           )}
         </Note>
-      ) : finish.action.kind === 'ready' ? (
-        <Note>{t('git.page.merge.willFinish')}</Note>
+      ) : finish.note && merge.canAnswer ? (
+        <Note>{say(finish.note)}</Note>
       ) : null}
       {phase === 'finishing' && finish.canReadAgain && merge.canAnswer ? (
         <div className="text-body-sm pointer-coarse:text-body-md">
@@ -238,9 +274,9 @@ function Lead({
   );
 }
 
-function Conflicts({ merge, view, page, navigation, shown }: ListProps) {
+function Conflicts({ merge, view, page, navigation, files, shown }: ListProps<ConflictFile>) {
   const { t } = useTranslation();
-  const { conflicts } = merge;
+  const conflicts = shown < files.length ? files : merge.conflicts;
 
   return conflicts.length === 0 ? null : (
     <div>
@@ -250,6 +286,7 @@ function Conflicts({ merge, view, page, navigation, shown }: ListProps) {
           file={file}
           answer={{
             isChosen: view.accepted.has(file.path),
+            isReviewed: view.reviewed.has(file.path),
             isFinal: view.isFinishing === true,
             onChange: merge.canAnswer ? page.update.actions.onAccept : undefined,
           }}
@@ -266,9 +303,9 @@ function Conflicts({ merge, view, page, navigation, shown }: ListProps) {
 }
 
 /** Changed since the merge stopped: closed until nothing else is left to answer. */
-function Outside({ merge, view, page, navigation, rows, shown }: ListProps) {
+function Outside({ merge, view, page, navigation, rows, files, shown }: ListProps<OutsideFile>) {
   const { t } = useTranslation();
-  const { outside } = merge;
+  const outside = shown < files.length ? files : merge.outside;
   if (outside.length === 0) {
     return null;
   }
@@ -305,6 +342,7 @@ function Outside({ merge, view, page, navigation, rows, shown }: ListProps) {
             file={file}
             answer={{
               isChosen: view.included.has(file.path),
+              isReviewed: view.reviewed.has(file.path),
               isFinal: view.isFinishing === true,
               onChange: merge.canAnswer ? page.update.actions.onInclude : undefined,
             }}

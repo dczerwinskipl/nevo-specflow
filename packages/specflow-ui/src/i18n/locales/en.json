@@ -6181,7 +6181,9 @@
       "worktreeEmptyDescription": "Everything is committed. Choose a commit or the changes of the whole branch.",
       "goneTitle": "This file is no longer on the list",
       "goneUncommittedDescription": "It was committed or its changes were undone. Choose another file or commit.",
-      "goneDescription": "Choose another file or commit."
+      "goneDescription": "Choose another file or commit.",
+      "sameFileTitle": "This file is the same as in the last commit",
+      "sameFileDescription": "The merge commit does not change it."
     },
     "remote": {
       "fetch": "Fetch",
@@ -6563,7 +6565,8 @@
           "choice": "To choose",
           "chosen": "Chosen",
           "resolved": "Resolved",
-          "staged": "Staged"
+          "staged": "Staged",
+          "reviewed": "Reviewed"
         },
         "happened": {
           "binary": "Each side has its own version of this file.",
@@ -6622,11 +6625,17 @@
         "filesAndMore_many": "{{files}} and {{count}} more",
         "filesAndMore_other": "{{files}} and {{count}} more",
         "reviewed": "The resolved files are reviewed",
-        "notChecked": "SpecFlow only checks for conflict markers. You judge the code.",
         "reviewInEditor": "You cannot open these files here, so review them in your editor. SpecFlow only checks for conflict markers.",
         "willFinish": "SpecFlow stages the resolved files and creates the merge commit. You push separately.",
         "finish": "Finish merge",
-        "finishing": "Finishing the merge…"
+        "finishing": "Finishing the merge…",
+        "reviewFiles": "Review files",
+        "markReviewed": "Mark as reviewed",
+        "undoReview": "Undo",
+        "toReview": "Reviewed: {{done}} of {{all}}. Then you finish the merge.",
+        "reviewProgress": "Reviewed: {{done}} of {{all}}",
+        "reviewCount": "{{done}} of {{all}}",
+        "reviewedNext": "{{file}} reviewed. {{next}}, {{index}} of {{all}}."
       },
       "title": {
         "unpushed": "Changes in unpushed commits",

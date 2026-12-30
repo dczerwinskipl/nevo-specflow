@@ -133,6 +133,9 @@ then those of these files. The whole list is read once and kept, so the next fil
 the viewer starts it at its top. A file that is not in the list any more reads "This file is no
 longer on the list" ([States](#states)).
 
+A host can also put something of its own **after the files**, and is told there whether their diffs are on the
+screen. The Branch page has its review button of a merge there on a phone.
+
 ### Uncommitted files
 
 The host opens them only for a user who has `repository.view-worktree` besides `repository.view` and may

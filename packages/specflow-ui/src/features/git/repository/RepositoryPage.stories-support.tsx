@@ -21,6 +21,7 @@ import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { createSpecFlowAppServices } from '../../../services';
 import { specificationKeys } from '../../specs/read-model';
 import type { BranchUpdateApi } from '../branch-update/api';
+import { savedMarksOf, type SavedMarks } from '../branch-update/reviewMarks';
 import type { BranchRemoteApi } from '../read-model';
 import {
   fakeBranchUpdateApi,
@@ -160,6 +161,9 @@ function changesApi(state: PageState, disk?: MergeDisk): CommitChangesApi {
           .filter((path) => !disk?.unchanged?.has(path))
           .map((path) => ({
             path,
+            ...(path.endsWith('.png')
+              ? { binary: true, additions: 0, deletions: 0, oldSize: 48_200, newSize: 51_700 }
+              : {}),
             content: disk?.files.has(path)
               ? disk.files.get(path)
               : isDeleted(path)
@@ -196,6 +200,25 @@ function changesApi(state: PageState, disk?: MergeDisk): CommitChangesApi {
   };
 }
 
+/** What this tab knows of the review before the page is loaded: of the state, and nothing else. */
+function saveReview({ status, reviewed = [], changedSince = [] }: PageState, saved: SavedMarks) {
+  if (status?.kind !== 'operation' || !status.readiness) {
+    return;
+  }
+
+  const { conflicts, reviewFingerprint: fingerprint } = status.readiness;
+  saved.save(
+    status.operation.operationId,
+    conflicts
+      .filter(({ path }) => reviewed.includes(path))
+      .map(({ path, content: now, present }) => {
+        const content = changedSince.includes(path) ? 'e'.repeat(64) : now;
+
+        return { path, shown: present ? (content ?? 'not-shown') : 'absent', content, fingerprint };
+      }),
+  );
+}
+
 export interface RepositoryPageStoryProps {
   readonly state: PageStateName;
   /** As in the address: `show=pull&item=80`. */
@@ -211,6 +234,8 @@ export interface RepositoryPageStoryProps {
   readonly disk?: MergeDisk;
   /** The next update stops at conflicts. */
   readonly updateStops?: boolean;
+  /** The same tab loads the page again. */
+  readonly isReload?: boolean;
   /** Receives every command of a branch update. */
   readonly calls?: BranchUpdateCall[];
   /** Commands that the Engine refuses once. */
@@ -363,16 +388,21 @@ function createApplication({
       : undefined;
   };
 
+  const authStore = createAuthStore(
+    {
+      getSession: () => Promise.resolve(localSession),
+      loginWithPassword: () => Promise.reject(new Error('No sign-in in this story')),
+      startOidc: () => Promise.reject(new Error('No sign-in in this story')),
+      logout: () => Promise.reject(new Error('No sign-out in this story')),
+    },
+    localSession,
+  );
+  if (props.isReload !== true) {
+    saveReview(state, savedMarksOf(authStore));
+  }
+
   const services = createSpecFlowAppServices({
-    authStore: createAuthStore(
-      {
-        getSession: () => Promise.resolve(localSession),
-        loginWithPassword: () => Promise.reject(new Error('No sign-in in this story')),
-        startOidc: () => Promise.reject(new Error('No sign-in in this story')),
-        logout: () => Promise.reject(new Error('No sign-out in this story')),
-      },
-      localSession,
-    ),
+    authStore,
     runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
     specsOverviewApi: { getOverview: () => Promise.resolve(createSpecsFixture()) },
     specificationApi: { getSpecificationWorkspace: never },

@@ -1,6 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import { BranchUpdateFixture, branchUpdateScenarios } from './BranchUpdate.stories-support';
+import {
+  BranchUpdateFixture,
+  RepositoryPageFixture,
+  branchUpdateScenarios,
+} from './BranchUpdate.stories-support';
 
 /*
  * Updating a Specification branch from its integration branch (#264) on the Branch page: the
@@ -369,6 +373,7 @@ export const ManyConflicts: Story = {
 export const Ready: Story = {
   tags: ['contract'],
   args: { scenario: 'ready' },
+  beforeEach: () => sessionStorage.clear(),
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
     await expect(block.getByRole('button', { name: 'Finish merge' })).toBeDisabled();
@@ -377,10 +382,8 @@ export const Ready: Story = {
         name: 'Include in the merge commit: src/Persistence/OutboxWriter.cs',
       }),
     );
-    const reviewed = block.getByRole('checkbox', { name: 'The resolved files are reviewed' });
-    await waitFor(() => expect(reviewed).toBeEnabled());
-    await userEvent.click(reviewed);
-    await waitFor(() => expect(block.getByRole('button', { name: 'Finish merge' })).toBeEnabled());
+    // Every file has its answer: what is left is to read them.
+    await waitFor(() => expect(block.getByRole('button', { name: 'Review files' })).toBeEnabled());
   },
 };
 
@@ -477,21 +480,33 @@ export const Aborted: Story = {
   },
 };
 
+/** In the workspace, with the diffs in which its files are read. */
 export const Completed: Story = {
   tags: ['contract'],
   args: { scenario: 'ready' },
+  beforeEach: () => sessionStorage.clear(),
+  render: ({ scenario, locale }) => <RepositoryPageFixture {...{ scenario, locale }} />,
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
+    const press = async (name: string) => {
+      const button = await block.findByRole('button', { name });
+      await waitFor(() => expect(button).toBeEnabled());
+      await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled', 'true'));
+      await userEvent.click(button);
+    };
+
     await userEvent.click(
       block.getByRole('checkbox', {
         name: 'Include in the merge commit: src/Persistence/OutboxWriter.cs',
       }),
     );
-    const reviewed = block.getByRole('checkbox', { name: 'The resolved files are reviewed' });
-    await waitFor(() => expect(reviewed).toBeEnabled());
-    await userEvent.click(reviewed);
-    await waitFor(() => expect(block.getByRole('button', { name: 'Finish merge' })).toBeEnabled());
-    await userEvent.click(block.getByRole('button', { name: 'Finish merge' }));
+    await press('Review files');
+    for (let done = 0; done < 7; done += 1) {
+      await expect(await block.findByText(`${done} of 7`)).toBeVisible();
+      await press('Mark as reviewed');
+    }
+
+    await press('Finish merge');
     const canvas = within(canvasElement);
     await expect(await canvas.findByText('Merged main.')).toBeVisible();
   },

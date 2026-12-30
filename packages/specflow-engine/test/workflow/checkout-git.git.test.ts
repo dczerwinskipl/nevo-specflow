@@ -67,6 +67,7 @@ import {
   type Spec,
 } from '../support/agent-attempt-project';
 import { commitStaged, git } from '../support/git-project';
+import { symlinksAvailable } from '../support/platform';
 
 useAttemptProject('specflow-checkout-git-');
 
@@ -956,16 +957,20 @@ it('lets nothing wait for the workflow state another Specification saved', async
   expect((await stateOf(other)).waits).toEqual({});
 }, 600_000);
 
-it('does not commit a symbolic link: it is locked, and a request naming it is refused', async () => {
-  await autoCommitDocuments(false);
-  const spec = await newSpecification('Link');
-  await symlink('app.ts', join(root, 'src', 'link.ts'));
-  const state = await stateOf(spec);
-  expect(state.files).toEqual([
-    expect.objectContaining({ path: 'src/link.ts', kind: 'outside', locked: 'symlink' }),
-  ]);
-  await expect(commit(spec, ['src/link.ts'], state)).rejects.toMatchObject({
-    code: 'MANUAL_COMMIT_SUBSET_INVALID',
-    details: { cause: 'locked-symlink' },
-  });
-}, 600_000);
+it.skipIf(!symlinksAvailable)(
+  'does not commit a symbolic link: it is locked, and a request naming it is refused',
+  async () => {
+    await autoCommitDocuments(false);
+    const spec = await newSpecification('Link');
+    await symlink('app.ts', join(root, 'src', 'link.ts'));
+    const state = await stateOf(spec);
+    expect(state.files).toEqual([
+      expect.objectContaining({ path: 'src/link.ts', kind: 'outside', locked: 'symlink' }),
+    ]);
+    await expect(commit(spec, ['src/link.ts'], state)).rejects.toMatchObject({
+      code: 'MANUAL_COMMIT_SUBSET_INVALID',
+      details: { cause: 'locked-symlink' },
+    });
+  },
+  600_000,
+);

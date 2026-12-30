@@ -12,9 +12,10 @@ import { useAppServices } from '../../../../app/useAppServices';
 import { useMessage, type Message } from '../../../../i18n/message';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { changeRequestKeys, useAwaitedRead, useCheckoutGitState } from '../../read-model';
+import type { LeftOut } from '../../remote/leftOut';
 import { ExternalLink } from '../ExternalLink';
 import { hostRefusalText } from '../hostFailure';
-import { MergeDialog, type Outgoing } from './MergeDialog';
+import { MergeDialog } from './MergeDialog';
 import { MergeLine } from './MergeLine';
 import { isOffered } from './mergeRequest';
 import {
@@ -136,7 +137,7 @@ export function PullRequestMerge({
   read,
   can,
   stale,
-  outgoing,
+  leftOut,
   note,
   onUpdateBranch,
   resultRef,
@@ -148,7 +149,7 @@ export function PullRequestMerge({
   readonly can: { readonly push: boolean; readonly merge: boolean };
   /** What is shown is old: it must not say that it can be merged. */
   readonly stale: boolean;
-  readonly outgoing: Outgoing | undefined;
+  readonly leftOut: LeftOut;
   readonly note: string | undefined;
   readonly onUpdateBranch: (() => void) | undefined;
   /** Gets the focus when the dialog closes by itself: what opened it may be gone. */
@@ -361,7 +362,7 @@ export function PullRequestMerge({
         provider={provider}
         shown={dialog.shown}
         progress={progress}
-        outgoing={outgoing}
+        leftOut={leftOut}
         rebasing={checkout?.operation?.kind === 'rebase'}
         reading={reading}
         unread={unread}

@@ -13,6 +13,7 @@ import type { BranchCommit, BranchCommitPage, BranchCommitRange } from '../../br
 import { conflictFiles } from '../../branch-update/branchUpdateView';
 import { sourceName, targetName } from '../../branch-update/source';
 import type { ConflictFile } from '../../branch-update/statusView';
+import type { RemoteState } from '../../remote/remoteView';
 import type { Selection } from '../address';
 
 export type GitOn = Extract<CheckoutGitState, { git: 'on' }>;
@@ -96,11 +97,8 @@ export interface BranchModel {
   readonly unpushed: Commits;
   readonly origin: Commits;
   readonly incoming: Commits;
-  /**
-   * The commits the branch's own branch on the remote does not have. More than `unpushed`, when
-   * another branch of the remote has some of them.
-   */
-  readonly notPublished: number;
+  /** The branch against its own one on the remote, as it was read: what a pull request leaves out. */
+  readonly remoteBranch: RemoteState['branch'];
   /** The commits the integration branch does not have in its history, and how many there are. */
   readonly history: Commits;
   readonly ahead: number;
@@ -269,7 +267,7 @@ export function modelOf(reads: RepositoryReads): RepositoryModel {
       ? { range: 'origin', total: branch.incoming.total, first: branch.incoming.commits ?? [] }
       : { range: 'origin', ...NO_COMMITS },
     incoming: incomingOf(reads, relation),
-    notPublished: branch?.ahead ?? 0,
+    remoteBranch: branch,
     history: { range: 'branch', total: ahead, first: own?.commits ?? [] },
     ahead,
     preview,

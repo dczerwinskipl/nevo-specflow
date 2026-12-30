@@ -1,6 +1,7 @@
 import type { ChangeRequest, CiSummary } from '@nevo/specflow-contracts/specs';
 import { message, type Message } from '../../../../i18n/message';
 import { ciResult, endedText, headlineText } from '../../change-requests/changeRequestView';
+import { leftOutOf } from '../../remote/leftOut';
 import { openPullOf, type PullRequestList, type BranchModel } from './model';
 
 /** What is asked about the version the host has, and when it was read. */
@@ -44,8 +45,8 @@ const beside = (first: Message, second: Message) =>
   message('git.page.pulls.beside', { first, second });
 
 /** The commits and the files that are here and not in the pull request. */
-function outsideOf(model: BranchModel, { state }: ChangeRequest): readonly Message[] {
-  const { unpushed, notPublished, areFilesKnown, isRemoteKnown } = model;
+function outsideOf(model: BranchModel, pull: ChangeRequest): readonly Message[] {
+  const { areFilesKnown, isRemoteKnown } = model;
   // One half alone would read as all of it.
   if (!areFilesKnown || !isRemoteKnown) {
     return [];
@@ -53,14 +54,9 @@ function outsideOf(model: BranchModel, { state }: ChangeRequest): readonly Messa
 
   // Of an open update they are the merge itself; one that SpecFlow lost sight of only left them there.
   const files = model.operation === 'lost' ? model.held : model.files;
-  // Commits that another branch of the remote has are not in this pull request either.
-  const count = unpushed.total || (state === 'open' ? notPublished : 0);
+  const { total: count, code } = leftOutOf(model.remoteBranch, pull);
   const commits = message('git.page.pulls.outsideCommits', { count });
-  const isOnlyRecords =
-    files.length === 0 &&
-    unpushed.total > 0 &&
-    unpushed.first.length === unpushed.total &&
-    unpushed.first.every(({ recordsOnly }) => recordsOnly === true);
+  const isOnlyRecords = files.length === 0 && code === 0;
 
   return [
     ...(count > 0
@@ -189,7 +185,8 @@ function hostState(
   if (
     headline === 'conflict' &&
     base === model.target &&
-    (model.merge !== undefined || (model.incoming.total === 0 && model.unpushed.total > 0))
+    (model.merge !== undefined ||
+      (model.incoming.total === 0 && leftOutOf(model.remoteBranch, pull).total > 0))
   ) {
     return {
       icon: 'info',

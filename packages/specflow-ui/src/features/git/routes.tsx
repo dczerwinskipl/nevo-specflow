@@ -246,7 +246,7 @@ function CiScreen({ specId }: { readonly specId: string }) {
   const { collection, number } = ciRoute.useSearch();
   const navigate = ciRoute.useNavigate();
   const { content, read, refresh, refreshing } = useCiPage(specId, number);
-  const outgoing = useRemoteState(specId)?.branch?.outgoing;
+  const branch = useRemoteState(specId)?.branch;
   const openRepository = (
     state: { specflowUpdateBranch?: true; specflowCreateChangeRequest?: true } = {},
   ) =>
@@ -262,7 +262,7 @@ function CiScreen({ specId }: { readonly specId: string }) {
       specId={specId}
       content={content}
       read={read}
-      outgoing={outgoing}
+      branch={branch}
       onSelect={(next) => void navigate({ search: { collection, number: next }, replace: true })}
       onRefresh={refresh}
       refreshing={refreshing}

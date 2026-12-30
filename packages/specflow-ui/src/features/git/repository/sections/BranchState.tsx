@@ -113,7 +113,7 @@ function Unpushed({ page, navigation, rows }: BranchPart) {
 function OnRemote({ page, navigation, rows }: BranchPart) {
   const { t } = useTranslation();
   const { model, remote, upstream } = page;
-  const { origin, notPublished } = model;
+  const { origin, remoteBranch } = model;
 
   return (
     <StateRow
@@ -133,7 +133,7 @@ function OnRemote({ page, navigation, rows }: BranchPart) {
       lead={
         <>
           {upstream.isDiverged ? (
-            <Note>{t('git.page.origin.merges', { count: notPublished })}</Note>
+            <Note>{t('git.page.origin.merges', { count: remoteBranch?.ahead ?? 0 })}</Note>
           ) : null}
           <Failed notice={remote?.pullNotice} />
           {upstream.failure ? <GitNotice tone="danger" text={upstream.failure} /> : null}

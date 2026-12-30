@@ -15,7 +15,7 @@ import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { LongDialog } from '../../branch-update/BranchUpdateDialogs';
 import { CommitLines } from '../../branch-update/CommitLines';
 import { useSquashMessage, type SquashText } from '../../read-model';
-import type { RemoteState } from '../../remote/remoteView';
+import type { LeftOut } from '../../remote/leftOut';
 import { ExternalLink } from '../ExternalLink';
 import { hostRefusalText } from '../hostFailure';
 import { FormRows } from '../FormRows';
@@ -23,9 +23,6 @@ import { SignInCommand } from '../SignInCommand';
 import { failureOf, type MergeProgress } from './mergeRun';
 import { mergeRequestOf } from './mergeRequest';
 import { nextAfter, refusalText, unreadText, withoutCiTitle, type Next } from './mergeTexts';
-
-/** What the branch has and the pull request does not. */
-export type Outgoing = NonNullable<RemoteState['branch']>['outgoing'];
 
 /** The rest of a squash commit, closed at first; without one the commit has only its title. */
 function CommitDescription({ text }: { readonly text: SquashText | undefined }) {
@@ -103,7 +100,7 @@ function MethodAndLeftOut({
   provider,
   method,
   onMethod,
-  outgoing,
+  leftOut,
   rebasing,
   disabled,
 }: {
@@ -111,12 +108,12 @@ function MethodAndLeftOut({
   readonly provider: HostingProvider;
   readonly method: MergeMethod | undefined;
   readonly onMethod: (method: MergeMethod) => void;
-  readonly outgoing: Outgoing | undefined;
+  readonly leftOut: LeftOut;
   readonly rebasing: boolean;
   readonly disabled: boolean;
 }) {
   const { t } = useTranslation();
-  const { code = 0, records = 0, commits = [] } = outgoing ?? {};
+  const { code, records, commits } = leftOut;
   const hasChoice = via === 'merge' && methods.length > 1 && method !== undefined;
   if (code === 0 && !hasChoice && !rebasing) {
     return null;
@@ -173,7 +170,7 @@ export function MergeDialog({
   provider,
   shown,
   progress,
-  outgoing,
+  leftOut,
   rebasing,
   reading,
   unread,
@@ -193,7 +190,7 @@ export function MergeDialog({
   readonly shown: ChangeRequest;
   /** Absent: nothing was asked for yet. */
   readonly progress: MergeProgress | undefined;
-  readonly outgoing: Outgoing | undefined;
+  readonly leftOut: LeftOut;
   /** The commits of the branch are being rebased in the checkout: the merge takes those on the host. */
   readonly rebasing: boolean;
   /** The pull request is read again because the user asked for it. */
@@ -483,7 +480,7 @@ export function MergeDialog({
             provider={provider}
             method={method}
             onMethod={(next) => setChosen({ opening, method: next })}
-            outgoing={outgoing}
+            leftOut={leftOut}
             rebasing={rebasing}
             disabled={sending}
           />

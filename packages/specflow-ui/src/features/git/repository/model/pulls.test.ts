@@ -317,15 +317,31 @@ describe('what a merge would leave out', () => {
     }
   });
 
-  it('counts what the remote branch does not have, also when another remote branch does', () => {
-    const remote = remoteOf();
-    const branch = { ...remote.branch!, state: 'to-push' as const, ahead: 3, remoteHead: BASE };
+  // Five commits, of which another branch of the remote has two; `ahead` counts those of main too.
+  const elsewhere = (records: number, outgoing = chain(3, { base: BASE })) => {
+    const remote = remoteOf({ unpushed: outgoing });
 
-    expect(said(pullOf({ headCommit: BASE }), { remote: { ...remote, branch } })).toEqual([
+    return {
+      remote: {
+        ...remote,
+        branch: { ...remote.branch!, ahead: 9, missing: { code: 5 - records, records } },
+      },
+    };
+  };
+
+  it('counts what the remote branch does not have, also when another remote branch does', () => {
+    const open = pullOf({ headCommit: BASE });
+
+    expect(said(open, elsewhere(0))).toEqual([
       'attention',
-      'PR nie obejmuje 3 commitów.',
+      'PR nie obejmuje 5 commitów.',
       'Wersja na GitHubie jest gotowa do merge.',
     ]);
+    expect(said(open, elsewhere(0, []))?.[1]).toBe('PR nie obejmuje 5 commitów.');
+    // The branch of a merged one can be gone, so only what the remote has nowhere counts.
+    expect(said(pullOf({ state: 'merged', headline: undefined }), elsewhere(0))?.[2]).toBe(
+      'Nie obejmuje 3 commitów.',
+    );
   });
 
   it('names files alone in full', () => {
@@ -341,6 +357,18 @@ describe('what a merge would leave out', () => {
     expect(said(pullOf({ headCommit: BASE }), { remote: remoteOf({ unpushed }) })?.[1]).toMatch(
       /^PR nie obejmuje 1 commita \(tylko pliki SpecFlow\)\.$/,
     );
+  });
+
+  it('asks all commits it counts whether they have only the files of SpecFlow', () => {
+    const outgoing = chain(3, { base: BASE }).map((commit) => ({
+      ...commit,
+      recordsOnly: true as const,
+    }));
+    const first = (records: number) =>
+      said(pullOf({ headCommit: BASE }), elsewhere(records, outgoing))?.[1];
+
+    expect(first(3)).toBe('PR nie obejmuje 5 commitów.');
+    expect(first(5)).toBe('PR nie obejmuje 5 commitów (tylko pliki SpecFlow).');
   });
 
   it('stands under how a merged one ended', () => {

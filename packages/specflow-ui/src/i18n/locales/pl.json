@@ -8126,6 +8126,7 @@
       "documentation": "Dokumentacja",
       "workspaces": "Lista obszarów roboczych",
       "repository": "Historia i zawartość repozytorium",
+      "worktree": "Treść niezacommitowanych plików",
       "fetch": "Fetch z remote'a",
       "closeWorkspaces": "Zamykanie obszarów roboczych",
       "settings": "Podgląd ustawień"

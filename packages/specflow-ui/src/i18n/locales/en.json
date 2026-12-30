@@ -8126,6 +8126,7 @@
       "documentation": "Documentation",
       "workspaces": "List of workspaces",
       "repository": "Repository history and content",
+      "worktree": "Contents of uncommitted files",
       "fetch": "Fetch from the remote",
       "closeWorkspaces": "Close workspaces",
       "settings": "View settings"

@@ -192,20 +192,47 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
     count.
 
     A merge that brings nothing is not proof enough. Git sees no change where merged work was reverted and
-    the branch has the merge, or got it with an update. So the Engine also looks, for every merged pull
-    request, whether the integration branch lost a part of its work that the branch still has
-    (`takenBack`). SpecFlow says `integrated` only when that is excluded. In every other case it says
-    `unknown` with the reason: the host was never read, the merged commits are not here or were replaced on
-    the branch, or Git's history shows a merge that no pull request names. When the host is unknown and a
-    merge would bring something, it is `unknown` too, because that can be work that was squashed.
+    the branch has the merge, or got it with an update. So the Engine also follows the lines of the work
+    of every merge through the commits of the integration branch since, under each name a file had there.
+    The merges are those of the merged pull requests and the merge commits Git shows on the branch's own
+    line. For each file there are three results:
+
+    - The work is completely gone: at some time after the merge none of the lines it added was left, no
+      other line stood in their place, and the lines it removed were back. It stays gone when something
+      else is written there later, until the work itself comes back. The file is not integrated
+      (`takenBack`).
+    - A part of the work was changed or removed later. That is what happens to code. The file is
+      integrated, and the number of such files for each merge is a separate fact (`changedLater`) that
+      does not call it a revert.
+    - The work is there.
+
+    A file whose lines cannot be read counts as gone when it is exactly as before the work. Whether the
+    branch was updated in between makes no difference to any of this.
+
+    SpecFlow says `integrated` only when no merged work is gone and the branch has no other work of its
+    own that is missing. For the second, the lines its commits wrote in files that no known merge brought
+    are looked up in the integration branch. In every other case it says `unknown` with the reason: the
+    host was not read, or is one SpecFlow does not read; the merged commits are not here or were replaced
+    on the branch; or work is missing that no known pull request brought. When the host is unknown and a
+    merge would bring something, it is `unknown` too, because that can be work that was squashed. Only a
+    project without a remote has no merged pull requests for certain.
+
+    Update branch asks another question, whether something of the work would get lost, and keeps the rules
+    of decisions 7 and 8.
 
 22. **Conflicts are predicted by the same merge.** The files Update branch would stop at come from Git's own
     merge of the same two sides, not from the files both sides changed. A read does it and may be
     abandoned, so its objects go to a temporary folder that has the repository as its alternate, and the
-    folder is removed when the read ends. Nothing is written to the repository and no lock is taken. A
+    folder is removed when the read ends. The merge itself writes no object, ref or file of the repository
+    and takes no lock. Before it, commits of a merged pull request that are missing here can be fetched, as
+    for the branch update status, and Git may renew the time of an object it would have written again. A
     merge driver from the Git configuration is a program that could write to the checkout, so a read does
-    not start it and answers `unknown`. An answer is kept in memory for the two commits, the facts of the
-    merged pull requests and the merge settings, and an update never uses it.
+    not start it and answers `unknown`. The filters that `merge.renormalize` would start are off.
+
+    An answer is kept in memory for the two commits, the facts of the merged pull requests, which of their
+    commits are here, the merge settings and the attributes files outside the commits. A failed one is kept
+    for a minute. An update never uses any of them. Several clients share one comparison, and it stops when
+    the last of them has left.
 
 ## Consequences
 
@@ -215,8 +242,11 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
 - The first read of a branch after a start of the Runtime can wait for the host. Later ones show what
   was known, so a merge that was not fetched yet can appear one read later.
 - The simulated merge takes about 0.1 to 1 second in repositories of up to 6,000 files, and about 4
-  seconds with 60,000 files and 2,350 changed ones (measured on Windows). It runs once for each pair of
-  commits.
+  seconds with 60,000 files and 2,350 changed ones (measured on Windows). One comparison runs several of
+  them, more with every merged pull request. On this repository a comparison took 1 to 7 seconds for a
+  branch that was updated after its squash, and 2 to 30 seconds for one that was not. The long ones are
+  branches of 70 to 240 changed files, and most of the time goes to the question of decision 7, which the
+  preview of an update asks as well. The answer is kept for the pair of commits.
 - The comparison "incoming changes" still starts at Git's own merge base, so after a squash it also
   shows work the branch already has.
 
@@ -283,13 +313,20 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
 - A request to merge can last two minutes. When the connection of the browser ends before, the merge goes
   on and the pull request shows the result.
 - The CLI asks no host, so `specs branch update` works from Git's own history.
-- A branch whose merge was a fast-forward leaves no trace of having been a branch. When no pull request
-  names it and its work was reverted, the comparison says `integrated`.
-- A squash that somebody made without a pull request is not known to SpecFlow. While its text is unchanged
-  the comparison says `integrated`. After somebody changed the same lines, the work counts as not
-  integrated.
-- In work whose merge the branch already has, only a place that is gone counts as taken back, as in
-  decision 8. A line that was changed is an ordinary edit.
+- The comparison can say `integrated` although work was reverted in these cases:
+  - The merge was a fast-forward and no pull request names it. It leaves no trace of having been a merge.
+  - A merge that no pull request names brought work in the same file as a named one. The file then counts
+    as work of the named merge. To ask about each line there would make many ordinary branches `unknown`.
+  - One commit took the work back and wrote other lines in its place. That looks like an ordinary edit, as
+    in decision 8. The file is counted in `changedLater`.
+- The comparison can say `changes` although nothing waits:
+  - Somebody removed the work on purpose later, for example a file a later pull request made unnecessary,
+    or moved it to another file. The work is completely gone from its file, and Git does not know the
+    intention.
+  - A squash was made without a pull request and somebody changed the same lines, or renamed the file,
+    after it. While they are unchanged the comparison says `integrated`.
+- In a project whose host SpecFlow does not read, a branch with any difference is `unknown` until the
+  integration branch has all of its content.
 - Any merge driver in the Git configuration makes the comparison `unknown`, also when no file uses it.
 - The comparison needs Git 2.38 for the conflicts and Git 2.43 for the content. An older Git gives
   `unknown`.

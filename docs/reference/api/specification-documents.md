@@ -213,14 +213,18 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
 - `GET /api/specs/{specId}/branch/comparison` compares the branch with its integration branch as of the
   last fetch, and `POST /api/specs/{specId}/branch/comparison/conflict-patches` reads the predicted
   conflicts ([ADR 0048](../../architecture/decisions/0048-what-the-git-host-merges.md), decisions 21 and
-  22). Neither writes to the repository.
+  22). Neither changes a branch, the index or a file; missing commits of a merged pull request are fetched
+  first.
   - `commits` is history: `total` commits that the integration branch does not have, those a `merged` pull
     request brought, and the `rest`. A client must not say of any of them that it waits to be integrated.
   - `integration` is the content. `integrated`: a merge would bring nothing and no merged work is known to
-    be taken back. A branch without changes is `integrated` too. `changes`: the files the integration branch
-    lacks, with the diff `base`..`head`; `takenBack` names those whose work was merged and is gone since,
-    with the diff `takenBack.base`..`head`. `unknown` has a `reason`, and a client never shows it as
-    integrated.
+    be completely gone. A branch without changes is `integrated` too. `changes`: the files the integration
+    branch lacks, with the diff `base`..`head`; `takenBack` names those whose work was merged and is
+    completely gone since, by a revert or because somebody removed it, with the diff
+    `takenBack.base`..`head`. `unknown` has a `reason`, and a client never shows it as integrated.
+  - `changedLater` counts for each merge the files in which a part of its work was changed or removed on the
+    integration branch later. It is not a revert and not a reason to do anything, so a client shows it as a
+    detail. An entry without `reference` is a merge that only Git knows.
   - `conflicts` are the files Update branch would stop at now, or `unknown` with a `reason`.
   - `head` and `tip` are the compared commits. A client drops an answer that is not for the commits it
     shows, and sends both with a conflict patches request: 409 `BRANCH_UPDATE_STALE` when either moved.

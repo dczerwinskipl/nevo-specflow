@@ -67,8 +67,8 @@ export type BranchHistoryCounts = Static<typeof BranchHistoryCountsSchema>;
  *   `base`..`head`, and the ones of `takenBack`.
  * - `unknown`: it cannot be told. `host-unread`: the Git host never said what was merged, or it is one
  *   that SpecFlow does not read; `merged-without-request`: the integration branch lacks work of the branch
- *   that no known merge brought, although a merge would bring nothing, so somebody can have merged it and
- *   taken it back;
+ *   in files that no known merge brought, although a merge would bring nothing, so somebody can have merged
+ *   it and taken it back;
  *   `merged-commits-missing`: the last commit of a merged change request is not in this repository;
  *   `history-rewritten`: the commits a change request brought were replaced on the branch;
  *   `git-too-old`: Git before 2.43; `merge-program`: as for the conflicts; `failed`: Git could not say.

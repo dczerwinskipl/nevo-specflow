@@ -43,7 +43,7 @@ export function inOrder(
     readonly saysNothingYet: boolean;
     /** What of the branch the target has, when it has all of it. */
     readonly integrated?: Message | undefined;
-    /** Merged work that the target no longer has, when nothing else of the branch waits. */
+    /** Merged work that the target no longer has; said only when nothing else of the branch waits. */
     readonly takenBack?: Message | undefined;
   },
 ): InOrder {
@@ -106,7 +106,12 @@ export function inOrder(
         ? [message('git.page.sentence', { text: integrated })]
         : []),
     ],
-    ...(takenBack && model.files.length === 0
+    // New work in a file that was taken back is not told from it: what still waits is asked of Git and
+    // the host.
+    ...(takenBack &&
+    model.files.length === 0 &&
+    model.unpushed.total === 0 &&
+    openPullOf(model) === undefined
       ? { takenBack: message('git.page.sentence', { text: takenBack }) }
       : {}),
   };

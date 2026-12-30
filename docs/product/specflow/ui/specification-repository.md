@@ -127,9 +127,9 @@ hidden entry. [Why an action is held](#why-an-action-is-held) stands under its r
 
 What needs nothing is one quiet line at the end: "Everything is committed and pushed.", "The branch is up to
 date with main.", "All changes are in main." The second is said only after a fetch that succeeded, and none
-of them before its read. When a pull request was merged, nothing else waits, and `main` no longer has the
-work, a second line says so with the attention icon: "main no longer has the changes from #80 in 2 files."
-The line is left out while an operation is open or runs. The answer of
+of them before its read. When `main` no longer has work that was merged, a second line says so with the
+attention icon: "main no longer has the changes from #80 in 2 files." It is there only when nothing else of the
+branch waits: no uncommitted files, no unpushed commits and no open pull request. The line is left out while an operation is open or runs. The answer of
 [an operation](#after-an-operation) takes the same place.
 
 ### History and changes

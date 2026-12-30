@@ -169,7 +169,8 @@ function hostState(
   const { list, pushed } = context;
   // The host answers about the version before the push for some seconds: nothing it says of its
   // checks and conflicts is about the commits that were just sent.
-  if (pushed && headCommit !== model.head) {
+  // One that was just created has no commit yet, so it is never the one before the push.
+  if (pushed && headCommit !== model.head && (headCommit || pushed === 'reading')) {
     return pushed === 'reading'
       ? { icon: 'reading', text: message('git.page.pulls.reading') }
       : { icon: 'info', text: message('git.page.pulls.beforePush'), isSentence: true };

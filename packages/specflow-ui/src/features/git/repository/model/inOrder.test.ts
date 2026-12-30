@@ -6,8 +6,10 @@ import {
   filesOf,
   gitOf,
   previewOf,
+  pullOf,
   readsOf,
   remoteOf,
+  requestsOf,
   shaOf,
   statusOf,
 } from '../reads.stories-support';
@@ -62,7 +64,7 @@ describe('what the page says is in order', () => {
     ]);
   });
 
-  it('says apart that the target no longer has the merged work, unless files wait on disk', () => {
+  it('says apart that the target no longer has the merged work, unless something waits', () => {
     const takenBack = message('git.page.branch.takenBackAfter', {
       target: 'main',
       references: ['#80'],
@@ -81,6 +83,8 @@ describe('what the page says is in order', () => {
 
     expect(said({})?.replaceAll('\u00a0', ' ')).toBe('main nie ma już zmian z #80 w 2 plikach.');
     expect(said({ git: gitOf({ files: filesOf('a') }) })).toBeUndefined();
+    expect(said({ requests: requestsOf([pullOf({ headline: 'ready' })]) })).toBeUndefined();
+    expect(said({ remote: remoteOf({ unpushed: chain(1) }) })).toBeUndefined();
   });
 
   it('says nothing while the files could not be read, or are of before an operation', () => {

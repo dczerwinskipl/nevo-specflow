@@ -301,6 +301,10 @@ describe('a pull request at another commit', () => {
     ]);
     expect(said(before, {}, { pushed: 'failed' })).toEqual(['info', 'To stan PR sprzed pusha.']);
     expect(said(pullOf(), {}, { pushed: 'reading' })?.[0]).toBe('ready');
+
+    const created = pullOf({ headCommit: undefined, headline: undefined });
+    expect(said(created, {}, { pushed: 'reading' })?.[0]).toBe('reading');
+    expect(said(created, {}, { pushed: 'failed' })).toBeUndefined();
   });
 });
 

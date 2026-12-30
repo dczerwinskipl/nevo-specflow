@@ -116,6 +116,12 @@ describe('startRuntime', () => {
       return { cwd, port };
     }
 
+    /** An Engine that is only there: the start asks it for nothing but the folder of its state. */
+    const engineIn = (cwd: string) =>
+      ({
+        context: { project: { stateRoot: join(cwd, '.nevo/local/state') } },
+      }) as unknown as SpecFlowEngine;
+
     function recordingScheduler(calls: string[]): DocumentQueueScheduler {
       return {
         running: false,
@@ -142,7 +148,7 @@ describe('startRuntime', () => {
         projectRoot: cwd,
         projectConfigPath: join(cwd, '.nevo/config.yaml'),
         localConfigPath: join(cwd, '.nevo/local/config.yaml'),
-        dependencies: { specs: { engine: {} as SpecFlowEngine } },
+        dependencies: { specs: { engine: engineIn(cwd) } },
         documentQueue: { scheduler: recordingScheduler(calls) },
       });
       expect(calls).toEqual(['start']);
@@ -157,7 +163,7 @@ describe('startRuntime', () => {
         projectRoot: cwd,
         projectConfigPath: join(cwd, '.nevo/config.yaml'),
         localConfigPath: join(cwd, '.nevo/local/config.yaml'),
-        dependencies: { specs: { engine: {} as SpecFlowEngine } },
+        dependencies: { specs: { engine: engineIn(cwd) } },
         documentQueue: { scheduler: recordingScheduler(calls), shutdownDeadlineMs: 2500 },
       });
       await runtime.close();
@@ -179,7 +185,7 @@ describe('startRuntime', () => {
         projectRoot: second.cwd,
         projectConfigPath: join(second.cwd, '.nevo/config.yaml'),
         localConfigPath: join(second.cwd, '.nevo/local/config.yaml'),
-        dependencies: { specs: { engine: {} as SpecFlowEngine } },
+        dependencies: { specs: { engine: engineIn(second.cwd) } },
         documentQueue: { scheduler: false },
       });
       await off.close();

@@ -76,11 +76,17 @@ describe('Runtime error handler', () => {
 
 describe('untyped Engine failures on the Create routes', () => {
   async function server() {
-    // Any access to the Engine fails like a filesystem error would.
+    // The start reads where the state is. After it any access to the Engine fails like a filesystem
+    // error would.
+    let isStarted = false;
     const engine = new Proxy(
       {},
       {
-        get() {
+        get(_, key) {
+          if (key === 'context' && !isStarted) {
+            return { project: { stateRoot: '/home/secret/proj/.nevo/local/state' } };
+          }
+
           throw eacces();
         },
       },
@@ -102,6 +108,7 @@ describe('untyped Engine failures on the Create routes', () => {
     );
     apps.push(app);
     await app.ready();
+    isStarted = true;
 
     return { app, headers };
   }

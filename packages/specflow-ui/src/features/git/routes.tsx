@@ -75,8 +75,10 @@ function RepositoryRouteScreen() {
   const { collection } = repositoryRoute.useSearch();
   const navigate = repositoryRoute.useNavigate();
 
+  // `browserHistory`: on a phone Back (also Android's) returns from the changes to the list or page
+  // they were opened from, before it leaves the page.
   return (
-    <AppWorkspaceProvider scopeKey={specId}>
+    <AppWorkspaceProvider browserHistory scopeKey={specId}>
       <CommitHistoryLinksProvider
         value={{
           onOpenTask: (taskSpecId, taskId) =>

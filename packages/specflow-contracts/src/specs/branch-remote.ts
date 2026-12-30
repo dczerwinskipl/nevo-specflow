@@ -121,6 +121,13 @@ export const BranchRemoteStateSchema = Type.Union([
              * commit, it moves the remote's branch.
              */
             outgoing: Type.Object({ code: Count, records: Count, commits: Commits }, closed),
+            /**
+             * What an open change request of the branch leaves out: commits that neither the branch of
+             * the same name on the remote nor the remote's integration branch has. All of `outgoing`,
+             * and the ones that only another branch of the remote has; absent like `ahead`, which
+             * counts the commits of the integration branch as well.
+             */
+            missing: Type.Optional(Type.Object({ code: Count, records: Count }, closed)),
             incoming: Type.Object({ total: Count, commits: Commits }, closed),
           },
           closed,

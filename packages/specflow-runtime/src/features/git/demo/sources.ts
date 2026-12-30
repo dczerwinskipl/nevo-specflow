@@ -221,6 +221,7 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
                   remoteHead: head,
                   ahead: 0,
                   outgoing: { code: 0, records: 0 },
+                  missing: { code: 0, records: 0 },
                   incoming: { total: 0 },
                 },
               }

@@ -178,6 +178,32 @@ describe.concurrent('a branch against its remote', { timeout: 120_000 }, () => {
     expect((await read()).branch).toMatchObject({ state: 'to-pull', outgoing: { code: 0 } });
   });
 
+  it('misses what only another branch of the remote has, and not what the integration branch has', async () => {
+    const { work, colleague } = await openRepositories();
+    const read = async () => (await readerOf(work)()).branch;
+    git(work, 'switch', '-c', 'feature/a');
+    await commit(work, 'app.txt', 'one\n');
+    expect(await read()).not.toHaveProperty('missing');
+    git(work, 'push', 'origin', 'feature/a');
+    expect(await read()).toMatchObject({ missing: { code: 0, records: 0 } });
+
+    await commit(work, 'app.txt', 'two\n');
+    await commit(work, 'specs/active/a/spec.md', 'record\n');
+    git(work, 'push', 'origin', 'feature/a:refs/heads/other');
+    await commit(work, 'app.txt', 'three\n');
+    await commit(colleague, 'theirs.txt', 'theirs\n');
+    git(colleague, 'push', 'origin', 'main');
+    git(work, 'fetch', 'origin');
+    git(work, 'merge', '--no-ff', '-m', 'merge main', 'origin/main');
+
+    // The merge brought a commit of main, which `ahead` counts and a pull request does not lack.
+    expect(await read()).toMatchObject({
+      ahead: 5,
+      outgoing: { code: 2, records: 0 },
+      missing: { code: 3, records: 1 },
+    });
+  });
+
   it('has nothing to send again after the host squashed the branch and deleted it', async () => {
     const { work } = await openRepositories();
     git(work, 'switch', '-c', 'feature/a');

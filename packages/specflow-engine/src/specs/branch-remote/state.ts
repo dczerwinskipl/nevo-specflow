@@ -45,6 +45,11 @@ export interface PublishedBranch {
     readonly records: number;
     readonly commits?: readonly BranchCommit[];
   };
+  /**
+   * Commits that its counterpart does not have and the remote's integration branch neither: what an
+   * open change request leaves out. Never less than `outgoing`; absent without a counterpart.
+   */
+  readonly missing?: { readonly code: number; readonly records: number };
   /** Commits the remote's branch has and this one does not. */
   readonly incoming: { readonly total: number; readonly commits?: readonly BranchCommit[] };
 }
@@ -182,7 +187,10 @@ async function integrationAgainstRemote(
 async function publishedBranch(
   root: string,
   remote: string,
-  input: BranchRemoteReadOptions & { readonly occupants: readonly string[] },
+  input: BranchRemoteReadOptions & {
+    readonly integration?: string;
+    readonly occupants: readonly string[];
+  },
 ): Promise<PublishedBranch | undefined> {
   const [name, head] = await Promise.all([attachedBranch(root), resolveCommit(root, 'HEAD')]);
   if (name === undefined || head === undefined) {
@@ -200,10 +208,21 @@ async function publishedBranch(
   const list = (revisions: readonly string[]) =>
     listCommits(root, revisions, { limit: REMOTE_COMMITS_MAX, occupants: input.occupants });
   const [counts, outgoingCommits, incomingCommits] = await Promise.all([
-    nothingOutgoing ? { code: 0, records: 0 } : countOutgoing(root, outgoing),
+    nothingOutgoing ? NO_COMMITS : countByKind(root, outgoing),
     !input.commits ? undefined : nothingOutgoing ? [] : list(outgoing),
     !input.commits ? undefined : behind > 0 ? list([`${head}..${published!}`]) : [],
   ]);
+  const missing =
+    published === undefined || sides === undefined
+      ? undefined
+      : counts.code + counts.records === sides.ahead
+        ? counts
+        : await countByKind(root, [
+            head,
+            '--not',
+            published,
+            ...(await integrationCommit(root, remote, input.integration)),
+          ]);
 
   return {
     name,
@@ -212,6 +231,7 @@ async function publishedBranch(
     ...(published !== undefined ? { remoteHead: published } : {}),
     ...(sides !== undefined ? { ahead: sides.ahead } : {}),
     outgoing: { ...counts, ...(outgoingCommits ? { commits: outgoingCommits } : {}) },
+    ...(missing !== undefined ? { missing } : {}),
     incoming: { total: behind, ...(incomingCommits ? { commits: incomingCommits } : {}) },
   };
 }
@@ -230,7 +250,24 @@ function relationOf(
   return sides.behind > 0 ? 'to-pull' : 'in-sync';
 }
 
-async function countOutgoing(
+const NO_COMMITS = { code: 0, records: 0 } as const;
+
+/** The remote's integration branch as `git rev-list` takes it; empty when the remote has none. */
+async function integrationCommit(
+  root: string,
+  remote: string,
+  integration: string | undefined,
+): Promise<readonly string[]> {
+  const commit =
+    integration === undefined
+      ? undefined
+      : await resolveCommit(root, remoteBranchRef(remote, integration));
+
+  return commit === undefined ? [] : [commit];
+}
+
+/** Of these commits, how many change only SpecFlow's records, and how many are the rest. */
+async function countByKind(
   root: string,
   revisions: readonly string[],
 ): Promise<{ readonly code: number; readonly records: number }> {

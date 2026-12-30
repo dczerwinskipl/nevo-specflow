@@ -15,6 +15,7 @@ export {
   readAfterOperation,
   readAnew,
   useAwaitedRead,
+  useLastAnswer,
   type AwaitedRead,
   type OwnOperation,
 } from './ownOperation';

@@ -125,6 +125,19 @@ export function useAwaitedRead(specId: string, queryKey: QueryKey): AwaitedRead 
   return useMemo(() => parsed(snapshot), [snapshot]);
 }
 
+/** When the last of these operations of this page answered; 0: none did. */
+export function useLastAnswer(specId: string, ...operations: readonly OwnOperation[]): number {
+  const client = useQueryClient();
+  const subscribe = useCallback(
+    (changed: () => void) => client.getQueryCache().subscribe(notifyManager.batchCalls(changed)),
+    [client],
+  );
+  const ofSpec = () => answers.get(client)?.get(specId);
+  const read = () => Math.max(0, ...operations.map((one) => ofSpec()?.get(one) ?? 0));
+
+  return useSyncExternalStore(subscribe, read, read);
+}
+
 /** The operation that ran in this place succeeded, and the read that shows what it did is on. */
 export const isReadAfter = (awaited: AwaitedRead | undefined, ...operations: OwnOperation[]) =>
   awaited?.state === 'reading' && operations.some((one) => awaited.after.includes(one));

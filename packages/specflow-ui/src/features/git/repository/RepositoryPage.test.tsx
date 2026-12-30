@@ -5,7 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { manyPaths, pageStates, type PageStateName } from './pageStates.stories-support';
 import { SPEC, shaOf } from './reads.stories-support';
-import { RepositoryPageStory, type MergeDisk } from './RepositoryPage.stories-support';
+import {
+  RepositoryPageStory,
+  type MergeDisk,
+  type RepositoryPageStoryProps,
+} from './RepositoryPage.stories-support';
 
 /** The commit that is not pushed yet. */
 const LATEST = 'feat(booking): wyłącz zajęte godziny na liście';
@@ -36,12 +40,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function open(state: PageStateName, search = '', on: 'desktop' | 'phone' = 'desktop') {
+function open(
+  state: PageStateName,
+  search = '',
+  on: 'desktop' | 'phone' = 'desktop',
+  more: Partial<RepositoryPageStoryProps> = {},
+) {
   width = on === 'phone' ? 375 : 1440;
   const address = `/specs/${SPEC}/repository${search ? `?${search}` : ''}`;
   const history = createMemoryHistory({ initialEntries: [address] });
   const fails = new Set(pageStates[state]().fails);
-  render(<RepositoryPageStory state={state} history={history} fails={fails} locale="en" />);
+  render(
+    <RepositoryPageStory state={state} history={history} fails={fails} locale="en" {...more} />,
+  );
 
   return { history, fails, search: () => new URLSearchParams(history.location.search) };
 }
@@ -415,6 +426,97 @@ describe('on a phone', () => {
         expect(page.search().get('list')).toBeNull();
       });
     });
+  });
+});
+
+describe('after an operation of the reader', () => {
+  const press = async (name: string) =>
+    fireEvent.click(await screen.findByRole('button', { name }));
+  const update = async () => {
+    await press('Update branch');
+    const dialog = within(await screen.findByRole('dialog', { name: 'Update branch?' }));
+    const confirm = dialog.getByRole<HTMLButtonElement>('button', { name: 'Update branch' });
+    await waitFor(() => expect(confirm.disabled).toBe(false));
+    fireEvent.click(confirm);
+  };
+
+  it.each([
+    ['nothing was chosen', ''],
+    ['the new commits were chosen', 'show=incoming'],
+    ['a file that would conflict was chosen', 'show=conflict&item=src%2Fbooking%2Fapi.ts'],
+  ])('opens the first file to solve of an update that stopped, when %s', async (_when, search) => {
+    const page = open('behind', search, 'desktop', { updateStops: true });
+    await section('incoming');
+    await update();
+
+    await section('conflict');
+    await waitFor(() => expect(marked()).toEqual([expect.stringContaining('Inbox.cs')]));
+    expect(page.search().get('show')).toBeNull();
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Resolve with agent'));
+
+    // From here on the reader chooses, also the same again.
+    fireEvent.click(
+      await (await section('incoming')).findByRole('button', { name: 'All changes' }),
+    );
+    await waitFor(() => expect(page.search().get('show')).toBe('incoming'));
+    expect(marked()).toEqual(['All changes']);
+  });
+
+  it.each([
+    ['Finish merge', 'conflict-resolved'],
+    ['Abort merge…', 'conflict-resolved'],
+  ] as const)('leaves the file of the merge behind after %s', async (how, state) => {
+    const page = open(state, 'show=conflict&item=src%2Fbooking%2Fapi.ts');
+    await section('conflict');
+    if (how === 'Finish merge') {
+      const reviewed = await screen.findByRole<HTMLButtonElement>('checkbox', {
+        name: 'The resolved files are reviewed',
+      });
+      await waitFor(() => expect(reviewed.disabled).toBe(false));
+      fireEvent.click(reviewed);
+      await waitFor(() =>
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: how }).disabled).toBe(false),
+      );
+      screen.getByRole('button', { name: how }).focus();
+      await press(how);
+    } else {
+      await press(how);
+      fireEvent.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', { name: /Abort/ }),
+      );
+    }
+
+    await waitFor(() => expect(page.search().get('show')).toBeNull());
+    expect(document.querySelector('[data-repository-section="conflict"]')).toBeNull();
+    expect(screen.queryByText(/no longer in/)).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement?.hasAttribute('data-branch-line')).toBe(true),
+    );
+  });
+
+  it('opens nothing over the page of a phone', async () => {
+    open('behind', '', 'phone', { updateStops: true });
+    await update();
+
+    await section('conflict');
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Resolve with agent'));
+    expect(marked()).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+  });
+
+  it.each([
+    ['Update branch', 'behind', 'dialog'],
+    ['Commit', 'uncommitted', 'dialog'],
+    ['Create PR', 'before-pull', 'dialog'],
+    ['Abort merge…', 'conflict-new', 'alertdialog'],
+    ['Resolve with agent', 'conflict-new', 'dialog'],
+  ] as const)('gives the focus back to %s when its dialog is left', async (name, state, role) => {
+    open(state);
+    await press(name);
+    fireEvent.keyDown(await screen.findByRole(role), { key: 'Escape' });
+
+    await waitFor(() => expect(screen.queryByRole(role)).toBeNull());
+    await waitFor(() => expect(document.activeElement?.textContent).toBe(name));
   });
 });
 

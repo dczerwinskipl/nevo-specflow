@@ -33,7 +33,7 @@ import { productIcons } from '../../../shared/product-icons';
 import { CopyableIdentifier } from '../../../shared/clipboard/CopyableIdentifier';
 import { RewrittenRow, TakenBackQuestion } from './MergedWork';
 import { FullPath, PathList } from './paths';
-import { sourceName } from './source';
+import { sourceName, targetName } from './source';
 import { useTakenBackChoice } from './useTakenBackChoice';
 
 type StartPoint = Extract<NonNullable<BranchUpdatePreview['startPoint']>, { status: 'available' }>;
@@ -177,7 +177,7 @@ export function LongDialog({
   /** The id of the content that describes the dialog, where there is no `description`. */
   readonly describedBy?: string;
   /** Moves the focus once the dialog is gone (`preventDefault` first). */
-  readonly onCloseAutoFocus?: (event: Event) => void;
+  readonly onCloseAutoFocus?: ((event: Event) => void) | undefined;
   readonly children: ReactNode;
   readonly footer: ReactNode;
   /** One size whatever it shows; the content is a flex column that fills the body. */
@@ -348,6 +348,7 @@ export function BranchUpdatePreviewDialog({
   onCancel,
   onConfirm,
   onRefresh,
+  onCloseAutoFocus,
 }: {
   readonly open: boolean;
   readonly title?: string;
@@ -369,6 +370,7 @@ export function BranchUpdatePreviewDialog({
   /** With what to do with work the integration branch took back, when the preview asks. */
   readonly onConfirm: (takenBack: TakenBackChoice | undefined) => void;
   readonly onRefresh: () => void;
+  readonly onCloseAutoFocus?: ((event: Event) => void) | undefined;
 }) {
   const { t } = useTranslation();
   const answer = useTakenBackChoice(preview, open);
@@ -391,7 +393,7 @@ export function BranchUpdatePreviewDialog({
   // a choice.
   const consequences =
     takenBack && choice === 'remove' ? takenBack.remove.consequences : preview.consequences;
-  const integration = preview.integration ? sourceName(preview.integration) : '';
+  const integration = preview.integration ? targetName(preview.integration) : '';
   const integrationBranch = preview.integration?.branch ?? '';
   const rewritten = merged?.rewritten ? (
     <RewrittenRow
@@ -454,6 +456,7 @@ export function BranchUpdatePreviewDialog({
       open={open}
       onOpenChange={(next) => (!next && !pending ? onCancel() : undefined)}
       showClose={!pending}
+      onCloseAutoFocus={onCloseAutoFocus}
       title={title ?? t('git.branchUpdate.previewTitle')}
       {...(upstream || takenBack
         ? { describedBy: takenBack ? questionId : summaryId }
@@ -632,6 +635,7 @@ export function StartPointDialog({
   onCancel,
   onConfirm,
   onRefresh,
+  onCloseAutoFocus,
 }: {
   readonly open: boolean;
   readonly preview: BranchUpdatePreview;
@@ -650,6 +654,7 @@ export function StartPointDialog({
   /** With the preview and the start commit the owner's assertion was given for. */
   readonly onConfirm: (consent: StartPointConsent) => void;
   readonly onRefresh: () => void;
+  readonly onCloseAutoFocus?: ((event: Event) => void) | undefined;
 }) {
   const { t } = useTranslation();
   // The assertion is about this start commit in this preview: a new preview, another start commit
@@ -685,6 +690,7 @@ export function StartPointDialog({
       open={open}
       onOpenChange={(next) => (!next && !pending ? onCancel() : undefined)}
       showClose={!pending}
+      onCloseAutoFocus={onCloseAutoFocus}
       title={t('git.branchUpdate.startPointTitle')}
       description={t('git.branchUpdate.startPointDescription', {
         integration,
@@ -885,6 +891,7 @@ export function ConfirmDialog({
   ready = true,
   onCancel,
   onConfirm,
+  onCloseAutoFocus,
 }: {
   readonly open: boolean;
   readonly title: string;
@@ -895,12 +902,13 @@ export function ConfirmDialog({
   readonly ready?: boolean;
   readonly onCancel: () => void;
   readonly onConfirm: () => void;
+  readonly onCloseAutoFocus?: ((event: Event) => void) | undefined;
 }) {
   const { t } = useTranslation();
 
   return (
     <AlertDialog open={open} onOpenChange={(next) => (!next && !pending ? onCancel() : undefined)}>
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription asChild>

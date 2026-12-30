@@ -18,7 +18,11 @@ import { createSpecFlowAppServices } from '../../../services';
 import { specificationKeys } from '../../specs/read-model';
 import type { BranchUpdateApi } from '../branch-update/api';
 import type { BranchRemoteApi } from '../read-model';
-import { fakeBranchUpdateApi } from '../branch-update/BranchUpdate.stories-support';
+import {
+  fakeBranchUpdateApi,
+  PROVIDERS,
+  stoppedSession,
+} from '../branch-update/BranchUpdate.stories-support';
 import { fakeChangeRequestsApi } from '../change-requests/changeRequests.stories-support';
 import type { CommitChangesApi } from '../changes/api';
 import {
@@ -165,6 +169,8 @@ export interface RepositoryPageStoryProps {
   readonly fails?: Set<PageRead>;
   /** Files of the merge that a test writes meanwhile. */
   readonly disk?: MergeDisk;
+  /** The next update stops at conflicts. */
+  readonly updateStops?: boolean;
 }
 
 function createApplication({
@@ -204,7 +210,7 @@ function createApplication({
     ...(comparison ? { comparison: () => comparison } : {}),
     ...(state.runs === 'update'
       ? { runsAt: { stage: 'merge-initiated' as const } }
-      : { merges: true }),
+      : { merges: props.updateStops !== true }),
   });
   const written = props.disk ? writtenOn(props.disk) : (readiness: ContinueReadiness) => readiness;
   const branches: BranchUpdateApi = {
@@ -241,6 +247,12 @@ function createApplication({
     runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
     specsOverviewApi: { getOverview: () => Promise.resolve(createSpecsFixture()) },
     specificationApi: { getSpecificationWorkspace: never },
+    // The agent of a merge that waits was stopped.
+    managedSessionsApi: {
+      ...createSpecFlowAppServices().managedSessionsApi,
+      providers: () => Promise.resolve({ items: PROVIDERS }),
+      snapshot: () => Promise.resolve(stoppedSession('interrupted')),
+    },
     workspaceApi: { list: () => Promise.resolve({ projectFolderId: 'project', workspaces: [] }) },
     commitChangesApi: {
       ...changes,

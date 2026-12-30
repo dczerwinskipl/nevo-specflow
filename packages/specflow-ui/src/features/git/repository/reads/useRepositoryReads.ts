@@ -9,6 +9,7 @@ import {
   branchUpdateKeys,
   changeRequestKeys,
   useAwaitedRead,
+  useLastAnswer,
   useChangeRequests,
   useCheckoutGitState,
   useUnreadBranch,
@@ -43,9 +44,17 @@ export interface PageReads {
   /** Of the branch against its remote: what this page did last, until it is read again. */
   readonly afterRemote: AwaitedRead | undefined;
   readonly afterUpdate: AwaitedRead | undefined;
+  /**
+   * When this page last began, finished or aborted an update (0: never); `undefined` until what it
+   * did to the branch is read.
+   */
+  readonly updated: number | undefined;
   /** Actions that wait for a read after this page's last operation. */
   readonly waiting: ReadonlySet<ActionId>;
 }
+
+const isAfterUpdate = (read: AwaitedRead | undefined) =>
+  read?.after.some((one) => one === 'update' || one === 'pull-and-merge') === true;
 
 /** Everything the Repository page reads of a Specification's checkout, branch and pull requests. */
 export function useRepositoryReads(specId: string): PageReads {
@@ -76,6 +85,11 @@ export function useRepositoryReads(specId: string): PageReads {
   const afterRemote = useAwaitedRead(specId, branchUpdateKeys.remote(specId));
   const afterHost = useAwaitedRead(specId, changeRequestKeys.list(specId));
   const isOld = useUnreadBranch(specId);
+  const lastUpdate = useLastAnswer(specId, 'update', 'pull-and-merge');
+  const awaitsUpdate =
+    isAfterUpdate(afterUpdate) ||
+    // One that failed says so itself; it does not hold up what is known.
+    (afterRemote?.state === 'reading' && isAfterUpdate(afterRemote));
 
   // Not `isPending`: one that failed is pending again with its next read, and what the page shows
   // without it stays.
@@ -176,6 +190,7 @@ export function useRepositoryReads(specId: string): PageReads {
     isReading: [git, status, remote, requests].some(({ isFetching }) => isFetching),
     afterRemote,
     afterUpdate,
+    updated: awaitsUpdate ? undefined : lastUpdate,
     waiting,
   };
 }

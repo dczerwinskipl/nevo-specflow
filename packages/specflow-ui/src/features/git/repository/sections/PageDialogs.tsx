@@ -12,23 +12,16 @@ import { CommitPanel } from '../../commit/CommitPanel';
 import { FirstPushDialog } from '../../remote/FirstPushDialog';
 import type { RepositoryPageState } from '../page/useRepositoryPage';
 
-/** Push, or the place it stood in: it is gone while the push runs and after it. */
-function focusPush() {
-  const place =
-    document.querySelector<HTMLElement>(
-      '[data-repository-section="unpushed"] [data-section-action]',
-    ) ?? document.querySelector<HTMLElement>('[data-branch-line]');
-  (place?.querySelector('button') ?? place)?.focus();
-}
-
 /** What the actions of the page ask before they start. */
 export function PageDialogs({
   page,
   title,
+  onCloseAutoFocus,
 }: {
   readonly page: RepositoryPageState;
   /** Of the Specification: the commit's prepared message names it. */
   readonly title: string;
+  readonly onCloseAutoFocus: (event: Event) => void;
 }) {
   const { t, i18n } = useTranslation();
   const say = useMessage();
@@ -60,6 +53,7 @@ export function PageDialogs({
         open={page.isCommitting}
         onOpenChange={page.setCommitting}
         defaultMessage={(count) => t('git.commit.defaultMessage', { title, count })}
+        onCloseAutoFocus={onCloseAutoFocus}
       />
       {remote ? (
         <FirstPushDialog
@@ -67,10 +61,7 @@ export function PageDialogs({
           state={remote.state}
           onCancel={remote.firstPush.onCancel}
           onConfirm={remote.firstPush.onConfirm}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            focusPush();
-          }}
+          onCloseAutoFocus={onCloseAutoFocus}
         />
       ) : null}
       {upstream.preview ? (
@@ -94,6 +85,7 @@ export function PageDialogs({
           onCancel={upstream.onCancel}
           onConfirm={upstream.onConfirm}
           onRefresh={upstream.onRefresh}
+          onCloseAutoFocus={onCloseAutoFocus}
         />
       ) : null}
       <UpdateDialogs
@@ -101,6 +93,7 @@ export function PageDialogs({
         willConflict={willConflict}
         fetching={fetching}
         fetchNotice={fetchNotice}
+        onCloseAutoFocus={onCloseAutoFocus}
       />
       <CreatePullRequest
         specId={specId}
@@ -111,6 +104,7 @@ export function PageDialogs({
             complete: !reads.git.incompleteCause || reads.worktree !== undefined,
           }
         }
+        onCloseAutoFocus={onCloseAutoFocus}
       />
     </>
   );

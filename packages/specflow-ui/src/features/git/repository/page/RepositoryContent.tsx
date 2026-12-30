@@ -4,6 +4,7 @@ import { FullList } from '../list/FullList';
 import type { RegisteredCheckout } from '../sections/Details';
 import { PageDialogs } from '../sections/PageDialogs';
 import { RepositorySections } from '../sections/RepositorySections';
+import { usePageFocus } from './usePageFocus';
 import type { RepositoryPageState } from './useRepositoryPage';
 import type { OpenList, RepositorySelection } from './useRepositorySelection';
 
@@ -42,6 +43,7 @@ export function RepositoryContent({
   readonly title: string;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const { onClickCapture, onCloseAutoFocus } = usePageFocus(root, page.model.merge !== undefined);
   const list = selection.list?.isBeside ? undefined : selection.list;
   const from = list ? undefined : selection.returnedFrom;
   useEffect(() => {
@@ -66,7 +68,7 @@ export function RepositoryContent({
   }, [from]);
 
   return (
-    <div ref={root}>
+    <div ref={root} onClickCapture={onClickCapture}>
       {list ? (
         <ListInFull page={page} selection={selection} list={list} />
       ) : (
@@ -77,7 +79,7 @@ export function RepositoryContent({
           nothingYet={selection.isSplit ? undefined : <NothingYet />}
         />
       )}
-      <PageDialogs page={page} title={title} />
+      <PageDialogs page={page} title={title} onCloseAutoFocus={onCloseAutoFocus} />
     </div>
   );
 }

@@ -1053,11 +1053,11 @@ export const PROVIDERS = [
   ...managedProviders.filter((provider) => provider.providerId !== 'claude'),
 ];
 
-/**
- * The resolver Session after its Turn failed on the provider's usage limit, which resets at
- * `resetsAt` (the Session's conversation as the Runtime returns it).
- */
-export function limitStoppedSession(resetsAt: string): SessionSnapshot {
+/** The resolver Session after its Turn ended without completing, as the Runtime returns it. */
+export function stoppedSession(
+  how: 'failed' | 'interrupted',
+  error?: SessionSnapshot['entries'][number]['error'],
+): SessionSnapshot {
   const base = sessionFixture();
 
   return {
@@ -1071,17 +1071,21 @@ export function limitStoppedSession(resetsAt: string): SessionSnapshot {
         revision: 1,
         kind: 'outcome',
         createdAt: AT,
-        text: { text: 'failed', complete: true },
-        error: {
-          code: 'PROVIDER_ERROR',
-          message: 'Usage limit reached.',
-          reason: 'provider-limit',
-          limit: { kind: 'usage', resetsAt },
-        },
+        text: { text: how, complete: true },
+        ...(error ? { error } : {}),
       },
     ],
   };
 }
+
+/** Its Turn failed on the provider's usage limit, which resets at `resetsAt`. */
+export const limitStoppedSession = (resetsAt: string): SessionSnapshot =>
+  stoppedSession('failed', {
+    code: 'PROVIDER_ERROR',
+    message: 'Usage limit reached.',
+    reason: 'provider-limit',
+    limit: { kind: 'usage', resetsAt },
+  });
 
 /** The resolver Session while its Turn runs. */
 export function workingSession(): SessionSnapshot {

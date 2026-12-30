@@ -13,10 +13,11 @@ import type { BranchUpdate } from './useBranchUpdate';
 
 /** The dialogs of a branch update: what it brings, who solves its conflicts, what Abort discards. */
 export function UpdateDialogs({
-  update: { dialogs, stage, integration, target, actions },
+  update: { dialogs, stage, target, actions },
   willConflict,
   fetching,
   fetchNotice,
+  onCloseAutoFocus,
 }: {
   readonly update: BranchUpdate;
   /** In how many files the update would stop, once Git found it out. */
@@ -25,6 +26,7 @@ export function UpdateDialogs({
   readonly fetching?: string | undefined;
   /** Why that fetch failed, said above what a dialog asks. */
   readonly fetchNotice?: ReactNode;
+  readonly onCloseAutoFocus: (event: Event) => void;
 }) {
   const { t } = useTranslation();
   const { dialog, preview, discarded } = dialogs;
@@ -32,7 +34,7 @@ export function UpdateDialogs({
   const startPoint = preview?.startPoint?.status === 'available' ? preview.startPoint : undefined;
   const asked = {
     pending: dialogs.isUpdating,
-    progress: <UpdateProgress stage={stage} integration={integration} />,
+    progress: <UpdateProgress stage={stage} integration={target} />,
     outdated: dialogs.outdated,
     refreshing,
     notice: fetchNotice,
@@ -46,6 +48,7 @@ export function UpdateDialogs({
     ) : null,
     onCancel: dialogs.onClose,
     onRefresh: dialogs.onRefresh,
+    onCloseAutoFocus,
   };
 
   return (
@@ -79,6 +82,7 @@ export function UpdateDialogs({
           refusal={dialogs.resolveRefusal}
           onCancel={dialogs.onClose}
           onStart={dialogs.onStartAgent}
+          onCloseAutoFocus={onCloseAutoFocus}
         />
       )}
       <ConfirmDialog
@@ -96,6 +100,7 @@ export function UpdateDialogs({
         ready={discarded.isKnown}
         onCancel={dialogs.onClose}
         onConfirm={dialogs.onAbort}
+        onCloseAutoFocus={onCloseAutoFocus}
       />
       <ConfirmDialog
         open={dialog === 'stop-and-abort'}
@@ -112,6 +117,7 @@ export function UpdateDialogs({
         pending={dialogs.isAborting}
         onCancel={dialogs.onClose}
         onConfirm={dialogs.onStopAndAbort}
+        onCloseAutoFocus={onCloseAutoFocus}
       />
     </>
   );

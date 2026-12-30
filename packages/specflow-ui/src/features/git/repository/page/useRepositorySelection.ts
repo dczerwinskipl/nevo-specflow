@@ -39,6 +39,8 @@ export interface RepositorySelection {
 
 const keyOf = ({ show, item, file, list }: Selection) => JSON.stringify([show, item, file, list]);
 
+const NOTHING: Selection = {};
+
 const comparisonOf = (selection: Selection | 'loading' | undefined) => {
   if (selection === undefined || selection === 'loading') {
     return undefined;
@@ -57,17 +59,43 @@ function useFirstChoice(
   model: RepositoryModel,
   unread: PageReads['unread'],
   asked: Selection,
+  /** Another one begins anew. */
+  episode: number,
 ): Selection | 'loading' {
-  const [first, setFirst] = useState<Selection | undefined>(undefined);
+  const [{ first: last, of }, setLast] = useState<{ first?: Selection; of: number }>({
+    of: episode,
+  });
+  const first = of === episode ? last : undefined;
   const isAsked = (asked.show ?? asked.list) !== undefined;
   const next = selectionOf(isAsked ? asked : {}, model, unread);
   const kept = useShown(model, unread, first ?? 'loading', false);
   const isKept = first !== undefined && kept.kind !== 'gone' && kept.kind !== 'nothing';
   if (!isAsked && !isKept && next !== 'loading' && (!first || keyOf(first) !== keyOf(next))) {
-    setFirst(next);
+    setLast({ first: next, of: episode });
   }
 
   return !isAsked && isKept ? first : next;
+}
+
+/**
+ * An update that the reader started, finished or aborted on this page leaves what was chosen behind
+ * once: after it the page opens as anew, on the first file to solve or on the merge commit. Nothing
+ * that happens in the background does so.
+ */
+function useAnswerOfUpdate(updated: number | undefined, address: string) {
+  const [state, setState] = useState<{
+    of: number;
+    episode: number;
+    /** The address of before, until it is cleared. */
+    left?: string | undefined;
+  }>({ of: updated ?? 0, episode: 0 });
+  if (updated !== undefined && updated !== state.of) {
+    setState({ of: updated, episode: state.episode + 1, left: address });
+  } else if (state.left !== undefined && state.left !== address) {
+    setState({ ...state, left: undefined });
+  }
+
+  return { episode: state.episode, isLeft: state.left === address };
 }
 
 /**
@@ -76,13 +104,16 @@ function useFirstChoice(
  */
 export function useRepositorySelection(
   model: RepositoryModel,
-  { unread }: Pick<PageReads, 'unread'>,
-  asked: Selection,
+  { unread, updated }: Pick<PageReads, 'unread' | 'updated'>,
+  inAddress: Selection,
   onSelect: (selection: Selection) => void,
 ): RepositorySelection {
   const { supportsSplit: isSplit, measured, availableWidth } = useWorkspaceCapabilities();
   const stack = useSecondaryNavigation();
   const { pageWidth, hasRoomForList } = columnsFor(availableWidth);
+
+  const { episode, isLeft } = useAnswerOfUpdate(updated, keyOf(inAddress));
+  const asked = isLeft ? NOTHING : inAddress;
 
   // On a phone: what waits to be opened over the page, a pressed row or an address not opened yet.
   const [pressed, setPressed] = useState<Selection | undefined>(undefined);
@@ -91,7 +122,7 @@ export function useRepositorySelection(
   const places = useListPlaces();
   const addressKey = keyOf(asked);
   const isAddress = (asked.show ?? asked.list) !== undefined && answered !== addressKey;
-  const chosen = useFirstChoice(model, unread, asked);
+  const chosen = useFirstChoice(model, unread, asked, episode);
   const wanted = pressed ?? (isAddress ? chosen : undefined);
   const selection = isSplit ? chosen : (wanted ?? 'loading');
 
@@ -176,6 +207,24 @@ export function useRepositorySelection(
     }
   });
   useEffect(() => closeAbove(), [isSplit]);
+
+  const leave = useEffectEvent(() => {
+    // The history can stand over the pane, not over the page of a phone.
+    if (isSplit && stack.isOpen) {
+      void stack.close();
+    }
+
+    setClosed(undefined);
+    setReturnedFrom(undefined);
+    if (keyOf(inAddress) !== keyOf(NOTHING)) {
+      onSelect(NOTHING);
+    }
+  });
+  useEffect(() => {
+    if (episode > 0) {
+      leave();
+    }
+  }, [episode]);
 
   const select = (next: Selection) => {
     // A commit opened from the history stands over the pane.

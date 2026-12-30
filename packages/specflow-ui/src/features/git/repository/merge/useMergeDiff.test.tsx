@@ -8,10 +8,12 @@ import { TestServicesRouterContext } from '../../../../../test-support/app/TestS
 import { createSpecFlowQueryClient } from '../../../../app/queryClient';
 import { createSpecFlowAppServices } from '../../../../services';
 import { readinessOf } from '../../branch-update/BranchUpdate.stories-support';
+import { shownFiles } from '../../branch-update/reviewedFiles';
 import type { CommitChangesApi } from '../../changes/api';
 import { fakeWorktree } from '../../changes/api.stories-support';
 import { commitChangesKeys } from '../../changes/queries';
 import { SPEC } from '../reads.stories-support';
+import { takenOutList, takenOutReadiness } from './takenOut.test-support';
 import { isOtherContent, useMergeDiff } from './useMergeDiff';
 
 afterEach(cleanup);
@@ -49,6 +51,38 @@ describe('whether two reads know the same content', () => {
       isOtherContent(filesAt(at('1')), fakeWorktree([{ path: PATH, content: undefined }])),
     ).toBe(true);
     expect(isOtherContent(filesAt(at('1')), { files: [] })).toBe(false);
+  });
+});
+
+describe('a file taken out of the index alone, which stays on disk', () => {
+  it('is deleted by the merge, and the list agrees', () => {
+    expect(isOtherContent(takenOutReadiness, takenOutList)).toBe(false);
+    expect(
+      shownFiles(
+        takenOutReadiness,
+        new Map(takenOutList.files.map(({ path, content }) => [path, content])),
+      ),
+    ).toEqual(['both.txt', 'theirs.txt', 'added.txt'].map((path) => ({ path, shown: 'absent' })));
+  });
+
+  it('is another one as long as the list was read before that', () => {
+    const before = fakeWorktree([
+      { path: 'both.txt', content: at('b'), unmerged: true },
+      { path: 'theirs.txt', status: 'A', content: at('c'), unmerged: true },
+    ]);
+    expect(isOtherContent(takenOutReadiness, before)).toBe(true);
+    expect(isOtherContent(takenOutReadiness, { files: before.files.slice(1) })).toBe(true);
+  });
+
+  it('is not a new file that was deleted after the list was read', () => {
+    const files = [{ path: 'new.txt', change: 'untracked', present: false } as const];
+    const list = fakeWorktree([{ path: 'new.txt', status: 'A', untracked: true }]);
+    for (const merge of [
+      { conflicts: [], outsideChanges: files, included: [] },
+      { conflicts: [], outsideChanges: [], included: files },
+    ]) {
+      expect(isOtherContent(merge, list)).toBe(true);
+    }
   });
 });
 

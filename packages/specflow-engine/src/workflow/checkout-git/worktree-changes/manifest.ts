@@ -128,6 +128,7 @@ export async function readWorktreeManifest(
     readTrackedChanges(root, tree, uncommitted),
   ]);
   const known = new Set(changed.map(({ path }) => path));
+  const untracked = new Set(paths.untracked);
   // In conflict and the same as in the last commit: still a file to look at.
   const same = [...paths.unmerged].filter((path) => !known.has(path));
   const read = [...changed.map(({ path }) => path), ...same, ...paths.untracked].filter(
@@ -166,7 +167,7 @@ export async function readWorktreeManifest(
     .map((change): WorktreeChangedFile => {
       const now = heldNow(change.path);
       const hidden = isHiddenChange(change, isHidden);
-      const content = hidden ? undefined : contentOf(now);
+      const content = hidden || paths.deleted.has(change.path) ? undefined : contentOf(now);
 
       return {
         ...changedFileOf(
@@ -175,6 +176,7 @@ export async function readWorktreeManifest(
           hidden ? undefined : { ...heldInCommit(change), ...heldOnDisk(change, now) },
         ),
         ...(content !== undefined ? { content } : {}),
+        ...(untracked.has(change.path) ? { untracked: true as const } : {}),
         ...(paths.unmerged.has(change.path) ? { unmerged: true as const } : {}),
       };
     })

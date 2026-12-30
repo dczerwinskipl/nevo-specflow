@@ -201,7 +201,8 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
     symbolic link it is the link's own target, which is never followed. A linked folder is not followed
     either: a file Git finds behind a Windows junction is listed without `content` and line counts, and
     its patch is `missing`. So is an untracked file whose name is not UTF-8. `unmerged` marks a file in
-    conflict, listed also when it equals the last commit.
+    conflict, listed also when it equals the last commit. `untracked` marks a file Git does not know. A
+    deletion never has a `content`, also when the file was taken out of the index alone and is on disk.
   - A patches request names each file as the manifest does, `content` included. `stale` is the
     answer for one that is no longer uncommitted or no longer holds that content, checked before and
     after its patch is read; the other files of the batch are answered. A file in conflict reads

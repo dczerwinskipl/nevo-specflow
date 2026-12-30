@@ -59,7 +59,7 @@ export interface CommitChangesApi {
 
 /** One file of a list, whatever its source. */
 export type ChangedFile = CommitChangedFile &
-  Pick<WorktreeChangedFile, 'content' | 'unmerged'> & {
+  Pick<WorktreeChangedFile, 'content' | 'unmerged' | 'untracked'> & {
     /**
      * Its line counts say nothing to a reader: a conflict is not counted before it exists, and
      * afterwards both versions count as added. They are not shown; the patch is read regardless.

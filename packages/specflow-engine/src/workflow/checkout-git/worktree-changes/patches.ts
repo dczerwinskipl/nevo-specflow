@@ -128,16 +128,16 @@ export async function readWorktreeFilePatches(
           return { path, state: 'stale' };
         }
 
+        // As the manifest names it: a deletion has none, whatever is left on disk.
+        const named = (now: HeldNow) => (deleted.has(path) ? undefined : contentOf(now));
         const held = await readHeldNow(root, path);
-        if (contentOf(held) !== content) {
+        if (named(held) !== content) {
           return { path, state: 'stale' };
         }
 
         const patch = await patchOf(path, previousPath, held);
 
-        return contentOf(await readHeldNow(root, path)) === content
-          ? patch
-          : { path, state: 'stale' };
+        return named(await readHeldNow(root, path)) === content ? patch : { path, state: 'stale' };
       },
     ),
   };

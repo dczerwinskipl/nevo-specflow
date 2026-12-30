@@ -22,10 +22,16 @@ export const WorktreeChangedFileSchema = Type.Object(
      * What the path held when the list was read, the bytes only: a change of the mode alone keeps it.
      * Absent when the path holds no file (a deletion, a submodule, a repository inside the checkout,
      * whose path ends with `/`), for a hidden file and for one in a linked folder, whose lines are not
-     * counted either. A file taken out of the index alone is a deletion that has it. A patches request
-     * sends it back.
+     * counted either. A deletion never has it, also when the file was taken out of the index alone and is
+     * still on disk. A patches request sends it back.
      */
     content: Type.Optional(WorktreeContentSchema),
+    /**
+     * Git does not know the file: it is neither in the last commit nor in the index. A file that a merge
+     * brought and that was taken out of the index alone is one too: the merge deletes it, and the file on
+     * disk is no part of it.
+     */
+    untracked: Type.Optional(Type.Literal(true)),
     /**
      * Git has the path in conflict. It is then listed also when it is the same as in the last commit
      * (0 lines, no patch), and its text can have conflict markers.

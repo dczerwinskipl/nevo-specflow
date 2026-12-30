@@ -27,6 +27,17 @@ export interface WaitingMerge {
   readonly confirmed: ContinueReadiness;
 }
 
+/**
+ * The merge deletes the file, and the list says that Git does not know the one on disk: it was taken out
+ * of the index alone and is no part of the merge. A new file that is gone meanwhile (`untracked` in the
+ * merge too) is another one.
+ */
+const isLeftOnDisk = (
+  file: MergeFiles['conflicts'][number] | MergeFiles['included'][number],
+  listed: ChangesManifest['files'][number],
+) =>
+  !file.present && listed.untracked === true && !('change' in file && file.change === 'untracked');
+
 const contentsOf = ({ files }: Pick<ChangesManifest, 'files'>) =>
   new Map(files.map(({ path, content }) => [path, content]));
 
@@ -38,12 +49,18 @@ export function isOtherContent(
   { conflicts, outsideChanges, included }: MergeFiles,
   manifest: Pick<ChangesManifest, 'files'>,
 ): boolean {
-  const shown = contentsOf(manifest);
+  const listed = new Map(manifest.files.map((file) => [file.path, file]));
 
-  return [...conflicts, ...outsideChanges, ...included].some(
-    ({ path, content, present }) =>
-      shown.has(path) && (content !== undefined || !present) && content !== shown.get(path),
-  );
+  return [...conflicts, ...outsideChanges, ...included].some((file) => {
+    const shown = listed.get(file.path);
+
+    return (
+      shown !== undefined &&
+      !isLeftOnDisk(file, shown) &&
+      (file.content !== undefined || !file.present) &&
+      file.content !== shown.content
+    );
+  });
 }
 
 /**

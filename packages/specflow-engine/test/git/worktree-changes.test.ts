@@ -249,6 +249,7 @@ it('keeps the content of a hidden file, and of one renamed from it, out of both 
       object: 'file',
       kind: 'code',
       hidden: true,
+      untracked: true,
     },
     expect.objectContaining({ path: 'plain.txt', previousPath: '.env', hidden: true }),
   ]);

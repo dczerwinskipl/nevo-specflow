@@ -112,9 +112,15 @@ survive a restart, a lost answer and two programs that work on it.
 12. **Rights.** Starting, continuing and cancelling need `spec.close-specification` and
     `project-git.integrate`, as before. The merge of the archive is a part of Close and does not need
     `spec.merge-change-request`. In the background SpecFlow acts for the person who started or resumed the
-    Close last, and asks right before it pushes, opens or merges whether they still may.
+    Close last, and asks whether they still may, right before it pushes, opens or merges the archive
+    and before it closes the pull request of decision 14.
 13. **A project that uses pull requests gets no local merge from any Close.** Worktree and Workspace Close
     only remove a worktree whose content the integration branch has.
+14. **A pull request of the branch that is still open is closed, not merged.** When all of the work is in
+    the integration branch, an open pull request of the branch is no reason for another merge. SpecFlow
+    closes it after the archive is merged, only while its head is the commit that was compared, and only
+    into the integration branch. When that does not work, the pull request stays open, the closing
+    goes on, and the result says so.
 
 ## Consequences
 
@@ -143,6 +149,8 @@ survive a restart, a lost answer and two programs that work on it.
 - **The Runtime refuses a resume while an agent works in the worktree**, also when the removal is not
   next. The background goes on in that time and waits only at the removal.
 - Each look at a waiting Close makes its own fetch.
+- **The open pull request of the branch can stay open** when the host does not answer. It is tried again
+  only while the local integration branch is not up to date. After that it is left to a person.
 - **Closed through a pull request, reopened and then closed locally:** SpecFlow still shows the time and
   the pull request of the first Close. A local Close records neither.
 - **No way back to an older version with an open closing.** An older SpecFlow cannot read the journal of a

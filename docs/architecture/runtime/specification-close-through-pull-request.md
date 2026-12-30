@@ -42,6 +42,11 @@ commits that the pull request leaves out, also the ones that another branch of t
 
 Records of SpecFlow that are newer than the merge do not refuse it. They are in the archive.
 
+A pull request of the branch into `integration` that is still open does not refuse it either, when all of
+the work is there. The journal records it with the commit that was compared, and it is
+[closed later](#the-open-pull-request-of-the-branch). A host that does not answer this read refuses
+nothing, and then no pull request is recorded.
+
 ## Stages
 
 The journal has the stage before the call that it announces.
@@ -114,6 +119,21 @@ checked anew.
 
 The archive counts as merged when `integration` has it by content, whoever merged it and in whatever way.
 Somebody who merges the pull request by hand only shortens the wait.
+
+## The open pull request of the branch
+
+At `merge-confirmed`, before the main folder is touched, SpecFlow closes the recorded pull request of the
+branch, without a comment. The branch stays on the remote. `outcome` says what came of it:
+
+| `outcome`     | Meaning                                                                                                             |
+| ------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `closed`      | It is not open any more, whoever closed or merged it                                                                |
+| `new-commits` | Left open: its head is another commit than the compared one                                                         |
+| `not-closed`  | Left open: it goes into another branch by now, the person has no right to close, the host refused or did not answer |
+
+This has no stage and no `standing`, and never holds the closing. Without an answer of the host the next
+look tries again, as long as the local integration branch is not up to date. Then it becomes
+`not-closed`. A cancelled Close does not touch this pull request.
 
 ## Who goes on with it
 

@@ -93,6 +93,11 @@ worktree. The preview says so with `via: "pull-request"`.
   workspace view and in `GET /api/specs/{specId}/closing`, which needs only `spec.view`. The pull request
   is there only for a caller with `repository.view`. File names and the output of a refused push are in
   `obstacle` of the answers that need the permission to close.
+- A pull request of the branch that is still open although all of its work is merged is closed after the
+  archive. The preview names it as `openChangeRequest`. `branchChangeRequest` has its `outcome`
+  ([values](../../architecture/runtime/specification-close-through-pull-request.md#the-open-pull-request-of-the-branch)):
+  in `closing`, then in the result of the Close and in the workspace view. All of them need
+  `repository.view`.
 - From `closedAt` on the Specification is closed: the list has it in `archive`, and the Close answers 200
   with `main-pending` or `cleanup-pending` while the last steps go on.
 - `POST .../close/operations/{operationId}/resume` looks now. Whoever calls it becomes the person the

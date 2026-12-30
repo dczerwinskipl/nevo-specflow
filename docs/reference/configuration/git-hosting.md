@@ -27,7 +27,8 @@ SpecFlow reads the pull requests of a Specification's branch and their checks fr
 host. When a user asks for it, it also creates a pull request, marks a draft as ready for review or
 merges one ([ADR 0048](../../architecture/decisions/0048-what-the-git-host-merges.md)). A Close creates
 the pull request of the archive, merges it by itself once CI has passed and the rules of the repository
-are met, and closes it when it is cancelled
+are met, and closes it when it is cancelled. It also closes a pull request of the branch that is still
+open although all of its work is merged
 ([ADR 0050](../../architecture/decisions/0050-close-through-a-pull-request.md)). A project on
 GitHub.com needs no configuration, only a sign-in on the computer that runs SpecFlow:
 

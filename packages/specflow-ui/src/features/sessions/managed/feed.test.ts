@@ -1405,7 +1405,7 @@ describe('Session feed and a deleted or archived Session', () => {
     expect(start).toHaveBeenCalledOnce();
     feed.disconnect();
   });
-  it('keeps checkUnconfirmed and pending recovery working after recheckProvider clears commandError', async () => {
+  it('keeps pending and does not auto-send on checkUnconfirmed after reload even when an activeTurn exists or recheckProvider fails', async () => {
     const { storage, api } = setup();
     storage.setItem(
       'nevo:session:actor:session:pending',
@@ -1413,23 +1413,27 @@ describe('Session feed and a deleted or archived Session', () => {
     );
     const start = vi.fn<ManagedSessionsApi['start']>().mockResolvedValue({ turnId: 'turn-1' });
     api.start = start;
-    api.providers = vi.fn<ManagedSessionsApi['providers']>().mockResolvedValue({ items: [] });
+    api.providers = vi
+      .fn<ManagedSessionsApi['providers']>()
+      .mockRejectedValueOnce(new Error('Provider check failed'));
 
     const reopened = createSessionFeed(api, 'session', 'actor', storage);
     reopened.connect();
     await vi.waitFor(() => expect(reopened.getSnapshot().snapshot).toBeDefined());
 
     await reopened.recheckProvider();
-    expect(reopened.getSnapshot().commandError).toBe(false);
+    expect(reopened.getSnapshot().commandError).toBe(true);
     expect(reopened.getSnapshot().sendFailure).toBeUndefined();
     expect(reopened.getSnapshot().pending).toEqual({ requestId: 'req-1', message: 'Run once' });
 
     api.snapshot = vi.fn().mockResolvedValue({
       ...snapshot,
-      activeTurn: { turnId: 'turn-1' },
+      activeTurn: { turnId: 'unrelated-turn' },
     });
     await reopened.checkUnconfirmed();
-    expect(start).toHaveBeenCalledWith('session', { requestId: 'req-1', message: 'Run once' });
+    expect(start).not.toHaveBeenCalled();
+    expect(reopened.getSnapshot().pending).toEqual({ requestId: 'req-1', message: 'Run once' });
+    expect(reopened.getSnapshot().sendFailure).toBe('unconfirmed');
     reopened.disconnect();
   });
   it('keeps pending after reload when checkUnconfirmed sees a different newer message instead of falsely releasing it', async () => {

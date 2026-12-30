@@ -1263,9 +1263,7 @@ function ManagedSessionConversation({
                           </Button>
                         </Alert>
                       </ComposerNotice>
-                    ) : state.pending &&
-                      !state.sending &&
-                      (!state.commandError || state.sendFailure === 'unconfirmed') ? (
+                    ) : state.pending && !state.sending ? (
                       <ComposerNotice>
                         {/* Outcome unknown: Retry (the Send button) confirms the same request; the
                             check re-reads the Session and either confirms it or frees the draft.

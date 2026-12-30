@@ -1010,25 +1010,21 @@ export function createSessionFeed(
       return;
     }
 
-    const requests = fresh.entries.filter(isSentRequest);
-    const newest = requests.at(-1);
-    const arrived =
-      !!fresh.activeTurn ||
-      (sentSince !== undefined
-        ? requests.some((entry) => entry.ordinal > sentSince!.ordinal)
-        : !!newest && request.message.startsWith(newest.text.text));
-    notify({ ...state, commandBusy: false });
-    if (arrived) {
-      await send();
+    // Without the pre-send ordinal (`sentSince` is lost across a reload), we cannot tell whether
+    // an active Turn or recent message belongs to this `requestId`. Keep `pending` so the owner
+    // decides whether to retry (`send`) or discard (`discardPending`).
+    const since = sentSince;
+    if (since === undefined) {
+      notify({ ...state, commandBusy: false, commandError: true, sendFailure: 'unconfirmed' });
 
       return;
     }
 
-    // Without the pre-send ordinal (`sentSince` is lost across a reload), we cannot tell whether
-    // the instruction ran before another message arrived from elsewhere. Keep `pending` so the
-    // owner can still retry safely or discard it consciously.
-    if (sentSince === undefined) {
-      notify({ ...state, commandBusy: false, commandError: true, sendFailure: 'unconfirmed' });
+    const requests = fresh.entries.filter(isSentRequest);
+    const arrived = !!fresh.activeTurn || requests.some((entry) => entry.ordinal > since.ordinal);
+    notify({ ...state, commandBusy: false });
+    if (arrived) {
+      await send();
 
       return;
     }

@@ -97,6 +97,15 @@ export function NotificationsPage() {
       ]);
       setSettings(data);
       prefsRef.current = data.preferences;
+      if (data.available && data.subscriptions.length > 0 && data.preferences.locale !== uiLocale) {
+        void updateNotificationPreferences({ ...data.preferences, locale: uiLocale })
+          .then((updated) => {
+            prefsRef.current = updated.preferences;
+            setSettings(updated);
+          })
+          .catch(() => undefined);
+      }
+
       const activeInBrowser = browserSub !== null;
       setHasBrowserSub(activeInBrowser);
 
@@ -114,7 +123,7 @@ export function NotificationsPage() {
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [t, uiLocale]);
 
   useEffect(() => {
     void load();

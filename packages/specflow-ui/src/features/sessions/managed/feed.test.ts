@@ -1405,4 +1405,62 @@ describe('Session feed and a deleted or archived Session', () => {
     expect(start).toHaveBeenCalledOnce();
     feed.disconnect();
   });
+  it('keeps checkUnconfirmed and pending recovery working after recheckProvider clears commandError', async () => {
+    const { storage, api } = setup();
+    storage.setItem(
+      'nevo:session:actor:session:pending',
+      JSON.stringify({ requestId: 'req-1', message: 'Run once' }),
+    );
+    const start = vi.fn<ManagedSessionsApi['start']>().mockResolvedValue({ turnId: 'turn-1' });
+    api.start = start;
+    api.providers = vi.fn<ManagedSessionsApi['providers']>().mockResolvedValue({ items: [] });
+
+    const reopened = createSessionFeed(api, 'session', 'actor', storage);
+    reopened.connect();
+    await vi.waitFor(() => expect(reopened.getSnapshot().snapshot).toBeDefined());
+
+    await reopened.recheckProvider();
+    expect(reopened.getSnapshot().commandError).toBe(false);
+    expect(reopened.getSnapshot().sendFailure).toBeUndefined();
+    expect(reopened.getSnapshot().pending).toEqual({ requestId: 'req-1', message: 'Run once' });
+
+    api.snapshot = vi.fn().mockResolvedValue({
+      ...snapshot,
+      activeTurn: { turnId: 'turn-1' },
+    });
+    await reopened.checkUnconfirmed();
+    expect(start).toHaveBeenCalledWith('session', { requestId: 'req-1', message: 'Run once' });
+    reopened.disconnect();
+  });
+  it('keeps pending after reload when checkUnconfirmed sees a different newer message instead of falsely releasing it', async () => {
+    const { storage, api } = setup();
+    storage.setItem(
+      'nevo:session:actor:session:pending',
+      JSON.stringify({ requestId: 'req-1', message: 'First instruction' }),
+    );
+    api.snapshot = vi.fn().mockResolvedValue({
+      ...snapshot,
+      entries: [
+        {
+          id: 'e-2',
+          ordinal: 2,
+          kind: 'request',
+          text: { text: 'Message from another browser', complete: true },
+        },
+      ],
+    });
+
+    const reopened = createSessionFeed(api, 'session', 'actor', storage);
+    reopened.connect();
+    await vi.waitFor(() => expect(reopened.getSnapshot().snapshot).toBeDefined());
+
+    await reopened.checkUnconfirmed();
+    expect(reopened.getSnapshot().pending).toEqual({
+      requestId: 'req-1',
+      message: 'First instruction',
+    });
+    expect(reopened.getSnapshot().commandError).toBe(true);
+    expect(reopened.getSnapshot().sendFailure).toBe('unconfirmed');
+    reopened.disconnect();
+  });
 });

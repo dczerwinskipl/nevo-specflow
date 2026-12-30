@@ -1263,6 +1263,50 @@ function ManagedSessionConversation({
                           </Button>
                         </Alert>
                       </ComposerNotice>
+                    ) : state.pending &&
+                      !state.sending &&
+                      (!state.commandError || state.sendFailure === 'unconfirmed') ? (
+                      <ComposerNotice>
+                        {/* Outcome unknown: Retry (the Send button) confirms the same request; the
+                            check re-reads the Session and either confirms it or frees the draft.
+                            Shown whenever `pending` is retained and idle, even if another action
+                            such as `recheckProvider` cleared `commandError`. */}
+                        <Alert
+                          tone="attention"
+                          title={t(
+                            // The draft beside it is another message.
+                            parseAnswerMessage(state.pending.message)
+                              ? 'managedSession.artifacts.answer.unconfirmedNotice'
+                              : 'managedSession.sendFailure.unconfirmed',
+                          )}
+                        >
+                          <p>
+                            {t(
+                              parseAnswerMessage(state.pending.message)
+                                ? 'managedSession.artifacts.answer.unconfirmedCheckBody'
+                                : 'managedSession.unconfirmedCheckBody',
+                            )}
+                          </p>
+                          <p>{t('managedSession.unconfirmedDiscardWarning')}</p>
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              size="sm"
+                              disabled={state.commandBusy}
+                              onClick={() => void feed.checkUnconfirmed()}
+                            >
+                              {t('managedSession.unconfirmedCheck')}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={state.commandBusy}
+                              onClick={() => feed.discardPending()}
+                            >
+                              {t('managedSession.discardSavedRequest')}
+                            </Button>
+                          </div>
+                        </Alert>
+                      </ComposerNotice>
                     ) : (
                       state.commandError &&
                       // The unknown outcome alert above already says it (its single owner), and so
@@ -1270,45 +1314,7 @@ function ManagedSessionConversation({
                       !(unknownTurn && state.sendFailure === 'agent-outcome-unknown') &&
                       !(state.sendRefusal && attemptBlocked !== undefined) && (
                         <ComposerNotice>
-                          {state.sendFailure === 'unconfirmed' && state.pending ? (
-                            // Outcome unknown: Retry (the Send button) confirms the same request; the
-                            // check re-reads the Session and either confirms it or frees the draft.
-                            <Alert
-                              tone="attention"
-                              title={t(
-                                // The draft beside it is another message.
-                                parseAnswerMessage(state.pending.message)
-                                  ? 'managedSession.artifacts.answer.unconfirmedNotice'
-                                  : 'managedSession.sendFailure.unconfirmed',
-                              )}
-                            >
-                              <p>
-                                {t(
-                                  parseAnswerMessage(state.pending.message)
-                                    ? 'managedSession.artifacts.answer.unconfirmedCheckBody'
-                                    : 'managedSession.unconfirmedCheckBody',
-                                )}
-                              </p>
-                              <p>{t('managedSession.unconfirmedDiscardWarning')}</p>
-                              <div className="flex flex-wrap gap-2">
-                                <Button
-                                  size="sm"
-                                  disabled={state.commandBusy}
-                                  onClick={() => void feed.checkUnconfirmed()}
-                                >
-                                  {t('managedSession.unconfirmedCheck')}
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  disabled={state.commandBusy}
-                                  onClick={() => feed.discardPending()}
-                                >
-                                  {t('managedSession.discardSavedRequest')}
-                                </Button>
-                              </div>
-                            </Alert>
-                          ) : state.sendFailure ? (
+                          {state.sendFailure ? (
                             <Alert
                               tone="attention"
                               title={t(

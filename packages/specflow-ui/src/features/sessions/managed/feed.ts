@@ -996,7 +996,7 @@ export function createSessionFeed(
    */
   async function checkUnconfirmed() {
     const request = state.pending;
-    if (!request || state.commandBusy || state.sendFailure !== 'unconfirmed') {
+    if (!request || state.commandBusy) {
       return;
     }
 
@@ -1020,6 +1020,15 @@ export function createSessionFeed(
     notify({ ...state, commandBusy: false });
     if (arrived) {
       await send();
+
+      return;
+    }
+
+    // Without the pre-send ordinal (`sentSince` is lost across a reload), we cannot tell whether
+    // the instruction ran before another message arrived from elsewhere. Keep `pending` so the
+    // owner can still retry safely or discard it consciously.
+    if (sentSince === undefined) {
+      notify({ ...state, commandBusy: false, commandError: true, sendFailure: 'unconfirmed' });
 
       return;
     }

@@ -470,6 +470,7 @@ describe('the branch update of the Repository page', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Update branch' }));
 
     const steps = within(await dialog.findByRole('group', { name: 'Branch update progress' }));
+    const reads = status.mock.calls.length;
     expect(steps.getByRole('img', { name: 'Step 1 of 3: Checking the branch' })).toBeTruthy();
     engine.stage = 'commit-initiated';
     expect(
@@ -484,7 +485,7 @@ describe('the branch update of the Repository page', () => {
     engine.stage = 'completed';
     expect(await steps.findByRole('img', { name: 'Done, 3 of 3' }, { timeout: 3000 })).toBeTruthy();
     // The progress does not read the branch.
-    expect(status).toHaveBeenCalledOnce();
+    expect(status).toHaveBeenCalledTimes(reads);
 
     act(() => answer?.());
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

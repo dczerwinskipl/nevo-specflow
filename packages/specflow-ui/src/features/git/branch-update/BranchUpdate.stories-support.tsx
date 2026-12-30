@@ -1148,6 +1148,11 @@ export function branchUpdateServices(
     branchUpdateApi: api,
     branchRemoteApi: remote,
     commitChangesApi: { ...defaults.commitChangesApi, ...mergeOnDisk(api) },
+    checkoutGitApi: checkoutOf(api),
+    changeRequestsApi: {
+      ...defaults.changeRequestsApi,
+      list: () => Promise.resolve({ status: 'unavailable', reason: 'switched-off' }),
+    },
     managedSessionsApi: {
       ...defaults.managedSessionsApi,
       providers: () => Promise.resolve({ items: PROVIDERS }),
@@ -1305,7 +1310,7 @@ export function BranchUpdateFixture({
     return () => window.removeEventListener('visibilitychange', onFocus);
   }, [later, control, queryClient]);
   const services = useMemo(() => {
-    const base = branchUpdateServices(
+    const services = branchUpdateServices(
       fakeBranchUpdateApi(branchUpdateScenarios[scenario](), {
         ...(scenario === 'long-names' ? { commits: LONG_COMMITS } : {}),
         control,
@@ -1317,11 +1322,6 @@ export function BranchUpdateFixture({
           ? 'pending'
           : undefined,
     );
-
-    const services = {
-      ...base,
-      checkoutGitApi: checkoutOf(base.branchUpdateApi),
-    };
 
     // The commit history's View changes is the project Runtime's (the demo has no checkout).
     return historyOpen
@@ -1377,7 +1377,6 @@ export function RepositoryPageFixture({
     return {
       ...base,
       runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' as const }) },
-      checkoutGitApi: checkoutOf(base.branchUpdateApi),
     };
   }, [scenario, remote, pushFails]);
 

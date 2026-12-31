@@ -15,6 +15,7 @@ import {
 
 export interface AttemptNotificationState {
   readonly openTaskChangeId?: string;
+  readonly hasProposal?: boolean;
   readonly hasSettledResult: boolean;
 }
 

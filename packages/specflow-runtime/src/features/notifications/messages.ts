@@ -3,6 +3,7 @@ import type { NotificationLocale } from '@nevo/specflow-contracts/notifications'
 export type NotificationMessageKind =
   | 'question'
   | 'permission'
+  | 'awaiting-reply'
   | 'task-change'
   | 'manual-step-finished'
   | 'task-needs-you'
@@ -93,6 +94,11 @@ export function renderNotificationMessage(
           title: `${agent ?? 'Agent'} prosi o uprawnienia`,
           body: buildBody('Zezwól na operację lub ją odrzuć.', meta),
         };
+      case 'awaiting-reply':
+        return {
+          title: `${agent ?? 'Agent'} czeka na odpowiedź`,
+          body: buildBody('Odpowiedz, aby agent mógł kontynuować.', meta),
+        };
       case 'task-change':
         return {
           title: `${agent ?? 'Agent'} proponuje zmianę zadania`,
@@ -171,6 +177,11 @@ export function renderNotificationMessage(
       return {
         title: `${agent ?? 'Agent'} needs permission`,
         body: buildBody('Allow or deny the requested operation.', meta),
+      };
+    case 'awaiting-reply':
+      return {
+        title: `${agent ?? 'Agent'} is waiting for a reply`,
+        body: buildBody('Reply so the agent can continue.', meta),
       };
     case 'task-change':
       return {

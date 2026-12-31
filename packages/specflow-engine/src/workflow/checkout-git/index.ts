@@ -20,6 +20,7 @@ export { commitCheckoutFiles, type CheckoutCommitInput, type CheckoutCommitResul
 export {
   readCommitChanges,
   readCommitPatches,
+  readCommittedFile,
   readProposedRanges,
   readRangeChanges,
   readRangePatches,
@@ -28,7 +29,9 @@ export {
   type HiddenCommitPaths,
 } from './commit-changes';
 export {
+  readBranchWorktree,
   readHiddenWorktreeFiles,
   readWorktreeChanges,
   readWorktreePatches,
+  type BranchWorktree,
 } from './worktree-changes';

@@ -8,9 +8,11 @@ import type {
   ContinueReadiness,
   SpecChangeRequests,
 } from '@nevo/specflow-contracts/specs';
+import { ofBranch, type BranchRef } from '../../read-model';
 import type { ChangedFile } from '../../changes/api';
 import type { RowFile } from '../../changes/list/listModel';
 import type { BranchCommit, BranchCommitPage, BranchCommitRange } from '../../branch-update/api';
+import type { BranchStatus } from '../../branch-update/queries';
 import { conflictFiles } from '../../branch-update/branchUpdateView';
 import { sourceName, targetName } from '../../branch-update/source';
 import type { ConflictFile } from '../../branch-update/statusView';
@@ -18,7 +20,29 @@ import type { RemoteState } from '../../remote/remoteView';
 import type { Selection } from '../address';
 
 export type GitOn = Extract<CheckoutGitState, { git: 'on' }>;
+/**
+ * What the page reads of the folder that a branch is checked out in. A branch by its name has no
+ * `waits`, `canCommit` and `holder`: nothing is committed or closed from its page.
+ */
+export type BranchCheckout = Pick<GitOn, 'files'> &
+  Partial<Pick<GitOn, 'branch' | 'head' | 'operation' | 'canViewWorktree' | 'incompleteCause'>> &
+  Partial<Pick<GitOn, 'waits' | 'canCommit' | 'holder'>> & {
+    /** How many files are not committed there, where `files` does not name them. */
+    readonly unnamedFiles?: number | undefined;
+    /** A worktree that SpecFlow does not know: it changes no files there. */
+    readonly isForeign?: boolean | undefined;
+  };
+
+/** What the project's list of branches says of one, which its own reads do not. */
+export interface ListedBranch {
+  /** The one that the others are merged into: there is nothing to compare it with. */
+  readonly isIntegration: boolean;
+}
+
 export type PullRequestList = Extract<SpecChangeRequests, { status: 'available' }>;
+
+/** What an update would bring; of a branch by its name without what an update of it needs. */
+export type BranchPreview = Extract<BranchStatus, { kind: 'preview' }>['preview'];
 
 /** A list of commits: how many there are, and the first of them. */
 export interface Commits {
@@ -32,15 +56,22 @@ export interface PageFile extends RowFile {
   readonly kind?: CheckoutFile['kind'] | ChangedFile['kind'];
 }
 
-/** What the page reads; `undefined`: not read, or there is nothing to read it from. */
-export interface RepositoryReads {
-  readonly specId: string;
-  readonly git: GitOn | undefined;
+/**
+ * What the page reads of a branch; `undefined`: not read, or there is nothing to read it from. Of a
+ * branch by its name too.
+ */
+export interface BranchReads {
+  readonly ref: BranchRef;
+  readonly git: BranchCheckout | undefined;
+  /** Why there is no folder with files of the branch; absent: there is one. */
+  readonly noFolder?: 'not-checked-out' | 'missing' | undefined;
+  /** Only of a branch by its name. */
+  readonly listed?: ListedBranch | undefined;
   /** The last read of the checkout names its files, or says that there is no Git to name them. */
   readonly areFilesRead: boolean;
   /** Every uncommitted file, where the state of the checkout does not name them all. */
   readonly worktree: readonly PageFile[] | undefined;
-  readonly status: BranchUpdateStatusView | undefined;
+  readonly status: BranchStatus | undefined;
   readonly remote: BranchRemoteState | undefined;
   /** The last read of the branch against its remote answered. */
   readonly isRemoteRead: boolean;
@@ -54,6 +85,14 @@ export interface RepositoryReads {
   readonly incoming: BranchCommitPage | undefined;
   /** The commits of the branch, where no other read has them: without a remote, and during a merge. */
   readonly own: BranchCommitPage | undefined;
+}
+
+/** What the page reads of a Specification: its branch, and how it is closed. */
+export interface RepositoryReads extends BranchReads {
+  /** The id of the Specification. */
+  readonly ref: string;
+  readonly git: GitOn | undefined;
+  readonly status: BranchUpdateStatusView | undefined;
   /**
    * The Specification is being closed, or is closed: its branch is only shown. `stopped`: it waits
    * for somebody.
@@ -61,17 +100,26 @@ export interface RepositoryReads {
   readonly close?: 'going-on' | 'stopped' | 'done' | undefined;
 }
 
+/** What the actions of a page follow from, whoever made the branch. */
+export type ActionReads = BranchReads & Pick<RepositoryReads, 'close'>;
+
 /**
  * A branch, its target, its lists and its pull requests, in one shape for every state of the reads.
  * It belongs to no Specification: the parts of the page that show it do not ask for one.
  */
 export interface BranchModel {
+  /** Whose branch it is: what its reads and the changes of it are named by. */
+  readonly ref: BranchRef;
   /** Whether this person may open changes. Without it the files and commits are names. */
   readonly canView: boolean;
   /** Whether they may also read what the uncommitted files hold, which is a right of its own. */
   readonly canViewWorktree: boolean;
   readonly branch: string | undefined;
   readonly head: string | undefined;
+  /** It is the integration branch, read by its name: it has no target. */
+  readonly isIntegration: boolean;
+  /** There is a folder where its files can be changed. */
+  readonly hasFolder: boolean;
   /** The integration branch: `main`, and as it was read: `origin/main`. */
   readonly target: string | undefined;
   readonly targetRef: string | undefined;
@@ -92,6 +140,8 @@ export interface BranchModel {
   readonly isRemoteKnown: boolean;
   /** The uncommitted files that wait for a commit of their own. */
   readonly files: readonly PageFile[];
+  /** How many they are, also where `files` cannot name them. */
+  readonly fileCount: number;
   /** The ones an open update holds: what it merged, and what was changed since. */
   readonly held: readonly PageFile[];
   /**
@@ -107,7 +157,7 @@ export interface BranchModel {
   /** The commits the integration branch does not have in its history, and how many there are. */
   readonly history: Commits;
   readonly ahead: number;
-  readonly preview: BranchUpdatePreview | undefined;
+  readonly preview: BranchPreview | undefined;
   readonly merge: OpenMerge | undefined;
   /** Files an update would stop at, as Git found them out. */
   readonly willConflict: readonly string[];
@@ -124,7 +174,8 @@ export interface BranchModel {
 
 /** The branch of a Specification, whose reads and addresses are named by its id. */
 export interface RepositoryModel extends BranchModel {
-  readonly specId: string;
+  readonly ref: string;
+  readonly preview: BranchUpdatePreview | undefined;
 }
 
 /** Whether what stands in the page opens; otherwise its row only names it. */
@@ -168,7 +219,7 @@ const isShort = ({ total }: Commits, commits: readonly BranchCommit[]) => commit
 /** Whether `first` is the whole list. */
 export const isWhole = (commits: Commits): boolean => isShort(commits, commits.first);
 
-function mergeOf(status: BranchUpdateStatusView | undefined): OpenMerge | undefined {
+function mergeOf(status: BranchStatus | undefined): OpenMerge | undefined {
   if (status?.kind !== 'operation' || status.operation.stage !== 'conflicts' || status.observed) {
     return undefined;
   }
@@ -184,15 +235,15 @@ function mergeOf(status: BranchUpdateStatusView | undefined): OpenMerge | undefi
   };
 }
 
-const isLost = (status: BranchUpdateStatusView | undefined): boolean =>
+const isLost = (status: BranchStatus | undefined): boolean =>
   status?.kind === 'operation' &&
   (status.operation.stage === 'recovery-required' ||
     (status.operation.stage === 'conflicts' && status.observed !== undefined));
 
 /** The commits that an open merge brings, or that an update would. */
 function incomingOf(
-  { status, incoming }: RepositoryReads,
-  relation: BranchUpdatePreview['relation'],
+  { status, incoming }: BranchReads,
+  relation: BranchPreview['relation'],
 ): Commits {
   const merged = status?.kind === 'operation' ? status.operation.integration.commit : undefined;
   if (merged !== undefined) {
@@ -211,8 +262,11 @@ function incomingOf(
  * The page's model of what was read. A comparison counts only while its commits are the ones shown:
  * after a push, a pull or a fetch the one from before would speak about another branch.
  */
-export function modelOf(reads: RepositoryReads): RepositoryModel {
-  const { git, status, remote, requests, own } = reads;
+export function modelOf(reads: RepositoryReads): RepositoryModel;
+export function modelOf(reads: BranchReads): BranchModel;
+export function modelOf(reads: BranchReads): BranchModel {
+  const { git, status, remote, requests, own, listed: ofList } = reads;
+  const isIntegration = ofList?.isIntegration === true;
   const preview = status?.kind === 'preview' ? status.preview : undefined;
   const operation = status?.kind === 'operation' ? status.operation : undefined;
   const branch = remote?.remote ? remote.branch : undefined;
@@ -222,13 +276,17 @@ export function modelOf(reads: RepositoryReads): RepositoryModel {
   const head = preview?.head ?? branch?.head ?? git?.head;
   const tip = preview?.integration?.commit;
   const comparison =
+    !isIntegration &&
     reads.comparison &&
     (head === undefined || reads.comparison.head === head) &&
     (tip === undefined || reads.comparison.tip === tip)
       ? reads.comparison
       : undefined;
   const relation = preview?.relation;
-  const ahead = relation?.ahead ?? comparison?.commits.total ?? own?.total ?? 0;
+  // The commits of the integration branch itself are the ones that are not pushed, or all of them.
+  const ahead = isIntegration
+    ? 0
+    : (relation?.ahead ?? comparison?.commits.total ?? own?.total ?? 0);
   const outgoing = branch?.outgoing;
   const listed = reads.worktree ?? git?.files ?? [];
   // The checkout's own state can say it before the read of the update does, and after it.
@@ -237,11 +295,18 @@ export function modelOf(reads: RepositoryReads): RepositoryModel {
   const isPublished = branch?.state === 'in-sync' || branch?.state === 'to-pull';
 
   return {
-    specId: reads.specId,
+    ref: reads.ref,
     canView: status?.canCompare !== false,
     canViewWorktree: status?.canCompare !== false && git?.canViewWorktree !== false,
-    branch: git?.branch ?? preview?.branch ?? operation?.branch ?? branch?.name,
+    branch:
+      git?.branch ??
+      preview?.branch ??
+      operation?.branch ??
+      branch?.name ??
+      ofBranch(reads.ref).branch,
     head,
+    isIntegration,
+    hasFolder: reads.noFolder === undefined,
     target: integration?.branch ?? (remote?.remote ? remote.integration?.branch : undefined),
     targetRef: integration ? sourceName(integration) : undefined,
     tip,
@@ -252,6 +317,7 @@ export function modelOf(reads: RepositoryReads): RepositoryModel {
     areFilesKnown: reads.areFilesRead,
     isRemoteKnown,
     files: isHeld ? [] : listed,
+    fileCount: isHeld ? 0 : listed.length || (git?.unnamedFiles ?? 0),
     held: isHeld ? listed : [],
     operation: isLost(status)
       ? 'lost'
@@ -271,7 +337,7 @@ export function modelOf(reads: RepositoryReads): RepositoryModel {
     origin: branch
       ? { range: 'origin', total: branch.incoming.total, first: branch.incoming.commits ?? [] }
       : { range: 'origin', ...NO_COMMITS },
-    incoming: incomingOf(reads, relation),
+    incoming: isIntegration ? { range: 'incoming', ...NO_COMMITS } : incomingOf(reads, relation),
     remoteBranch: branch,
     history: { range: 'branch', total: ahead, first: own?.commits ?? [] },
     ahead,
@@ -311,10 +377,23 @@ export const earlierPullsOf = (model: Pick<BranchModel, 'pulls'>): readonly Chan
   return model.pulls.filter((pull) => pull !== current);
 };
 
+/**
+ * All that the branch did is in the target, by its content or, after a merge commit, with the commits
+ * themselves; then only a merged pull request tells it from a branch without any. An open one whose work
+ * is confirmed to be there only waits to be closed.
+ */
+export const isMerged = (model: BranchModel): boolean =>
+  !model.isIntegration &&
+  (openPullOf(model) === undefined || openPullOf(model)?.integrated !== undefined) &&
+  (model.ahead > 0
+    ? model.comparison?.integration.state === 'integrated'
+    : model.preview?.relation?.ahead === 0 && model.pulls.some(({ state }) => state === 'merged'));
+
 /** Nothing was changed on the branch, and nothing was merged from it. */
 export const isUntouched = (model: BranchModel): boolean =>
+  !model.isIntegration &&
   model.areFilesKnown &&
-  model.files.length === 0 &&
+  model.fileCount === 0 &&
   model.ahead === 0 &&
   model.unpushed.total === 0 &&
   model.origin.total === 0 &&

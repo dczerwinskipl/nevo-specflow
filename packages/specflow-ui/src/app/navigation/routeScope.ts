@@ -24,6 +24,11 @@ export function isScrollRestoredSpecificationPath(pathname: string): boolean {
   return specificationOverview.test(pathname) || specificationTasks.test(pathname);
 }
 
+/** The Repository of the whole project (`/repository…`), not the Branch page of a Specification. */
+export function isProjectRepositoryPath(pathname: string): boolean {
+  return /^\/repository(?:\/|$)/.test(pathname);
+}
+
 /** The Documents list or one document of a specification. */
 export function isDocumentsLocation(location: RouteLocationLike): boolean {
   return documentsScreen.test(location.fullPath);

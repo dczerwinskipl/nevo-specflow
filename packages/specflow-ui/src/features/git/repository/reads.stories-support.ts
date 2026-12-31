@@ -230,7 +230,7 @@ export const requestsOf = (
 
 /** A branch in order: committed, pushed, up to date, with seven commits and no pull request. */
 export const readsOf = (overrides: Partial<RepositoryReads> = {}): RepositoryReads => ({
-  specId: SPEC,
+  ref: SPEC,
   git: gitOf(),
   areFilesRead: true,
   isRemoteRead: true,

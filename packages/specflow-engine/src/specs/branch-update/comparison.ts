@@ -18,8 +18,16 @@ import { withScratchObjects, type ScratchOptions } from '../../git/scratch-objec
 import { ENGINE_EMAIL } from '../../version-control/commits/git-adapter';
 import { fixedRepositoryIdentity } from '../../version-control/git/fixed-answers';
 import { KEEP_ADDED_FILES_IN_PLACE } from '../../version-control/git/integration-scratch';
-import { simulateMerge, UNKNOWN_OPTION } from '../../version-control/git/simulated-merge';
-import type { HiddenCommitPaths } from '../../workflow/checkout-git/commit-changes';
+import {
+  simulateMerge,
+  UNKNOWN_OPTION,
+  type SimulatedMerge,
+} from '../../version-control/git/simulated-merge';
+import {
+  hiddenIn,
+  type HiddenCommitPaths,
+  type HidingRules,
+} from '../../workflow/checkout-git/commit-changes/hidden';
 import { readWithWholeConflicts } from '../../workflow/checkout-git/commit-changes/conflict-patch';
 import { diffTreeOf, readGit } from '../../workflow/checkout-git/commit-changes/git';
 import { filePatchOf } from '../../workflow/checkout-git/commit-changes/parse';
@@ -43,7 +51,6 @@ import {
 } from './comparison-model';
 import {
   changedPaths,
-  currentBranch,
   gitRead,
   isAncestor,
   mergeBase,
@@ -68,7 +75,16 @@ import {
   type MergedUpdate,
 } from './merged-changes';
 import { branchUpdateError } from './model';
-import { recordDirectoriesOf, resolveBranchUpdateTarget } from './target';
+import {
+  currentBranchOf,
+  headOf,
+  hidingRulesOf,
+  recordDirectoriesOf,
+  resolveBranchUpdateTarget,
+  type BranchRef,
+} from './target';
+import { mergeByLines } from './merge-by-lines';
+import { hasMergeProgram, mergeSettings } from './merge-settings';
 import { hasOwnWorkMissing, readWorkFate, type WorkFate } from './work-fate';
 
 /** Everything the answer depends on, apart from the Git configuration. */
@@ -102,16 +118,16 @@ interface Kept {
 const kept = new Map<string, Kept>();
 
 /**
- * How the branch of `specId` stands against its integration branch as of the last fetch. `merged`: its
+ * How the branch of `ref` stands against its integration branch as of the last fetch. `merged`: its
  * merged change requests, as the host process read them. Refuses as the commit list does when there is
  * nothing to compare with. A pure read.
  */
 export async function readBranchComparison(
   engine: SpecFlowEngine,
-  specId: string,
+  ref: BranchRef,
   merged: MergedFacts,
 ): Promise<BranchComparison> {
-  const branch = await comparedBranch(engine, specId, merged);
+  const { branch } = await comparedBranch(engine, ref, merged);
 
   return { head: branch.head, tip: branch.integration.commit, ...(await compareOnce(branch)) };
 }
@@ -122,7 +138,7 @@ export async function readBranchComparison(
  */
 export async function readConflictPatches(
   engine: SpecFlowEngine,
-  specId: string,
+  ref: BranchRef,
   merged: MergedFacts,
   request: ConflictPatchesRequest,
   hidden: HiddenCommitPaths,
@@ -132,7 +148,7 @@ export async function readConflictPatches(
     throw branchUpdateError('BRANCH_UPDATE_INVALID', 'Only one file is read in full.');
   }
 
-  const branch = await comparedBranch(engine, specId, merged);
+  const { branch, rules } = await comparedBranch(engine, ref, merged);
   if (branch.head !== head || branch.integration.commit !== tip) {
     throw branchUpdateError(
       'BRANCH_UPDATE_STALE',
@@ -141,7 +157,7 @@ export async function readConflictPatches(
   }
 
   const { root } = branch;
-  const isHidden = await hidden(root);
+  const isHidden = await hiddenIn(rules, hidden);
 
   return withScratchObjects(
     root,
@@ -186,10 +202,10 @@ export async function readConflictPatches(
 
 async function comparedBranch(
   engine: SpecFlowEngine,
-  specId: string,
+  ref: BranchRef,
   merged: MergedFacts,
-): Promise<ComparedBranch> {
-  const target = await resolveBranchUpdateTarget(engine, specId);
+): Promise<{ readonly branch: ComparedBranch; readonly rules: readonly HidingRules[] }> {
+  const target = await resolveBranchUpdateTarget(engine, ref);
   const { root } = target;
   if ('missing' in target.integration) {
     throw branchUpdateError('BRANCH_UPDATE_BLOCKED', 'No integration branch is set.', {
@@ -199,26 +215,34 @@ async function comparedBranch(
 
   // While a rebase stops, HEAD is on commits of the integration branch, and nothing would be missing.
   const [name, { branch, commit }] = await Promise.all([
-    currentBranch(root),
+    currentBranchOf(target),
     resolveIntegrationBranch(root, target.integration, target.policy),
   ]);
-  const head = await resolveCommit(root, name === undefined ? 'HEAD' : `refs/heads/${name}`);
+  const head =
+    name === undefined || target.named
+      ? await headOf(target)
+      : await resolveCommit(root, `refs/heads/${name}`);
   if (head === undefined || commit === undefined) {
     throw branchUpdateError(
       'BRANCH_UPDATE_BLOCKED',
-      `There is no branch ${branch}, or the checkout has no commit.`,
+      target.named
+        ? `There is no branch ${branch}.`
+        : `There is no branch ${branch}, or the checkout has no commit.`,
     );
   }
 
   return {
-    root,
-    head,
-    integration: { branch, commit },
-    merged,
-    recordDirectories: recordDirectoriesOf(target),
-    archived: target.occupants.some(
-      (entry) => entry.specId === specId && entry.formerDirectory !== undefined,
-    ),
+    branch: {
+      root,
+      head,
+      integration: { branch, commit },
+      merged,
+      recordDirectories: recordDirectoriesOf(target),
+      archived: target.occupants.some(
+        (entry) => entry.specId === ref && entry.formerDirectory !== undefined,
+      ),
+    },
+    rules: hidingRulesOf(target),
   };
 }
 
@@ -226,7 +250,7 @@ async function comparedBranch(
  * {@link compareBranch}, once for the same commits and facts, also for several clients at a time: the
  * work goes on while one of them waits for it.
  */
-async function compareOnce(branch: ComparedBranch): Promise<Compared> {
+export async function compareOnce(branch: ComparedBranch): Promise<Compared> {
   const { root, merged, ...facts } = branch;
   const start = () =>
     new SharedRead(() =>
@@ -378,9 +402,24 @@ async function readIntegration(
     return { integration: { state: 'unknown', reason: 'failed' } };
   }
 
-  const changed = [...merge.conflicts, ...(await changedPaths(root, tip, merge.tree))].filter(
-    (path) => !isRecord(path),
-  );
+  const changedBy = async ({ tree, conflicts }: SimulatedMerge) =>
+    [...conflicts, ...(await changedPaths(root, tip, tree))].filter((path) => !isRecord(path));
+  let changed = await changedBy(merge);
+  if (changed.length === 0) {
+    // A merge that keeps the lines of both sides changes nothing either where work is missing.
+    const byLines = await mergeByLines(root, await sidesOf(branch, update), {
+      base: update.base,
+      settings: settingsOf(branch),
+    });
+    if (byLines === undefined || 'failed' in byLines) {
+      return {
+        integration: { state: 'unknown', reason: byLines ? 'failed' : 'merge-program' },
+      };
+    }
+
+    changed = await changedBy(byLines);
+  }
+
   // An update that knows some of the merges can stop where Git's own merge does not.
   const stops = 'conflicts' in ran.merge && ran.merge.conflicts.some((path) => !isRecord(path));
   if (reason !== undefined && (changed.length > 0 || stops)) {
@@ -578,7 +617,11 @@ const mergedOf = (branch: ComparedBranch): Promise<MergedChanges | undefined> =>
  * The merge that brought `commit` to `tip`: the oldest commit of its first parents that has it.
  * `undefined`: `tip` does not have it, or was itself at `commit`.
  */
-async function mergeOf(root: string, commit: string, tip: string): Promise<string | undefined> {
+export async function mergeOf(
+  root: string,
+  commit: string,
+  tip: string,
+): Promise<string | undefined> {
   if (!(await isAncestor(root, commit, tip))) {
     return undefined;
   }
@@ -600,23 +643,40 @@ const commitsOf = async (root: string, args: readonly string[]): Promise<readonl
     .filter(Boolean);
 
 /** Merges `update` into the branch as Update branch does; `undefined`: the integration branch as it is. */
-async function simulateUpdate(
-  { root, head, integration, archived }: ComparedBranch,
+const simulateUpdate = async (
+  branch: ComparedBranch,
   update: MergedUpdate | undefined,
-): Promise<Simulated> {
-  const side = update && (await sideOfUpdate(root, integration.commit, update));
-  const theirs = side === undefined ? integration.commit : await commitOf(root, side);
-  // Not the attributes files of the checkout, where somebody can be changing them.
-  const attributes = (await supportsAttrSource(root)) ? [`--attr-source=${head}`] : [];
+): Promise<Simulated> =>
+  mergeWithoutCheckout(branch.root, await sidesOf(branch, update), settingsOf(branch));
 
-  return simulateMerge(
-    root,
-    { ours: head, theirs },
-    {
-      settings: [...attributes, ...(archived ? KEEP_ADDED_FILES_IN_PLACE : [])],
-      timeoutMs: SIMULATION_TIMEOUT_MS,
-    },
-  );
+async function sidesOf(
+  { root, head, integration }: ComparedBranch,
+  update: MergedUpdate | undefined,
+): Promise<{ readonly ours: string; readonly theirs: string }> {
+  const side = update && (await sideOfUpdate(root, integration.commit, update));
+
+  return {
+    ours: head,
+    theirs: side === undefined ? integration.commit : await commitOf(root, side),
+  };
+}
+
+const settingsOf = ({ archived }: ComparedBranch): readonly string[] =>
+  archived ? KEEP_ADDED_FILES_IN_PLACE : [];
+
+/** Merges `theirs` into `ours` as in a clean checkout of `ours`; `settings` are options of `git`. */
+export async function mergeWithoutCheckout(
+  root: string,
+  sides: { readonly ours: string; readonly theirs: string },
+  settings: readonly string[] = [],
+): ReturnType<typeof simulateMerge> {
+  // Not the attributes files of the checkout, where somebody can be changing them.
+  const attributes = (await supportsAttrSource(root)) ? [`--attr-source=${sides.ours}`] : [];
+
+  return simulateMerge(root, sides, {
+    settings: [...attributes, ...settings],
+    timeoutMs: SIMULATION_TIMEOUT_MS,
+  });
 }
 
 type Simulated = Awaited<ReturnType<typeof simulateMerge>>;
@@ -724,14 +784,3 @@ async function mergeInputsOf(root: string): Promise<readonly (string | undefined
 /** `undefined`: there is none, or nobody can read it, Git included. */
 const readIfThere = (path: string): Promise<string | undefined> =>
   readFile(path, 'utf8').catch(() => undefined);
-
-async function mergeSettings(root: string): Promise<string> {
-  const listed = await executeGit(root, ['config', '-z', '--get-regexp', '^(merge|diff\\.rename)']);
-
-  return listed.exitCode === 0 ? listed.stdout : '';
-}
-
-const hasMergeProgram = async (root: string): Promise<boolean> =>
-  (await mergeSettings(root))
-    .split('\0')
-    .some((setting) => /^merge\..+\.driver(?:\n|$)/u.test(setting));

@@ -703,6 +703,7 @@ export function fakeChangeRequestsApi(
       creationStage: unused,
       markReady: unused,
       merge: unused,
+      close: unused,
     };
   }
 
@@ -772,6 +773,8 @@ export function fakeChangeRequestsApi(
       Promise.resolve({ operationId, stage: writes.stage?.() ?? 'unknown' }),
     markReady: () => written(writes.ready?.()),
     merge: (_specId, _number, input) => written(writes.merge?.(input)),
+    // Only of a branch by its name.
+    close: unused,
   };
 }
 

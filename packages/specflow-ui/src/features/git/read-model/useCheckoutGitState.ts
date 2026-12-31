@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { queryOptions, useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery, type UseQueryResult } from '@tanstack/react-query';
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
 import { useAppServices } from '../../../app/useAppServices';
 import { isApiError, isReplacedRepository } from '../../../api';
@@ -9,7 +9,24 @@ import { checkoutGitKey } from './keys';
 import { useAwaitedRead } from './ownOperation';
 
 /** How often an open screen reads the checkout again: files change on disk without SpecFlow. */
-const REFRESH_MS = 20_000;
+export const CHECKOUT_REFRESH_MS = 20_000;
+
+/**
+ * Without data a query forgets its error when it is read again: until that read is there, nothing
+ * more is known than before.
+ */
+export function useKnownError({
+  error,
+  isPending,
+  isFetched,
+}: Pick<UseQueryResult, 'error' | 'isPending' | 'isFetched'>): Error | null {
+  const [last, setLast] = useState(error);
+  if (error !== null && error !== last) {
+    setLast(error);
+  }
+
+  return isPending && isFetched ? last : error;
+}
 
 /** The one read of a checkout's Git state, for the hook below and for a reader that asks by itself. */
 export const checkoutGitQuery = (checkoutGitApi: CheckoutGitApi, specId: string) =>
@@ -43,20 +60,13 @@ export function useCheckoutGitState(
     ...checkoutGitQuery(checkoutGitApi, specId),
     enabled,
     refetchInterval: ({ state }) =>
-      onlyDuringOperation && operationOf(state.data) === undefined ? false : REFRESH_MS,
+      onlyDuringOperation && operationOf(state.data) === undefined ? false : CHECKOUT_REFRESH_MS,
     // However recent the last read: what happened meanwhile happened in a terminal.
     refetchOnWindowFocus: 'always',
   });
   const isAwaited = useAwaitedRead(specId, checkoutGitKey(specId))?.holds === true;
   // Shown only once it answered: before that, and when no Runtime answered (no code), nothing.
-  // Without data a query forgets its error when it is read again: until that read is there, nothing
-  // more is known than before.
-  const [lastError, setLastError] = useState(query.error);
-  if (query.error !== null && query.error !== lastError) {
-    setLastError(query.error);
-  }
-
-  const error = query.isPending && query.isFetched ? lastError : query.error;
+  const error = useKnownError(query);
   const code = isApiError(error) ? error.code : undefined;
   const data: CheckoutGitState | undefined = query.data;
   const unanswered = data === undefined && code === undefined;

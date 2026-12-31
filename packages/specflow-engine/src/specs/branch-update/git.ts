@@ -898,7 +898,7 @@ export const releaseBridge = (root: string, operationId: string): Promise<void> 
 /** Points the private `ref` at `commit`, whatever it had, so `git gc` keeps the commit. */
 export async function keepCommit(root: string, ref: string, commit: string): Promise<void> {
   const args = ['update-ref', ref, commit];
-  const result = await executeGitMutation(root, args);
+  const result = await executeGitMutation(root, args, { outlivesSpecFlow: true });
   if (result.exitCode !== 0 || (await resolveCommit(root, ref)) !== commit) {
     throw failed(args, result);
   }

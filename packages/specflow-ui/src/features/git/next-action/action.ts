@@ -16,6 +16,8 @@ export type NextKind =
   | 'unread'
   | 'host-unread'
   | 'integrated'
+  /** The integration branch has the work of the open pull request, which is still to be closed. */
+  | 'request-integrated'
   | 'pull-first'
   | 'push-first'
   | 'request-open'
@@ -37,6 +39,8 @@ export type NextStep =
         | 'update'
         | 'create'
         | 'open-branch'
+        /** The page of the whole project, where the unpushed commits of the integration branch are moved. */
+        | 'open-project'
         | 'read-again'
         /** Fetches first: somebody merges on a host that SpecFlow cannot ask. */
         | 'fetch-again'
@@ -46,7 +50,7 @@ export type NextStep =
         | 'take-closing'
         | 'cancel-closing';
     }
-  | { readonly do: 'open-ci' | 'merge'; readonly number: number }
+  | { readonly do: 'open-ci' | 'merge' | 'close-request'; readonly number: number }
   /** The page of the pull request on the host. */
   | { readonly do: 'open-request'; readonly number: number; readonly url: string };
 
@@ -66,7 +70,7 @@ export interface NextLine {
  * The same as the Branch page names it: a button in the branch's state, or what to do with the open
  * pull request.
  */
-export type BranchStep = OpenRequestStep | 'pull' | 'close';
+export type BranchStep = OpenRequestStep | 'pull' | 'close-request' | 'close';
 
 export interface NextAction {
   readonly kind: NextKind;

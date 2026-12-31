@@ -22,9 +22,13 @@ import { creationSteps, progressLabel, unknownStep } from './creationProgress';
 import { FieldsPlaceholder, PullRequestFields } from './PullRequestFields';
 import type { CreatePullRequest, FormValues } from './useCreatePullRequest';
 
-/** Files of the checkout no commit has; `complete: false`: there are more than were read. */
+/**
+ * Files of the checkout no commit has; `complete: false`: there are more than were read. Without the
+ * right to see them, or before they are read, only their `count` is known.
+ */
 export interface UncommittedFiles {
   readonly paths: readonly string[];
+  readonly count: number;
   readonly complete: boolean;
 }
 
@@ -63,8 +67,8 @@ function SentAndLeftOut({
   readonly term: HostingProvider['term'];
 }) {
   const { t } = useTranslation();
-  const files = uncommitted?.paths ?? [];
-  if (!push && files.length === 0) {
+  const { paths: files = [], count = 0, complete = true } = uncommitted ?? {};
+  if (!push && count === 0) {
     return null;
   }
 
@@ -74,7 +78,12 @@ function SentAndLeftOut({
     <FormRows>
       {push ? (
         <Row
-          name={t(`git.changeRequests.create.sends.${push.kind}`, { count: push.commits })}
+          // Also a push that brings no new commit: the remote has them all on other branches.
+          name={
+            push.commits > 0
+              ? t(`git.changeRequests.create.sends.${push.kind}`, { count: push.commits })
+              : t(`git.changeRequests.create.sendsNone.${push.kind}`)
+          }
           show={t('git.changeRequests.show')}
         >
           {commits.length > 0 ? (
@@ -84,17 +93,17 @@ function SentAndLeftOut({
           ) : null}
         </Row>
       ) : null}
-      {files.length > 0 ? (
+      {count > 0 ? (
         <Row
           attention
           name={
-            uncommitted?.complete
-              ? t(`git.changeRequests.create.uncommitted.${term}`, { count: files.length })
+            complete || files.length === 0
+              ? t(`git.changeRequests.create.uncommitted.${term}`, { count })
               : t(`git.changeRequests.create.uncommittedMany.${term}`)
           }
           show={t('git.changeRequests.show')}
         >
-          <PathList paths={files} />
+          {files.length > 0 ? <PathList paths={files} /> : null}
         </Row>
       ) : null}
     </FormRows>

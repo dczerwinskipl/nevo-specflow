@@ -1,13 +1,28 @@
-import { Navigate, createRoute, redirect, useRouterState } from '@tanstack/react-router';
+import { useMemo } from 'react';
+import { Navigate, Outlet, createRoute, redirect, useRouterState } from '@tanstack/react-router';
 import { AppWorkspace, AppWorkspaceProvider } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { SpecificationAggregatePage } from '../specs';
 import { specificationRoute } from '../specs/routes';
+import { appRoute } from '../../app/router/root';
 import { parseSpecificationCollection } from '../../app/router/search';
 
 import { CommitHistoryLinksProvider } from './branch-update/CommitHistoryPanel';
 import { CiView } from './change-requests/CiView';
 import { useCiPage } from './change-requests/useCiPage';
+import {
+  AllBranchesPage,
+  BranchPageLoading,
+  OnceRead,
+  ProjectBranchPage,
+  ProjectRepositoryFrame,
+  ProjectRepositoryPage,
+  ProjectRepositoryProvider,
+  pageOfSpecification,
+  useBranchEntries,
+  useProjectRepositoryState,
+  type ShownRepository,
+} from './project';
 import { useRemoteState } from './remote/queries';
 import {
   DetailBody,
@@ -212,9 +227,9 @@ function RepositoryPage({ specId }: { readonly specId: string }) {
         }}
         secondary={
           isSplit ? (
-            <AppWorkspace.Secondary header={<DetailHeader specId={specId} shown={shown} />}>
+            <AppWorkspace.Secondary header={<DetailHeader of={specId} shown={shown} />}>
               <DetailBody
-                specId={specId}
+                of={specId}
                 shown={shown}
                 openKey={openKey}
                 onMovedBranch={page.readAgain}
@@ -290,5 +305,189 @@ function CiScreen({ specId }: { readonly specId: string }) {
     />
   );
 }
+
+/**
+ * The Repository of the whole project (`/repository`), not the Branch page of a Specification. One
+ * pathless layout holds what its screens read, so opening the list of all branches reads nothing.
+ */
+const projectRepositoryLayoutRoute = createRoute({
+  getParentRoute: () => appRoute,
+  id: 'project-repository-layout',
+  component: () => (
+    <ProjectRepositoryProvider>
+      <Outlet />
+    </ProjectRepositoryProvider>
+  ),
+});
+
+export const projectRepositoryRoute = createRoute({
+  getParentRoute: () => projectRepositoryLayoutRoute,
+  path: '/repository',
+  validateSearch: ({ show }: Record<string, unknown>): { show?: 'unpushed' } =>
+    show === 'unpushed' ? { show } : {},
+  component: ProjectRepositoryRouteScreen,
+});
+
+export const projectBranchesRoute = createRoute({
+  getParentRoute: () => projectRepositoryLayoutRoute,
+  // The slash makes it the index: without it the route of one branch takes this address too.
+  path: '/repository/branches/',
+  // What is searched for; the router reads a number or `true` from an address as such.
+  validateSearch: ({ q }: Record<string, unknown>): { q?: string } => {
+    const search = typeof q === 'number' || typeof q === 'boolean' ? String(q) : q;
+
+    return typeof search === 'string' && search !== '' ? { q: search } : {};
+  },
+  component: ProjectBranchesRouteScreen,
+});
+
+/** A branch by its name, which can hold slashes. */
+export const projectBranchRoute = createRoute({
+  getParentRoute: () => projectRepositoryLayoutRoute,
+  path: '/repository/branches/$',
+  validateSearch: (search: Record<string, unknown>): SelectionSearch => parseSelection(search),
+  component: ProjectBranchRouteScreen,
+});
+
+function ProjectRepositoryRouteScreen() {
+  const state = useProjectRepositoryState();
+  const isOpen = projectRepositoryRoute.useSearch().show === 'unpushed';
+  const navigate = projectRepositoryRoute.useNavigate();
+
+  return (
+    <OnceRead
+      state={state}
+      inFrame={(content, kind) => (
+        <ProjectRepositoryFrame screen="repository" isEmpty={kind === 'empty'}>
+          {content}
+        </ProjectRepositoryFrame>
+      )}
+    >
+      {(page) => (
+        <ProjectRepositoryFrame screen="repository">
+          <ProjectRepositoryPage
+            page={page}
+            isOpen={isOpen}
+            onToggle={() =>
+              void navigate({
+                search: isOpen ? {} : { show: 'unpushed' },
+                replace: true,
+                resetScroll: false,
+              })
+            }
+          />
+        </ProjectRepositoryFrame>
+      )}
+    </OnceRead>
+  );
+}
+
+function ProjectBranchesRouteScreen() {
+  const state = useProjectRepositoryState();
+  const { q: search = '' } = projectBranchesRoute.useSearch();
+  const navigate = projectBranchesRoute.useNavigate();
+
+  return (
+    <OnceRead
+      state={state}
+      inFrame={(content, kind) => (
+        <ProjectRepositoryFrame screen="branches" isEmpty={kind === 'empty'}>
+          {content}
+        </ProjectRepositoryFrame>
+      )}
+    >
+      {(page) => (
+        <ProjectRepositoryFrame screen="branches">
+          <AllBranchesPage
+            page={page}
+            search={search}
+            onSearch={(q) =>
+              // The state is the way back.
+              void navigate({
+                search: q === '' ? {} : { q },
+                state: true,
+                replace: true,
+                resetScroll: false,
+              })
+            }
+          />
+        </ProjectRepositoryFrame>
+      )}
+    </OnceRead>
+  );
+}
+
+function ProjectBranchRouteScreen() {
+  const state = useProjectRepositoryState();
+  const { _splat: branch = '' } = projectBranchRoute.useParams();
+  const of = useMemo(() => ({ branch }), [branch]);
+  if (branch === '') {
+    return <Navigate to="/repository/branches" replace />;
+  }
+
+  // Keyed and `browserHistory` as the Branch page of a Specification.
+  return (
+    <AppWorkspaceProvider key={branch} browserHistory scopeKey={`branch:${branch}`}>
+      <OnceRead
+        state={state}
+        inFrame={(content, kind) =>
+          kind === 'loading' ? (
+            <BranchPageLoading of={of} />
+          ) : (
+            <ProjectRepositoryFrame screen="branch" isEmpty={kind === 'empty'}>
+              {content}
+            </ProjectRepositoryFrame>
+          )
+        }
+      >
+        {(project) => <ListedBranchPage of={of} project={project} />}
+      </OnceRead>
+    </AppWorkspaceProvider>
+  );
+}
+
+/** With what the project knows of the branch: the one of an active Specification has its page there. */
+function ListedBranchPage({
+  of,
+  project,
+}: {
+  readonly of: { readonly branch: string };
+  readonly project: ShownRepository;
+}) {
+  const navigate = projectBranchRoute.useNavigate();
+  const inAddress = parseSelection(projectBranchRoute.useSearch());
+  const entry = useBranchEntries(project).find(({ branch }) => branch.name === of.branch);
+  const { integration, remote } = project.repository;
+
+  return entry?.specId !== undefined ? (
+    <Navigate {...pageOfSpecification(entry.specId)} replace />
+  ) : (
+    <ProjectBranchPage
+      of={of}
+      entry={entry}
+      isIntegration={integration?.branch === of.branch}
+      remote={remote?.name}
+      inAddress={inAddress}
+      onSelect={(selection) =>
+        // The state is the way back.
+        void navigate({
+          search: selectionSearch(selection),
+          state: true,
+          replace: true,
+          resetScroll: false,
+        })
+      }
+    />
+  );
+}
+
+/** Of the project, beside the routes of a Specification. */
+export const projectRepositoryAppRoutes = [
+  projectRepositoryLayoutRoute.addChildren([
+    projectRepositoryRoute,
+    projectBranchesRoute,
+    projectBranchRoute,
+  ]),
+] as const;
 
 export const gitAppRoutes = [repositoryRoute, changesRoute, ciRoute] as const;

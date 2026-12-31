@@ -147,7 +147,7 @@ export const BranchRemoteStateSchema = Type.Union([
        * What the caller may do, whatever the state: `fetch` needs `repository.fetch` and
        * `pullIntegration` `project-git.integrate` at the project; `push` needs `spec.push-branch` and
        * `pull` `spec.update-branch` on this Specification (the action checks every Specification of
-       * the checkout). `pullIntegration` is `false` for everyone when `integration` is `pinned`.
+       * the checkout), or at the project for a branch by its name. `pullIntegration` is `false` for everyone when `integration` is `pinned`.
        */
       can: Type.Object(
         {
@@ -269,7 +269,8 @@ export type IntegrationPullResult = Static<typeof IntegrationPullResultSchema>;
  * A refused or failed push or pull. `code`: `PUSH_NO_REMOTE`, `PUSH_BLOCKED` (`blockers`),
  * `PUSH_BUSY`, `PUSH_STALE`, `PUSH_CONFIRMATION_REQUIRED`, `PUSH_REJECTED` (the remote has commits
  * the branch does not), `PUSH_REFUSED` (`refusedBy`, `detail`), `PUSH_FAILED` (`failure`),
- * `PULL_STALE`, or a code of the branch update (`BRANCH_UPDATE_*`).
+ * `PULL_STALE`, or a code of the branch update (`BRANCH_UPDATE_*`). For a branch by its name also
+ * `BRANCH_BLOCKED` (`blockers`): SpecFlow does not write to it, or not now.
  */
 export const BranchRemoteErrorSchema = Type.Object(
   {

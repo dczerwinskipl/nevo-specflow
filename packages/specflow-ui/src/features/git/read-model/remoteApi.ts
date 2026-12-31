@@ -10,15 +10,16 @@ import type {
   RepositoryRemoteState,
 } from '@nevo/specflow-contracts/specs';
 import type { ApiTransport } from '../../../api';
+import { branchPath, type BranchRef } from './branchRef';
 
-/** The project's Git remote and a Specification's branch against it (ADR 0044). */
+/** The project's Git remote and a branch against it (ADR 0044). */
 export interface BranchRemoteApi {
   /** Reads the refs as of the last fetch; the network is not used. */
-  state(specId: string, signal?: AbortSignal): Promise<BranchRemoteState>;
+  state(ref: BranchRef, signal?: AbortSignal): Promise<BranchRemoteState>;
   /** A fetch that failed answers too, with `fetch.failure`. */
   fetch(input: RepositoryFetchRequest): Promise<RepositoryRemoteState>;
-  push(specId: string, input: BranchPushRequest): Promise<BranchPushResult>;
-  pull(specId: string, input: BranchPullRequest): Promise<BranchPullResult>;
+  push(ref: BranchRef, input: BranchPushRequest): Promise<BranchPushResult>;
+  pull(ref: BranchRef, input: BranchPullRequest): Promise<BranchPullResult>;
   /** Fast-forwards the project's local integration branch. */
   pullIntegration(input: IntegrationPullRequest): Promise<IntegrationPullResult>;
 }
@@ -33,22 +34,20 @@ const PUSH_TIMEOUT_MS = 8 * 60_000;
 const PULL_TIMEOUT_MS = 8 * 60_000;
 
 export function createRuntimeBranchRemoteApi(transport: ApiTransport): BranchRemoteApi {
-  const branch = (specId: string) => `/api/specs/${encodeURIComponent(specId)}/branch`;
-
   return {
-    state: (specId, signal) => transport.get(`${branch(specId)}/remote`, { signal }),
+    state: (ref, signal) => transport.get(branchPath(ref, 'branch', '/remote'), { signal }),
     fetch: (input) =>
       transport.post('/api/repository/fetch', input, {
         operation: 'git.fetch',
         timeoutMs: FETCH_TIMEOUT_MS,
       }),
-    push: (specId, input) =>
-      transport.post(`${branch(specId)}/push`, input, {
+    push: (ref, input) =>
+      transport.post(branchPath(ref, 'branch', '/push'), input, {
         operation: 'git.push',
         timeoutMs: PUSH_TIMEOUT_MS,
       }),
-    pull: (specId, input) =>
-      transport.post(`${branch(specId)}/pull`, input, {
+    pull: (ref, input) =>
+      transport.post(branchPath(ref, 'branch', '/pull'), input, {
         operation: 'git.pull',
         timeoutMs: PULL_TIMEOUT_MS,
       }),

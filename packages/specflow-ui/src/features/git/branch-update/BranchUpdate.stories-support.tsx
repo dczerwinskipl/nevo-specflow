@@ -831,6 +831,9 @@ export function fakeBranchUpdateApi(
   };
 
   return {
+    // This Runtime has the branch of one Specification.
+    statusByName: () => Promise.reject(new Error('No branch by its name')),
+    updateByName: () => Promise.reject(new Error('No branch by its name')),
     status: (_specId, _signal, from) =>
       Promise.resolve(
         from === 'upstream' && status.kind === 'preview'
@@ -1120,7 +1123,7 @@ export function workingSession(): SessionSnapshot {
 const mergeOnDisk = (
   api: BranchUpdateApi,
 ): Pick<CommitChangesApi, 'worktreeManifest' | 'worktreePatches'> => ({
-  worktreeManifest: async (specId) => {
+  worktreeManifest: async (specId: string) => {
     const status = await api.status(specId);
     const files = status.kind === 'operation' ? status.readiness : undefined;
 
@@ -1355,7 +1358,7 @@ export function BranchUpdateFixture({
           <RepositoryScreenFixture longNames={scenario === 'long-names'} />
           {historyOpen ? (
             <div className="max-w-content-standard border-t border-divider-section">
-              <CommitHistoryPanel specId={SPEC_ID} onViewChanges={() => undefined} />
+              <CommitHistoryPanel of={SPEC_ID} onViewChanges={() => undefined} />
             </div>
           ) : null}
         </StoryLocalization>
@@ -1432,11 +1435,9 @@ function RepositoryWorkspace() {
           </AppContent>
         </AppWorkspace.Primary>
         {selection.isSplit ? (
-          <AppWorkspace.Secondary
-            header={<DetailHeader specId={SPEC_ID} shown={selection.shown} />}
-          >
+          <AppWorkspace.Secondary header={<DetailHeader of={SPEC_ID} shown={selection.shown} />}>
             <DetailBody
-              specId={SPEC_ID}
+              of={SPEC_ID}
               shown={selection.shown}
               openKey={selection.openKey}
               onMovedBranch={page.readAgain}

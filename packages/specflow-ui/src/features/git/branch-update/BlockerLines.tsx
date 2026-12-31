@@ -6,7 +6,7 @@ import { useMessage } from '../../../i18n/message';
 import { Details, TextAction } from '../../../shared/actions';
 import { gitOperationKey } from '../read-model';
 import { blockerText, type HeldUpdate } from './blockerText';
-import { PathList } from './paths';
+import { PathList, SettingList } from './paths';
 import type { CheckoutLinks } from './statusView';
 
 /** Why the update is held: one status, its first reason; the others are lines under its text. */
@@ -18,7 +18,8 @@ export function BlockerLines({
   readonly held: HeldUpdate;
   /** The status stands above already: every reason is a line under it. */
   readonly plain?: boolean;
-  readonly actions: CheckoutLinks;
+  /** Of a branch by its name only what holds the update: it has no Session and no documents. */
+  readonly actions: Partial<CheckoutLinks>;
 }) {
   const { t } = useTranslation();
   const say = useMessage();
@@ -42,17 +43,17 @@ export function BlockerLines({
           </TextAction>
         ) : null;
       case 'agent-turn':
-        return holder?.kind === 'external' ? (
-          <TextAction onClick={() => actions.onOpenSession(holder.ownerId)}>
+        return holder?.kind === 'external' && actions.onOpenSession ? (
+          <TextAction onClick={() => actions.onOpenSession?.(holder.ownerId)}>
             {t('git.branchUpdate.openSession')}
           </TextAction>
         ) : null;
       case 'document-commits-failed':
-        return (
+        return actions.onOpenDocuments ? (
           <TextAction onClick={actions.onOpenDocuments}>
             {t('git.branchUpdate.openDocuments')}
           </TextAction>
-        );
+        ) : null;
       default:
         return null;
     }
@@ -62,6 +63,7 @@ export function BlockerLines({
     <div className="grid gap-1.5" data-branch-update-blockers="">
       {held.blockers.map((blocker, index) => {
         const paths = blocker.kind === 'spec-records-changed' ? (blocker.paths ?? []) : [];
+        const { settings } = blocker;
 
         return (
           <InlineNote
@@ -74,6 +76,10 @@ export function BlockerLines({
                   <div className="max-h-60 overflow-y-auto">
                     <PathList paths={paths} />
                   </div>
+                </Details>
+              ) : settings ? (
+                <Details label={t('git.branchUpdate.blocker.showSettings')}>
+                  <SettingList names={settings} />
                 </Details>
               ) : undefined
             }

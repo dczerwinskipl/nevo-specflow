@@ -1,4 +1,9 @@
-import type { ChangeRequestCheck, CiSummary, MergeState } from '@nevo/specflow-contracts/specs';
+import type {
+  ChangeRequestCheck,
+  CiSummary,
+  MergeState,
+  ProjectChangeRequest,
+} from '@nevo/specflow-contracts/specs';
 import { describe, expect, it } from 'vitest';
 import {
   detailsActivity,
@@ -7,6 +12,7 @@ import {
   nextRefresh,
   OVERVIEW_FOLLOW_MS,
   overviewActivity,
+  projectActivity,
   WAIT_FOR_CHECKS_MS,
 } from './changeRequestRefresh';
 
@@ -88,6 +94,32 @@ describe('what CI is doing', () => {
     expect(overview(request('passed'), request('not-started'))).toBe('pending');
     expect(overview(request('not-started'), request('running'))).toBe('running');
     expect(overview(request('passed'), request('running', 'merged'))).toBe('settled');
+  });
+
+  it('follows the open ones of the project, and a check that runs on its integration branch', () => {
+    const pull = (
+      result: CiSummary['result'],
+      merge: ProjectChangeRequest['merge'] = 'allowed',
+    ): ProjectChangeRequest => {
+      const { state: _state, ...open } = request(result);
+
+      return { ...open, branch: 'feature/one', headCommit: 'a'.repeat(40), merge };
+    };
+
+    const project = (isIntegrationRunning: boolean, ...changeRequests: ProjectChangeRequest[]) =>
+      projectActivity(
+        { status: 'available', provider, changeRequests, merges: { branches: [] } },
+        isIntegrationRunning,
+      );
+
+    expect(project(false, pull('passed'), pull('running'))).toBe('running');
+    expect(project(true)).toBe('running');
+    expect(project(false, pull('not-started'))).toBe('pending');
+    expect(project(false, pull('passed', 'unknown'))).toBe('pending');
+    expect(project(false, pull('waiting'))).toBe('pending');
+    expect(project(false, pull('passed'), pull('failed', 'refused'))).toBe('settled');
+    expect(project(false)).toBe('settled');
+    expect(projectActivity({ status: 'unavailable', reason: 'no-remote' }, true)).toBe('settled');
   });
 
   it('follows any check that runs or is queued', () => {

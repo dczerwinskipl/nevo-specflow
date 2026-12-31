@@ -33,7 +33,8 @@ type Look = () => Promise<HostingRead<HostedDetails | undefined>>;
 /** Another request merges it already. */
 export class MergingError extends Error {}
 
-const whileMerging = oneAtATime(() => new MergingError());
+/** Also for a close, which must not run beside a merge. */
+export const whileMerging = oneAtATime(() => new MergingError());
 
 /**
  * Merges the change request `number` of `branch` when it still is what the user confirmed. The merge

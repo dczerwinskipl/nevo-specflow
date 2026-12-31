@@ -1,5 +1,10 @@
 import type { SpecFlowEngine } from '../../application';
-import { BranchRemoteError, pushBranch } from '../branch-remote';
+import {
+  assertBranchWritable,
+  BranchRemoteError,
+  pushBranch,
+  readBranchRemoteState,
+} from '../branch-remote';
 import type { MergedChange } from '../branch-update';
 import {
   readProposedBranch,
@@ -9,7 +14,8 @@ import {
 } from './new-change-request';
 
 export interface ChangeRequestPublication extends Pick<ProposedBranch, 'branch' | 'head' | 'base'> {
-  readonly specId: string;
+  /** Whose branch it is; absent: `branch` is taken by its name, whoever made it. */
+  readonly specId?: string;
   /** The push the user allowed; absent: none was asked for. */
   readonly push?: ChangeRequestPush['kind'];
   readonly merged: readonly MergedChange[];
@@ -37,15 +43,21 @@ export class NewChangeRequestError extends Error {
 
 /**
  * Makes the remote have the branch as the user saw it, so that the host can show it in a new change
- * request: pushes it when that is needed and allowed. Repeating it is safe. A refused push is the
- * `BranchRemoteError` of `pushBranch`. `onPush` is called just before a push starts.
+ * request: pushes it when that is needed and allowed. Repeating it is safe. A refused push, and a branch
+ * by its name that SpecFlow does not write to, is the `BranchRemoteError` of `pushBranch`. `onPush` is called just before a push starts.
  */
 export async function publishChangeRequestBranch(
   engine: SpecFlowEngine,
   { specId, branch, head, base, push, merged }: ChangeRequestPublication,
   onPush?: () => void,
 ): Promise<{ readonly pushed: boolean }> {
-  const found = await readProposedBranch(engine, specId, merged);
+  const ref = specId ?? { branch };
+  await assertBranchWritable(engine, ref);
+  const found = await readProposedBranch(engine, ref, merged);
+  if (found === undefined && specId === undefined) {
+    await refuseBlockedPush(engine, branch);
+  }
+
   if (typeof found !== 'object') {
     throw new NewChangeRequestError(
       'CHANGE_REQUEST_UNAVAILABLE',
@@ -74,7 +86,7 @@ export async function publishChangeRequestBranch(
 
   onPush?.();
   const { pushed } = await pushBranch(engine, {
-    specId,
+    ...(specId !== undefined ? { specId } : {}),
     branch,
     head,
     publish: push === 'new-branch',
@@ -82,4 +94,14 @@ export async function publishChangeRequestBranch(
   });
 
   return { pushed };
+}
+
+/** What keeps a branch by its name from being pushed is for its page to say. */
+async function refuseBlockedPush(engine: SpecFlowEngine, branch: string): Promise<void> {
+  const state = await readBranchRemoteState(engine, { branch }, { commits: false });
+  if (state.remote !== null && state.blockers.length > 0) {
+    throw new BranchRemoteError('PUSH_BLOCKED', 'The branch cannot be pushed now.', {
+      blockers: state.blockers,
+    });
+  }
 }

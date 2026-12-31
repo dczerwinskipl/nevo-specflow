@@ -5,11 +5,22 @@ import { useTranslation } from 'react-i18next';
 import { useNow } from '../../../shared/operations/panel/relativeTime';
 import { useSpecificationWorkspace } from '../../specs/read-model';
 import { useSpecificationActions } from '../../tasks/read-model';
-import { changeRequestKeys, useChangeRequests, useCheckoutGitState } from '../read-model';
+import {
+  changeRequestKeys,
+  useChangeRequests,
+  useCheckoutGitState,
+  type BranchRef,
+  type NamedBranch,
+} from '../read-model';
 import { useRemoteRead } from '../remote/queries';
 import { useFetchOfMerge } from '../remote/useFetchOfMerge';
 import { pageActions } from '../repository/model/actions';
-import { modelOf, openPullOf, type RepositoryModel } from '../repository/model/model';
+import {
+  modelOf,
+  openPullOf,
+  type ActionReads,
+  type RepositoryModel,
+} from '../repository/model/model';
 import { useComparisonWithHost } from '../repository/reads/useComparisonWithHost';
 import { useRepositoryReads, type PageReads } from '../repository/reads/useRepositoryReads';
 import type { NextAction } from './action';
@@ -52,7 +63,10 @@ export function useMergesThroughRequests(
 }
 
 /** Whether something that was read is of before an operation, or of another commit than the checkout has. */
-function oldOf({ reads, waiting, isOld, isReading }: PageReads, head: string | undefined) {
+function oldOf(
+  { reads, waiting, isOld, isReading }: PageReads<ActionReads>,
+  head: string | undefined,
+) {
   const isOther = reads.git?.head !== undefined && head !== undefined && reads.git.head !== head;
   if (isOld) {
     return 'failed';
@@ -79,39 +93,32 @@ function useKeptWhileRead(
   return isReading && kept ? { next: kept, isHeld: true } : { next, isHeld: false };
 }
 
-/** What {@link nextAction} decides on, where the branch and its pull requests are read already. */
-function useNextFacts(
-  specId: string,
-  page: PageReads,
-  model: RepositoryModel,
-): Omit<NextFacts, 'states'> {
+type BranchFacts = Omit<NextFacts, 'states' | 'closing' | 'isGitFailed' | 'closesHere'>;
+
+/** What {@link nextAction} decides on of every branch, where its pull requests are read already. */
+function useBranchFacts(
+  ref: BranchRef,
+  page: PageReads<ActionReads>,
+  model: NextFacts['model'],
+): BranchFacts {
   const { i18n } = useTranslation();
   const now = useNow();
   const client = useQueryClient();
-  const workspace = useSpecificationWorkspace(specId).data;
   const { reads, unread, isComparingAgain } = page;
-  const { isFailed } = useCheckoutGitState(specId);
-  const { isFetching, isError } = useChangeRequests(specId);
+  const { isFetching, isError } = useChangeRequests(ref);
   const integration = model.comparison?.integration;
   // The checkout changed after the list was read. A read that nothing asked for, such as on a return
   // to the window, does not make it outdated, and one that failed marks the list the same way.
   const isOutdated =
     isFetching &&
     !isError &&
-    client.getQueryState(changeRequestKeys.list(specId))?.isInvalidated === true;
+    client.getQueryState(changeRequestKeys.list(ref))?.isInvalidated === true;
   const isJudgedAgain =
     isComparingAgain && integration?.state === 'unknown' && integration.reason === 'host-unread';
-  const { remote } = reads;
 
   return {
-    closing: workspace?.closing,
     unread: { files: unread.has('files'), others: unread.size > 0 || isOutdated || isJudgedAgain },
-    isGitFailed: isFailed,
     old: oldOf(page, model.head),
-    closesHere:
-      workspace?.checkout?.kind === 'primary' ||
-      remote?.remote === null ||
-      (remote?.remote ? remote.closesLocally === true : false),
     reads,
     model,
     now,
@@ -119,15 +126,62 @@ function useNextFacts(
   };
 }
 
+/** Those, and what only the work of a Specification has. */
+function useNextFacts(
+  specId: string,
+  page: PageReads,
+  model: RepositoryModel,
+): Omit<NextFacts, 'states'> {
+  const facts = useBranchFacts(specId, page, model);
+  const workspace = useSpecificationWorkspace(specId).data;
+  const { isFailed } = useCheckoutGitState(specId);
+  const { remote } = page.reads;
+
+  return {
+    ...facts,
+    closing: workspace?.closing,
+    isGitFailed: isFailed,
+    closesHere:
+      workspace?.checkout?.kind === 'primary' ||
+      remote?.remote === null ||
+      (remote?.remote ? remote.closesLocally === true : false),
+  };
+}
+
 /** The next action for the Branch page, which has read everything and knows what its buttons do. */
 export function useNextOfPage(
   specId: string,
   page: PageReads,
-  { model, states }: Pick<NextFacts, 'model' | 'states'>,
+  { model, states }: Pick<NextFacts, 'states'> & { readonly model: RepositoryModel },
 ): Pick<NextOfBranch, 'next' | 'isHeld'> {
   const facts = useNextFacts(specId, page, model);
 
   return useKeptWhileRead(nextAction({ ...facts, states, about: openPullOf(model) }), () => true);
+}
+
+/**
+ * The same of a branch by its name. Nothing is closed there: when the integration branch has all of
+ * it, nothing is next.
+ */
+export function useNextOfNamedPage(
+  ref: NamedBranch,
+  page: PageReads<ActionReads>,
+  { model, states }: Pick<NextFacts, 'model' | 'states'>,
+): Pick<NextOfBranch, 'next' | 'isHeld'> {
+  const facts = useBranchFacts(ref, page, model);
+  const { next, isHeld } = useKeptWhileRead(
+    nextAction({
+      ...facts,
+      isGitFailed: !page.reads.areFilesRead,
+      closesHere: false,
+      states,
+      about: openPullOf(model),
+    }),
+    () => true,
+  );
+  const { waitsFor, action: _close, ...rest } = next;
+
+  return { next: waitsFor === 'close' ? rest : next, isHeld };
 }
 
 const isRemoteStep = (step: string | undefined) => step === 'push' || step === 'pull';

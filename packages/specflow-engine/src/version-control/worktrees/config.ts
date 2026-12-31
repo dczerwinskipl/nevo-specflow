@@ -73,6 +73,17 @@ export async function readProjectGitPolicy(
   };
 }
 
+/** The policy the Project Home would have with `raw` as its committed configuration. */
+export async function projectGitPolicyWith(
+  context: ResolvedProjectHome,
+  raw: string,
+): Promise<GitWorktreePolicy> {
+  return parseGitWorktreePolicy(
+    parseConfig(raw),
+    await readYaml(context.project.localConfigPath, true),
+  );
+}
+
 /** The Git settings of the Project Home as a reader shows them, with what each file sets. */
 export interface ProjectGitSettings {
   readonly policy: GitWorktreePolicy;

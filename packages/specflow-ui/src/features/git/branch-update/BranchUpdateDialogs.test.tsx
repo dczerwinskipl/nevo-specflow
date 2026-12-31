@@ -106,6 +106,13 @@ describe('one status with an icon in Update branch', () => {
     expect(screen.getByText(/If the merge stops on a conflict/)).toBeTruthy();
   });
 
+  it('claims nothing about conflicts while changes of documents are not committed', () => {
+    statusIcons({ consequences: CONSEQUENCES.slice(0, 1) }, false, 0);
+    expect(screen.queryByText(/no conflicts/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    expect(screen.getByText(/If the merge stops on a conflict/)).toBeTruthy();
+  });
+
   it('is the first warning; the other consequences are lines', () => {
     expect(statusIcons({ consequences: CONSEQUENCES })).toHaveLength(1);
     expect(screen.getByText(/Updates Project Home/)).toBeTruthy();

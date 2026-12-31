@@ -46,9 +46,12 @@ const page = (
 
 function History({ onViewChanges }: { readonly onViewChanges?: OpenBranchCommitChanges }) {
   const section = useCommitHistorySection({
-    specId: SPEC_ID,
-    taskTitle: (taskId) => (taskId === 'task-1' ? 'Sign-in API' : undefined),
-    onOpenTask: () => undefined,
+    of: SPEC_ID,
+    specification: {
+      specId: SPEC_ID,
+      taskTitle: (taskId) => (taskId === 'task-1' ? 'Sign-in API' : undefined),
+      onOpenTask: () => undefined,
+    },
     onViewChanges,
   });
 

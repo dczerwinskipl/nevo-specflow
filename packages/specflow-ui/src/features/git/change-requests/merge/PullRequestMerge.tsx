@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../i18n/message';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
-import { changeRequestKeys, useAwaitedRead } from '../../read-model';
+import { changeRequestKeys, useAwaitedRead, useCheckoutGitState } from '../../read-model';
 import type { LeftOut } from '../../remote/leftOut';
 import { MergeLine } from './MergeLine';
 import { isOffered } from './mergeRequest';
@@ -25,7 +25,8 @@ export function PullRequestMerge({
   asked,
   resultRef,
   ...pullRequest
-}: MergedPullRequest & {
+}: Omit<MergedPullRequest, 'of' | 'rebasing'> & {
+  readonly specId: string;
   readonly can: { readonly push: boolean; readonly merge: boolean };
   readonly leftOut: LeftOut;
   readonly note: string | undefined;
@@ -43,7 +44,16 @@ export function PullRequestMerge({
   const { number, state, merge: hostState } = changeRequest;
   const waiting = useAwaitedRead(specId, changeRequestKeys.details(specId, number))?.holds === true;
   const ready = useMarkReady(specId, provider, changeRequest);
-  const merge = usePullRequestMerge({ ...pullRequest, can });
+  const { state: checkout } = useCheckoutGitState(specId, {
+    onlyDuringOperation: true,
+    enabled: can.merge && isOffered(changeRequest),
+  });
+  const merge = usePullRequestMerge({
+    ...pullRequest,
+    of: specId,
+    can,
+    rebasing: checkout?.operation?.kind === 'rebase',
+  });
   const { refusal, mergedCommit } = merge;
 
   // Until the checks are read the pull request is the one of the list, which can be older.

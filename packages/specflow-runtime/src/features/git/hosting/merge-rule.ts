@@ -126,7 +126,7 @@ function blockersOf(
  * the required checks passed, the others are looked at too, but not one that only waits: the project
  * has said which ones count, and it may never end.
  */
-function missingCi(
+export function missingCi(
   ci: CiSummary | undefined,
   checks: readonly HostedCheck[] | undefined,
 ): Pick<MergeState, 'ci'> | undefined {

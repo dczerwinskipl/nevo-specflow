@@ -4,6 +4,7 @@ import { createSpecFlowRouter } from '../router';
 import { createSpecFlowAppServices } from '../../services';
 import {
   isDocumentsLocation,
+  isProjectRepositoryPath,
   isScrollRestoredSpecificationPath,
   isSpecificationOverviewPath,
   isWithinSpecDocuments,
@@ -77,4 +78,11 @@ describe('the scroll-restored screen', () => {
     expect(at('/specs/admission/documents')).toBe(false);
     expect(at('/workspaces/main/docs/a')).toBe(false);
   });
+});
+
+it('tells the Repository of the project from the Branch page of a Specification', () => {
+  expect(isProjectRepositoryPath('/repository')).toBe(true);
+  expect(isProjectRepositoryPath('/repository/branches')).toBe(true);
+  expect(isProjectRepositoryPath('/specs/s/repository')).toBe(false);
+  expect(isProjectRepositoryPath('/repositoryx')).toBe(false);
 });

@@ -97,6 +97,9 @@ export interface ConcludeMergeRequest {
   readonly tree: string;
 }
 
+/** The commit of {@link ConcludeMergeRequest} for a merge that no checkout made. */
+export type MergeCommitRequest = Omit<ConcludeMergeRequest, 'expectedBranch'>;
+
 /** A commit object the Engine writes without moving any ref (the bridge of a branch update). */
 export interface CommitObjectRequest {
   readonly root: string;
@@ -208,6 +211,11 @@ export interface CommitPort {
    * returns its id. No ref, index or file changes.
    */
   writeCommitObject(request: CommitObjectRequest): Promise<string>;
+  /**
+   * Writes the merge commit that `concludeMerge` would make and returns its id. No ref, index or file
+   * changes: the caller has read the policy of the branch, and moves it from `parentHead` only.
+   */
+  writeMergeCommit(request: MergeCommitRequest): Promise<string>;
 }
 
 export interface EffectivePaths {

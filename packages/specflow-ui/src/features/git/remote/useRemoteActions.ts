@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import type { Message } from '../../../i18n/message';
-import { branchUpdateKeys, useAwaitedRead } from '../read-model';
+import { branchUpdateKeys, useAwaitedRead, type BranchRef } from '../read-model';
 import {
   isStale,
   needsPublish,
@@ -10,8 +9,9 @@ import {
   replacedByFetch,
   type RemoteNotice,
 } from './outcomes';
+import { fetchView, localView, type FetchView } from './fetchView';
 import { useBranchPush, useFetchFromRemote, usePulls, useRemoteState } from './queries';
-import { fetchFailure, localIntegration, remoteRow, type RemoteState } from './remoteView';
+import { remoteRow, type RemoteState } from './remoteView';
 
 /** What was sent last from this page: the host needs a moment until it says the same. */
 export interface SentCommits {
@@ -40,17 +40,7 @@ export interface RemoteActions {
   readonly pushNotice?: RemoteNotice | undefined;
   readonly pullNotice?: RemoteNotice | undefined;
   readonly sent?: SentCommits | undefined;
-  readonly fetch: {
-    /** Absent without the right to fetch. */
-    readonly run?: (() => void) | undefined;
-    readonly isRunning: boolean;
-    /** The fetch the page makes on its own. */
-    readonly isRefreshing: boolean;
-    readonly at?: string | undefined;
-    readonly failure?:
-      | { readonly text: Message; readonly detail?: string | undefined; readonly isSignIn: boolean }
-      | undefined;
-  };
+  readonly fetch: FetchView;
   readonly local?: LocalIntegration | undefined;
   readonly firstPush: {
     readonly isOpen: boolean;
@@ -60,16 +50,16 @@ export interface RemoteActions {
 }
 
 /**
- * What the Repository page does with the Git remote (ADR 0044): fetches when it opens and on focus,
+ * What the page of a branch does with the Git remote (ADR 0044): fetches when it opens and on focus,
  * pushes and pulls. `undefined` without a remote. `isPaused`: a dialog of the page asks about the
  * branch as it is, so nothing is fetched under it.
  */
 export function useRemoteActions(
-  specId: string,
+  ref: BranchRef,
   { isPaused }: { readonly isPaused: boolean },
 ): RemoteActions | undefined {
-  const state = useRemoteState(specId);
-  const awaited = useAwaitedRead(specId, branchUpdateKeys.remote(specId));
+  const state = useRemoteState(ref);
+  const awaited = useAwaitedRead(ref, branchUpdateKeys.remote(ref));
   const [isPublishing, setPublishing] = useState(false);
   const [sent, setSent] = useState<SentCommits | undefined>(undefined);
   const row = state && remoteRow(state);
@@ -81,8 +71,8 @@ export function useRemoteActions(
     setPublishing(false);
   }
 
-  const push = useBranchPush(specId);
-  const pulls = usePulls(specId);
+  const push = useBranchPush(ref);
+  const pulls = usePulls(ref);
   /** Forgets how the last push and pulls ended, all of them or those whose error `matches`. */
   const forget = (matches?: (error: unknown) => boolean) => {
     for (const { isPending, isError, error, reset } of [push, pulls.branch, pulls.integration]) {
@@ -92,7 +82,7 @@ export function useRemoteActions(
     }
   };
 
-  const remote = useFetchFromRemote(specId, state, {
+  const remote = useFetchFromRemote(ref, state, {
     paused: isPaused || (isFirstPush && isPublishing),
     onFetched: (succeeded) => forget((error) => replacedByFetch(error, succeeded)),
   });
@@ -117,14 +107,7 @@ export function useRemoteActions(
         ? pullErrorNotice(pulls.branch.error)
         : pulls.branch.data && pullNotice(pulls.branch.data.result)
       : undefined;
-  const failure = failedPush?.unreachable
-    ? undefined
-    : (fetchFailure(state) ??
-      (remote.unanswered
-        ? fetchFailure({ remote: state.remote, fetch: { failure: { kind: 'other' } } })
-        : undefined));
-
-  const local = localIntegration(state);
+  const local = localView(state);
   const send = (publish: boolean) => {
     setPublishing(false);
     const count = outgoing ? outgoing.code + outgoing.records : 0;
@@ -160,22 +143,11 @@ export function useRemoteActions(
     pushNotice: failedPush,
     pullNotice: failedPull,
     sent: sent?.head === seen.head ? sent : undefined,
-    fetch: {
-      run: remote.allowed
-        ? () => {
-            forget();
-            remote.fetch();
-          }
-        : undefined,
-      isRunning: remote.fetching,
-      isRefreshing: remote.refreshing,
-      at: state.fetch?.at,
-      failure: failure && { ...failure, isSignIn: state.fetch?.failure?.kind === 'auth' },
-    },
+    fetch: fetchView(state, remote, { onRun: forget, isSaid: failedPush?.unreachable === true }),
     local: local && {
       branch: local.branch,
-      behind: state.integration?.local?.behind ?? 0,
-      hasOwn: (state.integration?.local?.ahead ?? 0) > 0,
+      behind: local.behind,
+      hasOwn: local.hasOwn,
       isPulling: pulls.integration.isPending,
       onPull:
         local.canPull && awaited?.holds !== true

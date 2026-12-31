@@ -71,7 +71,8 @@ export type BranchHistoryCounts = Static<typeof BranchHistoryCountsSchema>;
  *   it and taken it back;
  *   `merged-commits-missing`: the last commit of a merged change request is not in this repository;
  *   `history-rewritten`: the commits a change request brought were replaced on the branch;
- *   `git-too-old`: Git before 2.43; `merge-program`: as for the conflicts; `failed`: Git could not say.
+ *   `git-too-old`: Git before 2.43; `merge-program`: as for the conflicts, or an attribute that is in no
+ *   commit merges a file otherwise than by its lines; `failed`: Git could not say.
  */
 export const BranchIntegrationSchema = Type.Union([
   state('integrated', {}),

@@ -14,6 +14,7 @@ const STATUS: Readonly<Record<BranchRemoteErrorCode, 409 | 422 | 503>> = {
   PUSH_REFUSED: 409,
   PUSH_FAILED: 503,
   PULL_STALE: 409,
+  BRANCH_BLOCKED: 409,
 };
 
 /** A refused push or pull as an HTTP answer, with the branch's state as this caller may read it. */

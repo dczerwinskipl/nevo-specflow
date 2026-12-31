@@ -155,6 +155,9 @@ const args = [
   '--testTimeout=120000',
   '--maxWorkers=1',
   '--no-file-parallelism',
+  // Each `concurrent` scenario starts hundreds of Git processes. Five at once starve the reads of a
+  // Windows runner past the limit of a Git read, and a healthy workspace is then refused.
+  '--maxConcurrency=1',
   '--reporter=verbose',
 ];
 const child = spawnSync(process.execPath, args, {

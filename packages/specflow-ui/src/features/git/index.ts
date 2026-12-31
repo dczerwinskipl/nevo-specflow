@@ -37,6 +37,8 @@ export {
 } from './next-action';
 /** A page of the host, in a new tab. */
 export { ExternalLink } from './change-requests/ExternalLink';
+/** Whether the person may see the Repository of the project. */
+export { useOffersRepository } from './read-model';
 /** The merged pull requests of a closed Specification. */
 export { useWorkRequest } from './change-requests/useWorkRequest';
 export { useMergedPullRequests } from './change-requests/useMergedPullRequests';

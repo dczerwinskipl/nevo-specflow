@@ -21,6 +21,7 @@ summary: >
 related:
   - adr.0046-pull-requests-of-the-git-host
   - adr.0048-what-the-git-host-merges
+  - adr.0051-repository-of-the-project
   - reference.configuration.git-hosting
   - architecture.runtime.authorization
   - reference.api.openapi
@@ -51,7 +52,7 @@ give `range` (`base` and `head`), what the pull request brings, for
 [the changes read of a range](specification-documents.md#write-and-observe-commits). It is there only when
 both commits are in this repository and readable; nothing is fetched for it, so without it link to `url`.
 
-Pull requests from forks are left out. The integration branch, a protected branch and a detached HEAD
+Pull requests from forks are left out here. The integration branch, a protected branch and a detached HEAD
 belong to no Specification, so they have none. An unfinished rebase detaches HEAD too, but its branch is
 known: its pull requests are read, marked as ready and merged as before, and none is created. An id of no Specification is 404 `SPEC_NOT_FOUND`, a
 text that is no id 400 `SPEC_VALIDATION_ERROR`.
@@ -69,6 +70,63 @@ These are for writing to the host. They are for the user: agents have no way to 
 All but the last one need `spec.push-branch` and the last one `spec.merge-change-request`, each on every
 Specification of the checkout, and all need `repository.view`. `can` in the list of a Specification
 says which of the two the caller has (`push`, `merge`).
+
+A branch that belongs to no Specification has the same reads and writes by its name, under
+`/api/repository/branch/change-requests…?branch=`. They answer in the same way, with these differences:
+
+- `repository.view` and the capability of a write are needed at the project scope. An assignment for one
+  Specification only is not enough.
+- The body of a creation repeats the branch. Another one than in `branch` is 400 `BRANCH_UPDATE_INVALID`.
+- Creating is 409 `BRANCH_BLOCKED` with `blockers`, before the host is asked, for the integration branch, a
+  protected one, one of an active Specification and one with a name SpecFlow does not take. `create` is
+  absent then.
+- Ending a draft, merging and closing send nothing from this computer, so the host decides, also for these
+  branches.
+  They are 409 `BRANCH_BLOCKED` in two cases. The branch has an active Specification of this computer whose
+  files can be read, and its folder is there and on the branch or rebasing it: then the page of the
+  Specification does both. Or a Close of
+  such a Specification has still something to do. `can` offers nothing then. Where the folder was deleted or
+  is on no branch, or the files of the Specification cannot be read, its page cannot merge, so this one does.
+  In every other case `can.push` and `can.merge` are the rights of the caller, and `can.push` without
+  `create` is only for ending a draft.
+- The title and the description start from the commits of the branch, and every file counts as something
+  to propose, also under `specs/`.
+- An open one in the list has `integrated` when the integration branch, as of the last fetch, has all of its
+  work. `headCommit` is the commit this is true for, and `localCommits` counts the commits that only the local
+  branch has. Without `integrated` it is not so, or not certain.
+- Such a one can be closed without a merge.
+
+`POST /api/repository/branch/change-requests/{number}/close?branch=` with `{ headCommit }` needs
+`spec.merge-change-request`. It fetches, asks the host again and repeats the check before it closes the pull
+request, and deletes no branch
+([ADR 0051](../../architecture/decisions/0051-repository-of-the-project.md), decisions 15 to 17). The
+`result` is:
+
+| `result`     | Meaning                                                                      |
+| ------------ | ---------------------------------------------------------------------------- |
+| `closed`     | It is closed, now or since before                                            |
+| `merged`     | Somebody merged it meanwhile                                                 |
+| `not-closed` | It is still open, and `reason` says why                                      |
+| `unknown`    | The host did not answer the request to close it. Read the pull request again |
+
+| `reason`        | Why it is still open                                                                           |
+| --------------- | ---------------------------------------------------------------------------------------------- |
+| `host-failure`  | The host could not be asked; `failure` says what happened                                      |
+| `not-fetched`   | The remote could not be fetched                                                                |
+| `new-commits`   | Its newest commit is not `headCommit`                                                          |
+| `other-base`    | It is not to be merged into the integration branch                                             |
+| `empty`         | It changes no file                                                                             |
+| `work-missing`  | The integration branch lacks some of the work, or it was taken back                            |
+| `not-confirmed` | Nothing can tell: a commit is not here, or the integration branch changed the same files since |
+| `refused`       | The host refused it                                                                            |
+
+While SpecFlow merges or closes the same pull request it is 409 `CHANGE_REQUEST_BUSY`.
+
+The whole project has a read of its own, `GET /api/repository/change-requests`, for `repository.view` at the
+project scope. It lists the open pull requests, those of forks too, with CI of the integration branch, and
+says of each local branch whether it was merged (`merges`). Use an entry of `merges` only when `name` and
+`head` are the ones `GET /api/repository` gives for the branch now. For any other branch or commit it is
+unknown whether it was merged ([ADR 0051](../../architecture/decisions/0051-repository-of-the-project.md)).
 
 From the start of a [Close](specflow-specification-operations.md#close) until it is cancelled or over,
 SpecFlow alone settles the pull requests of the branch. `can` and `create` offer nothing then, and

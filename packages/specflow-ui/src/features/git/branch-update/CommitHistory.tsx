@@ -20,7 +20,7 @@ import { historyDay } from '../../../shared/operations/panel/historyDay';
 import type { ChangesStackParams } from '../changes/changesStack';
 import { ViewChangesAction } from '../changes/ViewChangesAction';
 import { branchUpdateRefusal, branchUpdateRefusalText, type BranchCommit } from './api';
-import { branchUpdateKeys } from '../read-model';
+import { branchUpdateKeys, ofBranch, type BranchRef } from '../read-model';
 import { useBranchCommits } from './queries';
 import { sourceName } from './source';
 
@@ -87,6 +87,15 @@ function AgentLine({
   );
 }
 
+/** What only a Specification knows of its commits: the names of its Tasks and Sessions, its agents. */
+export interface HistoryOfSpecification {
+  readonly specId: string;
+  readonly taskTitle: (taskId: string) => string | undefined;
+  /** A resolver Session's title, while the Specification lists it. */
+  readonly sessionTitle?: ((sessionId: string) => string | undefined) | undefined;
+  readonly onOpenTask: (specId: string, taskId: string) => void;
+}
+
 /**
  * The branch's own commits (`main..HEAD`), newest first, grouped by day like the workflow history:
  * the time of day, the Git author and the short SHA on each entry; an agent attempt's Task and agent
@@ -95,21 +104,22 @@ function AgentLine({
  * caller may read every listed commit (`canViewChanges`) and the host opens the viewer.
  */
 export function CommitHistoryList({
-  specId,
+  of,
+  specification,
   commits,
   integration,
   hasMore,
   loadingMore,
   moreFailed = false,
   onShowMore,
-  taskTitle,
-  sessionTitle = () => undefined,
-  onOpenTask,
   canViewChanges = false,
   onViewChanges,
   now = new Date(),
 }: {
-  readonly specId: string;
+  /** Whose branch it is. */
+  readonly of: BranchRef;
+  /** Absent of a branch by its name: its commits are only who made them and when. */
+  readonly specification?: HistoryOfSpecification | undefined;
   readonly commits: readonly BranchCommit[];
   readonly integration: string;
   readonly hasMore: boolean;
@@ -117,10 +127,6 @@ export function CommitHistoryList({
   /** The last Show more failed (for another reason than a moved branch, which starts over). */
   readonly moreFailed?: boolean;
   readonly onShowMore: () => void;
-  readonly taskTitle: (taskId: string) => string | undefined;
-  /** A resolver Session's title, while the Specification lists it. */
-  readonly sessionTitle?: (sessionId: string) => string | undefined;
-  readonly onOpenTask: (specId: string, taskId: string) => void;
   /** The page's `canViewChanges`: the caller may open the changes of every listed commit. */
   readonly canViewChanges?: boolean;
   /** Opens a commit's changes; absent: no entry offers View changes. */
@@ -156,20 +162,22 @@ export function CommitHistoryList({
           </Typography>
           <Timeline size="md">
             {group.commits.map((commit) => {
-              const kind = commitKind(commit);
+              const ofRecord = commitKind(commit);
+              // Without the Specification nothing says whose agent or which record it was.
+              const kind = specification || ofRecord === 'update' ? ofRecord : 'owner';
               const mark = COMMIT_MARK[kind];
               const record = commit.specflow;
-              const task = record?.task;
-              const resolvers = kind === 'update' ? (record?.resolvers ?? []) : [];
+              const task = specification && record?.task;
+              const resolvers = specification && kind === 'update' ? (record?.resolvers ?? []) : [];
               const taskName = task
-                ? (taskTitle(task.taskId) ?? task.taskId.slice(0, 8))
+                ? (specification.taskTitle(task.taskId) ?? task.taskId.slice(0, 8))
                 : undefined;
               // The viewer names a branch commit by its subject, and by its Task when it has one.
               const viewChanges =
                 canViewChanges && onViewChanges
                   ? () =>
                       onViewChanges({
-                        source: { kind: 'commit', specId, sha: commit.sha },
+                        source: { kind: 'commit', ...ofBranch(of), sha: commit.sha },
                         identity: {
                           kind: 'commit',
                           title: commit.subject,
@@ -224,46 +232,53 @@ export function CommitHistoryList({
                           {commit.subject}
                         </Typography>
                       ) : null}
-                      {kind === 'agent' && record?.agent ? (
+                      {specification && kind === 'agent' && record?.agent ? (
                         <AgentLine
-                          specId={specId}
+                          specId={specification.specId}
                           provider={record.agent.provider}
                           model={record.agent.model}
                         />
                       ) : null}
-                      {resolvers.map((resolver) => (
-                        // Each resolver Session with the agents its Turns ran, as recorded.
-                        <div key={resolver.sessionId} className="grid min-w-0 gap-1">
-                          {resolver.agents.map((agent, index) =>
-                            agent.provider ? (
-                              <AgentLine
-                                key={`${agent.provider}-${agent.model ?? ''}-${String(index)}`}
-                                specId={specId}
-                                provider={agent.provider}
-                                model={agent.model}
+                      {specification &&
+                        resolvers.map((resolver) => (
+                          // Each resolver Session with the agents its Turns ran, as recorded.
+                          <div key={resolver.sessionId} className="grid min-w-0 gap-1">
+                            {resolver.agents.map((agent, index) =>
+                              agent.provider ? (
+                                <AgentLine
+                                  key={`${agent.provider}-${agent.model ?? ''}-${String(index)}`}
+                                  specId={specification.specId}
+                                  provider={agent.provider}
+                                  model={agent.model}
+                                />
+                              ) : null,
+                            )}
+                            <p className="flex min-w-0 items-center gap-2 text-body-sm">
+                              <Icon
+                                name={productIcons.session.item}
+                                size="sm"
+                                className="shrink-0 text-content-secondary"
                               />
-                            ) : null,
-                          )}
-                          <p className="flex min-w-0 items-center gap-2 text-body-sm">
-                            <Icon
-                              name={productIcons.session.item}
-                              size="sm"
-                              className="shrink-0 text-content-secondary"
-                            />
-                            <SessionLink
-                              sessionId={resolver.sessionId}
-                              title={
-                                sessionTitle(resolver.sessionId) ?? resolver.sessionId.slice(0, 8)
-                              }
-                              className="min-w-0 truncate"
-                            />
-                          </p>
-                        </div>
-                      ))}
+                              <SessionLink
+                                sessionId={resolver.sessionId}
+                                title={
+                                  specification.sessionTitle?.(resolver.sessionId) ??
+                                  resolver.sessionId.slice(0, 8)
+                                }
+                                className="min-w-0 truncate"
+                              />
+                            </p>
+                          </div>
+                        ))}
                       {task ? (
                         <p className="text-body-sm">
                           <TextAction
-                            onClick={() => onOpenTask(task.specId ?? specId, task.taskId)}
+                            onClick={() =>
+                              specification.onOpenTask(
+                                task.specId ?? specification.specId,
+                                task.taskId,
+                              )
+                            }
                           >
                             {t('git.history.task', { task: taskName })}
                           </TextAction>
@@ -301,16 +316,10 @@ export function CommitHistoryList({
 
 /** The Repository screen's history section from the commits read; `undefined` before Git answers. */
 export function useCommitHistorySection({
-  specId,
-  taskTitle,
-  sessionTitle,
-  onOpenTask,
+  of,
+  specification,
   onViewChanges,
-}: {
-  readonly specId: string;
-  readonly taskTitle: (taskId: string) => string | undefined;
-  readonly sessionTitle?: (sessionId: string) => string | undefined;
-  readonly onOpenTask: (specId: string, taskId: string) => void;
+}: Pick<Parameters<typeof CommitHistoryList>[0], 'of' | 'specification'> & {
   /** Opens a commit's changes where the screen hosts the viewer. */
   readonly onViewChanges?: OpenBranchCommitChanges | undefined;
 }):
@@ -318,7 +327,7 @@ export function useCommitHistorySection({
   | undefined {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const commits = useBranchCommits(specId);
+  const commits = useBranchCommits(of);
   const pages = commits.data?.pages;
   const first = pages?.[0];
   if (commits.isPending) {
@@ -349,7 +358,7 @@ export function useCommitHistorySection({
   const showMore = () => {
     void commits.fetchNextPage().then((result) => {
       if (branchUpdateRefusal(result.error)?.code === 'BRANCH_UPDATE_STALE') {
-        void queryClient.resetQueries({ queryKey: branchUpdateKeys.commits(specId) });
+        void queryClient.resetQueries({ queryKey: branchUpdateKeys.commits(of) });
       }
     });
   };
@@ -366,16 +375,14 @@ export function useCommitHistorySection({
     description: t('git.history.notInIntegration', { integration }),
     content: (
       <CommitHistoryList
-        specId={specId}
+        of={of}
+        specification={specification}
         commits={pages!.flatMap((page) => page.commits)}
         integration={integration}
         hasMore={commits.hasNextPage}
         loadingMore={commits.isFetchingNextPage}
         moreFailed={moreFailed}
         onShowMore={showMore}
-        taskTitle={taskTitle}
-        {...(sessionTitle ? { sessionTitle } : {})}
-        onOpenTask={onOpenTask}
         canViewChanges={first.canViewChanges}
         onViewChanges={onViewChanges}
       />

@@ -268,7 +268,7 @@ function statusOf({
 }: {
   readonly outdated: OutdatedPreview;
   readonly onRefresh: () => void;
-  readonly preview: BranchUpdatePreview;
+  readonly preview: Pick<BranchUpdatePreview, 'blockers'>;
   readonly blockers: ReactNode;
   readonly refreshing: string | undefined;
   readonly notice: ReactNode;
@@ -329,6 +329,13 @@ function Refreshing({ label }: { readonly label: string }) {
   );
 }
 
+/** What the confirmation of an update asks about. `consequences`: only of a Specification's branch. */
+export type AskedPreview = Pick<
+  BranchUpdatePreview,
+  'blockers' | 'branch' | 'integration' | 'merged' | 'mergedUnknown' | 'relation' | 'replacedHere'
+> &
+  Partial<Pick<BranchUpdatePreview, 'consequences' | 'fingerprint'>>;
+
 /**
  * The confirmation of Update branch, and of Pull and merge (its own `title` and `confirm`): what
  * merges into what, and its consequences. A merge of the branch's own upstream says only what comes.
@@ -339,6 +346,7 @@ export function BranchUpdatePreviewDialog({
   confirm,
   preview,
   willConflict,
+  changesNothing = false,
   pending,
   progress,
   outdated,
@@ -353,9 +361,11 @@ export function BranchUpdatePreviewDialog({
   readonly open: boolean;
   readonly title?: string;
   readonly confirm?: string;
-  readonly preview: BranchUpdatePreview;
+  readonly preview: AskedPreview;
   /** In how many files the merge would stop, once Git found it out for this preview. */
   readonly willConflict?: number | undefined;
+  /** A conflict ends the update and leaves nothing to resolve here: with a known one it cannot run. */
+  readonly changesNothing?: boolean;
   readonly pending: boolean;
   /** What the update request does now, in the place of what was asked while it is pending. */
   readonly progress?: ReactNode;
@@ -392,7 +402,7 @@ export function BranchUpdatePreviewDialog({
   // The preview itself is the one of `keep`, or of `remove` when that is all there is. So it is before
   // a choice.
   const consequences =
-    takenBack && choice === 'remove' ? takenBack.remove.consequences : preview.consequences;
+    takenBack && choice === 'remove' ? takenBack.remove.consequences : (preview.consequences ?? []);
   const integration = preview.integration ? targetName(preview.integration) : '';
   const integrationBranch = preview.integration?.branch ?? '';
   const rewritten = merged?.rewritten ? (
@@ -411,8 +421,18 @@ export function BranchUpdatePreviewDialog({
   const upstream = preview.integration?.source === 'upstream';
   const bothSides = preview.relation?.bothSides.count ?? 0;
   const summaryId = useId();
+  // Kept work that the integration branch took back is merged in another way than the one Git tried:
+  // where the dialog asks about it, nobody knows yet whether that one stops.
+  const documents = consequences.find(({ kind }) => kind === 'documents-pending');
+  // Changes of documents are committed first, and Git has not tried the merge with them.
+  const known =
+    upstream || takenBack || (documents && willConflict === 0) ? undefined : willConflict;
   const blocked =
-    pending || outdated !== undefined || refreshing !== undefined || preview.blockers.length > 0;
+    pending ||
+    outdated !== undefined ||
+    refreshing !== undefined ||
+    preview.blockers.length > 0 ||
+    (changesNothing && Boolean(known));
   const status = statusOf({
     outdated,
     onRefresh,
@@ -422,20 +442,18 @@ export function BranchUpdatePreviewDialog({
     notice,
   });
   const warnings = consequences.filter(isWarning);
-  // Kept work that the integration branch took back is merged in another way than the one Git tried:
-  // where the dialog asks about it, nobody knows yet whether that one stops.
-  const known = upstream || takenBack ? undefined : willConflict;
   const conflictStatus = known ? (
     <InlineNote
       tone="attention"
       title={t('git.branchUpdate.willConflict', { count: known })}
       data-branch-update-will-conflict=""
     >
-      {t('git.branchUpdate.willStop', { count: known })}
+      {changesNothing
+        ? t('git.branchUpdate.byName.resolveInGit')
+        : t('git.branchUpdate.willStop', { count: known })}
     </InlineNote>
   ) : undefined;
   const shared = consequences.filter(({ kind }) => kind === 'shared-checkout');
-  const documents = consequences.find(({ kind }) => kind === 'documents-pending');
   // A merge of the branch's own upstream says only what comes.
   const commits = !upstream;
   const commitIsStatus = commits && !status && !conflictStatus && warnings.length === 0;
@@ -443,8 +461,12 @@ export function BranchUpdatePreviewDialog({
     commits && !commitIsStatus && !conflictStatus && !takenBack
       ? t('git.branchUpdate.previewCommit')
       : undefined,
-    commits && (takenBack || (known === undefined && bothSides > 0))
-      ? t('git.branchUpdate.previewConflicts')
+    commits && (takenBack || (known === undefined && (bothSides > 0 || documents)))
+      ? t(
+          changesNothing
+            ? 'git.branchUpdate.byName.previewConflicts'
+            : 'git.branchUpdate.previewConflicts',
+        )
       : undefined,
     documents?.kind === 'documents-pending'
       ? t('git.branchUpdate.documentsPending', { count: documents.count })
@@ -545,7 +567,7 @@ export function BranchUpdatePreviewDialog({
                         : 'git.branchUpdate.newCommitsClean',
                     { count: preview.relation?.behind ?? 0, integration },
                   )}
-                  {known === undefined
+                  {known === undefined && bothSides > 0
                     ? ` · ${t('git.branchUpdate.bothSides', { count: bothSides })}`
                     : null}
                 </p>
@@ -887,6 +909,7 @@ export function ConfirmDialog({
   title,
   body,
   confirm,
+  variant = 'destructive',
   pending,
   ready = true,
   onCancel,
@@ -897,6 +920,8 @@ export function ConfirmDialog({
   readonly title: string;
   readonly body: ReactNode;
   readonly confirm: string;
+  /** `primary`: nothing is lost by it. */
+  readonly variant?: 'destructive' | 'primary';
   readonly pending: boolean;
   /** What the confirmation is about is read: until then Confirm waits. */
   readonly ready?: boolean;
@@ -921,7 +946,7 @@ export function ConfirmDialog({
             <DialogDismiss disabled={pending}>{t('common.cancel')}</DialogDismiss>
           </AlertDialogCancel>
           <Button
-            variant="destructive"
+            variant={pending && variant === 'primary' ? 'secondary' : variant}
             disabled={pending || !ready}
             aria-busy={pending}
             onClick={onConfirm}

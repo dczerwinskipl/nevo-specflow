@@ -1,5 +1,5 @@
 import { lstat } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 
 import { GitCapabilityError } from '../../git/errors';
 import { executeGit } from '../../git/process';
@@ -34,20 +34,22 @@ export function isGitLockContention(stderr: string): boolean {
   return LOCK_REFUSAL.test(stderr);
 }
 
-async function exists(path: string): Promise<boolean> {
+/** When the lock file was written; `undefined`: it is not there. */
+async function lockedAt(path: string): Promise<number | undefined> {
   try {
-    await lstat(path);
-
-    return true;
+    return (await lstat(path)).mtimeMs;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-/** The lock files of the checkout's index and HEAD, the branch's ref and `packed-refs`. */
-async function lockPaths(root: string, branch: string): Promise<readonly string[]> {
+/** The lock files of the checkout's index and HEAD, of `refs` (full names) and of `packed-refs`. */
+async function lockPaths(
+  root: string,
+  refs: readonly string[],
+): Promise<{ readonly common: string; readonly paths: readonly string[] }> {
   const dirs = await executeGit(root, ['rev-parse', '--git-dir', '--git-common-dir']);
   const [gitDir, commonDir] = dirs.stdout.trim().split(/\r?\n/u);
   if (dirs.exitCode !== 0 || !gitDir || !commonDir) {
@@ -57,12 +59,38 @@ async function lockPaths(root: string, branch: string): Promise<readonly string[
   const own = resolve(root, gitDir);
   const common = resolve(root, commonDir);
 
-  return [
-    resolve(own, 'index.lock'),
-    resolve(own, 'HEAD.lock'),
-    resolve(common, 'refs', 'heads', ...branch.split('/')) + '.lock',
-    resolve(common, 'packed-refs.lock'),
-  ];
+  return {
+    common,
+    paths: [
+      resolve(own, 'index.lock'),
+      resolve(own, 'HEAD.lock'),
+      ...refs.map((ref) => resolve(common, ...ref.split('/')) + '.lock'),
+      resolve(common, 'packed-refs.lock'),
+    ],
+  };
+}
+
+export interface GitLock {
+  /** Relative to the Git folder of the repository, with `/`: `index.lock`, `worktrees/a/index.lock`. */
+  readonly file: string;
+  readonly ageMs: number;
+}
+
+/** The locks there are now of the ones that a move of `refs` (full names) in the checkout `root` takes. */
+export async function gitLocks(root: string, refs: readonly string[]): Promise<readonly GitLock[]> {
+  const { common, paths } = await lockPaths(root, refs);
+  const now = Date.now();
+  const found = await Promise.all(
+    paths.map(async (path) => {
+      const at = await lockedAt(path);
+
+      return at === undefined
+        ? []
+        : [{ file: relative(common, path).replaceAll('\\', '/'), ageMs: now - at }];
+    }),
+  );
+
+  return found.flat();
 }
 
 /**
@@ -78,11 +106,11 @@ export async function awaitGitRefLocks(
 ): Promise<void> {
   const deadline = Date.now() + (options.timeoutMs ?? 10_000);
   let interval = options.intervalMs ?? 50;
-  const paths = await lockPaths(root, branch);
+  const { paths } = await lockPaths(root, ['refs/heads/' + branch]);
   for (;;) {
     const held: string[] = [];
     for (const path of paths) {
-      if (await exists(path)) {
+      if ((await lockedAt(path)) !== undefined) {
         held.push(path);
       }
     }

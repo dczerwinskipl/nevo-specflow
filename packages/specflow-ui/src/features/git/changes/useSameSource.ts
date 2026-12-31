@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { refKey, refOf } from '../read-model';
 import { sourceKey, type ChangesSource } from './source';
 
 const pathsKey = ({ paths }: ChangesSource) => paths?.join('\n');
@@ -7,7 +8,7 @@ const pathsKey = ({ paths }: ChangesSource) => paths?.join('\n');
 export function useSameSource(source: ChangesSource): ChangesSource {
   const [held, setHeld] = useState(source);
   const same =
-    held.specId === source.specId &&
+    refKey(refOf(held)) === refKey(refOf(source)) &&
     sourceKey(held) === sourceKey(source) &&
     pathsKey(held) === pathsKey(source);
   if (!same) {

@@ -128,21 +128,24 @@ export function isExplicitSpecificationSlug(value: unknown): value is string {
 }
 
 export function specificationSlugFromTitle(title: string, specId: string): string {
-  const normalized = title
+  const candidate = asciiKebabCase(title, 80) || 'spec-' + specId.slice(0, 8);
+
+  return validateSpecificationSlug(
+    WINDOWS_DEVICE_PATTERN.test(candidate) ? candidate + '-' + specId.slice(0, 8) : candidate,
+  );
+}
+
+/** Lower-case ASCII words with hyphens between them, cut at `maxLength`; empty when there are none. */
+export const asciiKebabCase = (text: string, maxLength: number): string =>
+  text
     .normalize('NFKD')
     .replace(/[̀-ͯ]/gu, '')
     .toLowerCase()
     .replace(/ł/gu, 'l')
     .replace(/[^a-z0-9]+/gu, '-')
     .replace(/^-|-$/gu, '')
-    .slice(0, 80)
+    .slice(0, maxLength)
     .replace(/-+$/gu, '');
-  const candidate = normalized || 'spec-' + specId.slice(0, 8);
-
-  return validateSpecificationSlug(
-    WINDOWS_DEVICE_PATTERN.test(candidate) ? candidate + '-' + specId.slice(0, 8) : candidate,
-  );
-}
 
 /** Keys of each strict manifest object. Unknown top-level keys are tolerated; these are not. */
 const ARCHETYPE_KEYS: readonly string[] = ['id', 'version', 'requirements'];

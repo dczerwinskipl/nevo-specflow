@@ -41,6 +41,7 @@ export function BranchDialogs({
         uncommitted={
           reads.git && {
             paths: model.files.map(({ path }) => path),
+            count: model.fileCount,
             complete: !reads.git.incompleteCause || reads.worktree !== undefined,
           }
         }

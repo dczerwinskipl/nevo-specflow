@@ -98,11 +98,13 @@ const COMMANDS: Record<Exclude<NamedBranchStateName, 'unknown'>, string> = {
   main: '',
   'main-in-sync': '',
   'main-to-pull': 'Pull',
+  'main-protected': 'Pull',
+  'main-no-right': '(Pull)',
   'main-diverged': '',
   'main-with-specification': '',
   'old-merged': '',
   'merge-commit': '',
-  'specification-elsewhere': '',
+  'specification-elsewhere': 'Merge…',
   'specification-in-commits': 'Merge…',
   'specifications-unknown': '',
   protected: 'Merge…',
@@ -112,7 +114,9 @@ const COMMANDS: Record<Exclude<NamedBranchStateName, 'unknown'>, string> = {
   'to-pull': 'Merge… Pull',
   'to-pull-elsewhere': 'Merge… (Pull)',
   diverged: 'Merge… (Push) (Pull)',
+  'diverged-no-pull': '(Push) (Pull) (Create PR)',
   'no-pull': 'Create PR',
+  'no-pull-closed-files': 'Create PR',
   'no-pull-unpushed': 'Push Create PR',
   'update-first': 'Push (Create PR)',
   ready: 'Merge…',
@@ -126,7 +130,7 @@ const COMMANDS: Record<Exclude<NamedBranchStateName, 'unknown'>, string> = {
 };
 /** Why nothing can start names whose the branch is, or who works on it. */
 const REASONS =
-  /The agent is working\.|This branch belongs to a specification, so SpecFlow changes it only through that specification\.|Can't check whether the branch belongs to a specification\./;
+  /An agent or another operation is using this branch's folder\.|This branch belongs to a specification\.|Can't check whether the branch belongs to a specification\./;
 
 describe('the page of a branch by its name', () => {
   it.each(namedBranchStateNames.filter((name) => name !== 'unknown'))(
@@ -166,7 +170,16 @@ describe('the page of a branch by its name', () => {
       'You can push after you bring the worktree folder back or remove the worktree in Git.',
     ],
     ['rebase', 'Rebase in progress. You can push after you finish it in Git.'],
-    ['protected', 'The project settings protect this branch. Use Git.'],
+    ['protected', 'The project settings protect this branch. Push and pull in Git.'],
+    [
+      'specification-elsewhere',
+      'This branch belongs to a specification. Push and pull through it, or in Git.',
+    ],
+    [
+      'agent-works',
+      "An agent or another operation is using this branch's folder. You can push when it is free.",
+    ],
+    ['main-no-right', "You don't have the right to pull. The project owner grants it."],
     ['protected', '2 unpushed commits'],
     ['name-refused', 'SpecFlow does not support this branch name.'],
     ['to-pull-elsewhere', 'This worktree was made outside SpecFlow. Pull there in Git.'],
@@ -285,6 +298,30 @@ describe('what the page says without its own next step', () => {
     expect(textOf(await saying(/2 unpushed commits/))).not.toMatch(/Use Git|protect/);
   });
 
+  it('says once why a diverged branch sends nothing', async () => {
+    open({ branch: 'diverged-no-pull' });
+    const text = textOf(await saying(/Merge them in Git\./));
+    expect(text.match(/different commits/g)).toHaveLength(1);
+    expect(text).toContain('No pull request yet.');
+  });
+
+  it.each(['main', 'main-diverged'] as const)(
+    '%s leads to where its own commits can be moved',
+    async (branch) => {
+      open({ branch });
+      const link = within(await saying(/unpushed commit/)).getByRole('link', {
+        name: 'Move to a new branch',
+      });
+      expect(link.getAttribute('href')).toBe('/repository');
+    },
+  );
+
+  it('leads there only from the integration branch', async () => {
+    open({ branch: 'not-checked-out' });
+    const shown = await saying(/1 unpushed commit/);
+    expect(within(shown).queryByRole('link', { name: 'Move to a new branch' })).toBeNull();
+  });
+
   it('says that the remote is older also where SpecFlow does not push', async () => {
     open({ branch: 'protected-remote-older' });
     await saying(/The branch on origin is behind\./);
@@ -364,6 +401,14 @@ describe('what the page changes', () => {
     expect(requests.filter((one) => one === 'create')).toHaveLength(1);
   });
 
+  it('says how many files a new pull request leaves out also when it cannot name them', async () => {
+    open({ branch: 'no-pull-closed-files' });
+    await press('Create PR');
+    const dialog = await inDialog();
+    expect(await dialog.findByText('Not in the PR: 3 uncommitted files')).toBeTruthy();
+    expect(dialog.queryByRole('button', { name: 'Show' })).toBeNull();
+  });
+
   it('ends a draft, and then offers the merge', async () => {
     open({ branch: 'draft' });
     await press('Mark as ready');
@@ -393,7 +438,7 @@ describe('what the page changes', () => {
     expect(requests).toContain('merge');
   });
 
-  const blockedBy = (kind: 'worktree-unmanaged' | 'specification-branch') =>
+  const blockedBy = (kind: 'worktree-unmanaged' | 'specification-branch' | 'agent-turn') =>
     remoteRefusal({
       error: '-',
       code: 'BRANCH_BLOCKED',
@@ -418,6 +463,7 @@ describe('what the page changes', () => {
 
   it.each([
     ['pull', 'to-pull', 'Pull', 'worktree-unmanaged', /made outside SpecFlow/],
+    ['pull', 'to-pull', 'Pull', 'agent-turn', /An agent or another operation is using/],
     ['ready', 'draft', 'Mark as ready', 'specification-branch', /belongs to a specification/],
   ] as const)('says why the Runtime refused: %s', async (command, branch, name, kind, text) => {
     open({ branch, refusals: { [command]: blockedBy(kind) } });

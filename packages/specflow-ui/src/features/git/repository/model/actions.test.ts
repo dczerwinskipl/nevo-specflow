@@ -375,18 +375,18 @@ describe('what the page of a branch by its name can change', () => {
   });
 
   it.each<[BranchUpdateBlocker['kind'], string]>([
-    ['branch-protected', 'Ustawienia projektu chronią ten branch. Użyj Gita.'],
+    ['branch-protected', 'Ustawienia projektu chronią ten branch. Push i pull zrób w Gicie.'],
     [
       'branch-name-refused',
       'SpecFlow nie obsługuje takiej nazwy brancha. Użyj Gita albo zmień nazwę.',
     ],
     [
       'specification-branch',
-      'Ten branch należy do specyfikacji, więc SpecFlow zmienia go tylko przez nią.',
+      'Ten branch należy do specyfikacji. Push i pull zrobisz przez nią albo w Gicie.',
     ],
     [
       'specifications-unknown',
-      'Nie da się sprawdzić, czy branch należy do specyfikacji. Użyj Gita.',
+      'Nie da się sprawdzić, czy branch należy do specyfikacji. Push i pull zrób w Gicie.',
     ],
   ])('says once why it offers nothing, and only where it would: %s', (kind, text) => {
     const requests = requestsOf([]);
@@ -406,7 +406,10 @@ describe('what the page of a branch by its name can change', () => {
       create: 'held',
     });
     expect(namedOf({ remote: unpushed('git-operation-in-progress'), requests }).push).toBe('held');
-    expect(namedOf({ remote: unpushed('agent-turn'), requests }).cause).toMatch(/^Agent pracuje/);
+    // By name nobody says whether an agent still works there.
+    expect(namedOf({ remote: unpushed('agent-turn'), requests }).cause).toBe(
+      'Folder tego brancha jest zajęty przez agenta albo inną operację. Push i nowy PR będą możliwe, gdy się zwolni.',
+    );
     // One that sends nothing does not wait for the folder.
     expect(
       namedOf({ remote: remoteOf({ blockers: [blocker('worktree-missing')] }), requests }),
@@ -419,32 +422,56 @@ describe('what the page of a branch by its name can change', () => {
       cause: undefined,
       pull: 'Ten worktree powstał poza SpecFlow. Zrób w nim pull w Gicie.',
     });
-    // No pull here would join the two, so the push does not ask for one.
-    const apart = 'Branch i origin mają różne commity. Połącz je w Gicie.';
+    // No pull here would join the two, so it is said once, and nothing promises to start later.
+    const apart = {
+      push: 'held',
+      pull: 'Branch i origin mają różne commity. Połącz je w Gicie.',
+      create: 'held',
+    };
+    const requests = requestsOf([], { create: 'pull-first' });
+    expect(namedOf({ ...toPull({ unpushed: chain(1) }), requests })).toEqual({
+      cause: undefined,
+      ...apart,
+    });
     expect(
       namedOf({
-        ...toPull({ unpushed: chain(1) }),
-        requests: requestsOf([], { create: 'pull-first' }),
+        ...toPull({ unpushed: chain(1), blockers: [blocker('agent-turn')] }),
+        requests,
       }),
-    ).toEqual({ cause: undefined, push: 'held', pull: apart, create: apart });
+    ).toEqual({
+      cause: 'Folder tego brancha jest zajęty przez agenta albo inną operację.',
+      ...apart,
+    });
   });
 
   it('pulls the integration branch with the right to that, and offers nothing else', () => {
-    const main = (canPull: boolean, ahead = 0) => ({
+    const main = (
+      canPull: boolean,
+      ahead = 0,
+      ...others: readonly BranchUpdateBlocker['kind'][]
+    ) => ({
       listed: { isIntegration: true },
       requests: requestsOf([]),
       status: statusOf(previewOf({ ahead, behind: 2 }), false),
       remote: remoteOf({
         origin,
         ...(ahead > 0 ? { unpushed: chain(ahead) } : {}),
-        blockers: [blocker('on-integration-branch')],
+        blockers: [blocker('on-integration-branch'), ...others.map((kind) => blocker(kind))],
         integration: { branch: 'main', ref: 'origin/main', local: { ahead, behind: 2 } },
         can: { fetch: true, push: false, pull: false, pullIntegration: canPull },
       }),
     });
 
     expect(namedOf(main(true))).toEqual({ cause: undefined, pull: 'ready' });
-    expect(namedOf(main(false))).toEqual({ cause: undefined });
+    // The settings protect it as well, and the pull is allowed all the same.
+    expect(namedOf(main(true, 0, 'branch-protected'))).toEqual({
+      cause: undefined,
+      pull: 'ready',
+    });
+    expect(namedOf(main(false))).toEqual({
+      cause: undefined,
+      pull: 'Nie masz uprawnienia do pulla. Nadaje je właściciel projektu.',
+    });
     expect(namedOf(main(true, 1))).toEqual({ cause: undefined });
   });
 

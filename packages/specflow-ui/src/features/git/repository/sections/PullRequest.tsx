@@ -449,7 +449,8 @@ export function PullRequest({ onCloseAutoFocus, page, navigation }: PullRequestP
           <Unread page={page} list={list} />
           {!last && create && !isReasonSaid ? (
             <Note>
-              {total > 0
+              {/* With new commits on the remote no push goes with it. */}
+              {total > 0 && model.origin.total === 0
                 ? t('git.page.pulls.createPushes', {
                     commits: t('git.page.commits', { count: total }),
                   })

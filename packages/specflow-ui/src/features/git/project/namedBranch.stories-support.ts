@@ -83,12 +83,12 @@ const active = {
   specId: 'nevo-6',
   record: { slug: 'nevo-6', title: 'Kalendarz rezerwacji', location: 'active' },
 } as const;
-/** `kind` stands in the way of the branch, as both reads of it say. */
+/** `kinds` stand in the way of the branch, as both reads of it say. */
 const blocked = (
   { remote, status, ...reads }: PageState,
-  kind: BranchUpdateBlocker['kind'],
+  ...kinds: readonly BranchUpdateBlocker['kind'][]
 ): PageState => {
-  const blockers = [{ kind, summary: '-', reason: '-', remedy: '-' }];
+  const blockers = kinds.map((kind) => ({ kind, summary: '-', reason: '-', remedy: '-' }));
 
   return {
     ...reads,
@@ -112,8 +112,6 @@ const hosted = (reads: PageState, overrides: Parameters<typeof requestsOf>[1] = 
 /** SpecFlow does not write to it for good. */
 const offLimits = (reads: PageState, kind: BranchUpdateBlocker['kind']) =>
   hosted(blocked(reads, kind));
-/** Of a Specification that is here: also its pull request is that one's. */
-const OF_SPECIFICATION = { can: { push: false, merge: false } } as const;
 
 const HOME = { name: 'booking', kind: 'home', ...KNOWN } as const;
 const main = (reads: PageState, uncommittedFiles = 0): NamedState => ({
@@ -293,6 +291,25 @@ const make = {
   'main-in-sync': () =>
     main({ ...nothingOwn(0), status: statusOf(previewOf({ ahead: 0 }), false) }),
   'main-to-pull': () => main(mainBehind()),
+  /** The settings of the project protect it too, which changes nothing here. */
+  'main-protected': (): NamedState => {
+    const state = main(mainBehind());
+    const both = ['on-integration-branch', 'branch-protected'] as const;
+
+    return { ...state, reads: hosted(blocked(state.reads, ...both)) };
+  },
+  /** Without the right to pull it. */
+  'main-no-right': () => {
+    const reads = mainBehind();
+    const { remote } = reads;
+
+    return main({
+      ...reads,
+      remote: remote?.remote
+        ? { ...remote, can: { ...remote.can, pullIntegration: false } }
+        : remote,
+    });
+  },
   /** Pushed by somebody else, with commits here that nobody pushed: it moves only forward. */
   'main-diverged': () => {
     const reads = mainBehind();
@@ -326,11 +343,9 @@ const make = {
         pullOf({ state: 'merged', endedAt: minutesAgo(300), headCommit: HEAD }),
       ]),
     }),
-  /** Of an active Specification, whose own page needs a worktree. */
+  /** Of an active Specification, whose own page needs a worktree: the host merges it without one. */
   'specification-elsewhere': () =>
-    branch(hosted(blocked(pageStates.unpushed(), 'specification-branch'), OF_SPECIFICATION), {
-      specifications: [active],
-    }),
+    branch(offLimits(pageStates.unpushed(), 'specification-branch'), { specifications: [active] }),
   /** Its commits have the files of one that is not here; the host merges it as any other. */
   'specification-in-commits': () =>
     branch(offLimits(pageStates.unpushed(), 'specification-branch')),
@@ -365,7 +380,16 @@ const make = {
   /** In a worktree that SpecFlow does not know: it changes no files there. */
   'to-pull-elsewhere': () => branch(pageStates.pull(), { checkout: folder() }),
   diverged: () => branch(pageStates.diverged(), { checkout: folder(KNOWN) }),
+  /** Without a pull request, which would need the same. */
+  'diverged-no-pull': () =>
+    branch(
+      { ...pageStates.diverged(), requests: requestsOf([], { create: 'pull-first' }) },
+      { checkout: folder(KNOWN) },
+    ),
   'no-pull': () => branch(pageStates['clean-no-pull'](), { checkout: folder(KNOWN) }),
+  /** Only the number of its uncommitted files is known. */
+  'no-pull-closed-files': () =>
+    branch(pageStates['clean-no-pull'](), { checkout: folder(KNOWN, 3, false) }),
   'no-pull-unpushed': () =>
     branch({
       ...pageStates.unpushed(),
@@ -392,7 +416,9 @@ const make = {
   'draft-review': () =>
     branch(draftOf([{ kind: 'draft' }, { kind: 'review', approvals: { given: 0, required: 1 } }])),
   'ci-failed': () => branch(pageStates['pull-ci-failed']()),
-  'agent-works': () => branch(pageStates['agent-works'](), { checkout: folder(KNOWN, 3) }),
+  /** Who holds the folder is not said by name. */
+  'agent-works': () =>
+    branch(blocked(pageStates['agent-works'](), 'agent-turn'), { checkout: folder(KNOWN, 3) }),
   'read-only': () => branch(pageStates['read-only'](), { checkout: folder(KNOWN, 0, false) }),
   /** As many commits as a branch of another history has. */
   huge: () =>

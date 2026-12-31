@@ -6567,7 +6567,11 @@
         "specflow": "Trwa inna operacja SpecFlow. {{will}} po jej zakończeniu.",
         "specflow-alone": "Trwa inna operacja SpecFlow.",
         "closing": "Trwa zamykanie specyfikacji.",
-        "protected": "Ustawienia projektu chronią ten branch. Użyj Gita.",
+        "in-use": "Folder tego brancha jest zajęty przez agenta albo inną operację. {{will}}, gdy się zwolni.",
+        "in-use-alone": "Folder tego brancha jest zajęty przez agenta albo inną operację.",
+        "protected": "Ustawienia projektu chronią ten branch. Push i pull zrób w Gicie.",
+        "specification-branch": "Ten branch należy do specyfikacji. Push i pull zrobisz przez nią albo w Gicie.",
+        "specifications-unknown": "Nie da się sprawdzić, czy branch należy do specyfikacji. Push i pull zrób w Gicie.",
         "folder-missing": "{{will}}, gdy przywrócisz folder worktree albo usuniesz ten worktree w Gicie.",
         "closing-stopped": "Zamykanie wymaga uwagi."
       },

@@ -106,12 +106,14 @@ export const BranchToPullElsewhere: Story = { args: { branch: 'to-pull-elsewhere
 /** Two histories: this page merges none. */
 export const BranchDiverged: Story = { args: { branch: 'diverged' } };
 /** SpecFlow does not push it, and the host still merges its pull request. */
+export const BranchDivergedWithoutPullRequest: Story = { args: { branch: 'diverged-no-pull' } };
 export const BranchProtected: Story = { ...visual, args: { branch: 'protected' } };
 export const BranchNameRefused: Story = { args: { branch: 'name-refused' } };
 export const BranchReadOnly: Story = { args: { branch: 'read-only' } };
 export const BranchAgentWorks: Story = { args: { branch: 'agent-works' } };
 export const BranchMain: Story = { args: { branch: 'main' } };
 export const BranchMainToPull: Story = { args: { branch: 'main-to-pull' } };
+export const BranchMainDiverged: Story = { args: { branch: 'main-diverged' } };
 export const BranchHuge: Story = { args: { branch: 'huge' } };
 export const BranchUnknown: Story = { args: { branch: 'unknown' } };
 export const NotAllowed: Story = { args: { state: 'forbidden', mayView: false } };

@@ -54,6 +54,11 @@ export function blockedText(error: unknown): Message | undefined {
     });
   }
 
+  // Nobody says of a branch by its name whether an agent still works there.
+  if (blocker.kind === 'agent-turn') {
+    return message('git.page.cause.in-use-alone');
+  }
+
   const [first, second] = blockerText(blocker, {}) ?? [];
 
   return first && second ? message('git.page.sentences', { first, second }) : first;

@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import { InlineNote, Skeleton, cn } from '@nevo/ui';
+import { Link } from '@tanstack/react-router';
 import { Trans, useTranslation } from 'react-i18next';
 import { useMessage, type MessageKey } from '../../../../i18n/message';
+import { textActionClassName } from '../../../../shared/actions';
 import { FileRow } from '../../changes/list/FileRow';
 import { isNamed } from '../../read-model';
 import { GitNotice } from '../../remote/GitNotice';
@@ -102,8 +104,11 @@ function Uncommitted({ page, navigation, rows }: BranchPart) {
 
 function Unpushed({ page, navigation, rows }: BranchPart) {
   const { t } = useTranslation();
-  const { model, remote } = page;
+  const { model, remote, reads } = page;
   const { unpushed } = model;
+  // Commits of the integration branch itself are pushed from no page: they move to a branch of their own.
+  const canMove =
+    model.isIntegration && reads.remote?.remote ? reads.remote.can.pullIntegration : false;
   const action = actionOf(page, 'push', t('git.page.action.push'));
   // The pull request leaves out these too, and says a larger number than this row.
   const elsewhere =
@@ -124,6 +129,13 @@ function Unpushed({ page, navigation, rows }: BranchPart) {
         </Note>
       ) : null}
       <Failed notice={remote?.pushNotice} />
+      {canMove ? (
+        <div className={LINKS}>
+          <Link to="/repository" className={textActionClassName}>
+            {t('git.project.move.title')}
+          </Link>
+        </div>
+      ) : null}
     </>
   );
 

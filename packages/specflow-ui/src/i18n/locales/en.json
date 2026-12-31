@@ -6567,7 +6567,11 @@
         "specflow": "Another SpecFlow operation is running. {{will}} when it ends.",
         "specflow-alone": "Another SpecFlow operation is running.",
         "closing": "The specification is being closed.",
-        "protected": "The project settings protect this branch. Use Git.",
+        "in-use": "An agent or another operation is using this branch's folder. {{will}} when it is free.",
+        "in-use-alone": "An agent or another operation is using this branch's folder.",
+        "protected": "The project settings protect this branch. Push and pull in Git.",
+        "specification-branch": "This branch belongs to a specification. Push and pull through it, or in Git.",
+        "specifications-unknown": "Can't check whether the branch belongs to a specification. Push and pull in Git.",
         "folder-missing": "{{will}} after you bring the worktree folder back or remove the worktree in Git.",
         "closing-stopped": "The closing needs attention."
       },

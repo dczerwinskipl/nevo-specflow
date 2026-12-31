@@ -18,6 +18,7 @@ related:
   - adr.0039-branch-commits-readable-with-repository-view
   - adr.0044-git-remote
   - adr.0048-what-the-git-host-merges
+  - adr.0051-repository-of-the-project
   - architecture.runtime.authorization
   - reference.api.change-requests
   - reference.configuration.git-hosting
@@ -34,7 +35,8 @@ It **extends** [ADR 0044](0044-git-remote.md), which left the API of a Git host,
 checks undecided. It is **extended by** [ADR 0048](0048-what-the-git-host-merges.md): whether a merge
 is possible, creating and merging, and Update branch after a merge on the host, which changes
 decision 10. It is **amended by** [ADR 0050](0050-close-through-a-pull-request.md): Close decides by
-pull requests and CI.
+pull requests and CI. It is **extended by** [ADR 0051](0051-repository-of-the-project.md): the open pull
+requests of the whole project, and which of its branches were merged.
 
 ## Context
 
@@ -52,7 +54,9 @@ the shapes.
    Runtime chooses the provider and sends the requests. The commands that work without a Runtime stay
    without this network use.
 2. **One port for all providers.** A provider names itself, recognises its public hosts, lists the
-   change requests of branches and reads one of them with its checks. The code and the API say "change
+   change requests of branches and reads one of them with its checks. For the whole project it lists the
+   open ones with CI of the integration branch, and the merged ones of many branches at once (extended
+   2026-12-31). The code and the API say "change
    request"; the interface says pull request or merge request, by the provider's `term`. The path of a
    repository is one text, because GitLab has groups at any depth.
 3. **Which provider.** `git.hosting.provider` when it is set, else the provider whose public host the
@@ -89,14 +93,16 @@ the shapes.
    status `WAITING` does not count. When the checks or the rules cannot be read whole, the result is
    absent, never "passed".
 9. **Reads are shared and short-lived.** Nothing tells SpecFlow that something changed on the host, so
-   an answer is given again for 15 seconds (a minute for the list of Specifications) and then read
+   an answer is given again for 15 seconds (a minute for the list of Specifications
+   and for the reads of the whole project) and then read
    anew. Equal reads at the same time are one request. After a failure the last answer stays, with its
    time, and the host is asked again after 3 seconds. When the host says to wait, nothing is sent to it until then.
 10. **Only Close waits for it.** A merge on the host is shown and starts nothing here: Close is still
     the user's. Once a user started it, a Close through a pull request goes by the pull requests of the
     branch and by the CI of the archive ([ADR 0050](0050-close-through-a-pull-request.md)).
 11. **Access.** `spec.view` and, at the project scope, `repository.view`: the host's content is the
-    repository's ([ADR 0039](0039-branch-commits-readable-with-repository-view.md)). Every reader sees
+    repository's ([ADR 0039](0039-branch-commits-readable-with-repository-view.md)). The reads of the whole
+    project, and of a branch by its name, need only `repository.view` (extended 2026-12-31). Every reader sees
     what the host account of the computer that runs SpecFlow may read. The one who runs it for others
     chooses that account.
 
@@ -105,7 +111,8 @@ the shapes.
 - A project on GitHub shows its pull requests without configuration when the user is signed in to the
   GitHub CLI.
 - One read of a pull request with up to 100 checks, or of up to 20 pull requests of a branch, costs one
-  point of GitHub's 5,000 an hour.
+  point of GitHub's 5,000 an hour. The reads of the whole project have costs of their own, see
+  [ADR 0051](0051-repository-of-the-project.md#cost).
 - An agent runs as the same user of the computer. It gets no token from SpecFlow, but it can run `gh`
   when its permissions allow that. This is as before.
 - Not decided here: creating and merging a pull request (now [ADR 0048](0048-what-the-git-host-merges.md)),

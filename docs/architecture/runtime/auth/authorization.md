@@ -94,7 +94,9 @@ The current feature-owned resources are:
   integration branch for everybody ([ADR 0048](../../decisions/0048-what-the-git-host-merges.md)); all
   three also need `repository.view`. For a branch by its name, which belongs to no Specification, these
   three capabilities and `repository.view` are needed at `{projectId}`. Pulling the local
-  integration branch needs `project-git.integrate`. A Specification Close that integrates needs
+  integration branch needs `project-git.integrate`, and so does moving the commits that only it has to a
+  new branch, together with `repository.view` because the preview lists them ([ADR 0051](../../decisions/0051-repository-of-the-project.md)). A
+  Specification Close that integrates needs
   `spec.close-specification` and `project-git.integrate`. Through a pull request these two also cover the
   merge of the archive and closing a pull request of the branch that is still open. The Runtime checks them
   again for the person who started or resumed the Close, before it pushes, opens or merges the archive and
@@ -122,6 +124,9 @@ The current feature-owned resources are:
   require `spec.view` ([ADR 0039](../../decisions/0039-branch-commits-readable-with-repository-view.md)).
   It also lists the commits to push and to pull, and admits the pull requests of a Specification and
   their checks together with `spec.view` ([ADR 0046](../../decisions/0046-pull-requests-of-the-git-host.md)).
+  Alone it admits the Repository of the project: the list of all branches, the open pull requests, and
+  each branch by its name. The list leaves out the Specifications the caller may not view
+  ([ADR 0051](../../decisions/0051-repository-of-the-project.md)).
   `repository.view-worktree` (read what the uncommitted files of a checkout hold, and the digests of
   their content in the readiness of a branch update) has the same roles and the same scope rule. It is
   checked together with `repository.view`, and with `spec.view` on every Specification of the checkout,

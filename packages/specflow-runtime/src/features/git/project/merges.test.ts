@@ -42,11 +42,13 @@ const pull = (
   mergeCommit,
 });
 
-const merge = async (head: string, pulls?: readonly HostedMergedChange[]) =>
+const read = (...changes: readonly HostedMergedChange[]) => ({ changes, more: false });
+
+const merge = async (head: string, pulls?: readonly HostedMergedChange[], more = false) =>
   (
     await mergesOf(
       { integration: { branch: 'main', head: MAIN }, branches: [{ name: 'feature', head }] },
-      new Map(pulls ? [['feature', pulls]] : []),
+      new Map(pulls ? [['feature', { changes: pulls, more }]] : []),
       { contain },
     )
   )[0];
@@ -98,6 +100,12 @@ it.each([
   expect(await merge(head, pulls)).toMatchObject({ name: 'feature', head, ...expected });
 });
 
+it('does not say "not merged" while the host has older ones that were not read', async () => {
+  expect(await merge(OTHER, [pull(2, TIP)], true)).toMatchObject({ state: 'unknown' });
+  expect(await merge(TIP, [], true)).toMatchObject({ state: 'unknown' });
+  expect(await merge(TIP, [pull(2, TIP)], true)).toMatchObject(by(2));
+});
+
 it('asks once for all branches, by their raw names, and not of the integration branch', async () => {
   contain.mockClear();
   const branches = [
@@ -107,9 +115,9 @@ it('asks once for all branches, by their raw names, and not of the integration b
     { name: 'two', head: LATER },
   ];
   const merged = new Map([
-    ['one', [pull(1, OTHER), pull(2, LATER)]],
-    ['one\u202e', [pull(3, OTHER)]],
-    ['two', [pull(4, TIP)]],
+    ['one', read(pull(1, OTHER), pull(2, LATER))],
+    ['one\u202e', read(pull(3, OTHER))],
+    ['two', read(pull(4, TIP))],
   ]);
   const states = await mergesOf({ integration: { branch: 'main', head: MAIN }, branches }, merged, {
     contain,
@@ -146,7 +154,7 @@ it('knows nothing of a merge without its commit, or without the one of the integ
     (
       await mergesOf(
         { integration: { branch: 'main', ...(head !== undefined ? { head } : {}) }, branches },
-        new Map([['feature', [change]]]),
+        new Map([['feature', read(change)]]),
         { contain },
       )
     )[0]?.state;

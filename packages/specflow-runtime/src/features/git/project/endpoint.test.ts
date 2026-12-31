@@ -112,7 +112,12 @@ const { number, reference, title, url } = open;
 const merged = new Map([
   [
     'feature',
-    [{ number, reference, title, url, base: 'main', headCommit: HEAD, mergeCommit: MAIN }],
+    {
+      changes: [
+        { number, reference, title, url, base: 'main', headCommit: HEAD, mergeCommit: MAIN },
+      ],
+      more: false,
+    },
   ],
 ]);
 
@@ -244,7 +249,9 @@ describe('the pull requests of the project', () => {
     ['a project the host said nothing of', undefined],
   ])('do not call a branch of %s not merged', async (_name, value) => {
     host.project.mockResolvedValueOnce(value ? { value } : { failure });
-    host.merged.mockResolvedValueOnce({ value: new Map([['feature', []]]) });
+    host.merged.mockResolvedValueOnce({
+      value: new Map([['feature', { changes: [], more: false }]]),
+    });
 
     expect((await appFor(VIEW).inject(HOST)).json()).toMatchObject({
       merges: { branches: [{ name: 'feature', state: 'unknown' }] },

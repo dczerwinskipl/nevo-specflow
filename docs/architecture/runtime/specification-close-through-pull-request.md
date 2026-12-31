@@ -225,5 +225,7 @@ Otherwise the Close waits as `main-not-level`, with a `reason`:
 | `specification-unreadable`                                  | The Specifications of the main folder cannot be read, also when another one is damaged |
 | `binding-changed`                                           | The Specification is registered elsewhere by now                                       |
 
-The Specification stays closed, and the worktree stays until this is settled.
+The Specification stays closed, and the worktree stays until this is settled. For `own-commits`, SpecFlow can
+move the commits of the local integration branch to a new branch
+([ADR 0051](../decisions/0051-repository-of-the-project.md), decisions 13 to 17).
 [Known limitations](../decisions/0050-close-through-a-pull-request.md#known-limitations) are in the ADR.

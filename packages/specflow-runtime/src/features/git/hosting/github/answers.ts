@@ -249,7 +249,10 @@ export const MergedAnswerSchema = Type.Object({
     Type.Null(),
     Type.Record(
       Type.String(),
-      Type.Object({ nodes: Type.Array(Type.Union([MergedPullRequestSchema, Type.Null()])) }),
+      Type.Object({
+        pageInfo: Type.Object({ hasNextPage: Type.Boolean() }),
+        nodes: Type.Array(Type.Union([MergedPullRequestSchema, Type.Null()])),
+      }),
     ),
   ]),
 });

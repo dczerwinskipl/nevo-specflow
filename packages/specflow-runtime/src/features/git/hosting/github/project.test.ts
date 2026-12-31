@@ -358,6 +358,10 @@ describe('the merged pull requests of branches', () => {
     mergeCommit: { oid: MAIN },
     ...fields,
   });
+  const page = (nodes: readonly unknown[], hasNextPage = false) => ({
+    pageInfo: { hasNextPage },
+    nodes,
+  });
   const readMerged = async (branches: readonly string[], limit = 5) => {
     const result = await provider.merged(request, branches, limit);
 
@@ -365,27 +369,30 @@ describe('the merged pull requests of branches', () => {
   };
 
   it('name the commit they brought, also when the branch went on here after it', async () => {
-    answers({ repository: { b0: { nodes: [merged('feature/a', 540)] }, b1: { nodes: [] } } });
+    answers({ repository: { b0: page([merged('feature/a', 540)]), b1: page([]) } });
     const found = await readMerged(['feature/a', 'feature/new']);
 
     // The commit the branch is at now is for the caller to compare with `headCommit`.
     expect([...found!]).toEqual([
       [
         'feature/a',
-        [
-          {
-            number: 540,
-            reference: '#540',
-            title: 'feat: add a page',
-            url: 'https://github.com/team/app/pull/540',
-            base: 'main',
-            headCommit: HEAD,
-            headRef: 'refs/pull/540/head',
-            mergeCommit: MAIN,
-          },
-        ],
+        {
+          changes: [
+            {
+              number: 540,
+              reference: '#540',
+              title: 'feat: add a page',
+              url: 'https://github.com/team/app/pull/540',
+              base: 'main',
+              headCommit: HEAD,
+              headRef: 'refs/pull/540/head',
+              mergeCommit: MAIN,
+            },
+          ],
+          more: false,
+        },
       ],
-      ['feature/new', []],
+      ['feature/new', { changes: [], more: false }],
     ]);
     expect(sent(0).variables).toEqual({
       owner: 'team',
@@ -400,7 +407,7 @@ describe('the merged pull requests of branches', () => {
     const names = Array.from({ length: 128 }, (_, index) => `feature/${String(index)}`);
     const of = (asked: readonly string[]) => ({
       repository: Object.fromEntries(
-        asked.map((name, index) => [`b${String(index)}`, { nodes: [merged(name, 1)] }]),
+        asked.map((name, index) => [`b${String(index)}`, page([merged(name, 1)])]),
       ),
     });
     answers(of(names.slice(0, 100)));
@@ -412,34 +419,42 @@ describe('the merged pull requests of branches', () => {
 
   it('are not the ones of a fork with a branch of the same name', async () => {
     const fork = merged('patch-1', 9, { isCrossRepository: true });
-    const nodes = (...pulls: readonly object[]) => ({ nodes: pulls });
     answers({
       repository: {
-        b0: nodes(fork, merged('patch-1', 8)),
-        b1: nodes({ ...fork, headRefName: 'patch-2' }),
-        // As many as were asked for: there can be one of the branch behind them.
-        b2: nodes(fork, fork),
+        b0: page([fork, merged('patch-1', 8)]),
+        b1: page([{ ...fork, headRefName: 'patch-2' }]),
+        // There can be one of the branch behind them.
+        b2: page([fork, fork], true),
       },
     });
     const found = await readMerged(['patch-1', 'patch-2', 'patch-3'], 2);
 
-    expect([...found!].map(([name, all]) => [name, all.map(({ number }) => number)])).toEqual([
-      ['patch-1', [8]],
-      ['patch-2', []],
+    expect(
+      [...found!].map(([name, { changes, more }]) => [
+        name,
+        changes.map(({ number }) => number),
+        more,
+      ]),
+    ).toEqual([
+      ['patch-1', [8], false],
+      ['patch-2', [], false],
+      ['patch-3', [], true],
     ]);
   });
 
   it('leave out a branch the host could not read', async () => {
-    answers({ repository: { b0: { nodes: [null] }, b1: { nodes: [] } } });
+    answers({ repository: { b0: page([null]), b1: page([]) } });
 
     expect([...(await readMerged(['a', 'b']))!.keys()]).toEqual(['b']);
   });
 
   it('name the branch they were merged into as the host has it', async () => {
     const into = merged('a', 1, { baseRefName: 'main\u200e' });
-    answers({ repository: { b0: { nodes: [into] } } });
+    answers({ repository: { b0: page([into]) } });
 
-    expect((await readMerged(['a']))!.get('a')).toMatchObject([{ base: 'main\u200e' }]);
+    expect((await readMerged(['a']))!.get('a')).toMatchObject({
+      changes: [{ base: 'main\u200e' }],
+    });
   });
 });
 

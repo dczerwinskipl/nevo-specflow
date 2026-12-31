@@ -121,9 +121,12 @@ export function createDemoGit({ checkoutOf, specIds, project, now = Date.now }: 
           new Map(
             branches.map((branch) => [
               branch,
-              all.flatMap(({ change }) =>
-                change.state === 'merged' && change.branch === branch ? [change] : [],
-              ),
+              {
+                changes: all.flatMap(({ change }) =>
+                  change.state === 'merged' && change.branch === branch ? [change] : [],
+                ),
+                more: false,
+              },
             ]),
           ),
       ),

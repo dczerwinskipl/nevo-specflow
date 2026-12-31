@@ -9,7 +9,8 @@ import type { ProjectRepositoryReads } from './reads';
  * when two things hold: the merged head contains the commit the branch is at now, so a branch that went
  * on, or a new one with an old name, is not merged; and the integration branch has the merge commit,
  * which it does not after it was reset or made anew. Whatever cannot be compared is `unknown`, never
- * `not-merged`: also a merge at the host until the next fetch brings it.
+ * `not-merged`: also a merge at the host until the next fetch brings it, and a branch
+ * with more merged change requests than were read.
  */
 export async function mergesOf(
   { integration, branches }: ProjectBranchHeads,
@@ -19,13 +20,16 @@ export async function mergesOf(
 ): Promise<BranchMerge[]> {
   const own = branches
     .filter(({ name }) => name !== integration?.branch)
-    .map((branch) => ({
-      ...branch,
+    .map((branch) => {
       // Both names are raw: cleaned ones of two branches can be equal.
-      candidates: integration
-        ? merged?.get(branch.name)?.filter(({ base }) => base === integration.branch)
-        : undefined,
-    }));
+      const found = integration && merged?.get(branch.name);
+
+      return {
+        ...branch,
+        candidates: found?.changes.filter(({ base }) => base === integration?.branch),
+        more: found?.more,
+      };
+    });
   const into = integration?.head;
   const questions = own.flatMap(({ head: commit, candidates = [] }) =>
     candidates.flatMap(({ headCommit, mergeCommit }) => [
@@ -52,7 +56,7 @@ export async function mergesOf(
     );
   }
 
-  return own.map(({ name, head, candidates }): BranchMerge => {
+  return own.map(({ name, head, candidates, more }): BranchMerge => {
     if (!candidates) {
       return { name, head, state: 'unknown' };
     }
@@ -65,6 +69,6 @@ export async function mergesOf(
       return { name, head, state: 'merged', changeRequest: { number, reference, title, url } };
     }
 
-    return { name, head, state: proofs.includes('unknown') ? 'unknown' : 'not-merged' };
+    return { name, head, state: more || proofs.includes('unknown') ? 'unknown' : 'not-merged' };
   });
 }

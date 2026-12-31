@@ -21,6 +21,7 @@ related:
   - adr.0038-specification-branch-update
   - adr.0044-git-remote
   - adr.0046-pull-requests-of-the-git-host
+  - adr.0051-repository-of-the-project
   - reference.api.change-requests
 ---
 
@@ -40,7 +41,9 @@ recorded fact about squashed work, and a Specification's own records do not bloc
 come from its own pull request. It **amends** [ADR 0044](0044-git-remote.md): the commits of a merged
 pull request do not count as something to push. It is **amended by**
 [ADR 0050](0050-close-through-a-pull-request.md): SpecFlow merges the archive of a Specification
-without a person who confirms that merge.
+without a person who confirms that merge. It is **extended by**
+[ADR 0051](0051-repository-of-the-project.md): the pull requests of a branch by its name, and a cheaper
+answer to what was merged, for the list of all branches.
 
 ## Context
 
@@ -134,7 +137,8 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
 11. **Writing to the host.** The Runtime sends it, as it sends the reads. Creating needs the capability
     to push. Merging needs one of its own, `spec.merge-change-request`, because it changes the
     integration branch for everybody, and agents get neither. For a branch by its name, which belongs to
-    no Specification, both are needed at the project (extended 2026-12-31).
+    no Specification, both are needed at the project (extended 2026-12-31). When such a branch is left to
+    the page of its Specification is in [ADR 0051](0051-repository-of-the-project.md), decisions 8 and 9.
 12. **A request names what the user saw.** To create: the branch, its commit, the base and the push that
     was shown. To merge: the commit, the base, the way and, where CI has not passed, its state. SpecFlow
     reads the host once more and compares. When one of them is different, nothing is sent and the user

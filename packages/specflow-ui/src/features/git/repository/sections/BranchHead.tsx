@@ -145,12 +145,16 @@ export function BranchHead({
   const { model, actions } = page;
   const { cause } = actions;
   const why = cause && say(cause.text);
+  const isClosing = cause?.kind.startsWith('closing') === true;
 
   return (
     <div className="grid min-w-0 gap-4 outline-none" tabIndex={-1} data-branch-line="">
       {cause ? (
         <div id={PAGE_CAUSE_ID} data-page-cause={cause.kind}>
           <Said {...CAUSE_ICONS[cause.kind]}>
+            {isClosing ? (
+              <span className="block font-medium">{t('git.next.closing.title')} </span>
+            ) : null}
             {/* What a closing waits for is a title elsewhere, without the period. */}
             {why?.endsWith('.') ? why : t('git.page.sentence', { text: why })}{' '}
             <WayOutLink to={cause.wayOut} page={page} />

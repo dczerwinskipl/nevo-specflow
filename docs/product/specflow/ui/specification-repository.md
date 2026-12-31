@@ -236,9 +236,9 @@ outside SpecFlow, another operation of SpecFlow, an agent whose outcome is not k
 only view. While a merge or an update has its own part of the page, that line is not there, and the row says
 what it waits for: "You can push after the merge." A read that is on its way holds the button without a text.
 
-While the Specification is being closed the line says what the closing does or waits for, in the words of
-[Now](specification-overview.md#actions-of-finished-work) ("PR #83 with the archive is waiting for CI."),
-with **Open Overview**. It has a spinner while the closing goes on by itself, a warning icon when it waits
+While the Specification is being closed the same place says "Closing the specification" and under it what the
+closing does or waits for, in the words of [Now](specification-overview.md#actions-of-finished-work) ("PR #83
+with the archive is waiting for CI."), with **Open Overview**. It has a spinner while the closing goes on by itself, a warning icon when it waits
 for somebody, and a red one when something failed. The page offers no action but Fetch, also no merge of an
 open pull request, which is not called ready to merge then: its changes can still be read.
 

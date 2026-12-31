@@ -11,7 +11,10 @@ const TONES = {
   failed: 'danger',
 } as const satisfies Record<ClosingTone, StatusTone>;
 
-/** What a closing waits for, as Now and the Branch page say it. What to do about it is on the Overview. */
+/**
+ * That the Specification is being closed, and under it what that waits for, as Now and the Branch page
+ * say it. What to do about it is on the Overview.
+ */
 export function ClosingLine({
   specId,
   next: { line, tone = 'going-on' },
@@ -28,7 +31,8 @@ export function ClosingLine({
     <div data-closing-line={tone}>
       <StatusLine
         tone={TONES[tone]}
-        title={say(line.text)}
+        title={t('git.next.closing.title')}
+        detail={say(line.text)}
         end={<TextAction onClick={openOverview}>{t('git.page.openOverview')}</TextAction>}
       />
     </div>

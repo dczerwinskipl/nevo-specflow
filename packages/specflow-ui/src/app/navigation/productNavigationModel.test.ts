@@ -74,6 +74,7 @@ describe('product navigation model', () => {
     expect(showsNoSpecificationHint('/specs')).toBe(true);
     expect(showsNoSpecificationHint('/specs/newton')).toBe(true);
     expect(showsNoSpecificationHint('/docs')).toBe(false);
+    expect(showsNoSpecificationHint('/repository/branches')).toBe(false);
     expect(showsNoSpecificationHint('/workspaces/w/docs/a.b')).toBe(false);
     expect(showsNoSpecificationHint('/workspaces/w/docsx')).toBe(true);
   });

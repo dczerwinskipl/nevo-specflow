@@ -7972,7 +7972,7 @@
         "changing the Settings pages, their menu or what they show of the configuration",
         "adding a configuration key or a definition field that Settings should show",
         "changing what Settings shows of agent instructions, skills or project files",
-        "changing how the navigation keeps the open Specification in Settings and Documentation"
+        "changing how the navigation keeps the open Specification in Settings, Documentation and the project's Repository"
       ],
       "summary": "Settings shows how a project is set up, read only and for administrators: its pages and menu, how it tells a set value from a default and from nothing, where a value comes from, the steps of a workflow with their agent roles, the instructions an agent in a role reads, the project files it opens, and how the open Specification stays in the navigation.",
       "related": [

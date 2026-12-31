@@ -32,7 +32,7 @@ import {
   managedSessionAppRoutes,
   managedSessionRootRoutes,
 } from '../features/sessions/managed/routes';
-import { gitAppRoutes } from '../features/git/routes';
+import { gitAppRoutes, projectRepositoryAppRoutes } from '../features/git/routes';
 import { docsAppRoutes } from '../features/docs/routes';
 import { settingsAppRoutes } from '../features/settings/routes';
 import { notificationsAppRoutes } from '../features/notifications/routes';
@@ -43,7 +43,10 @@ import { UiPlaygroundScreen } from './screens';
 import { NotFoundView } from './errors/NotFoundView';
 import { RouteErrorView } from './errors/RouteErrorView';
 import { rootRoute, appRoute, type SpecFlowRouterContext } from './router/root';
-import { isScrollRestoredSpecificationPath } from './navigation/routeScope';
+import {
+  isProjectRepositoryPath,
+  isScrollRestoredSpecificationPath,
+} from './navigation/routeScope';
 
 export {
   rootRoute,
@@ -88,6 +91,7 @@ export const routeTree = rootRoute.addChildren([
       ...gitAppRoutes,
     ]),
     ...docsAppRoutes,
+    ...projectRepositoryAppRoutes,
     ...settingsAppRoutes,
     ...notificationsAppRoutes,
     uiPlaygroundRoute,
@@ -110,10 +114,11 @@ export function createSpecFlowRouter(
     defaultNotFoundComponent: NotFoundView,
     // Defects reach the console (no remote telemetry in a local product); the boundary shows a generic screen.
     defaultOnCatch: (error) => console.error('Route render failed', error),
-    // Overview, Tasks list, and Task page: a Back to them returns at their scroll (per history
+    // Overview, Tasks list, Task page, and the project's Repository: a Back to them returns at their scroll (per history
     // entry, kept across a reload). Not app-wide, where it would set the scroll of screens that
     // restore their own.
-    scrollRestoration: ({ location }) => isScrollRestoredSpecificationPath(location.pathname),
+    scrollRestoration: ({ location: { pathname } }) =>
+      isScrollRestoredSpecificationPath(pathname) || isProjectRepositoryPath(pathname),
     ...(history ? { history } : {}),
   });
 }

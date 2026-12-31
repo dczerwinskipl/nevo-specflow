@@ -1,0 +1,64 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { projectStateNames } from './projectReads.stories-support';
+import { ProjectRepositoryStory } from './ProjectRepository.stories-support';
+
+/** The Repository of the whole project, and the list of all its branches. */
+const meta = {
+  title: 'SpecFlow/Git/Project repository',
+  component: ProjectRepositoryStory,
+  parameters: { layout: 'fullscreen' },
+  args: {
+    state: 'usual',
+    screen: 'repository',
+    fromSpecification: false,
+    mayView: true,
+    locale: 'pl',
+  },
+  argTypes: {
+    state: { control: 'select', options: projectStateNames },
+    screen: { control: 'inline-radio', options: ['repository', 'branches'] },
+    fromSpecification: { control: 'boolean' },
+    mayView: { control: 'boolean' },
+    locale: { control: 'inline-radio', options: ['pl', 'en'] },
+  },
+  // The state is chosen when the application starts.
+  render: (args) => <ProjectRepositoryStory key={JSON.stringify(args)} {...args} />,
+} satisfies Meta<typeof ProjectRepositoryStory>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const visual = {
+  tags: ['visual'],
+  parameters: { chromatic: { disableSnapshot: false } },
+} satisfies Partial<Story>;
+const onPhone = {
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+} satisfies Partial<Story>;
+
+export const Usual: Story = visual;
+export const UsualOnPhone: Story = { ...visual, ...onPhone };
+export const AllBranches: Story = { ...visual, args: { screen: 'branches' } };
+export const AllBranchesOnPhone: Story = { ...AllBranches, ...onPhone };
+/** The card of the Specification stays in the navigation, with the way back to it. */
+export const FromASpecification: Story = { args: { fromSpecification: true } };
+/** Nobody can say what was merged, so the counts are of commits the remote does not have. */
+export const SignedOut: Story = { args: { state: 'signed-out' } };
+/** The last data, with its time beside each failure. */
+export const AllBranchesSignedOut: Story = { args: { state: 'signed-out', screen: 'branches' } };
+/** Git could not be read again: the list stays, and says how old it is. */
+export const AllBranchesNotReadAgain: Story = { args: { state: 'git-old', screen: 'branches' } };
+export const NoNetwork: Story = { args: { state: 'offline' } };
+export const HostStillRead: Story = { args: { state: 'host-loading' } };
+export const MainBehind: Story = { args: { state: 'main-behind' } };
+export const MainWithOwnCommits: Story = { ...visual, args: { state: 'main-ahead' } };
+export const MainDiverged: Story = { args: { state: 'main-diverged' } };
+/** One check of another service may never end: how many passed is said, and nothing is green. */
+export const MainWaitsForACheck: Story = { args: { state: 'ci-waiting' } };
+export const MainFailed: Story = { args: { state: 'ci-failed' } };
+export const NoRemote: Story = { args: { state: 'no-remote' } };
+export const NoHost: Story = { args: { state: 'no-host' } };
+export const OnlyMain: Story = { args: { state: 'empty' } };
+export const CommitsOnNoBranch: Story = { args: { state: 'detached' } };
+export const ThousandBranches: Story = { args: { state: 'thousand', screen: 'branches' } };
+export const NotAllowed: Story = { args: { state: 'forbidden', mayView: false } };

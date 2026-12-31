@@ -112,11 +112,7 @@ export function OutsideRow({
   const isStaged = state === 'staged';
   const row = (
     <FileRow opensScreen file={{ path, status }} {...entry}>
-      {isStaged ? (
-        <span className="shrink-0 text-body-sm text-content-secondary">
-          {t('git.page.merge.state.staged')}
-        </span>
-      ) : !choice || state === 'reviewed' ? (
+      {!choice || isStaged || state === 'reviewed' ? (
         <FileState mark={markOf(state, false)} />
       ) : null}
     </FileRow>

@@ -1092,6 +1092,15 @@ describe('a merge that waits', () => {
 
     await pressFile(path, 'Keep the version that is in the worktree now');
     await waitFor(() => expect(fileButton(path)?.textContent).toBe('Undo'));
+    const row = () => document.querySelector(`[data-focus-key="${path}"]`)?.textContent;
+    expect(row()).toMatch(/Reviewed$/);
+
+    // The whole answer is taken back, the version that was kept too.
+    await pressFile(path, 'Undo');
+    await waitFor(() =>
+      expect(fileButton(path)?.textContent).toBe('Keep the version that is in the worktree now'),
+    );
+    expect(row()).toMatch(/To choose$/);
   });
 
   it('is asked for a file whose diff could not be read once it was read again', async () => {

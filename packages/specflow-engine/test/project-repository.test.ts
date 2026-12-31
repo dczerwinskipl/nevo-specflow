@@ -427,6 +427,9 @@ describe('the Specification of a branch', () => {
     expect(() => git(root, 'rebase', '-q', 'main')).toThrow();
     const rebased = await branch(name);
     expect(rebased).toMatchObject({ head, worktree: { managed: true, rebasing: true } });
+    // Its commit is on no other branch, and still it is not a worktree without one.
+    await commit(root, 'resolved');
+    expect((await read()).detached).toEqual([]);
     expect(await specIds()).toEqual(ids);
     git(root, 'rebase', '--abort');
     expect((await branch(name))?.worktree).not.toHaveProperty('rebasing');

@@ -15,6 +15,7 @@ import {
 } from '../../git/next-action/closing.stories-support';
 import type { ChangeRequestsApi } from '../../git/read-model';
 import { HOOK_REFUSAL, remoteRefusal } from '../../git/remote/remote.stories-support';
+import { createReadHold } from '../../git/readHold.stories-support';
 import { CLOSING_REFRESH_MS } from '../../specs/read-model';
 import { SPEC } from '../execution/projections.stories-support';
 import { TASK, taskProjection, taskResponse } from '../pages/ProjectTaskAuthoring.stories-support';
@@ -366,6 +367,29 @@ describe('the pull request on the Overview', () => {
     await waitFor(() =>
       expect(next()).toEqual(['Pull request #82 · Ready to merge > ci', '*Merge']),
     );
+  });
+
+  it('ends a draft from Now once, also while the pull request is read again', async () => {
+    const pulls = fakeChangeRequestsApi('draft', undefined, changeRequestAnswers.ready);
+    const markReady = vi.fn<ChangeRequestsApi['markReady']>((...args) => pulls.markReady(...args));
+    const hold = createReadHold();
+    show(
+      { phase: 'closing', pullRequest: 'draft' },
+      { changeRequests: hold.over('pulls', { ...pulls, markReady }) },
+    );
+    const mark = () => within(now()).queryByRole('button', { name: 'Mark as ready' });
+    await waitFor(() => expect(mark()).toHaveProperty('disabled', false));
+    fireEvent.click(mark()!);
+    await waitFor(() => expect(markReady).toHaveResolved());
+    for (let turn = 0; turn < 3; turn += 1) {
+      await act(() => new Promise((next) => setTimeout(next)));
+      expect(mark()).toHaveProperty('disabled', true);
+      fireEvent.click(mark()!);
+    }
+
+    await act(() => Promise.resolve(hold.release()));
+    await waitFor(() => expect(mark()).toBeNull());
+    expect(markReady).toHaveBeenCalledTimes(1);
   });
 
   it('says why a push was refused, also while the list is slow', async () => {

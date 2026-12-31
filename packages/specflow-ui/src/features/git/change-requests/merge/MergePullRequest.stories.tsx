@@ -223,7 +223,7 @@ export const CheckedAgainUnread: Story = {
   },
 };
 
-/** The dialog closes on the result, which is the pull request itself. */
+/** The dialog closes on the result: the focus is on the section that says it. */
 export const Merged: Story = {
   tags: ['contract'],
   args: { answer: 'merged', locale: 'en' },
@@ -233,7 +233,8 @@ export const Merged: Story = {
     await waitFor(() =>
       expect(within(canvasElement.ownerDocument.body).queryByRole('dialog')).toBeNull(),
     );
-    await expect(await canvas.findByRole('heading', { name: /^Merged today at / })).toHaveFocus();
+    await expect(await canvas.findByText(/^Merged today at /)).toBeVisible();
+    await expect(canvas.getByRole('heading', { name: 'Merge' })).toHaveFocus();
   },
 };
 
@@ -264,7 +265,7 @@ export const RefusedWhileClosed: Story = {
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible(), {
       timeout: 5000,
     });
-    await expect(canvas.queryByText('PR ready to merge')).toBeNull();
+    await expect(canvas.queryByText(/ready to merge$/)).toBeNull();
   },
 };
 
@@ -306,7 +307,11 @@ export const DraftDuringRebase: Story = {
   args: { scenario: 'draft', rebasing: true, answer: 'ready', locale: 'en' },
   play: async (context) => {
     await markReady(context);
-    await expect(await context.canvas.findByText('PR ready to merge')).toBeVisible();
+    // The unfinished rebase stands beside it.
+    await expect(
+      await context.canvas.findByText('The version on GitHub is ready to merge'),
+    ).toBeVisible();
+    await expect(context.canvas.getByText('Git operation in progress')).toBeVisible();
   },
 };
 

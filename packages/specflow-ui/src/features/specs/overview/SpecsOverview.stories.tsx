@@ -1698,6 +1698,7 @@ export const ArchiveLifecycle: Story = {
 
 export const ArchiveLifecycleMobile: Story = {
   ...ArchiveLifecycle,
+  tags: ['contract'],
   globals: { viewport: { value: 'mobile1', isRotated: false } },
 };
 

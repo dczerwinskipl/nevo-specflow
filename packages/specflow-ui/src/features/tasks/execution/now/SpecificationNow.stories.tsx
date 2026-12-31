@@ -332,7 +332,7 @@ export const Stale: Story = {
 };
 /** The folder of the worktree went away while the page was open: the notice says it, and what to do. */
 export const WorktreeGone: Story = {
-  tags: ['capture', 'contract'],
+  tags: ['contract'],
   args: { scenario: 'worktreeGone' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -348,6 +348,7 @@ export const WorktreeGone: Story = {
 };
 export const WorktreeGoneMobile: Story = {
   ...WorktreeGone,
+  tags: ['contract'],
   globals: { viewport: { value: 'mobile1', isRotated: false } },
 };
 /**

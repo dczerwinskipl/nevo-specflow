@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import type { AutomationCause, AutomationStanding } from '@nevo/specflow-contracts/automation';
 import type {
   NotificationCategory,
@@ -77,6 +79,12 @@ export function classifyInteractionNotification(input: {
   };
   const rendered = renderNotificationMessage(meta, 'en');
 
+  const rawTag = `interaction:${input.sessionId}:${input.turnId}:${input.kind}`;
+  const tag =
+    rawTag.length <= 120
+      ? rawTag
+      : `interaction:${createHash('sha256').update(rawTag).digest('hex')}`;
+
   return {
     logicalId: `interaction:${input.sessionId}:${input.turnId}:${input.interactionId}`,
     category: 'agent-attention',
@@ -92,7 +100,7 @@ export function classifyInteractionNotification(input: {
       category: 'agent-attention',
       title: rendered.title,
       body: rendered.body,
-      tag: `interaction:${input.interactionId}`,
+      tag,
       url: `/sessions/${encodeURIComponent(input.sessionId)}`,
     },
   };

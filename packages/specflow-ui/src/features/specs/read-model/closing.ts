@@ -12,6 +12,13 @@ export const isClosingUnderWay = (closing: SpecificationClosing | undefined): bo
   (closing.closedAt === undefined ||
     (closing.standing ?? closing.cleanup ?? closing.failedAt) === undefined);
 
+/**
+ * Whether SpecFlow tries again by itself to remove a worktree that is still on disk. That is minutes
+ * away, so it is read on a return to the page and not by time.
+ */
+export const isRemovedLater = (closing: SpecificationClosing | undefined): boolean =>
+  closing?.cleanup === 'files-in-use' || closing?.cleanup === 'interrupted';
+
 /** Reads again while `isUnderWay`, and at once on a return to the page, where the interval rests. */
 export const closingRefresh = (isUnderWay: boolean) => ({
   interval: isUnderWay ? CLOSING_REFRESH_MS : (false as const),

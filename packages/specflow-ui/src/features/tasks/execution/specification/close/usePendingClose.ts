@@ -12,7 +12,10 @@ import { closeKeys, invalidateAfterClose } from './closeQueries';
 const goesOn = (data: PendingClose | undefined) =>
   data?.operation !== undefined && 'closing' in data.operation && Boolean(data.operation.closing);
 
-/** The Close of the Specification that is to be finished. A person who cannot close it has none. */
+/**
+ * The Close of the Specification that is to be finished. A person who cannot close it has none. What is
+ * known of it is never fresh enough: it can be the first answer of a Close that went on since.
+ */
 export function usePendingClose(
   specId: string,
   { enabled = true }: { readonly enabled?: boolean } = {},
@@ -24,6 +27,7 @@ export function usePendingClose(
     queryFn: ({ signal }) => workflowExecutionApi.pendingClose(specId, signal),
     enabled,
     retry: false,
+    staleTime: 0,
     refetchInterval: ({ state }) => closingRefresh(goesOn(state.data)).interval,
     refetchOnWindowFocus: ({ state }) => closingRefresh(goesOn(state.data)).onReturn,
   });

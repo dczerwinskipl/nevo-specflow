@@ -524,6 +524,36 @@ describe('Routes of a Close through a pull request', () => {
     }
   });
 
+  it('tell whether the removal of the worktree was cut off, or goes on in this request', async () => {
+    const at = (attempt: string): PublicClosing => {
+      const { standing: _standing, ...rest } = closing;
+
+      return { ...rest, step: 'worktree', removal: { attempt } };
+    };
+
+    const { app } = appWithClosings();
+    try {
+      vi.mocked(inspectPublicCloseOperation).mockResolvedValue({
+        ...recorded,
+        status: 'cleanup-pending',
+        closing: at('first'),
+      });
+      expect((await app.inject(url)).json()).toMatchObject({ closing: { cleanup: 'interrupted' } });
+
+      // Another call took it over.
+      vi.mocked(resumeCloseOperation).mockResolvedValue({
+        ...operation,
+        status: 'cleanup-pending',
+        closing: at('second'),
+      });
+      const resumed = await app.inject({ method: 'POST', url: `${url}/resume`, payload: {} });
+      expect(resumed.json()).toHaveProperty('closing.step', 'worktree');
+      expect(resumed.json()).not.toHaveProperty('closing.cleanup');
+    } finally {
+      await app.close();
+    }
+  });
+
   it('cancel it, and look again soon while the host has not confirmed it', async () => {
     const { app, lookAfterCancel } = appWithClosings();
     const cancel = () => app.inject({ method: 'POST', url: `${url}/cancel` });

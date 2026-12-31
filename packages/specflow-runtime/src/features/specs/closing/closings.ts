@@ -98,6 +98,7 @@ export function createClosings({
 
       return shownClosing(closing, {
         seesRepository: sees(authz),
+        isInterrupted: loop.isInterrupted(closing),
         ...(failedAt !== undefined ? { failedAt } : {}),
       });
     },

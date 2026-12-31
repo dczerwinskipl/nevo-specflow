@@ -5,12 +5,24 @@ import type { Static } from 'typebox';
 
 import type { RequestAuthorization } from '../../auth';
 
-/** A closing for anybody who may see the Specification: without the files and texts of a standing. */
+/**
+ * A closing for anybody who may see the Specification: without the files and texts of a standing.
+ * `isInterrupted`: nobody recorded why the removal of its worktree stopped.
+ */
 export function shownClosing(
   { operationId, step, isCancelling, startedAt, closedAt, ...closing }: PublicClosing,
-  { seesRepository, failedAt }: { readonly seesRepository: boolean; readonly failedAt?: string },
+  {
+    seesRepository,
+    isInterrupted = false,
+    failedAt,
+  }: {
+    readonly seesRepository: boolean;
+    readonly isInterrupted?: boolean;
+    readonly failedAt?: string;
+  },
 ): SpecificationClosing {
   const { changeRequest, branchRequest, standing, firstCheckUntil, removal } = closing;
+  const cleanup = removal?.reason ?? (isInterrupted ? 'interrupted' : undefined);
 
   return {
     operationId,
@@ -26,7 +38,7 @@ export function shownClosing(
       : {}),
     ...(standing !== undefined ? { standing: shownStanding(standing) } : {}),
     ...(firstCheckUntil !== undefined ? { firstCheckUntil } : {}),
-    ...(removal?.reason !== undefined ? { cleanup: removal.reason } : {}),
+    ...(cleanup !== undefined ? { cleanup } : {}),
     ...(failedAt !== undefined ? { failedAt } : {}),
   };
 }

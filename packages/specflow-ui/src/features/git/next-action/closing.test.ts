@@ -169,6 +169,27 @@ describe('what a closing waits for', () => {
     expect(statuses(closing({ standing: { kind: 'review', at: ago(1) } }))[1]).toBe('running');
   });
 
+  it.each([
+    ['files-in-use', 'Worktree jest używany przez inny program'],
+    ['files-need-decision', 'Pozostało usunięcie worktree'],
+    ['interrupted', 'Pozostało usunięcie worktree'],
+    ['worktree-changed', 'Worktree został na dysku'],
+  ] as const)(
+    'stops at a worktree that is still on disk, without a failure: %s',
+    (cleanup, line) => {
+      const removing = closing({ step: 'worktree', closedAt: ago(1) });
+      expect([said(removing)[0], isClosingStopped(removing, NOW)]).toEqual([
+        'Usuwanie worktree',
+        false,
+      ]);
+
+      const left = { ...removing, cleanup };
+      expect(said(left)).toEqual([line, '–', false]);
+      expect([isClosingStopped(left, NOW), hasClosingFailed(left, NOW)]).toEqual([true, false]);
+      expect(statuses(left).at(-1)).toBe('running');
+    },
+  );
+
   it.each<[string, Partial<SpecificationClosing>]>([
     ['an error in the background', { failedAt: ago(1) }],
     ['a host that is silent', { standing: { kind: 'review', at: ago(9), failedLooks: 3 } }],

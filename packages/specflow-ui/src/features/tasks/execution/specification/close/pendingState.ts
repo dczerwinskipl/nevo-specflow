@@ -14,6 +14,13 @@ import type { CloseOperation } from '../../api';
 export type PendingState =
   'not-merged' | 'worktree-left' | 'worktree-in-use' | 'worktree-stays' | 'interrupted';
 
+/** Whether SpecFlow removes the worktree right now: nothing has stopped the removal, and nobody is asked. */
+export const isRemovingWorktree = (operation: CloseOperation): boolean =>
+  operation.status === 'cleanup-pending' &&
+  'closing' in operation &&
+  operation.closing !== undefined &&
+  operation.closing.cleanup === undefined;
+
 export function pendingStateOf(operation: CloseOperation): PendingState {
   if (operation.status === 'cleanup-pending') {
     return cleanupStateOf(operation.cleanup);

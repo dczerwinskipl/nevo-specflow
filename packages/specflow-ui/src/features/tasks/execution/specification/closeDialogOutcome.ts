@@ -6,11 +6,13 @@ import type {
   CloseRefusalReason,
   CloseResult,
   NotIntegrated,
+  PendingClose,
   RepositoryBlocker,
   SpecificationClosing,
 } from '@nevo/specflow-contracts/specs';
 import type { CloseOperation } from '../api';
 import { workflowRefusalKey, type WorkflowRefusal } from '../refusal';
+import { isRemovingWorktree } from './close/pendingState';
 
 /**
  * The one outcome the Close dialog presents (never two at once; "ready" never while a check is
@@ -95,7 +97,12 @@ export type CloseDialogOutcome =
     }
   | { readonly kind: 'unfinished'; readonly operation: CloseOperation }
   | { readonly kind: 'not-integrated'; readonly refusal: NotIntegrated }
-  | { readonly kind: 'going-on'; readonly closing: SpecificationClosing }
+  | {
+      readonly kind: 'going-on';
+      readonly closing: SpecificationClosing;
+      /** Nothing of it is left to do; its `step` stays the last one. */
+      readonly isOver?: true;
+    }
   | { readonly kind: 'closing'; readonly merge: CloseMerge }
   | { readonly kind: 'ready'; readonly merge: CloseMerge; readonly filesChanged: boolean };
 
@@ -145,7 +152,7 @@ const changedFiles = (refusal: WorkflowRefusal | undefined) =>
 /** As many as a `merge-conflict` blocker names. */
 const CONFLICT_PATHS_SHOWN = 10;
 
-function settledAs(operation: CloseOperation): CloseDialogOutcome {
+function settledAs(operation: CloseOperation, isContinued = false): CloseDialogOutcome {
   if (operation.status === 'completed') {
     return { kind: 'closed' };
   }
@@ -154,7 +161,10 @@ function settledAs(operation: CloseOperation): CloseDialogOutcome {
     return { kind: 'not-closed', reasonKey: 'workflowExecution.close.refusal.nothingClosed' };
   }
 
-  const isWaiting = operation.status === 'in-progress' || operation.status === 'main-pending';
+  const isWaiting =
+    operation.status === 'in-progress' ||
+    operation.status === 'main-pending' ||
+    (isRemovingWorktree(operation) && !isContinued);
   if (isWaiting && 'closing' in operation && operation.closing) {
     return { kind: 'going-on', closing: operation.closing };
   }
@@ -197,15 +207,73 @@ export function followed(
   }
 
   if (read.closedAt !== undefined) {
-    const { standing: _over, ...closing } = outcome.closing;
-
-    return { kind: 'going-on', closing: { ...closing, closedAt: read.closedAt } };
+    return over({ ...outcome.closing, closedAt: read.closedAt });
   }
 
   return read.wasRead
     ? { kind: 'not-closed', reasonKey: 'workflowExecution.close.refusal.nothingClosed' }
     : outcome;
 }
+
+/** A closing with nothing left to do, without what stopped it before. */
+const over = ({
+  standing: _standing,
+  cleanup: _cleanup,
+  failedAt: _failedAt,
+  ...closing
+}: SpecificationClosing): CloseDialogOutcome => ({ kind: 'going-on', closing, isOver: true });
+
+/** Whether what the Runtime recorded tells more than the dialog knows: {@link withRecorded}. */
+export const readsPendingClose = (outcome: CloseDialogOutcome): boolean =>
+  outcome.kind === 'unfinished' || stoppedAtWorktree(outcome) !== undefined;
+
+/** The closing whose worktree is still on disk, also as only the screen says it. */
+function stoppedAtWorktree(outcome: CloseDialogOutcome): SpecificationClosing | undefined {
+  switch (outcome.kind) {
+    case 'going-on':
+      return outcome.closing.cleanup === undefined ? undefined : outcome.closing;
+    case 'cleanup-pending':
+      return 'closing' in outcome.operation ? outcome.operation.closing : undefined;
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The same with what `close/pending` says now, which the page of the archived Specification shows too.
+ * SpecFlow tries again to remove a worktree that a program used, so that can also be over.
+ * `isContinued`: a request of this dialog removes it.
+ */
+export function withRecorded(
+  outcome: CloseDialogOutcome,
+  recorded: PendingClose | undefined,
+  { isContinued }: { readonly isContinued: boolean },
+): CloseDialogOutcome {
+  const operation = recorded?.operation;
+  if (outcome.kind === 'unfinished') {
+    return operation?.operationId === outcome.operation.operationId
+      ? { ...outcome, operation }
+      : outcome;
+  }
+
+  const closing = stoppedAtWorktree(outcome);
+  if (closing === undefined || recorded === undefined || isRemovedHere(outcome, isContinued)) {
+    return outcome;
+  }
+
+  if (operation === undefined) {
+    return over(closing);
+  }
+
+  // What was read before the closing got this far tells nothing.
+  return operation.operationId === closing.operationId && operation.status === 'cleanup-pending'
+    ? settledAs(operation, isContinued)
+    : outcome;
+}
+
+/** Only an answer lists the files, and the person decides about them or waits for that. */
+const isRemovedHere = (outcome: CloseDialogOutcome, isContinued: boolean): boolean =>
+  outcome.kind === 'cleanup-pending' && (isContinued || outcome.cleanup.files !== undefined);
 
 /** `CLOSE_BLOCKED` is about the worktree the Close removes, `CLOSE_CONFLICT` about any checkout. */
 const agentWorking = (code: string | undefined, blockers: readonly CloseRefusalBlocker[]) => ({

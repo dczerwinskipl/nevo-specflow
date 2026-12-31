@@ -23,10 +23,15 @@ const isOutOfReach = ({ standing }: SpecificationClosing) =>
 
 /**
  * Whether it goes on only after somebody did something: the same rule as the attention of the list,
- * which the Runtime decides. One that is being cancelled keeps what it waited for before.
+ * which the Runtime decides. One that is being cancelled keeps what it waited for before. A `cleanup`
+ * says that the removal of the worktree stopped; while it runs there is none.
  */
 export function isClosingStopped(closing: SpecificationClosing, now: number): boolean {
-  const { standing, failedAt, cancelling } = closing;
+  const { standing, failedAt, cancelling, cleanup } = closing;
+  if (cleanup !== undefined) {
+    return true;
+  }
+
   if (failedAt !== undefined || (standing?.failedLooks ?? 0) >= FAILED_LOOKS) {
     return true;
   }
@@ -49,11 +54,12 @@ export function isClosingStopped(closing: SpecificationClosing, now: number): bo
 
 /**
  * Whether what stopped it went wrong: an error, a refusal, failed CI, or something that is not as the
- * Close left it. Otherwise nothing did, and it waits only for the part of a person.
+ * Close left it. Otherwise nothing did, and it waits only for the part of a person. A worktree that is
+ * still on disk is no failure: the Specification is closed.
  */
 export function hasClosingFailed(closing: SpecificationClosing, now: number): boolean {
   const { standing, failedAt } = closing;
-  if (!isClosingStopped(closing, now)) {
+  if (!isClosingStopped(closing, now) || closing.cleanup !== undefined) {
     return false;
   }
 
@@ -122,14 +128,15 @@ export interface ClosingNames {
 
 /**
  * What a closing waits for: its line, and the one thing to do where it does not go on by itself. The
- * Runtime does the closing, so a line without an action asks for nothing.
+ * Runtime does the closing, so a line without an action asks for nothing. Only a worktree that is still
+ * on disk has none here either: what to do with it is asked where its files can be listed.
  */
 export function closingAction(closing: SpecificationClosing, names: ClosingNames): NextAction {
   const { changeRequest, standing } = closing;
   const kind = standing?.kind === 'main-not-level' ? 'main-not-level' : 'closing';
   const isStopped = isClosingStopped(closing, names.now);
   const text = lineOf(closing, names, isStopped);
-  const action = isStopped ? stepOf(closing) : undefined;
+  const action = isStopped && closing.cleanup === undefined ? stepOf(closing) : undefined;
   // Only a line that names the pull request leads to it.
   const to: LineTarget | undefined =
     changeRequest && text.values?.request !== undefined ? { url: changeRequest.url } : undefined;
@@ -145,10 +152,22 @@ export function closingAction(closing: SpecificationClosing, names: ClosingNames
 const isSilent = ({ standing }: SpecificationClosing) =>
   standing?.kind === 'host-silent' || (standing?.failedLooks ?? 0) >= FAILED_LOOKS;
 
+/** Why the worktree of a closed Specification is still on disk. */
+const LEFT = {
+  'files-in-use': 'workflowExecution.close.pending.inUse',
+  'files-need-decision': 'workflowExecution.close.pending.worktreeLeft',
+  interrupted: 'workflowExecution.close.pending.worktreeLeft',
+  'worktree-changed': 'workflowExecution.close.pending.onDisk',
+} as const satisfies Record<NonNullable<SpecificationClosing['cleanup']>, string>;
+
 /** With the value `request` only where the text names the pull request. */
 function lineOf(closing: SpecificationClosing, names: ClosingNames, isStopped: boolean): Message {
   const { cancelling, changeRequest, standing, step, failedAt } = closing;
   const { host, target } = names;
+  if (closing.cleanup !== undefined) {
+    return message(LEFT[closing.cleanup]);
+  }
+
   if (isStopped && isSilent(closing)) {
     return message('git.next.closing.host-silent', { host });
   }

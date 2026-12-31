@@ -16,7 +16,7 @@ import { isOffered } from './mergeRequest';
 import {
   endMerge,
   forgetMerge,
-  isReadSinceRefusal,
+  isChangedSinceRefusal,
   isShown,
   progressOf,
   startMerge,
@@ -89,11 +89,18 @@ export function usePullRequestMerge({
   /** Why the last "Check again" brought nothing. */
   const [unread, setUnread] = useState<Message>();
 
-  // A refusal stays on the page after its dialog, until the pull request is read again. Only in this
-  // tab: another one can still show it in a dialog. A read that fails later does not bring it back.
+  // A refusal stays on the page after its dialog, until the pull request changes. Only in this tab:
+  // another one can still show it in a dialog. Once it is over, no later change brings it back. Before
+  // the first read the pull request is the one of the list, which can be older.
   const [settled, setSettled] = useState<number>();
   const startedAt = run?.run.startedAt;
-  if (run && !run.sending && settled !== startedAt && isReadSinceRefusal(run.run, read)) {
+  if (
+    run &&
+    !run.sending &&
+    settled !== startedAt &&
+    read.at > 0 &&
+    isChangedSinceRefusal(run.run, changeRequest)
+  ) {
     setSettled(startedAt);
   }
 

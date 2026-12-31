@@ -12,7 +12,7 @@ import { changeRequestScenarios, fakeChangeRequestsApi } from '../changeRequests
 import {
   endMerge,
   forgetMerge,
-  isReadSinceRefusal,
+  isChangedSinceRefusal,
   isShown,
   mayStillCome,
   progressOf,
@@ -193,13 +193,33 @@ describe('a merge that was asked for', () => {
     read!();
     await act(() => merge);
     expect(progressAt(NOW)).toMatchObject({ kind: 'refused' });
+    client.clear();
+  });
 
-    // The read that the merge itself asked for is not a later one, and one that failed says nothing.
+  it('was refused for the pull request as it was read then, until that one changes', async () => {
+    const client = new QueryClient();
+    const { merge, ci } = open;
+    const as = { headCommit: 'a1'.repeat(20), merge: merge!, ci: ci! };
+    client.setQueryData(changeRequestKeys.details('nevo-6', 82), {
+      status: 'available',
+      changeRequest: { ...open, ...as },
+    });
+    await act(() => start('merge-refused', client));
     const { run } = current()!;
-    const at = Date.now() + 1;
-    expect(isReadSinceRefusal(run, { at: Date.now() })).toBe(false);
-    expect(isReadSinceRefusal(run, { at, failed: 'host' })).toBe(false);
-    expect(isReadSinceRefusal(run, { at })).toBe(true);
+
+    expect(isChangedSinceRefusal(run, { ...as })).toBe(false);
+    // The host only looks at it again.
+    expect(isChangedSinceRefusal(run, { ...as, merge: { ...merge!, state: 'checking' } })).toBe(
+      false,
+    );
+    for (const change of [
+      { headCommit: 'b2'.repeat(20) },
+      { merge: { ...merge!, state: 'blocked' as const } },
+      { ci: { ...ci!, result: 'failed' as const } },
+    ]) {
+      expect(isChangedSinceRefusal(run, { ...as, ...change })).toBe(true);
+    }
+
     client.clear();
   });
 

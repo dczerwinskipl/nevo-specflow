@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type {
   ChangeRequest,
+  ChangeRequestDetails,
   HostingFailure,
   MergeChangeRequestRequest,
   MergeChangeRequestResult,
@@ -49,6 +50,8 @@ export interface MergeRun {
   readonly other?: { readonly method?: MergeMethod };
   /** It surely did not happen. */
   readonly refusal?: MergeRefusal;
+  /** The pull request as it was read with the refusal ({@link stateOf}). */
+  readonly refusedAs?: string;
   /** When this browser stopped waiting for the answer, whichever it was, or for a lost one. */
   readonly answeredAt?: number;
   /** With `done`: merged with this commit in place of the confirmed one. */
@@ -182,11 +185,24 @@ export function isShown(
   );
 }
 
-/** Whether the pull request was read since a merge was refused, so that it says itself how it stands. */
-export const isReadSinceRefusal = (
-  { refusal, answeredAt, startedAt }: MergeRun,
-  read: LastRead,
-): boolean => refusal !== undefined && !read.failed && read.at > (answeredAt ?? startedAt);
+/** What a merge depends on, in one text: with another one a refusal is about how it was before. */
+const stateOf = ({
+  headCommit,
+  merge,
+  ci,
+}: Pick<ChangeRequest, 'headCommit' | 'merge' | 'ci'>): string =>
+  [headCommit, merge?.state, ci?.result].join(' ');
+
+/** Whether the pull request changed since a merge of it was refused. */
+export const isChangedSinceRefusal = (
+  { refusal, refusedAs }: MergeRun,
+  changeRequest: Pick<ChangeRequest, 'headCommit' | 'merge' | 'ci'>,
+): boolean =>
+  refusal !== undefined &&
+  refusedAs !== undefined &&
+  // The host looks at it again now and then, and mostly comes to the same.
+  changeRequest.merge?.state !== 'checking' &&
+  stateOf(changeRequest) !== refusedAs;
 
 /** Whether the page reads the pull request again by itself because of a run. */
 export const mayStillCome = (
@@ -315,8 +331,17 @@ export async function startMerge({
   keep(key, run);
   const outcome = await api.merge(ref, number, request).then(outcomeOf, outcomeOfError);
   const answered = () => {
+    const details = queryClient.getQueryData<ChangeRequestDetails>(
+      changeRequestKeys.details(ref, number),
+    );
+    const read = details?.status === 'available' ? details.changeRequest : undefined;
     sending.delete(key);
-    keep(key, { ...run, ...outcome, answeredAt: Date.now() });
+    keep(key, {
+      ...run,
+      ...outcome,
+      ...(outcome.refusal && read ? { refusedAs: stateOf(read) } : {}),
+      answeredAt: Date.now(),
+    });
   };
 
   // Known at once, whatever the reads bring. Another answer is shown with the pull request as it is then.

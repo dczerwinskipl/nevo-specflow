@@ -172,8 +172,8 @@ Everything else stays in the dialog, or in the line of the page when the dialog 
 A lost answer is never told as a merge that failed. **Check again** opens the confirmation as the pull
 request is now, so the user decides again; when it cannot be read, the dialog says why. **Retry** on
 the page needs the right to merge. After its dialog is closed a refusal stands in the place of
-"Ready to merge", until the pull request is read again or another merge is asked for, and always has one
-of the two buttons: **Check again** where the table has none. When
+"Ready to merge", until the pull request changes (its newest commit, whether it can be merged, or the
+result of CI) or another merge is asked for, and always has one of the two buttons: **Check again** where the table has none. When
 something else is against a merge by then, that is the line, with the refusal under it. When another commit was merged than the confirmed one, a plain line
 under the result names it.
 

@@ -501,7 +501,8 @@ describe.concurrent('a refusal changes nothing', { timeout: 60_000 }, () => {
   });
 });
 
-describe.concurrent('commits with a Specification', { timeout: 120_000 }, () => {
+// One after another: each starts hundreds of Git processes, and together they starved the reads of a CI runner.
+describe('commits with a Specification', { timeout: 120_000 }, () => {
   async function specify({ engine, work }: Project, isInMain: boolean) {
     const { primaryWorkspaceId: workspaceId } = await engine.readRegistry();
     const { specId, workspaceRoot } = await createSpecificationForTesting(engine, {
@@ -595,7 +596,7 @@ describe.concurrent('commits with a Specification', { timeout: 120_000 }, () => 
   });
 });
 
-describe.concurrent('a move that stops in the middle', { timeout: 60_000 }, () => {
+describe('a move that stops in the middle', { timeout: 60_000 }, () => {
   /** Leaves the files on the commit of the remote, on no branch. */
   const moveFiles = ({ work, to }: Project) => git(work, 'checkout', '-q', '--detach', to);
 

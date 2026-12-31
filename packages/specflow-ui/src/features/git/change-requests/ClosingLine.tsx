@@ -33,7 +33,7 @@ export function ClosingLine({
         tone={TONES[tone]}
         title={t('git.next.closing.title')}
         detail={say(line.text)}
-        end={<TextAction onClick={openOverview}>{t('git.page.openOverview')}</TextAction>}
+        link={<TextAction onClick={openOverview}>{t('git.page.openOverview')}</TextAction>}
       />
     </div>
   ) : null;

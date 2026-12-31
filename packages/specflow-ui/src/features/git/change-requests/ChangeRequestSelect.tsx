@@ -32,7 +32,7 @@ export function ChangeRequestSelect({
 
   if (changeRequests.length < 2) {
     return (
-      <div className="flex min-w-0 items-start gap-2 text-body-md text-content-primary">
+      <div className="flex min-w-0 items-start gap-2 text-body-md font-medium text-content-primary">
         <span className="flex h-[1lh] items-center">
           <ChangeRequestIcon changeRequest={selected} />
         </span>
@@ -43,7 +43,11 @@ export function ChangeRequestSelect({
 
   return (
     <Select value={String(selected.number)} onValueChange={(value) => onSelect(Number(value))}>
-      <SelectTrigger aria-label={t(`git.changeRequests.one.${provider.term}`)}>
+      <SelectTrigger
+        aria-label={t(`git.changeRequests.one.${provider.term}`)}
+        // A phone has room for the beginning of a title only: there it takes a second line.
+        className="max-w-content-narrow pointer-coarse:h-auto pointer-coarse:min-h-11 pointer-coarse:py-2 pointer-coarse:[&>[data-design-slot=value]]:line-clamp-2 pointer-coarse:[&>[data-design-slot=value]]:whitespace-normal"
+      >
         <ChangeRequestIcon changeRequest={selected} />
         <SelectValue>
           {nameOf(selected)}
@@ -57,9 +61,13 @@ export function ChangeRequestSelect({
             value={String(changeRequest.number)}
             textValue={nameOf(changeRequest)}
           >
-            <span className="flex min-w-0 items-center gap-2">
-              <ChangeRequestIcon changeRequest={changeRequest} />
-              <span className="min-w-0 truncate">{nameOf(changeRequest)}</span>
+            <span className="flex min-w-0 items-start gap-2">
+              <span className="flex h-[1lh] items-center">
+                <ChangeRequestIcon changeRequest={changeRequest} />
+              </span>
+              <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">
+                {nameOf(changeRequest)}
+              </span>
               {state(changeRequest)}
             </span>
           </SelectItem>

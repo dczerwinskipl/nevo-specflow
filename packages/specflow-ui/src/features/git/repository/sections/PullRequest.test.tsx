@@ -36,7 +36,9 @@ const ci = () => section()!.querySelector('[data-pull-ci]')?.textContent.replace
 /** What stands under it: at most two lines. */
 const said = () =>
   [
-    ...(section()!.querySelector('[data-pull-summary]')?.querySelectorAll('.grid > span') ?? []),
+    ...(section()!
+      .querySelector('[data-pull-summary]')
+      ?.querySelectorAll('[data-status-text] > div') ?? []),
   ].map((line) => line.textContent.replaceAll('\u00a0', ' '));
 
 it('leaves out what the last read says, and nothing is said of it until there is one', () => {

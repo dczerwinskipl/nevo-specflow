@@ -216,9 +216,9 @@ describe('the text of a squash commit', () => {
     render(<ChangeRequestPage page="ci" scenario="passed" answer="text-pushed-blocked" />);
     await press('Merge');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(await screen.findByText('Waiting for review')).toBeTruthy();
+    expect(await screen.findByText("Can't merge yet: waiting for review")).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Merge' })).toBeNull();
-    const result = screen.getByRole('heading', { name: 'CI passed' });
+    const result = screen.getByRole('heading', { name: 'Merge' });
     await waitFor(() => expect(document.activeElement).toBe(result));
   });
 
@@ -385,9 +385,11 @@ describe('what came of a merge', () => {
     await openMerge('passed', 'merged');
     pressInDialog('Merge');
 
-    const result = await screen.findByRole('heading', { name: /^Merged today at / });
+    expect(await screen.findByText(/^Merged today at /)).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await waitFor(() => expect(document.activeElement).toBe(result));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Merge' })),
+    );
   });
 
   it('names another commit than the confirmed one', async () => {
@@ -425,7 +427,7 @@ describe('what came of a merge', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(document.querySelector('[data-merge-state]')?.textContent).toBe(text);
     expect(screen.queryByRole('button', { name: /^(Merge|Add to queue)$/ })).toBeNull();
-    expect(screen.queryByText('Ready to merge')).toBeNull();
+    expect(screen.queryByText('PR ready to merge')).toBeNull();
   });
 
   it('is known for longer than the browser keeps other answers', async () => {
@@ -528,14 +530,14 @@ describe('what came of a merge', () => {
     ['merge-moved', 'Not mergedThe repository has moved. Update the remote URL.', 'Retry'],
     ['merge-changed', 'Pull request has changedNothing was merged.', 'Check again'],
     ['merge-refused', 'GitHub refused the mergeSee the reason on GitHub', 'Check again'],
-  ])('%s takes the place of "Ready to merge" on the page', async (answer, text, next) => {
+  ])('%s takes the place of the readiness on the page', async (answer, text, next) => {
     await refuseBehind(answer);
     const line = document.querySelector('[data-merge-state="refused"]');
     expect(line?.textContent).toContain(text);
-    expect(screen.queryByText('Ready to merge')).toBeNull();
+    expect(screen.queryByText('PR ready to merge')).toBeNull();
     expect(
       [...(line?.querySelectorAll('button') ?? [])].map(({ textContent }) => textContent),
-    ).toEqual([next]);
+    ).toEqual([next, 'View changes']);
     if (next === 'Check again') {
       await press(next);
       expect(await screen.findByRole('dialog')).toBeTruthy();
@@ -610,7 +612,7 @@ describe('a draft', () => {
   it('is ready after the answer', async () => {
     render(<ChangeRequestPage page="ci" scenario="draft" answer="ready" />);
     await press('Mark as ready');
-    expect(await screen.findByText('Ready to merge')).toBeTruthy();
+    expect(await screen.findByText('PR ready to merge')).toBeTruthy();
   });
 
   it.each<[ChangeRequestAnswer, string]>([

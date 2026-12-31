@@ -200,7 +200,7 @@ export const RefusedWhileClosed: Story = {
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible(), {
       timeout: 5000,
     });
-    await expect(canvas.queryByText('Ready to merge')).toBeNull();
+    await expect(canvas.queryByText('PR ready to merge')).toBeNull();
   },
 };
 
@@ -234,9 +234,7 @@ export const MergedDuringRebase: Story = {
   args: { scenario: 'passed', rebasing: true, answer: 'merged', locale: 'en' },
   play: async (context) => {
     await confirmMerge(context);
-    await expect(
-      await context.canvas.findByRole('heading', { name: /^Merged today at / }),
-    ).toBeVisible();
+    await expect(await context.canvas.findByText(/^Merged today at /)).toBeVisible();
   },
 };
 export const DraftDuringRebase: Story = {
@@ -244,7 +242,7 @@ export const DraftDuringRebase: Story = {
   args: { scenario: 'draft', rebasing: true, answer: 'ready', locale: 'en' },
   play: async (context) => {
     await markReady(context);
-    await expect(await context.canvas.findByText('Ready to merge')).toBeVisible();
+    await expect(await context.canvas.findByText('PR ready to merge')).toBeVisible();
   },
 };
 

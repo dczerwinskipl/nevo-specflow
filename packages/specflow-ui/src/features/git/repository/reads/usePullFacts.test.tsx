@@ -9,6 +9,8 @@ import { createSpecFlowI18n } from '../../../../i18n';
 import { translateMessage, type Message } from '../../../../i18n/message';
 import { createSpecFlowAppServices } from '../../../../services';
 import { branchUpdateKeys, checkoutGitKey, readAfterOperation } from '../../read-model';
+import type { BranchUpdateStatusView } from '@nevo/specflow-contracts/specs';
+import { fakeBranchUpdateApi } from '../../branch-update/BranchUpdate.stories-support';
 import { fakeBranchRemoteApi } from '../../remote/remote.stories-support';
 import {
   BASE,
@@ -17,6 +19,9 @@ import {
   chain,
   filesOf,
   gitOf,
+  mergeOf,
+  previewOf,
+  statusOf,
   pullOf,
   remoteOf,
   requestsOf,
@@ -48,6 +53,7 @@ function factsOf(
     /** What a fetch finds. */
     fetched?: ReturnType<typeof remoteOf>;
     fetching?: Promise<void>;
+    readStatus?: () => Promise<BranchUpdateStatusView>;
   },
   isCurrent = true,
 ) {
@@ -59,6 +65,14 @@ function factsOf(
         there.git ? Promise.resolve(there.git) : Promise.reject(new Error('no answer')),
       commit: () => Promise.reject(new Error('Nothing is committed here')),
     },
+    ...(there.readStatus
+      ? {
+          branchUpdateApi: {
+            ...fakeBranchUpdateApi(statusOf(previewOf())),
+            status: there.readStatus,
+          },
+        }
+      : {}),
     branchRemoteApi: {
       ...remoteApi,
       state: () => (isLost ? Promise.reject(new Error('gone')) : Promise.resolve(there.remote)),
@@ -77,6 +91,7 @@ function factsOf(
         changeRequest,
         provider: list.provider,
         can: list.can,
+        integration: list.integration,
         isOld: false,
         isCurrent,
       })!,
@@ -221,5 +236,46 @@ describe('the facts of a pull request on CI/CD', () => {
 
     expect(result.current.leftOut).toBe('unknown');
     expect(result.current.readiness?.icon).toBe('passed');
+  });
+
+  it.each<[string, Partial<ReturnType<typeof gitOf>>, BranchUpdateStatusView | undefined, string?]>(
+    [
+      ['nobody touched', {}, statusOf(previewOf({ behind: 2 }))],
+      [
+        'is being solved here',
+        { operation: { kind: 'merge', startedBy: 'specflow' } },
+        undefined,
+        'merging',
+      ],
+      ['was solved here', {}, statusOf(previewOf({ ahead: 1 })), 'merged'],
+    ],
+  )('know a conflict that %s', async (_, git, status, conflictHere) => {
+    const readStatus = vi.fn(() =>
+      status ? Promise.resolve(status) : Promise.reject(new Error()),
+    );
+    const conflicted = pullOf({
+      headCommit: BASE,
+      merge: mergeOf('blocked', { blockers: [{ kind: 'conflict' }], headCommit: BASE }),
+    });
+    const { result, settled } = factsOf(conflicted, {
+      git: gitOf(git),
+      remote: remoteOf({ unpushed: chain(1, { base: BASE }) }),
+      readStatus,
+    });
+    await settled();
+
+    await waitFor(() => expect(result.current.conflictHere).toBe(conflictHere));
+    // An open merge says it without another read.
+    expect(readStatus).toHaveBeenCalledTimes(status ? 1 : 0);
+    if (!conflictHere) {
+      expect(result.current.update).toEqual({ kind: 'ready' });
+    }
+  });
+
+  it('read how an update stands only for a conflict', async () => {
+    const readStatus = vi.fn(() => Promise.resolve(statusOf(previewOf())));
+    const { settled } = factsOf(pullOf(), { git: gitOf(), remote: remoteOf(), readStatus });
+    await settled();
+    expect(readStatus).not.toHaveBeenCalled();
   });
 });

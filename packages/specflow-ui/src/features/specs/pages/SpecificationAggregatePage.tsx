@@ -54,6 +54,7 @@ export function SpecificationAggregatePage({
   headerActions,
   secondary,
   pane,
+  fills = false,
 }: {
   loading?: ReactNode;
   icon?: IconGlyph;
@@ -94,6 +95,8 @@ export function SpecificationAggregatePage({
     /** Another content starts at its own top. */
     readonly contentKey?: string;
   };
+  /** The content takes the whole width beside `secondary`, which comes and goes, and limits itself. */
+  fills?: boolean;
   children: (data: SpecificationWorkspaceData) => ReactNode;
 }) {
   const { t } = useTranslation();
@@ -146,7 +149,7 @@ export function SpecificationAggregatePage({
             split: 'balanced',
             primaryMaxPx: pane.beside ? 2 * pane.width : pane.width,
           }
-        : { split: 'primary' })}
+        : { split: 'primary', ...(fills ? { fit: 'available' } : {}) })}
     >
       <AppWorkspace.Primary
         header={
@@ -169,7 +172,9 @@ export function SpecificationAggregatePage({
               ? pane.beside
                 ? 'grid! w-full grid-cols-2 grid-rows-[minmax(0,1fr)]'
                 : 'w-full'
-              : 'w-content-xwide max-w-full'
+              : fills
+                ? 'w-full'
+                : 'w-content-xwide max-w-full'
           }
         >
           <AppWorkspaceBody

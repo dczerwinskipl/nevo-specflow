@@ -46,7 +46,7 @@ function NextOfFinishedWork({ specId }: { readonly specId: string }) {
 
     if (next.action?.do === 'close') {
       return (
-        <div className="text-body-sm pointer-coarse:text-body-md">
+        <div className="flex items-center pl-5.5 text-body-sm pointer-coarse:min-h-11 pointer-coarse:text-body-md">
           <NamedStep
             step="close"
             label={t('workflowExecution.close.action')}
@@ -76,11 +76,7 @@ function NextOfFinishedWork({ specId }: { readonly specId: string }) {
 
   const line = shown();
 
-  return line ? (
-    <div className="mt-4" data-next-after-merge={next.kind}>
-      {line}
-    </div>
-  ) : null;
+  return line ? <div data-next-after-merge={next.kind}>{line}</div> : null;
 }
 
 /** The work goes on: bring the merge into the branch, or propose what is new since. */
@@ -104,7 +100,7 @@ function NextOfOpenWork({
           tone="info"
           title={t('git.changeRequests.next.newWork')}
           end={
-            <Button variant="secondary" onClick={onCreate}>
+            <Button size="sm" variant="secondary" onClick={onCreate}>
               {t(`git.changeRequests.create.action.${provider.term}`)}
             </Button>
           }
@@ -118,7 +114,7 @@ function NextOfOpenWork({
           tone="info"
           title={t('git.changeRequests.next.pullFirst', { remote })}
           end={
-            <Button variant="secondary" onClick={onOpenRepository}>
+            <Button size="sm" variant="secondary" onClick={onOpenRepository}>
               {t('git.repository.openRepository')}
             </Button>
           }
@@ -139,7 +135,7 @@ function NextOfOpenWork({
             : t('git.changeRequests.next.withoutMerge', { base })
         }
         end={
-          <Button variant="secondary" onClick={onUpdateBranch}>
+          <Button size="sm" variant="secondary" onClick={onUpdateBranch}>
             {t('git.branchUpdate.update')}
           </Button>
         }
@@ -149,9 +145,5 @@ function NextOfOpenWork({
 
   const shown = line();
 
-  return shown ? (
-    <div className="mt-4" data-next-after-merge={create ?? 'unknown'}>
-      {shown}
-    </div>
-  ) : null;
+  return shown ? <div data-next-after-merge={create ?? 'unknown'}>{shown}</div> : null;
 }

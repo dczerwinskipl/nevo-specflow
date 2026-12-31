@@ -356,25 +356,28 @@ export function awaitedCi(
   };
 }
 
+/** The host cannot merge it because both sides changed the same place. */
+export const hasConflict = ({ headline, merge }: ChangeRequest): boolean =>
+  headline === 'conflict' || merge?.blockers.some(({ kind }) => kind === 'conflict') === true;
+
+/** The conflict is being solved here, or is solved, and the host does not know it yet. */
+export const isConflictSolvedHere = (model: BranchModel, pull: ChangeRequest): boolean =>
+  model.merge !== undefined ||
+  (model.incoming.total === 0 && leftOutOf(model.remoteBranch, pull).total > 0);
+
+export const conflictThereText = (
+  { base }: Pick<ChangeRequest, 'base'>,
+  { name: provider }: HostingProvider,
+): Message => message('git.page.pulls.conflictThere', { base, provider });
+
 function hostState(
   model: BranchModel,
   pull: ChangeRequest,
   context: PullContext,
 ): HostState | undefined {
-  const { headline, base } = pull;
   const { provider } = context.list;
-  // Being solved here, or solved, and the host does not know it yet.
-  if (
-    (headline === 'conflict' || pull.merge?.blockers[0]?.kind === 'conflict') &&
-    base === model.target &&
-    (model.merge !== undefined ||
-      (model.incoming.total === 0 && leftOutOf(model.remoteBranch, pull).total > 0))
-  ) {
-    return {
-      icon: 'info',
-      text: message('git.page.pulls.conflictThere', { base, provider: provider.name }),
-      isFirst: true,
-    };
+  if (hasConflict(pull) && pull.base === model.target && isConflictSolvedHere(model, pull)) {
+    return { icon: 'info', text: conflictThereText(pull, provider), isFirst: true };
   }
 
   const ready = readyToMerge(model, pull, context);

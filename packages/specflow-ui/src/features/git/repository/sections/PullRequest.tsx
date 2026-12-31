@@ -1,4 +1,4 @@
-import { Icon, InlineNote, Skeleton, Spinner, type IconGlyph } from '@nevo/ui';
+import { Icon, InlineNote, Skeleton } from '@nevo/ui';
 import type { ChangeRequest } from '@nevo/specflow-contracts/specs';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../i18n/message';
@@ -10,6 +10,7 @@ import { HostNotice } from '../../change-requests/HostNotice';
 import { isOffered } from '../../change-requests/merge/mergeRequest';
 import { useMarkReady } from '../../change-requests/merge/useMarkReady';
 import { MergeRunDialog, MergeRunLine } from '../../change-requests/merge/RequestedMerge';
+import { StatusLine, toneOf } from '../../change-requests/merge/StatusLine';
 import {
   usePullRequestMerge,
   type PullRequestMerge,
@@ -44,17 +45,6 @@ export interface PullRequestProps extends Props {
 
 const LINE = 'flex min-w-0 items-start gap-2 text-body-sm pointer-coarse:text-body-md';
 
-const ICONS = {
-  ready: { name: 'circle-check', className: 'text-status-success' },
-  passed: { name: 'check', className: 'text-content-muted' },
-  attention: { name: 'triangle-alert', className: 'text-status-attention' },
-  waits: { name: 'clock', className: 'text-content-muted' },
-  info: { name: 'info', className: 'text-content-muted' },
-} as const satisfies Record<
-  Exclude<PullSummary['icon'], 'reading' | 'state'>,
-  { name: IconGlyph; className: string }
->;
-
 /** One thing that is said, in at most two lines: the icon belongs to the first, more important one. */
 function Said({
   said: { icon, first, second },
@@ -66,20 +56,17 @@ function Said({
   const say = useMessage();
 
   return (
-    <div className={LINE} data-pull-summary={icon}>
-      <span className="flex h-[1lh] shrink-0 items-center">
-        {icon === 'reading' ? (
-          <Spinner size="sm" />
-        ) : icon === 'state' ? (
-          <ChangeRequestIcon changeRequest={pull} size="sm" />
-        ) : (
-          <Icon size="sm" {...ICONS[icon]} />
-        )}
-      </span>
-      <span className="grid min-w-0" {...(icon === 'reading' ? { role: 'status' as const } : {})}>
-        <span className="text-content-primary">{say(first)}</span>
-        {second ? <span className="text-content-secondary">{say(second)}</span> : null}
-      </span>
+    <div data-pull-summary={icon}>
+      <StatusLine
+        tone={
+          icon === 'state'
+            ? { icon: <ChangeRequestIcon changeRequest={pull} size="sm" /> }
+            : toneOf(icon)
+        }
+        title={say(first)}
+        detail={second && say(second)}
+        isQuiet={icon !== 'reading'}
+      />
     </div>
   );
 }
@@ -137,7 +124,7 @@ function QuickSummary({
       <span className="flex h-[1lh] shrink-0 items-center">
         {/* Green is only for one that can be merged. */}
         {ci.result === 'passed' ? (
-          <Icon size="sm" {...ICONS.passed} />
+          <Icon name="check" size="sm" className="text-content-muted" />
         ) : (
           <CiStateIcon state={ci.result} />
         )}

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { focusManager, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
@@ -8,11 +8,18 @@ import { TestServicesRouterContext } from '../../../../test-support/app/TestServ
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { createSpecFlowI18n, LocalizationProvider } from '../../../i18n';
 import { createSpecFlowAppServices } from '../../../services';
+import {
+  branchUpdateScenarios,
+  fakeBranchUpdateApi,
+} from '../branch-update/BranchUpdate.stories-support';
+import { gitOf } from '../repository/reads.stories-support';
 import type { ChangeRequestsApi } from '../read-model';
 import {
+  REMOTE_HEAD,
   fakeBranchRemoteApi,
   remoteBranchOf,
   remoteScenarios,
+  type RemoteScenario,
 } from '../remote/remote.stories-support';
 import {
   fakeChangeRequestsApi,
@@ -21,7 +28,8 @@ import {
 import { CiView } from './CiView';
 import { useCiPage } from './useCiPage';
 
-const onOpenRepository = vi.fn();
+const onOpenBranch = vi.fn();
+const onOpenChanges = vi.fn();
 const onUpdateBranch = vi.fn();
 const onCreate = vi.fn();
 
@@ -34,30 +42,30 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   focusManager.setFocused(undefined);
-  onOpenRepository.mockClear();
+  onOpenBranch.mockClear();
+  onOpenChanges.mockClear();
   onUpdateBranch.mockClear();
   onCreate.mockClear();
 });
 
 /** The page without the application around it: the address is the state here. */
-function Page({ unpushedCode }: { readonly unpushedCode: number }) {
+function Page() {
   const [number, setNumber] = useState<number>();
-  const { content, read, refresh, refreshing } = useCiPage('nevo-6', number);
+  const [selected, setSelected] = useState<string>();
+  const { content, facts, read, refresh, refreshing } = useCiPage('nevo-6', number);
 
   return (
     <CiView
       specId="nevo-6"
       content={content}
+      facts={facts}
       read={read}
-      branch={remoteBranchOf('to-push', {
-        outgoing: { code: 0, records: 0, commits: [] },
-        missing: { code: unpushedCode, records: 0 },
-      })}
+      branch={remoteBranchOf('in-sync')}
       onSelect={setNumber}
       onRefresh={refresh}
       refreshing={refreshing}
-      onOpenRepository={onOpenRepository}
-      onUpdateBranch={onUpdateBranch}
+      links={{ onOpenBranch, onOpenChanges, onUpdateBranch }}
+      checkChoice={{ selected, onPress: setSelected }}
       onCreate={onCreate}
     />
   );
@@ -65,19 +73,23 @@ function Page({ unpushedCode }: { readonly unpushedCode: number }) {
 
 function show(
   api: ChangeRequestsApi,
-  unpushedCode = 0,
   branchRemoteApi = fakeBranchRemoteApi(remoteScenarios['in-sync']()),
 ) {
   const services = createSpecFlowAppServices({
     changeRequestsApi: api,
     branchRemoteApi,
+    branchUpdateApi: fakeBranchUpdateApi(branchUpdateScenarios.behind()),
+    checkoutGitApi: {
+      state: () => Promise.resolve(gitOf({ head: REMOTE_HEAD })),
+      commit: () => Promise.reject(new Error('Nothing is committed here')),
+    },
     workspaceApi: { list: () => Promise.resolve({ projectFolderId: 'project', workspaces: [] }) },
   });
   render(
     <QueryClientProvider client={createSpecFlowQueryClient()}>
       <TestServicesRouterContext services={services}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
-          <Page unpushedCode={unpushedCode} />
+          <Page />
         </LocalizationProvider>
       </TestServicesRouterContext>
     </QueryClientProvider>,
@@ -86,55 +98,61 @@ function show(
 
 /** The page once its content is there. */
 async function open(
-  { scenario, unpushed = 0 }: { scenario: ChangeRequestScenario; unpushed?: number },
+  { scenario, remote }: { scenario: ChangeRequestScenario; remote?: RemoteScenario },
   text: RegExp | string,
 ) {
-  show(fakeChangeRequestsApi(scenario), unpushed);
+  show(fakeChangeRequestsApi(scenario), remote && fakeBranchRemoteApi(remoteScenarios[remote]()));
   await screen.findByText(text);
 }
 
-const rows = () =>
-  [...document.querySelectorAll('[data-check-list] > li[data-check-state]')].map(
-    (row) => row.textContent,
-  );
-
-const mergeLine = () => document.querySelector('[data-merge-state] [role="status"]');
+const textsOf = (selector: string) =>
+  [...document.querySelectorAll(selector)].map((one) => one.textContent.replaceAll('\u00a0', ' '));
+const checks = () => textsOf('[data-check-list] > li');
+/** What the Merge section says, in its order. */
+const mergeRows = () => textsOf('[data-merge-row]');
+const mergeButton = () => screen.queryByRole('button', { name: /^(merge|add to queue)$/i });
+const CONTENTS = 'The PR has 5 commitsView changes';
 
 describe('CI/CD page', () => {
-  it('opens the error of a failed check and links its log', async () => {
+  it('says of a failed check what broke, and how many passed', async () => {
     await open({ scenario: 'failed' }, 'CI failed');
 
     expect(await screen.findByText('5 of 7 required checks · 10 min')).toBeTruthy();
-    expect(rows()).toHaveLength(2);
-    expect(screen.queryByText(/AssertionError/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /specflow-ui/ }));
-    expect(screen.getByText(/AssertionError/)).toBeTruthy();
-    expect(
-      screen.getByText('PullRequestList.test.tsx:84 · shows a merged pull request'),
-    ).toBeTruthy();
-    expect(screen.getByRole('link', { name: /verify tests/ }).getAttribute('href')).toContain(
-      '/job/verify%20tests',
+    expect(screen.getByText('a1a1a1a').parentElement?.textContent).toBe(
+      'For the newest commit in the PR: a1a1a1a',
+    );
+    expect(checks()[0]).toContain(
+      "AssertionError: expected 'Open' to be 'Merged'PullRequestList.test.tsx:84 · shows a merged pull request",
     );
   });
 
-  it('shows what runs and what has not started, and folds what passed', async () => {
+  it('has the required checks first, each group from what broke', async () => {
     await open({ scenario: 'running' }, 'CI running');
+    await screen.findByRole('heading', { name: 'Required checks' });
 
-    expect(
-      await screen.findByRole('button', { name: '8 passed, 2 skipped, 1 waiting' }),
-    ).toBeTruthy();
-    expect(rows()).toEqual([
-      'quality5 min',
-      'test (@nevo/specflow-ui)2 min',
-      'test (tool/storybook 3/3)1 min',
+    expect(textsOf('[data-check-list="required"] > li').slice(0, 4)).toEqual([
+      'quality, runningCIrunning for 5 min',
+      'test (@nevo/specflow-ui), runningCIrunning for 2 min',
       'verify testsnot started',
+      'build, passedCI1 min',
     ]);
+    expect(textsOf('[data-check-list="other"] > li')[0]).toMatch(/^test \(tool\/storybook 3\/3\)/);
+  });
+
+  it('folds many checks', async () => {
+    await open({ scenario: 'many-checks' }, 'CI failed');
+    await screen.findByRole('heading', { name: 'Required checks' });
+    expect(checks()).toHaveLength(10);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show 20 more' }));
+    expect(textsOf('[data-check-list="required"] > li')).toHaveLength(25);
+    expect(screen.getByRole('button', { name: 'Show less' })).toBeTruthy();
   });
 
   it('shows no result where the host gives none', async () => {
-    await open({ scenario: 'no-checks' }, 'Open');
+    await open({ scenario: 'no-checks' }, 'Merge');
 
-    expect(screen.queryByText(/^CI (passed|failed|running|has)/)).toBeNull();
+    expect(document.querySelector('[data-ci-result]')).toBeNull();
     expect(screen.queryByText(/checks/)).toBeNull();
   });
 
@@ -150,21 +168,29 @@ describe('CI/CD page', () => {
     );
   });
 
-  it('says how many commits with code CI has not seen', async () => {
-    await open({ scenario: 'review', unpushed: 3 }, '3 commits with code are waiting for a push.');
+  it('says before a merge what stays outside', async () => {
+    await open({ scenario: 'passed', remote: 'to-push' }, /^The PR leaves out/);
+
+    expect(mergeRows()).toEqual([
+      'The PR leaves out 5 commits.Branch',
+      'The version on GitHub is ready to merge',
+      CONTENTS,
+    ]);
+    expect(mergeButton()).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Branch' }));
-    expect(onOpenRepository).toHaveBeenCalledOnce();
+    expect(onOpenBranch).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: 'View changes' }));
+    expect(onOpenChanges).toHaveBeenCalledExactlyOnceWith(82);
   });
 
-  it('says it under a merge that is ready, not as a second line', async () => {
-    await open({ scenario: 'passed', unpushed: 3 }, 'Ready to merge');
-    expect(mergeLine()?.textContent).toMatch(/^Ready to merge3 commits with code/);
-    expect(screen.getAllByText(/waiting for a push/)).toHaveLength(1);
-  });
-
-  it('does not count commits for one that is merged', async () => {
-    await open({ scenario: 'merged', unpushed: 3 }, 'Merged yesterday');
-    expect(screen.queryByText(/waiting for a push/)).toBeNull();
+  it('says it last where nothing can be merged yet', async () => {
+    await open({ scenario: 'review', remote: 'to-push' }, /^The PR leaves out/);
+    expect(mergeRows()).toEqual([
+      "Can't merge yet: waiting for review1 of 2 approvals",
+      CONTENTS,
+      'The PR leaves out 5 commits.Branch',
+    ]);
+    expect(mergeButton()).toBeNull();
   });
 
   it.each<[ChangeRequestScenario, string | undefined]>([
@@ -198,10 +224,13 @@ describe('CI/CD page', () => {
 
       return remote.fetch(input);
     });
-    show({ ...before, list: (...args) => (isFetched ? after : before).list(...args) }, 0, {
-      ...remote,
-      fetch,
-    });
+    show(
+      { ...before, list: (...args) => (isFetched ? after : before).list(...args) },
+      {
+        ...remote,
+        fetch,
+      },
+    );
 
     expect(await screen.findByText('Fetching from origin…')).toBeTruthy();
     answer.resolve(undefined);
@@ -224,7 +253,7 @@ describe('CI/CD page', () => {
     expect(screen.queryByText(/Only files in specs/)).toBeNull();
     expect(localStorage.getItem('nevo-specflow.ci-skip-hint.dismissed')).toBe('["project"]');
     cleanup();
-    await open({ scenario: 'hint' }, /required checks/);
+    await open({ scenario: 'hint' }, /of 7 required checks/);
     expect(screen.queryByText(/Only files in specs/)).toBeNull();
   });
 
@@ -232,6 +261,7 @@ describe('CI/CD page', () => {
     await open({ scenario: 'unreachable' }, /^Cannot reach GitHub\. Data from/);
 
     expect(screen.getByText('CI running')).toBeTruthy();
+    expect(mergeRows()[0]).toBe('It is not known whether the PR can be merged now');
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy();
     // How long it runs is not known any more.
     expect(screen.queryByText(/running for/)).toBeNull();
@@ -243,12 +273,12 @@ describe('CI/CD page', () => {
     show({ ...api, details: (...args) => answer.promise.then(() => api.details(...args)) });
     await screen.findByText('CI failed');
 
-    expect(document.querySelector('[data-loading-shape]')).toBeTruthy();
+    expect(document.querySelector('[data-checks-loading]')).toBeTruthy();
     expect(document.querySelector('[data-progress-representation]')).toBeNull();
-    expect(rows()).toEqual([]);
+    expect(checks()).toEqual([]);
     answer.resolve(undefined);
     expect(await screen.findByRole('button', { name: /specflow-ui/ })).toBeTruthy();
-    expect(document.querySelector('[data-loading-shape]')).toBeNull();
+    expect(document.querySelector('[data-checks-loading]')).toBeNull();
   });
 
   it('marks what it shows as old when the Runtime stops answering', async () => {
@@ -261,11 +291,11 @@ describe('CI/CD page', () => {
     show({ ...api, details });
 
     await act(() => vi.advanceTimersByTimeAsync(500));
-    expect(screen.getByText(/running for/)).toBeTruthy();
+    expect(screen.getAllByText(/running for/)).not.toHaveLength(0);
     await act(() => vi.advanceTimersByTimeAsync(15_000));
     expect(screen.getByText(/^The data could not be read\. Data from \d/)).toBeTruthy();
     expect(screen.queryByText(/running for/)).toBeNull();
-    expect(rows()).toHaveLength(4);
+    expect(checks()).not.toHaveLength(0);
   });
 
   it('reads again before it offers a merge that ended in another tab', async () => {
@@ -311,78 +341,80 @@ describe('CI/CD page', () => {
   it('does not alarm about an optional check that was cancelled', async () => {
     await open({ scenario: 'optional-cancelled' }, 'CI passed');
 
-    expect(await screen.findByText('cancelled, optional')).toBeTruthy();
+    expect(await screen.findByText('cancelled')).toBeTruthy();
     expect(document.querySelector('[data-check-list] .text-status-danger')).toBeNull();
   });
 
-  it.each<[ChangeRequestScenario, string, string?]>([
-    ['passed', 'Ready to merge', 'Merge'],
-    ['without-ci', 'Ready to merge', 'Merge'],
-    ['none-required', 'GitHub allows the mergeCI is not required.', 'Merge'],
-    ['same-names', 'GitHub allows the mergeCI is not required.', 'Merge'],
-    ['optional-failed', 'GitHub allows the mergeSome optional checks failed.', 'Merge'],
-    ['optional-running', 'GitHub allows the mergeOptional checks are still running.', 'Merge'],
-    ['check-waiting', 'GitHub allows the mergeNot every check has finished.', 'Merge'],
-    ['draft', 'Draft', 'Mark as ready'],
-    ['ready-queue', 'Ready to merge', 'Add to queue'],
-    ['no-merge-right', 'You do not have permission to merge in SpecFlow'],
-    ['draft-no-push-right', 'DraftYou do not have permission to mark it as ready.'],
-    ['review', 'Waiting for review1 of 2 approvals'],
-    ['review-of-owners', 'Waiting for review'],
-    ['changes-requested', 'Changes requested'],
-    ['conversations', '2 unresolved conversations'],
-    ['conflict', 'Conflict with main'],
-    ['behind', 'The branch is behind mainGitHub requires an up-to-date branch.'],
-    ['blocked', 'GitHub blocks the merge'],
+  it.each<[ChangeRequestScenario, string]>([
+    ['passed', 'PR ready to merge'],
+    ['without-ci', 'PR ready to merge'],
+    ['ready-queue', 'PR ready to merge'],
+    ['none-required', 'GitHub allows the mergeCI is not required.'],
+    ['optional-failed', 'GitHub allows the mergeSome optional checks failed.'],
+    ['optional-running', 'GitHub allows the mergeOptional checks are still running.'],
+    ['check-waiting', 'GitHub allows the mergeNot every check has finished.'],
+  ])('starts the merge of %s: %s', async (scenario, line) => {
+    await open({ scenario }, /^#82/);
+
+    await waitFor(() => expect(mergeRows()).toEqual([line, CONTENTS]));
+    expect(mergeButton()?.textContent).toBe(scenario === 'ready-queue' ? 'Add to queue' : 'Merge');
+  });
+
+  it.each<[ChangeRequestScenario, string]>([
+    ['running', "Can't merge yet: required CI is running"],
+    ['failed', "Can't merge: required CI failed"],
+    ['draft', "Can't merge yet: this is a draftMark as ready"],
+    [
+      'no-merge-right',
+      "Can't merge: you don't have permission in SpecFlow. The project owner grants it.",
+    ],
+    [
+      'draft-no-push-right',
+      "Can't merge yet: this is a draftYou do not have permission to mark it as ready.",
+    ],
+    ['review-of-owners', "Can't merge yet: waiting for review"],
+    ['changes-requested', "Can't merge: the review requests changesView review"],
+    ['conversations', "Can't merge: unresolved conversationsView conversations"],
+    ['conflict', "Can't merge: conflict with mainUpdate branch"],
+    ['conflict-other-base', "Can't merge: conflict with release/1.4"],
+    ['behind', "Can't merge: the branch is behind mainUpdate branch"],
+    ['blocked', "Can't merge: GitHub blocks itView"],
     ['checking', 'GitHub is checking whether it can be merged…'],
     ['queued', 'In the merge queuePosition 2'],
     ['auto', 'Auto-merge is onGitHub merges once CI passes.'],
-    ['auto-review', 'Auto-merge is on'],
-    ['not-permitted', 'The account demo-dev cannot merge'],
-    ['stacked', 'Part of a stackMerge it on GitHub.'],
-  ])('says about the merge of %s: %s', async (scenario, line, action) => {
+    ['not-permitted', "Can't merge: the account demo-dev has no permission on GitHub"],
+    ['stacked', 'Part of a stackMerge it on GitHub.View stack'],
+  ])('has no Merge for %s: %s', async (scenario, line) => {
     await open({ scenario }, /^#82/);
 
-    await waitFor(() => expect(mergeLine()?.textContent).toBe(line));
-    expect(screen.queryByRole('button', { name: /^(merge|add to queue|mark)/i })?.textContent).toBe(
-      action,
+    await waitFor(() =>
+      expect(mergeRows().map((row) => row.replace(/\(opens.*?\)$/, ''))).toEqual([line, CONTENTS]),
     );
+    expect(mergeButton()).toBeNull();
   });
 
-  it('has a line for each of several reasons, with its own action', async () => {
-    await open({ scenario: 'several' }, 'Cannot be merged yet');
+  it('starts with the conflict of several reasons, and offers one update', async () => {
+    await open({ scenario: 'all-reasons' }, /^Can't merge/);
+    // How the update stands is read for the conflict.
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Update branch' })).toHaveProperty(
+        'disabled',
+        false,
+      ),
+    );
 
-    expect(
-      within(screen.getByRole('list', { name: 'Cannot be merged yet' }))
-        .getAllByRole('listitem')
-        .map((reason) => reason.textContent),
-    ).toEqual([
-      'Conflict with mainUpdate branch',
-      'Waiting for review, 1 of 2 approvals',
-      expect.stringMatching(/^2 unresolved conversationsView conversations/),
+    expect(mergeRows()).toEqual([
+      "Can't merge: conflict with mainUpdate branch",
+      'DraftMark as ready',
+      'Changes requestedView review',
+      'The branch is behind main',
+      'Waiting for review1 of 2 approvals',
+      '2 unresolved conversationsView conversations',
+      CONTENTS,
     ]);
     fireEvent.click(screen.getByRole('button', { name: 'Update branch' }));
     expect(onUpdateBranch).toHaveBeenCalledOnce();
   });
-
-  it('offers one update for a conflict and a branch that is behind', async () => {
-    await open({ scenario: 'all-reasons' }, 'Cannot be merged yet');
-    expect(screen.getAllByRole('button', { name: 'Update branch' })).toHaveLength(1);
-  });
-
-  it('does not offer an update that merges another branch than its base', async () => {
-    await open({ scenario: 'conflict-other-base' }, 'Conflict with release/1.4');
-    expect(screen.queryByRole('button', { name: 'Update branch' })).toBeNull();
-  });
-
-  it.each<ChangeRequestScenario>(['running', 'failed', 'waiting', 'signed-out-later', 'merged'])(
-    'says nothing about the merge of %s',
-    async (scenario) => {
-      await open({ scenario }, /^#8/);
-      await screen.findByRole('heading', { level: 2 });
-      expect(document.querySelector('[data-merge-state]')).toBeNull();
-    },
-  );
 
   it('gives the sign-in command only when asked for it', async () => {
     await open({ scenario: 'signed-out' }, 'Sign in to the GitHub CLI to see them.');
@@ -401,10 +433,10 @@ describe('CI/CD page', () => {
     expect(screen.getByRole('link', { name: /Open in GitLab/ })).toBeTruthy();
   });
 
-  it('says that there is none', async () => {
-    await open({ scenario: 'none' }, 'No pull requests.');
+  it('says that there is none, in the words of the host', async () => {
+    await open({ scenario: 'none' }, 'No pull requests');
     cleanup();
-    await open({ scenario: 'gitlab-none' }, 'No merge requests.');
+    await open({ scenario: 'gitlab-none' }, 'No merge requests');
   });
 
   it.each([

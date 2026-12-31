@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, waitFor, within } from 'storybook/test';
 import { branchUpdateScenarios } from '../branch-update/BranchUpdate.stories-support';
 import { remoteScenarios } from '../remote/remote.stories-support';
+import { closings } from '../next-action/closing.stories-support';
 import { changeRequestScenarios } from './changeRequests.stories-support';
 import { ChangeRequestPage } from './ChangeRequestPage.stories-support';
 
@@ -34,31 +35,38 @@ const phone = { viewport: { value: 'mobile1', isRotated: false } };
 
 export const Running: Story = { ...visual, args: { scenario: 'running' } };
 
-/** The error opens under its check; a check without one has its log. */
-export const Failed: Story = {
-  ...visual,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /specflow-ui/ }));
-    await expect(await canvas.findByText(/AssertionError/)).toBeVisible();
-  },
-};
-
+/** The error stands under its check; the rest of it opens beside the page. */
+export const Failed: Story = { ...visual, args: { scenario: 'failed' } };
 export const FailedOnPhone: Story = { ...Failed, globals: phone };
-
 export const FailedInEnglish: Story = { args: { locale: 'en' } };
 
-/** Everything that passed is one line, until opened. */
-export const Passed: Story = {
-  tags: ['contract'],
-  args: { scenario: 'passed', locale: 'en' },
-  play: async ({ canvas, userEvent }) => {
-    const folded = await canvas.findByRole('button', { name: /passed, 2 skipped, 1 waiting/ });
-    await expect(canvas.queryByText('codeql')).toBeNull();
-    await userEvent.click(folded);
-    await expect(await canvas.findByText('codeql')).toBeVisible();
+/** The same row, X or Escape closes the details, and the focus goes back to the row. */
+export const CheckDetails: Story = {
+  tags: ['visual', 'contract'],
+  parameters: visual.parameters,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const row = await canvas.findByRole('button', { name: /^test \(@nevo\/specflow-ui\)/ });
+    await userEvent.click(row);
+    const details = () => canvasElement.querySelector('[data-check-details]');
+    await waitFor(() => expect(details()).toBeVisible());
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(details()).toBeNull());
+    await expect(row).toHaveFocus();
+    await userEvent.click(row);
+    await waitFor(() => expect(details()).toBeVisible());
   },
 };
+export const CheckDetailsOnPhone: Story = {
+  args: { check: 'CI/test (@nevo/specflow-ui)' },
+  globals: phone,
+};
+export const CheckGoneAfterPush: Story = { args: { check: 'CI/no longer here' } };
 
+/** 60 checks: 25 are required, 6 failed and 9 run. */
+export const ManyChecks: Story = { ...visual, args: { scenario: 'many-checks' } };
+export const ManyChecksOnPhone: Story = { ...ManyChecks, globals: phone };
+
+export const Passed: Story = { ...visual, args: { scenario: 'passed' } };
 export const OptionalFailed: Story = { args: { scenario: 'optional-failed' } };
 export const OptionalRunning: Story = { args: { scenario: 'optional-running' } };
 export const CheckWaiting: Story = { args: { scenario: 'check-waiting' } };
@@ -74,10 +82,24 @@ export const Draft: Story = { args: { scenario: 'draft' } };
 export const Merged: Story = { args: { scenario: 'merged' } };
 export const MergedIntoAnotherBranch: Story = { args: { scenario: 'other-base', number: 81 } };
 export const Closed: Story = { args: { scenario: 'closed', number: 81 } };
-export const UnpushedCode: Story = { args: { scenario: 'passed', remote: 'to-push' } };
+/** What a merge would leave outside, while an agent can add to it. */
+export const LeavesOut: Story = {
+  ...visual,
+  args: { scenario: 'passed', remote: 'many-to-push', uncommitted: 240, agent: true },
+};
+export const LeavesOutOnPhone: Story = { ...LeavesOut, globals: phone };
+export const LeavesOutOnlyRecords: Story = {
+  args: { scenario: 'passed', remote: 'records-to-push' },
+};
+/** GitHub does not have the last push yet. */
+export const AfterPush: Story = { args: { scenario: 'before-push' } };
+/** The Close stopped: nothing is merged, and the line leads to it. */
+export const StoppedClosing: Story = {
+  args: { scenario: 'passed', closing: closings['ci-failed']() },
+};
 
 /*
- * Whether it can be merged, in the band with the result of CI. `Passed` is ready; `NoneRequired`,
+ * Whether it can be merged, beside the result of CI. `Passed` is ready; `NoneRequired`,
  * `SameNames`, `OptionalFailed`, `OptionalRunning` and `CheckWaiting` may be merged although some
  * checks failed or are not finished.
  */
@@ -98,6 +120,10 @@ export const MergeQueue: Story = { args: { scenario: 'queued' } };
 export const AutoMerge: Story = { args: { scenario: 'auto' } };
 export const NotPermitted: Story = { args: { scenario: 'not-permitted' } };
 export const Stacked: Story = { args: { scenario: 'stacked' } };
+/** The right in SpecFlow, not the one on GitHub. */
+export const WithoutRight: Story = { args: { scenario: 'no-merge-right' } };
+/** The merge that solves the conflict is open here. */
+export const ConflictBeingSolved: Story = { args: { scenario: 'conflict', update: 'conflicts' } };
 export const WithoutChecks: Story = { args: { scenario: 'without-ci' }, globals: phone };
 
 /** Leads to the Repository page with the update's dialog open; its address does not open it again. */
@@ -105,7 +131,9 @@ export const UpdateBranch: Story = {
   tags: ['contract'],
   args: { scenario: 'conflict', update: 'behind', locale: 'en' },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Update branch' }));
+    const update = await canvas.findByRole('button', { name: 'Update branch' });
+    await waitFor(() => expect(update).toBeEnabled());
+    await userEvent.click(update);
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog');
     await waitFor(() => expect(within(dialog).getByText('Update branch?')).toBeVisible());
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
@@ -152,6 +180,6 @@ export const ChooseAnother: Story = {
     const list = canvasElement.ownerDocument.body;
     await waitFor(() => expect(list.querySelectorAll('[role="option"]')).toHaveLength(3));
     await userEvent.keyboard('{ArrowDown}{Enter}');
-    await expect(await canvas.findByRole('heading', { name: 'Merged yesterday' })).toBeVisible();
+    await expect(await canvas.findByText('Merged yesterday')).toBeVisible();
   },
 };

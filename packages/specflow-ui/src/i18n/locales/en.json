@@ -5417,27 +5417,14 @@
       "requiredChecks_many": "{{passed}} of {{count}} required checks",
       "requiredChecks_other": "{{passed}} of {{count}} required checks",
       "runningFor": "running for {{duration}}",
-      "folded": {
-        "passed_one": "{{count}} passed",
-        "passed_few": "{{count}} passed",
-        "passed_many": "{{count}} passed",
-        "passed_other": "{{count}} passed",
-        "skipped_one": "{{count}} skipped",
-        "skipped_few": "{{count}} skipped",
-        "skipped_many": "{{count}} skipped",
-        "skipped_other": "{{count}} skipped",
-        "waiting_one": "{{count}} waiting",
-        "waiting_few": "{{count}} waiting",
-        "waiting_many": "{{count}} waiting",
-        "waiting_other": "{{count}} waiting"
-      },
       "check": {
         "notStarted": "not started",
-        "optional": "optional",
         "skipped": "skipped",
-        "waiting": "waiting",
+        "waiting": "waiting for another service",
         "cancelled": "cancelled",
-        "cancelledOptional": "cancelled, optional"
+        "passed": "passed",
+        "failed": "failed",
+        "running": "running"
       },
       "log": "Log",
       "openPage": "Open",
@@ -5445,10 +5432,6 @@
         "github": "Open on GitHub",
         "gitlab": "Open in GitLab"
       },
-      "unpushed_one": "{{count}} commit with code is waiting for a push.",
-      "unpushed_few": "{{count}} commits with code are waiting for a push.",
-      "unpushed_many": "{{count}} commits with code are waiting for a push.",
-      "unpushed_other": "{{count}} commits with code are waiting for a push.",
       "skipHint": {
         "text": "Only files in specs/ changed, and CI ran for {{duration}}",
         "required": "Skip required checks with a condition on the job:",
@@ -5473,8 +5456,8 @@
       },
       "unread": "The data could not be read.",
       "none": {
-        "pull-request": "No pull requests.",
-        "merge-request": "No merge requests."
+        "pull-request": "No pull requests",
+        "merge-request": "No merge requests"
       },
       "headline": {
         "queued": "In the merge queue",
@@ -5502,15 +5485,12 @@
         "position": "Position {{position}}",
         "auto": "Auto-merge is on",
         "autoAfterCi": "{{provider}} merges once CI passes.",
-        "notPermitted": "The account {{account}} cannot merge",
-        "notPermittedUnnamed": "This account cannot merge",
         "stacked": "Part of a stack",
         "stackedMerge": {
           "github": "Merge it on GitHub.",
           "gitlab": "Merge it in GitLab."
         },
         "behind": "The branch is behind {{base}}",
-        "behindRule": "{{provider}} requires an up-to-date branch.",
         "approvals_one": "{{given}} of {{count}} approval",
         "approvals_few": "{{given}} of {{count}} approvals",
         "approvals_many": "{{given}} of {{count}} approvals",
@@ -5522,8 +5502,7 @@
         "viewReview": "View review",
         "viewConversations": "View conversations",
         "viewStack": "View stack",
-        "view": "View",
-        "noPermission": "You do not have permission to merge in SpecFlow"
+        "view": "View"
       },
       "create": {
         "update-first": {
@@ -5836,6 +5815,11 @@
         "noPermission": "You don't have the right to close the PR. The project owner grants it."
       },
       "page": {
+        "into": {
+          "pull-request": "PR into {{base}}",
+          "merge-request": "MR into {{base}}"
+        },
+        "mergeTitle": "Merge",
         "newestCommit": {
           "pull-request": "For the newest commit in the PR: <code>{{commit}}</code>",
           "merge-request": "For the newest commit in the MR: <code>{{commit}}</code>"
@@ -5900,7 +5884,6 @@
         "allPassed": "all passed",
         "details": {
           "title": "Check details",
-          "close": "Close details",
           "gone": "This check is no longer here",
           "goneText": "The newest commit did not run it.",
           "workflow": "Workflow",

@@ -565,6 +565,24 @@ function quietCause(model: BranchModel, reads: ActionReads): PageCauseKind | und
           : undefined;
 }
 
+/** An update alone, for a page with no other action of the branch: every reason stands at its button. */
+export function updateState(model: BranchModel, reads: ActionReads): ActionState {
+  const hold = updateHold(model, reads);
+  const kind = !hold
+    ? quietCause(model, reads)
+    : !isOnPage(hold)
+      ? undefined
+      : hold.page === 'operation' && reads.git?.operation?.startedBy === 'specflow'
+        ? 'specflow'
+        : causeOf(model.ref, hold.page);
+
+  return kind
+    ? { kind: 'held', reason: causeText(kind, ['update'], reads) }
+    : typeof hold === 'object' && 'reason' in hold
+      ? { kind: 'held', reason: hold.reason, wayOut: hold.wayOut }
+      : { kind: 'ready' };
+}
+
 /**
  * An update that runs, or is open, has a section of its own on the page. It says who works on it and
  * how it ends, so what waits for it is told at each action and not once more above the page.

@@ -11,15 +11,18 @@ import {
   useAwaitedRead,
   useCheckoutGitState,
 } from '../../read-model';
+import { useBranchUpdateStatus } from '../../branch-update/queries';
 import { useFetchFromRemote, useRemoteRead } from '../../remote/queries';
+import { updateState, type ActionState } from '../model/actions';
 import { modelOf } from '../model/model';
 import {
   awaitedCi,
+  hasConflict,
+  isConflictSolvedHere,
   leftOutside,
   outdatedOf,
   readyToMerge,
   type AwaitedCi,
-  type PullModel,
   type PullSummary,
 } from '../model/pulls';
 import { useAfterPush } from './afterPush';
@@ -39,11 +42,20 @@ export interface PullFacts {
   readonly awaitedCi: AwaitedCi | undefined;
   /** That the host would merge it; absent: it does not say so. */
   readonly readiness: PullSummary | undefined;
+  /** Only the host still has the conflict: a merge is open here, or is done and not pushed. */
+  readonly conflictHere: 'merging' | 'merged' | undefined;
+  /** Update branch, with a reason of its own when it waits. */
+  readonly update: ActionState;
+  /** Absent also while HEAD is on none. */
+  readonly branch: string | undefined;
+  /** Whether this person may open the changes. */
+  readonly canViewChanges: boolean;
 }
 
 export interface JudgedPull {
   readonly changeRequest: ChangeRequest;
   readonly provider: HostingProvider;
+  readonly integration: string | undefined;
   readonly can: Extract<SpecChangeRequests, { status: 'available' }>['can'];
   /** What the host says is of before, because of a read that failed. */
   readonly isOld: boolean;
@@ -55,8 +67,9 @@ const keep = () => undefined;
 
 /**
  * The facts of one pull request of a Specification. Of the checkout it takes the files and what works
- * there, and of the remote its commits: neither the comparison with the integration branch nor the
- * state of an update, which take Git seconds. Nothing is read on an interval for it. It fetches as the
+ * there, and of the remote its commits, and not the comparison with the integration branch, which takes
+ * Git seconds. The state of an update is read only for a conflict that somebody can have solved here
+ * since. Nothing is read on an interval for it. It fetches as the
  * Branch page does, when the page opens and on focus: only then it is known which commit is newer.
  */
 export function usePullFacts(
@@ -77,21 +90,32 @@ export function usePullFacts(
     onFetched: keep,
   });
   const checkout = git.state;
-  const model: PullModel = modelOf({
+  const conflicts =
+    judged?.isCurrent === true &&
+    !judged.isOld &&
+    judged.changeRequest.state === 'open' &&
+    judged.changeRequest.base === judged.integration &&
+    hasConflict(judged.changeRequest);
+  // A merge that is open here says it already.
+  const isMerging = checkout?.operation?.kind === 'merge';
+  const isUpdateRead = conflicts && checkout !== undefined && !checkout.operation;
+  const status = useBranchUpdateStatus(specId, { enabled: isUpdateRead });
+  const reads = {
     ref: specId,
     git: checkout,
     areFilesRead: checkout !== undefined && !files.isUnread && !files.isFailed && !git.isAwaited,
     worktree: files.list ?? checkout?.files,
     remote: remote.data,
     isRemoteRead: !remote.isError && afterRemote?.holds !== true,
-    status: undefined,
+    status: isUpdateRead ? status.data : undefined,
     comparison: undefined,
     isComparing: false,
     requests: undefined,
     arePullsRead: judged?.isOld === false,
     incoming: undefined,
     own: undefined,
-  });
+  };
+  const model = modelOf(reads);
   const afterPush = useAfterPush(specId, { model, pull: judged?.changeRequest, afterRemote });
   if (!judged) {
     return undefined;
@@ -120,6 +144,20 @@ export function usePullFacts(
     isAgentWorking: isAgentWorking(checkout),
     outdated: isOpen ? outdatedOf(model, pull, version) : undefined,
     awaitedCi: isOpen ? awaitedCi(model, pull, version) : undefined,
+    conflictHere: !conflicts
+      ? undefined
+      : isMerging || (isUpdateRead && status.data?.kind === 'operation')
+        ? 'merging'
+        : isUpdateRead && status.data && isConflictSolvedHere(model, pull)
+          ? 'merged'
+          : undefined,
+    // Not offered before it is known that nobody solves the conflict here already.
+    update:
+      conflicts && (files.isUnread || (isUpdateRead && status.isPending))
+        ? { kind: 'held' }
+        : updateState(model, reads),
+    branch: checkout?.branch,
+    canViewChanges: checkout?.canViewWorktree === true,
     readiness: isOpen
       ? readyToMerge(model, pull, {
           list: { provider, can, failure: undefined },

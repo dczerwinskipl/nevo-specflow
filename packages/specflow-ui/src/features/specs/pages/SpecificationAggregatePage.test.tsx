@@ -131,13 +131,22 @@ describe('Specification aggregate resource boundary', () => {
     expect(html).not.toContain('Wyświetlane są wcześniej pobrane dane');
   });
 
-  function renderPage(client: ReturnType<typeof createSpecFlowQueryClient>, specId: string) {
+  function renderPage(
+    client: ReturnType<typeof createSpecFlowQueryClient>,
+    specId: string,
+    layout: { readonly fills?: boolean } = {},
+  ) {
     return renderToStaticMarkup(
       <QueryClientProvider client={client}>
         <TestServicesRouterContext services={createSpecFlowAppServices()}>
           <LocalizationProvider>
             <AppShell navigation={<div>Nav</div>}>
-              <SpecificationAggregatePage specId={specId} title="Documents" section="documents">
+              <SpecificationAggregatePage
+                specId={specId}
+                title="Documents"
+                section="documents"
+                {...layout}
+              >
                 {(data) => <span>Content: {data.title}</span>}
               </SpecificationAggregatePage>
             </AppShell>
@@ -146,6 +155,19 @@ describe('Specification aggregate resource boundary', () => {
       </QueryClientProvider>,
     );
   }
+
+  it('has one column of text, and the whole width only for a page that asks for it', () => {
+    const client = createSpecFlowQueryClient();
+    client.setQueryData(
+      specificationKeys.detail('wide'),
+      createSpecificationWorkspaceFixture('working', 'wide'),
+    );
+
+    const page = renderPage(client, 'wide');
+    expect(page).toContain('w-content-xwide max-w-full');
+    const filled = renderPage(client, 'wide', { fills: true });
+    expect(filled).not.toContain('w-content-xwide');
+  });
 
   it('says a source the Runtime could not read (503) is transient, with Retry, never "not on this server"', () => {
     const specId = 'no-source';

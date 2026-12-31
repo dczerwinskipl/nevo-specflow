@@ -3,6 +3,10 @@ import { message, type Message } from '../../../i18n/message';
 
 /** The texts of the CI/CD page and of its dialogs, by what they say. */
 
+/** Which branch it goes into. */
+export const intoText = (base: string, { term }: HostingProvider): Message =>
+  message(`git.changeRequests.page.into.${term}`, { base });
+
 /** The commit that the result of CI is about. The text has a `<code>` around it. */
 export const commitText = (
   commit: string,
@@ -77,7 +81,6 @@ export const FEWER_CHECKS = message('git.changeRequests.page.fewerChecks');
 /** The panel with the details of one check. */
 export const CHECK_DETAILS = {
   title: message('git.changeRequests.page.details.title'),
-  close: message('git.changeRequests.page.details.close'),
   gone: message('git.changeRequests.page.details.gone'),
   goneText: message('git.changeRequests.page.details.goneText'),
   workflow: message('git.changeRequests.page.details.workflow'),

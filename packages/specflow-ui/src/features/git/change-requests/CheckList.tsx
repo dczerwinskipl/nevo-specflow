@@ -1,194 +1,187 @@
-import type { ReactNode } from 'react';
+import { useState } from 'react';
+import { Icon, cn } from '@nevo/ui';
 import type { ChangeRequestCheck } from '@nevo/specflow-contracts/specs';
-import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { duration } from './changeRequestView';
-import { checkRows, secondsOf, type CheckRow } from './checkRows';
-import { ExternalLink } from './ExternalLink';
+import { useMessage } from '../../../i18n/message';
+import { More, openingRowClassName } from '../repository/sections/Row';
+import { Section } from '../repository/sections/Section';
+import { checkGroups, rowOf, type CheckGroup, type CheckRow } from './checkRows';
+import { checkIcon, checkStateText, checkTimeText, type ChecksRead } from './checkTexts';
 import { placeOf } from './failureNote';
-import { RowDisclosure, rowClassName } from './RowDisclosure';
+import { FEWER_CHECKS, checksTitle, moreChecksText } from './pageTexts';
 import { CiStateIcon } from './stateIcons';
 
-interface CheckListProps {
-  readonly checks: readonly ChangeRequestCheck[];
-  /** When the checks were read: how long one has been running is as of then. */
-  readonly readAt: string | undefined;
-  readonly stale: boolean;
+/** The check whose details are open, by `checkKey`. */
+export interface CheckChoice {
+  readonly selected: string | undefined;
+  readonly onPress: (key: string) => void;
 }
 
-/** What a row says beside the name: a state the icon does not tell alone, or how long it took. */
-function sideText(
-  check: ChangeRequestCheck,
-  { readAt, stale }: Pick<CheckListProps, 'readAt' | 'stale'>,
-  { optional, folded }: { readonly optional: boolean; readonly folded: boolean },
-  t: TFunction,
-  locale: string,
-): string | undefined {
-  switch (check.state) {
-    case 'expected':
-    case 'queued':
-      return t('git.changeRequests.check.notStarted');
-    case 'waiting':
-      // Its link says what to do about it.
-      return folded || !check.url ? t('git.changeRequests.check.waiting') : undefined;
-    case 'skipped':
-      return t('git.changeRequests.check.skipped');
-    case 'cancelled':
-      return t(`git.changeRequests.check.${optional ? 'cancelledOptional' : 'cancelled'}`);
-    case 'running':
-    case 'passed':
-    case 'failed': {
-      if (check.state === 'failed' && optional) {
-        return t('git.changeRequests.check.optional');
-      }
-
-      const seconds = check.state === 'running' && stale ? undefined : secondsOf(check, readAt);
-
-      return seconds === undefined ? undefined : duration(seconds, locale);
-    }
+/** What broke, in two lines, and where: enough to tell whether it is worth opening. */
+function FirstError({ check: { notes } }: { readonly check: ChangeRequestCheck }) {
+  const [note] = notes ?? [];
+  if (!note) {
+    return null;
   }
-}
 
-function Notes({ check }: { readonly check: ChangeRequestCheck }) {
-  const { t } = useTranslation();
+  const place = placeOf(note);
 
   return (
-    <div className="grid min-w-0 gap-3 pb-2.5 pl-5.5 text-body-sm text-content-secondary">
-      {check.notes?.map((note, index) => {
-        const place = placeOf(note);
-
-        return (
-          <div key={index} className="grid min-w-0 gap-1">
-            <p
-              lang="en"
-              className="max-h-60 overflow-y-auto font-mono whitespace-pre-wrap text-content-primary [overflow-wrap:anywhere]"
-            >
-              {note.message}
-            </p>
-            {place ? (
-              <span className="[overflow-wrap:anywhere]" title={note.path}>
-                {place}
-              </span>
-            ) : null}
-          </div>
-        );
-      })}
-      {check.url ? (
-        <span className="-mt-2 flex h-4 items-center">
-          <ExternalLink href={check.url} about={check.name}>
-            {t('git.changeRequests.log')}
-          </ExternalLink>
+    <span className="grid min-w-0 pb-0.5 pl-5.5 text-body-sm">
+      <span
+        lang="en"
+        className="line-clamp-2 min-w-0 font-mono whitespace-pre-line [overflow-wrap:anywhere]"
+      >
+        {note.message}
+      </span>
+      {place ? (
+        <span className="line-clamp-2 min-w-0 text-content-secondary [overflow-wrap:anywhere]">
+          {place}
         </span>
       ) : null}
-    </div>
+    </span>
   );
 }
 
 function Row({
-  row: { check, group },
-  folded,
-  optional,
-  side,
+  row,
+  read,
+  hasWorkflows,
+  choice: { selected, onPress },
 }: {
   readonly row: CheckRow;
-  readonly folded: boolean;
-  readonly optional: boolean;
-  readonly side: string | undefined;
+  readonly read: ChecksRead;
+  /** The column is there for the whole list. */
+  readonly hasWorkflows: boolean;
+  readonly choice: CheckChoice;
 }) {
-  const { t } = useTranslation();
-  const { name, state, url } = check;
-  const failed = state === 'failed' || state === 'cancelled';
-  const link: ReactNode =
-    url && !folded && (failed || state === 'waiting') ? (
-      <ExternalLink href={url} about={name}>
-        {t(failed ? 'git.changeRequests.log' : 'git.changeRequests.openPage')}
-      </ExternalLink>
-    ) : null;
-  const content = (
-    <>
-      <CiStateIcon state={state === 'cancelled' && optional ? 'skipped' : state} />
-      <span className="min-w-0 flex-1 text-content-primary [overflow-wrap:anywhere]">
-        {name}
-        {group ? <span className="text-body-sm text-content-secondary"> · {group}</span> : null}
-      </span>
-      {side ? (
-        <span className="shrink-0 text-body-sm whitespace-nowrap text-content-secondary">
-          {side}
-        </span>
-      ) : null}
-    </>
-  );
+  const { i18n } = useTranslation();
+  const say = useMessage();
+  const { check, key, isNameShared } = row;
+  const { name, state, group } = check;
+  const isSelected = selected === key;
+  const stateText = say(checkStateText(check));
+  const time = checkTimeText(check, read, i18n.language);
+  // The icon says these to the eye.
+  const isIconEnough = state === 'passed' || state === 'failed' || state === 'running';
 
   return (
     <li data-check-state={state}>
-      {failed && check.notes?.length ? (
-        <RowDisclosure row={content} chevron="end">
-          <Notes check={check} />
-        </RowDisclosure>
-      ) : (
-        <div className={rowClassName}>
-          {content}
-          {/* 12 px from the time to the action. */}
-          {link ? <span className="ml-1 flex shrink-0">{link}</span> : null}
-        </div>
-      )}
+      <button
+        type="button"
+        aria-current={isSelected || undefined}
+        className={cn(
+          'grid min-h-9 min-w-0 content-center gap-0.5 py-1.5 text-left text-body-sm text-content-primary pointer-coarse:min-h-11 pointer-coarse:text-body-md',
+          openingRowClassName(isSelected),
+        )}
+        data-check-key={key}
+        onClick={() => onPress(key)}
+      >
+        <span
+          className={cn(
+            'flex min-w-0 items-start',
+            hasWorkflows
+              ? '@[50rem]/ci:grid @[50rem]/ci:grid-cols-[calc(42%+2.5rem)_12.5rem_minmax(0,1fr)_auto]'
+              : '@[50rem]/ci:grid @[50rem]/ci:grid-cols-[calc(42%+2.5rem)_minmax(0,1fr)_auto]',
+          )}
+        >
+          <span className="flex min-w-0 flex-1 items-start gap-2 pr-4">
+            <span className="flex h-[1lh] shrink-0 items-center">
+              <CiStateIcon state={checkIcon(row, read)} />
+            </span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {name}
+              {isNameShared && group ? (
+                <span className="text-content-secondary @[50rem]/ci:hidden"> · {group}</span>
+              ) : null}
+              {isIconEnough ? <span className="sr-only">, {stateText}</span> : null}
+            </span>
+          </span>
+          {hasWorkflows ? (
+            <span className="hidden min-w-0 pr-4 text-content-secondary [overflow-wrap:anywhere] @[50rem]/ci:block">
+              {group}
+            </span>
+          ) : null}
+          <span className="shrink-0 text-content-secondary">
+            {isIconEnough ? time && say(time) : stateText}
+          </span>
+          <span className="ml-2 flex h-[1lh] shrink-0 items-center">
+            <Icon name="chevron-right" size="sm" className="text-content-muted" />
+          </span>
+        </span>
+        {state === 'failed' || state === 'cancelled' ? <FirstError check={check} /> : null}
+      </button>
     </li>
   );
 }
 
-/** The checks: what broke, runs or waits is always there; the rest is one line until opened. */
-export function CheckList({ checks, readAt, stale }: CheckListProps) {
-  const { t, i18n } = useTranslation();
-  const { shown, folded, counts } = checkRows(checks);
-  const requires = checks.some(({ required }) => required);
-  const rows = (of: readonly CheckRow[], isFolded: boolean) =>
-    of.map((row) => {
-      const optional = requires && !row.check.required;
+function Group({
+  group: { id, rows, shown },
+  ...row
+}: {
+  readonly group: CheckGroup;
+  readonly read: ChecksRead;
+  readonly hasWorkflows: boolean;
+  readonly choice: CheckChoice;
+}) {
+  const say = useMessage();
+  const [isOpen, setOpen] = useState(false);
+  const hidden = rows.slice(shown);
+  // The chosen one is there, also when the address names it.
+  if (!isOpen && hidden.some(({ key }) => key === row.choice.selected)) {
+    setOpen(true);
+  }
 
-      return (
-        <Row
-          key={row.check.id}
-          row={row}
-          folded={isFolded}
-          optional={optional}
-          side={sideText(
-            row.check,
-            { readAt, stale },
-            { optional, folded: isFolded },
-            t,
-            i18n.language,
-          )}
-        />
-      );
-    });
-  const summary = [
-    counts.passed > 0 ? t('git.changeRequests.folded.passed', { count: counts.passed }) : '',
-    counts.skipped > 0 ? t('git.changeRequests.folded.skipped', { count: counts.skipped }) : '',
-    counts.waiting > 0 ? t('git.changeRequests.folded.waiting', { count: counts.waiting }) : '',
-  ]
-    .filter(Boolean)
-    .join(', ');
-
-  return shown.length === 0 && folded.length === 0 ? null : (
-    // The first row is taller than its text: 24 px are seen above it, on touch too.
-    <ul
-      className="-mt-2 grid min-w-0 divide-y divide-divider pointer-coarse:-mt-3"
-      data-check-list=""
-    >
-      {rows(shown, false)}
-      {folded.length > 0 ? (
-        <li>
-          <RowDisclosure
-            row={<span className="min-w-0">{summary}</span>}
-            chevron="start"
-            className="text-content-secondary"
-          >
-            <ul className="grid min-w-0 divide-y divide-divider border-t border-divider">
-              {rows(folded, true)}
-            </ul>
-          </RowDisclosure>
-        </li>
-      ) : null}
-    </ul>
+  return (
+    <Section marker={`checks-${id}`} title={say(checksTitle(id))}>
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
+        <ul
+          className="min-w-0 divide-y divide-divider border-t border-divider"
+          data-check-list={id}
+        >
+          {(isOpen ? rows : rows.slice(0, shown)).map((one) => (
+            <Row key={one.check.id} row={one} {...row} />
+          ))}
+        </ul>
+        {hidden.length > 0 ? (
+          <div className="border-t border-divider pt-1">
+            <More onPress={() => setOpen(!isOpen)}>
+              {say(
+                isOpen
+                  ? FEWER_CHECKS
+                  : moreChecksText(
+                      hidden.length,
+                      hidden.every(({ check }) => check.state === 'passed'),
+                    ),
+              )}
+            </More>
+          </div>
+        ) : null}
+      </div>
+    </Section>
   );
+}
+
+/** Every check in the full width: what a merge needs first, and in each group what broke. */
+export function CheckList({
+  checks,
+  read,
+  choice,
+}: {
+  readonly checks: readonly ChangeRequestCheck[];
+  readonly read: ChecksRead;
+  readonly choice: CheckChoice;
+}) {
+  const hasWorkflows = checks.some(({ group }) => group !== undefined);
+  const groups = checkGroups(checks);
+  const selected = rowOf(groups, choice.selected)?.key;
+  const ofRow = {
+    selected,
+    onPress: (key: string) =>
+      choice.onPress(key === selected && choice.selected !== undefined ? choice.selected : key),
+  };
+
+  return groups.map((group) => (
+    <Group key={group.id} group={group} read={read} hasWorkflows={hasWorkflows} choice={ofRow} />
+  ));
 }

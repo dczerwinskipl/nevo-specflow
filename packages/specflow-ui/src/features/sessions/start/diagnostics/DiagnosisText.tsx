@@ -1,7 +1,8 @@
-import { Children, Fragment, type ComponentType, type ReactElement, type ReactNode } from 'react';
-import { Trans, useTranslation } from 'react-i18next';
+import { Children, Fragment, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Typography } from '@nevo/ui';
-import { messageValues, type Message, type MessageKey } from '../../../../i18n/message';
+import { messageValues, type Message } from '../../../../i18n/message';
+import { MessageTrans } from '../../../../i18n/MessageTrans';
 
 /**
  * Inline code in supporting text (the reader's inline-code look). Long paths and keys break only
@@ -28,17 +29,6 @@ export function InlineCode({ children }: { children?: ReactNode }) {
     </Typography>
   );
 }
-
-/**
- * `Trans` for a key known only as a `MessageKey` (the policy chose it): its typed props expand the
- * union of every catalogue key, which the compiler cannot represent. The catalogue test checks the
- * keys the policy names.
- */
-const MessageTrans = Trans as unknown as ComponentType<{
-  i18nKey: MessageKey;
-  values: Record<string, string | number>;
-  components: Record<string, ReactElement>;
-}>;
 
 /** The action a step names, for example **Check again**. */
 function Strong({ children }: { children?: ReactNode }) {

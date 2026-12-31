@@ -1,17 +1,25 @@
-import { EmptyState, InlineNote } from '@nevo/ui';
+import type { ReactNode } from 'react';
+import { EmptyState, InlineNote, cn } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
-import { LoadingPresentation } from '../../../app/loading/LoadingPresentation';
+import { useMessage } from '../../../i18n/message';
 import { TextAction } from '../../../shared/actions';
 import { useNow } from '../../../shared/operations/panel/relativeTime';
 import { leftOutOf } from '../remote/leftOut';
 import type { RemoteState } from '../remote/remoteView';
+import type { PullFacts } from '../repository/reads/usePullFacts';
+import { LINKS } from '../repository/sections/Section';
 import { ChangeRequestSelect } from './ChangeRequestSelect';
 import { moment } from './changeRequestView';
-import { CheckList } from './CheckList';
-import { CiResult } from './CiResult';
+import { CheckList, type CheckChoice } from './CheckList';
+import { CiLoading, COLUMNS, ChecksLoading } from './CiLoading';
+import { CiSection, hasCiSection } from './CiSection';
+import { ExternalLink } from './ExternalLink';
 import { HostNotice } from './HostNotice';
-import type { AskedMerge } from './merge/PullRequestMerge';
+import { PullRequestMerge, type AskedMerge, type MergeLinks } from './merge/PullRequestMerge';
 import type { PullRequestRead } from './merge/usePullRequestMerge';
+import { NextAfterMerge } from './NextAfterMerge';
+import { NoPullRequest } from './NoPullRequest';
+import { intoText } from './pageTexts';
 import { PullRequestsHeading } from './PullRequestsHeading';
 import { SkipHint } from './SkipHint';
 import type { CiPageContent } from './useCiPage';
@@ -19,35 +27,38 @@ import type { CiPageContent } from './useCiPage';
 export interface CiViewProps {
   readonly specId: string;
   readonly content: CiPageContent;
+  /** What the branch here adds to what the host says of the chosen one. */
+  readonly facts: PullFacts | undefined;
   readonly read: PullRequestRead;
   /** The branch against the remote: CI has not seen what the pull request leaves out. */
   readonly branch: RemoteState['branch'];
   readonly onSelect: (number: number) => void;
   readonly onRefresh: () => void;
   readonly refreshing: boolean;
-  readonly onOpenRepository: () => void;
-  /** Update branch, where the Repository page has it. */
-  readonly onUpdateBranch: () => void;
-  /** Create a pull request, where the Repository page does it. */
+  readonly links: MergeLinks;
+  /** Create a pull request, where the Branch page does it. */
   readonly onCreate: () => void;
+  readonly checkChoice: CheckChoice;
   readonly asked?: AskedMerge | undefined;
 }
 
-/** The CI/CD page: one pull request, its result and its checks. */
+/** The CI/CD page: one pull request, the result of its CI, whether it can be merged, its checks. */
 export function CiView({
   specId,
   content,
+  facts,
   read,
   branch,
   onSelect,
   onRefresh,
   refreshing,
-  onOpenRepository,
-  onUpdateBranch,
+  links,
   onCreate,
+  checkChoice,
   asked,
 }: CiViewProps) {
   const { t, i18n } = useTranslation();
+  const say = useMessage();
   const now = useNow();
   const unread = (readAt?: string) => (
     <InlineNote
@@ -73,7 +84,7 @@ export function CiView({
 
   switch (content.kind) {
     case 'loading':
-      return <LoadingPresentation shape="summary" label={t('common.loading')} fetching />;
+      return <CiLoading />;
     case 'unread':
       return <div className="max-w-content-narrow">{unread()}</div>;
     case 'denied':
@@ -86,11 +97,7 @@ export function CiView({
         />
       );
     case 'none':
-      return (
-        <p className="text-body-md text-content-secondary">
-          {t(`git.changeRequests.none.${content.provider?.term ?? 'pull-request'}`)}
-        </p>
-      );
+      return <NoPullRequest specId={specId} provider={content.provider} />;
     case 'unreadable':
       return (
         <div className="grid max-w-content-narrow min-w-0 gap-2">
@@ -105,76 +112,95 @@ export function CiView({
         </div>
       );
     case 'change-request': {
-      const { provider, selected, readAt, failure, skipHint, integration } = content;
-      const loading = content.checks === 'loading';
-      const checks = content.checks === 'loading' ? undefined : content.checks;
-      const stale = failure !== undefined || content.unread;
-      const leftOut = leftOutOf(branch, selected);
-      const unpushed =
-        selected.state === 'open' && leftOut.code > 0
-          ? t('git.changeRequests.unpushed', { count: leftOut.code })
-          : undefined;
-      // Beside "ready" it says what a merge now leaves out; else it is a line of its own.
-      const withMerge = !stale && selected.merge?.state === 'ready';
+      const { provider, selected, readAt, failure, skipHint, integration, checks, next } = content;
+      const isOld = failure !== undefined || content.unread;
+      if (!facts) {
+        return <CiLoading />;
+      }
+
+      const notice: ReactNode = failure ? (
+        <HostNotice
+          failure={failure}
+          provider={provider}
+          readAt={readAt}
+          onRefresh={onRefresh}
+          refreshing={refreshing}
+        />
+      ) : content.unread ? (
+        unread(readAt)
+      ) : null;
+      const hasCi = hasCiSection(selected, facts);
 
       return (
-        <div className="grid max-w-content-narrow min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
-          <ChangeRequestSelect
-            provider={provider}
-            changeRequests={content.changeRequests}
-            selected={selected}
-            integration={integration}
-            onSelect={onSelect}
-          />
-          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
-            {failure ? (
-              <HostNotice
-                failure={failure}
+        <div className={COLUMNS.page} data-ci-page={selected.number}>
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 pb-4">
+            <ChangeRequestSelect
+              provider={provider}
+              changeRequests={content.changeRequests}
+              selected={selected}
+              integration={integration}
+              onSelect={onSelect}
+            />
+            <div className={cn(LINKS, 'gap-y-1 text-content-secondary pointer-coarse:gap-y-0')}>
+              <span>{say(intoText(selected.base, provider))}</span>
+              {facts.branch ? (
+                <span className="min-w-0 [overflow-wrap:anywhere]">{facts.branch}</span>
+              ) : null}
+              <ExternalLink href={selected.url} className="pointer-coarse:text-body-md">
+                {t(`git.changeRequests.openOn.${provider.id}`)}
+              </ExternalLink>
+            </div>
+            {notice}
+          </div>
+          <div className={cn(hasCi ? COLUMNS.pair : 'grid min-w-0 grid-cols-[minmax(0,1fr)]')}>
+            {hasCi ? (
+              <CiSection
                 provider={provider}
-                readAt={readAt}
-                onRefresh={onRefresh}
-                refreshing={refreshing}
+                changeRequest={selected}
+                facts={facts}
+                checks={checks}
+                isOld={isOld}
               />
-            ) : content.unread ? (
-              unread(readAt)
             ) : null}
-            <CiResult
+            <PullRequestMerge
+              key={selected.number}
               specId={specId}
               provider={provider}
-              changeRequest={selected}
-              checks={checks}
-              loading={loading}
               integration={integration}
-              stale={stale}
-              mergeNote={withMerge ? unpushed : undefined}
+              changeRequest={selected}
               read={read}
               can={content.can}
-              leftOut={leftOut}
-              next={content.next}
-              onUpdateBranch={onUpdateBranch}
-              onCreate={onCreate}
-              onOpenRepository={onOpenRepository}
+              stale={isOld}
+              facts={facts}
+              leftOut={leftOutOf(branch, selected)}
+              links={links}
               asked={asked}
+              {...(hasCi ? { className: COLUMNS.second } : {})}
+              next={
+                next && !isOld ? (
+                  <NextAfterMerge
+                    specId={specId}
+                    provider={provider}
+                    next={next}
+                    onUpdateBranch={links.onUpdateBranch}
+                    onCreate={onCreate}
+                    onOpenRepository={links.onOpenBranch}
+                  />
+                ) : undefined
+              }
             />
           </div>
-          {unpushed && !withMerge ? (
-            <InlineNote
-              data-unpushed-code=""
-              actions={
-                <TextAction chevron="navigate" className="ml-auto" onClick={onOpenRepository}>
-                  {t('specification.repositoryHeading')}
-                </TextAction>
-              }
-            >
-              {unpushed}
-            </InlineNote>
-          ) : null}
           {skipHint ? <SkipHint hint={skipHint} /> : null}
-          {loading ? (
-            <LoadingPresentation shape="summary" label={t('common.loading')} fetching />
+          {facts.awaitedCi?.isOfCi ? null : checks === 'loading' ? (
+            <ChecksLoading />
           ) : checks ? (
-            // Another pull request starts with its own rows closed.
-            <CheckList key={selected.number} checks={checks} readAt={readAt} stale={stale} />
+            // Another pull request starts with its own groups closed.
+            <CheckList
+              key={selected.number}
+              checks={checks}
+              read={{ readAt, isOld }}
+              choice={checkChoice}
+            />
           ) : null}
         </div>
       );

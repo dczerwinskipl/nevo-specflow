@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode, type Ref } from 'react';
 import { Button, Spinner, cn } from '@nevo/ui';
 import { useMessage } from '../../../../i18n/message';
 import type { ActionState } from '../model/actions';
@@ -25,6 +25,7 @@ export interface SectionAction {
   readonly wayOut?: ReactNode;
   /** To find the button again after its dialog. */
   readonly marker?: 'data-create-pull-request' | 'data-move-commits';
+  readonly buttonRef?: Ref<HTMLButtonElement> | undefined;
 }
 
 /**
@@ -110,7 +111,7 @@ export function HeldReason({
 }
 
 function ActionState({
-  action: { label, state, onPress, marker },
+  action: { label, state, onPress, marker, buttonRef },
   reasonId,
 }: {
   readonly action: SectionAction;
@@ -129,6 +130,7 @@ function ActionState({
   ) : (
     <ActionButton>
       <Button
+        ref={buttonRef}
         size="sm"
         variant="secondary"
         disabled={state.kind === 'held'}
@@ -147,15 +149,22 @@ function ActionState({
 /** One section of the page; its action stands at the end of its heading. */
 export function Section({
   marker,
+  icon,
   title,
+  headingRef,
   count,
   action,
   link,
   lead,
+  className,
   children,
 }: {
   readonly marker: string;
+  /** Of a title that says a state. */
+  readonly icon?: ReactNode;
   readonly title: string;
+  /** For a title that takes the focus when what held it is gone. */
+  readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
   /** How many there are, when not all of them are listed below. */
   readonly count?: string | undefined;
   readonly action?: SectionAction | undefined;
@@ -163,6 +172,8 @@ export function Section({
   readonly link?: ReactNode;
   /** What to know before the list, at the same distance from the heading as a reason. */
   readonly lead?: ReactNode;
+  /** Of one that stands beside another. */
+  readonly className?: string;
   readonly children?: ReactNode;
 }) {
   const reasonId = `repository-${marker}-reason`;
@@ -174,6 +185,7 @@ export function Section({
         'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 border-t border-divider-section pt-4',
         // A row brings its own space; a sentence at the end does not.
         children ? 'pb-3' : 'pb-4',
+        className,
       )}
       aria-labelledby={headingId}
       data-repository-section={marker}
@@ -184,12 +196,31 @@ export function Section({
           className={cn(
             'flex min-w-0 flex-wrap items-center gap-2',
             (action ?? link) && 'min-h-6 pointer-coarse:min-h-9',
+            // As tall as the one beside it, which can have an icon.
+            className && 'min-h-6',
           )}
         >
-          <h2 id={headingId} className={headingClassName}>
-            {title}
-          </h2>
-          {count ? <span className="text-body-sm text-content-muted">{count}</span> : null}
+          {icon ? (
+            <span className="flex h-6 items-center self-start pointer-coarse:h-7">{icon}</span>
+          ) : null}
+          {/* What wraps under the title is in line with it, not with its icon. */}
+          <div
+            className={cn(icon ? 'flex min-w-0 flex-1 flex-wrap items-center gap-x-2' : 'contents')}
+          >
+            <h2
+              ref={headingRef}
+              id={headingId}
+              className={cn(
+                headingClassName,
+                headingRef && 'outline-none',
+                icon && 'leading-6 pointer-coarse:leading-7',
+              )}
+              {...(headingRef ? { tabIndex: -1 } : {})}
+            >
+              {title}
+            </h2>
+            {count ? <span className="text-body-sm text-content-muted">{count}</span> : null}
+          </div>
           {action ? (
             <SectionActionButton action={action} reasonId={reasonId} />
           ) : link ? (

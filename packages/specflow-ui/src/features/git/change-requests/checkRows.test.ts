@@ -1,55 +1,80 @@
 import { describe, expect, it } from 'vitest';
 import { check, summary } from './changeRequests.stories-support';
-import { checkRows, resultParts, secondsOf } from './checkRows';
+import { checkGroups, resultParts, rowOf, secondsOf } from './checkRows';
 
 const names = (rows: readonly { readonly check: { readonly name: string } }[]) =>
   rows.map((row) => row.check.name);
 
-describe('the rows of the checks', () => {
-  it('shows what broke, runs, comes and waits, in that order, and folds the rest', () => {
-    const { shown, folded, counts } = checkRows([
+const many = (count: number, state: Parameters<typeof check>[1]) =>
+  Array.from({ length: count }, (_, index) => check(`${state} ${index}`, state));
+
+describe('the groups of the checks', () => {
+  it('has what a merge needs first, and in each what broke, runs, comes and waits', () => {
+    const groups = checkGroups([
       check('passed', 'passed'),
       check('waits', 'waiting'),
       check('comes', 'expected'),
       check('runs shortly', 'running', { ran: 10 }),
-      check('optional failed', 'failed', { required: false }),
+      check('optional passed', 'passed', { required: false }),
+      check('optional cancelled', 'cancelled', { required: false }),
       check('failed', 'failed'),
       check('failed with a message', 'failed', { notes: [{ message: 'No' }] }),
       check('runs', 'running', { ran: 60 }),
-      check('optional waits', 'waiting', { required: false }),
       check('left out', 'skipped'),
     ]);
 
-    expect(names(shown)).toEqual([
-      'failed with a message',
-      'failed',
-      'optional failed',
-      'runs',
-      'runs shortly',
-      'comes',
-      'waits',
+    expect(groups.map(({ id, rows }) => [id, names(rows)])).toEqual([
+      [
+        'required',
+        [
+          'failed with a message',
+          'failed',
+          'runs',
+          'runs shortly',
+          'comes',
+          'waits',
+          'passed',
+          'left out',
+        ],
+      ],
+      ['other', ['optional cancelled', 'optional passed']],
     ]);
-    expect(names(folded)).toEqual(['passed', 'left out', 'optional waits']);
-    expect(counts).toEqual({ passed: 1, skipped: 1, waiting: 1 });
+    // Nobody waits for it.
+    expect(groups[1]?.rows[0]?.isQuiet).toBe(true);
   });
 
-  it('keeps a check that waits in sight where no check is required', () => {
-    const { shown } = checkRows([
-      check('review', 'waiting', { required: false }),
-      check('build', 'passed', { required: false }),
-    ]);
-
-    expect(names(shown)).toEqual(['review']);
+  it('is one group where nothing is required', () => {
+    expect(
+      checkGroups([
+        check('build', 'passed', { required: false }),
+        check('review', 'waiting', { required: false }),
+      ]).map(({ id, rows }) => [id, names(rows)]),
+    ).toEqual([['all', ['review', 'build']]]);
   });
 
-  it('names the group only where two checks have one name', () => {
-    const { shown } = checkRows([
-      check('build', 'failed', { group: 'CI (push)' }),
-      check('build', 'failed', { group: 'CI (pull_request)' }),
-      check('lint', 'failed', { group: 'CI (push)' }),
+  it.each([
+    ['all of a short group', 7, 0, 7],
+    ['five of a long one', 8, 0, 5],
+    ['everything that broke', 20, 8, 8],
+    ['ten when more broke', 20, 12, 10],
+  ])('starts with %s', (_, total, failed, shown) => {
+    expect(
+      checkGroups([...many(total - failed, 'passed'), ...many(failed, 'failed')])[0]?.shown,
+    ).toBe(shown);
+  });
+
+  it('knows the chosen check when it starts, and not another one of its name', () => {
+    const [push, request] = ['CI (push)', 'CI (pull_request)'];
+    const started = checkGroups([check('verify', 'running', { group: 'CI' })]);
+    const twins = checkGroups([
+      check('verify', 'running', { group: push }),
+      check('verify', 'failed', { group: request }),
     ]);
 
-    expect(shown.map(({ group }) => group)).toEqual(['CI (push)', 'CI (pull_request)', undefined]);
+    expect(rowOf(started, 'verify')?.key).toBe('CI/verify');
+    expect(rowOf(twins, `${request}/verify`)?.check.state).toBe('failed');
+    expect(rowOf(twins, 'verify')).toBeUndefined();
+    expect(twins[0]?.rows.every(({ isNameShared }) => isNameShared)).toBe(true);
   });
 });
 

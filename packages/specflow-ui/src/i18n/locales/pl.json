@@ -5417,27 +5417,14 @@
       "requiredChecks_many": "{{passed}} z {{count}} wymaganych sprawdzeń",
       "requiredChecks_other": "{{passed}} z {{count}} wymaganych sprawdzeń",
       "runningFor": "trwa {{duration}}",
-      "folded": {
-        "passed_one": "{{count}} zaliczone",
-        "passed_few": "{{count}} zaliczone",
-        "passed_many": "{{count}} zaliczonych",
-        "passed_other": "{{count}} zaliczonych",
-        "skipped_one": "{{count}} pominięte",
-        "skipped_few": "{{count}} pominięte",
-        "skipped_many": "{{count}} pominiętych",
-        "skipped_other": "{{count}} pominiętych",
-        "waiting_one": "{{count}} czeka",
-        "waiting_few": "{{count}} czekają",
-        "waiting_many": "{{count}} czeka",
-        "waiting_other": "{{count}} czeka"
-      },
       "check": {
         "notStarted": "czeka na start",
-        "optional": "opcjonalne",
         "skipped": "pominięte",
-        "waiting": "czeka",
+        "waiting": "czeka na inną usługę",
         "cancelled": "anulowane",
-        "cancelledOptional": "anulowane, opcjonalne"
+        "passed": "zaliczone",
+        "failed": "nie przeszło",
+        "running": "w toku"
       },
       "log": "Log",
       "openPage": "Otwórz",
@@ -5445,10 +5432,6 @@
         "github": "Otwórz na GitHubie",
         "gitlab": "Otwórz w GitLabie"
       },
-      "unpushed_one": "{{count}} commit z kodem czeka na push.",
-      "unpushed_few": "{{count}} commity z kodem czekają na push.",
-      "unpushed_many": "{{count}} commitów z kodem czeka na push.",
-      "unpushed_other": "{{count}} commitów z kodem czeka na push.",
       "skipHint": {
         "text": "Zmieniły się tylko pliki w specs/, a CI trwało {{duration}}",
         "required": "Wymagane sprawdzenia pomijaj warunkiem w zadaniu:",
@@ -5473,8 +5456,8 @@
       },
       "unread": "Nie udało się odczytać danych.",
       "none": {
-        "pull-request": "Brak pull requestów.",
-        "merge-request": "Brak merge requestów."
+        "pull-request": "Brak pull requestów",
+        "merge-request": "Brak merge requestów"
       },
       "headline": {
         "queued": "W kolejce merge",
@@ -5502,15 +5485,12 @@
         "position": "Pozycja {{position}}",
         "auto": "Auto-merge włączony",
         "autoAfterCi": "{{provider}} zmerguje, gdy przejdzie CI.",
-        "notPermitted": "Konto {{account}} nie może mergować",
-        "notPermittedUnnamed": "To konto nie może mergować",
         "stacked": "Część stosu",
         "stackedMerge": {
           "github": "Zmerguj go na GitHubie.",
           "gitlab": "Zmerguj go w GitLabie."
         },
         "behind": "Branch jest w tyle za {{base}}",
-        "behindRule": "{{provider}} wymaga aktualnego brancha.",
         "approvals_one": "{{given}} z {{count}} zatwierdzenia",
         "approvals_few": "{{given}} z {{count}} zatwierdzeń",
         "approvals_many": "{{given}} z {{count}} zatwierdzeń",
@@ -5522,8 +5502,7 @@
         "viewReview": "Zobacz review",
         "viewConversations": "Zobacz rozmowy",
         "viewStack": "Zobacz stos",
-        "view": "Zobacz",
-        "noPermission": "Nie masz w SpecFlow uprawnień do merge"
+        "view": "Zobacz"
       },
       "create": {
         "update-first": {
@@ -5836,6 +5815,11 @@
         "noPermission": "Nie masz uprawnienia do zamknięcia PR. Nadaje je właściciel projektu."
       },
       "page": {
+        "into": {
+          "pull-request": "PR do {{base}}",
+          "merge-request": "MR do {{base}}"
+        },
+        "mergeTitle": "Merge",
         "newestCommit": {
           "pull-request": "Dotyczy najnowszego commita w PR: <code>{{commit}}</code>",
           "merge-request": "Dotyczy najnowszego commita w MR: <code>{{commit}}</code>"
@@ -5900,7 +5884,6 @@
         "allPassed": "wszystkie zaliczone",
         "details": {
           "title": "Szczegóły sprawdzenia",
-          "close": "Zamknij szczegóły",
           "gone": "Tego sprawdzenia już tu nie ma",
           "goneText": "Najnowszy commit go nie uruchomił.",
           "workflow": "Workflow",

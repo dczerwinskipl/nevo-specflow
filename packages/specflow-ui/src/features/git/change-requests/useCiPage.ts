@@ -136,6 +136,7 @@ export function useCiPage(specId: string, number: number | undefined) {
         ? {
             changeRequest: content.selected,
             provider: content.provider,
+            integration: content.integration,
             can: content.can,
             isOld: content.failure !== undefined || content.unread,
             isCurrent: content.isCurrent,

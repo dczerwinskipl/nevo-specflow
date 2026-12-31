@@ -16,6 +16,13 @@ export interface RowEntry {
 const ROW =
   'flex min-h-7 min-w-0 items-center gap-2 py-1 text-left text-body-sm text-content-primary pointer-coarse:min-h-11 pointer-coarse:text-body-md';
 
+/** A row that opens something beside the list: its background reaches 8 px past the text on each side. */
+export const openingRowClassName = (selected: boolean) =>
+  cn(
+    '-mx-2 w-[calc(100%+1rem)] cursor-pointer rounded-control-inline px-2 focus-visible:outline-2 focus-visible:outline-focus-ring',
+    selected ? 'bg-surface-selected' : 'hover:bg-surface-hover',
+  );
+
 /** One thing of a list that is no file (`FileRow`): the whole row opens its changes. */
 export function Row({
   selected,
@@ -37,11 +44,7 @@ export function Row({
     <button
       type="button"
       aria-current={selected || undefined}
-      className={cn(
-        ROW,
-        '-mx-2 w-[calc(100%+1rem)] cursor-pointer rounded-control-inline px-2 focus-visible:outline-2 focus-visible:outline-focus-ring',
-        selected ? 'bg-surface-selected' : 'hover:bg-surface-hover',
-      )}
+      className={cn(ROW, openingRowClassName(selected))}
       onClick={onOpen}
       {...marker}
     >

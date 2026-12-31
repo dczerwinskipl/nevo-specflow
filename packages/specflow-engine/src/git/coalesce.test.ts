@@ -148,7 +148,52 @@ describe('in-flight Git read coalescing (#615)', () => {
     await r1;
   });
 
-  it('What: deterministic mutation invalidates in-flight coalescing; When: executeGitMutation starts after r1 spawns and r2 starts before r1 completes; Expected: r1 and r2 spawn 2 separate status processes and r2 observes the staged file', async () => {
+  it('What: all waiters cancel; When: both concurrent coalesced clients leave before completion; Expected: both reject with ClientLeftError without unhandledRejection, WorkTally.running is 0, and a subsequent read spawns fresh', async () => {
+    const dir = createRepo();
+    const r1 = new ClientRead();
+    const r2 = new ClientRead();
+
+    const p1 = runClientRead(r1, () =>
+      executeGit(dir, ['rev-parse', '--verify', 'HEAD'], { coalesce: true }),
+    );
+    const p2 = runClientRead(r2, () =>
+      executeGit(dir, ['rev-parse', '--verify', 'HEAD'], { coalesce: true }),
+    );
+
+    r1.leave();
+    r2.leave();
+
+    await expect(p1).rejects.toBeInstanceOf(ClientLeftError);
+    await expect(p2).rejects.toBeInstanceOf(ClientLeftError);
+    expect(r1.git.running).toBe(0);
+    expect(r2.git.running).toBe(0);
+
+    const { result: next, spawns } = await countGit(() =>
+      executeGit(dir, ['rev-parse', '--verify', 'HEAD'], { coalesce: true }),
+    );
+    expect(spawns).toHaveLength(1);
+    expect(next.exitCode).toBe(0);
+  });
+
+  it('What: shared process failure; When: two concurrent coalesced reads exceed maxOutputBytes; Expected: both reject cleanly without unhandledRejection and a subsequent read with normal limit succeeds', async () => {
+    const dir = createRepo();
+    const p1 = executeGit(dir, ['rev-parse', '--verify', 'HEAD'], {
+      coalesce: true,
+      maxOutputBytes: 1,
+    });
+    const p2 = executeGit(dir, ['rev-parse', '--verify', 'HEAD'], {
+      coalesce: true,
+      maxOutputBytes: 1,
+    });
+
+    await expect(p1).rejects.toThrow(/safety limit/u);
+    await expect(p2).rejects.toThrow(/safety limit/u);
+
+    const next = await executeGit(dir, ['rev-parse', '--verify', 'HEAD'], { coalesce: true });
+    expect(next.exitCode).toBe(0);
+  });
+
+  it('What: deterministic mutation invalidates in-flight coalescing; When: executeGitMutation starts after r1 spawns and r2 starts concurrently before r1 completes; Expected: r1 and r2 spawn 2 separate status processes (r2 does not join r1) and r2 sees b.txt', async () => {
     const dir = createRepo();
     const statusSpawned = waitForNextGitSpawn((args) => args.includes('status'));
     const { result, spawns } = await countGit(async () => {
@@ -166,7 +211,7 @@ describe('in-flight Git read coalescing (#615)', () => {
 
     const statusSpawns = spawns.filter((args) => args.includes('status'));
     expect(statusSpawns).toHaveLength(2);
-    expect(result.res2.stdout).toMatch(/b\.txt/u);
+    expect(result.res2.stdout).toMatch(/(?:\?\?|A ) b\.txt\0/u);
   });
 
   it('What: post-mutation read isolation; When: executeGitMutation finishes after a pre-mutation read started; Expected: post-mutation read spawns a fresh process and observes the staged file', async () => {

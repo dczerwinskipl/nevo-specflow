@@ -35,11 +35,12 @@ export async function enabledGitPolicy(engine: SpecFlowEngine): Promise<GitWorkt
 export function projectRemote(
   engine: SpecFlowEngine,
   policy: GitWorktreePolicy,
+  options?: { readonly coalesce?: boolean },
 ): Promise<GitRemote | undefined> {
   return openVersionControl(engine).remote.describe(
     engine.context.project.homeRoot,
     policy.integrationTargetBranch,
-    { coalesce: true },
+    options,
   );
 }
 

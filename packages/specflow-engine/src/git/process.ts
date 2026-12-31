@@ -92,11 +92,13 @@ function coalesceInFlightRead(
     const shared = new SharedRead(start);
     const created: InFlightRead = { epoch, shared };
     inFlightReads.set(key, created);
-    void shared.settled.finally(() => {
+    const cleanup = (): void => {
       if (inFlightReads.get(key) === created) {
         inFlightReads.delete(key);
       }
-    });
+    };
+
+    void shared.settled.then(cleanup, cleanup);
     entry = created;
   }
 

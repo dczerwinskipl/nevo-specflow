@@ -17,6 +17,7 @@ import { findCloseAwaitingMerge, isUnmergedArchive } from '../lifecycle/pending'
 import { targetMissingBlocker } from '../lifecycle/preflight';
 import { integrationBranchOf, type IntegrationBranch } from '../integration-branch';
 import { listWorkspaceSpecifications } from '../repository';
+import { attachedBranch, currentBranch, resolveCommit } from './git';
 import { branchUpdateError } from './model';
 
 /** A Specification of the checkout, with the directory of its own records. */
@@ -28,12 +29,10 @@ export interface BranchUpdateOccupant {
   readonly formerDirectory?: string;
 }
 
-/** What an update of a Specification's branch acts on, resolved from the registry and the policy. */
-export interface BranchUpdateTarget {
-  readonly specId: string;
+/** What every read of a branch needs, whoever made the branch. */
+interface BranchFacts {
   readonly registry: WorkspaceRegistry;
-  readonly workspace: WorkspaceRegistration;
-  /** The verified checkout root. */
+  /** Where Git is asked. */
   readonly root: string;
   /** The Specifications of the checkout the update concerns (sorted by id), the asking one included. */
   readonly occupants: readonly BranchUpdateOccupant[];
@@ -43,10 +42,47 @@ export interface BranchUpdateTarget {
   readonly integration: IntegrationBranch | { readonly missing: CloseRepositoryBlocker };
 }
 
+/**
+ * What an update of a Specification's branch acts on, resolved from the registry and the policy. `root`
+ * is the verified root of its checkout, and the branch is the one checked out there.
+ */
+export interface BranchUpdateTarget extends BranchFacts {
+  readonly specId: string;
+  readonly workspace: WorkspaceRegistration;
+  readonly named?: undefined;
+}
+
+/**
+ * A branch of the repository by its name, for reads: no operation takes one. `root` is the main folder
+ * of the project, which can be on another branch, so nothing here may ask for HEAD. It has no
+ * `occupants`: which Specifications it has is not known here, and their records are files as any other.
+ */
+export interface NamedBranchTarget extends BranchFacts {
+  readonly named: {
+    readonly name: string;
+    /** Its commit when it was resolved. During a rebase the one from before. */
+    readonly head: string;
+  };
+}
+
+export type BranchTarget = BranchUpdateTarget | NamedBranchTarget;
+
+/** The commit a read of the branch starts from; `undefined`: the checkout has none. */
+export const headOf = ({ root, named }: BranchTarget): Promise<string | undefined> =>
+  named ? Promise.resolve(named.head) : resolveCommit(root, 'HEAD');
+
+/** {@link attachedBranch} of the checkout, or the branch that was named. */
+export const attachedBranchOf = ({ root, named }: BranchTarget): Promise<string | undefined> =>
+  named ? Promise.resolve(named.name) : attachedBranch(root);
+
+/** {@link currentBranch} of the checkout, or the branch that was named. */
+export const currentBranchOf = ({ root, named }: BranchTarget): Promise<string | undefined> =>
+  named ? Promise.resolve(named.name) : currentBranch(root);
+
 /** The folders with the records of the checkout's Specifications, also where they were before a Close. */
 export const recordDirectoriesOf = ({
   occupants,
-}: Pick<BranchUpdateTarget, 'occupants'>): readonly string[] =>
+}: Pick<BranchTarget, 'occupants'>): readonly string[] =>
   occupants.flatMap(({ directory, formerDirectory }) =>
     formerDirectory === undefined ? [directory] : [directory, formerDirectory],
   );

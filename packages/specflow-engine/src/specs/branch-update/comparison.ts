@@ -43,7 +43,6 @@ import {
 } from './comparison-model';
 import {
   changedPaths,
-  currentBranch,
   gitRead,
   isAncestor,
   mergeBase,
@@ -68,7 +67,7 @@ import {
   type MergedUpdate,
 } from './merged-changes';
 import { branchUpdateError } from './model';
-import { recordDirectoriesOf, resolveBranchUpdateTarget } from './target';
+import { currentBranchOf, headOf, recordDirectoriesOf, resolveBranchUpdateTarget } from './target';
 import { hasOwnWorkMissing, readWorkFate, type WorkFate } from './work-fate';
 
 /** Everything the answer depends on, apart from the Git configuration. */
@@ -199,10 +198,13 @@ async function comparedBranch(
 
   // While a rebase stops, HEAD is on commits of the integration branch, and nothing would be missing.
   const [name, { branch, commit }] = await Promise.all([
-    currentBranch(root),
+    currentBranchOf(target),
     resolveIntegrationBranch(root, target.integration, target.policy),
   ]);
-  const head = await resolveCommit(root, name === undefined ? 'HEAD' : `refs/heads/${name}`);
+  const head =
+    name === undefined || target.named
+      ? await headOf(target)
+      : await resolveCommit(root, `refs/heads/${name}`);
   if (head === undefined || commit === undefined) {
     throw branchUpdateError(
       'BRANCH_UPDATE_BLOCKED',

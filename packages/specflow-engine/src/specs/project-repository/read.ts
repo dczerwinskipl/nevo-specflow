@@ -81,6 +81,8 @@ export type ProjectRepository = RepositoryRemoteState & {
   /**
    * A Specification or the record of a Close cannot be read, so a branch may have Specifications that
    * are not listed. A write that depends on a branch having none must be refused while this is set.
+   * Absent, a Specification of the main folder can still be missing from the list: its manifest is not
+   * on the branch the folder is on.
    */
   readonly specificationsUnknown?: true;
 };

@@ -60,9 +60,12 @@ export {
   type TakenBackChoice,
 } from './model';
 export {
+  attachedBranchOf,
+  currentBranchOf,
   readBranchUpdateOccupants,
   readCheckoutSpecifications,
   resolveBranchUpdateTarget,
+  type BranchTarget,
   type BranchUpdateOccupant,
   type BranchUpdateTarget,
 } from './target';

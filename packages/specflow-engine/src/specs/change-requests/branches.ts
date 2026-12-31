@@ -4,7 +4,12 @@ import { runReadRequest } from '../../project/request-verification-memo';
 import { matchesBranchPattern } from '../../version-control/commits/branch-patterns';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import type { GitWorktreePolicy } from '../../version-control/worktrees/policy';
-import { aheadBehind, currentBranch, resolveBranchUpdateTarget } from '../branch-update';
+import {
+  aheadBehind,
+  currentBranch,
+  currentBranchOf,
+  resolveBranchUpdateTarget,
+} from '../branch-update';
 import { discoverSpecifications, type DiscoveredSpecification } from '../discovery';
 import { integrationBranchOf, resolveIntegrationBranch } from '../integration-branch';
 
@@ -33,14 +38,15 @@ export function readChangeRequestBranch(
   specId: string,
 ): Promise<ChangeRequestBranch> {
   return runReadRequest(async () => {
-    const { root, integration, policy } = await resolveBranchUpdateTarget(engine, specId);
-    const target = 'missing' in integration ? undefined : integration.branch;
-    const branch = ownBranch(await currentBranch(root), target, policy);
+    const target = await resolveBranchUpdateTarget(engine, specId);
+    const { root, integration, policy } = target;
+    const into = 'missing' in integration ? undefined : integration.branch;
+    const branch = ownBranch(await currentBranchOf(target), into, policy);
 
     return {
       root,
       ...(branch !== undefined ? { branch } : {}),
-      ...(target !== undefined ? { integration: target } : {}),
+      ...(into !== undefined ? { integration: into } : {}),
     };
   });
 }
@@ -54,12 +60,13 @@ export function readCommitsBehind(
   specId: string,
 ): Promise<number | undefined> {
   return runReadRequest(async () => {
-    const { root, integration, policy } = await resolveBranchUpdateTarget(engine, specId);
+    const target = await resolveBranchUpdateTarget(engine, specId);
+    const { root, integration, policy } = target;
     if ('missing' in integration) {
       return undefined;
     }
 
-    const branch = ownBranch(await currentBranch(root), integration.branch, policy);
+    const branch = ownBranch(await currentBranchOf(target), integration.branch, policy);
     const { commit } = await resolveIntegrationBranch(root, integration, policy);
     if (branch === undefined || commit === undefined) {
       return undefined;

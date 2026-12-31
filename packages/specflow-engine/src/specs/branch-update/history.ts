@@ -10,11 +10,11 @@ import { remoteBranchRef } from '../../version-control/git/refs';
 import { readProjectRemote } from '../../version-control/remote/branches';
 import { resolveIntegrationBranch } from '../integration-branch';
 import { SPECIFICATION_ROOT } from '../repository';
-import { attachedBranch, gitRead, isObjectId, readFixed, resolveCommit } from './git';
+import { gitRead, isObjectId, readFixed, resolveCommit } from './git';
 import type { MergedChange } from './merged-changes';
 import { branchUpdateError, type BranchUpdatePlan } from './model';
 import { parseSpecFlowTrailers, type SpecFlowTrailers, type TrailerAgent } from './message';
-import { resolveBranchUpdateTarget, type BranchUpdateTarget } from './target';
+import { attachedBranchOf, headOf, resolveBranchUpdateTarget, type BranchTarget } from './target';
 
 export const BRANCH_COMMITS_DEFAULT_LIMIT = 50;
 export const BRANCH_COMMITS_MAX_LIMIT = 200;
@@ -301,7 +301,7 @@ interface ListedRange {
 }
 
 async function integrationRange(
-  { root, integration, policy }: BranchUpdateTarget,
+  { root, integration, policy }: BranchTarget,
   head: string,
   range: 'branch' | 'incoming',
 ): Promise<ListedRange> {
@@ -331,14 +331,15 @@ async function integrationRange(
 
 /** Empty without a remote, and with a detached HEAD: there is nothing to push or pull then. */
 async function remoteRange(
-  { root, policy }: BranchUpdateTarget,
+  target: BranchTarget,
   head: string,
   range: 'outgoing' | 'origin',
   merged: readonly MergedChange[],
 ): Promise<ListedRange> {
+  const { root, policy } = target;
   const [remote, branch] = await Promise.all([
     readProjectRemote(root, policy.integrationTargetBranch),
-    attachedBranch(root),
+    attachedBranchOf(target),
   ]);
   const published =
     remote && branch !== undefined
@@ -395,7 +396,7 @@ export async function readBranchCommits(
 
   const target = await resolveBranchUpdateTarget(engine, input.specId);
   const { root } = target;
-  const head = await resolveCommit(root, 'HEAD');
+  const head = await headOf(target);
   if (head === undefined) {
     throw branchUpdateError('BRANCH_UPDATE_BLOCKED', 'The checkout has no commit.');
   }

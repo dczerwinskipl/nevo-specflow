@@ -15,10 +15,15 @@ import type {
 import { readRegistrySnapshot, type SpecFlowEngine } from '../../../application';
 import { ATTR_SOURCE_MIN_GIT, supportsAttrSource } from '../../../git/attr-source';
 import { DocumentError } from '../../../specs/document-rules/errors';
-import { integrationBranchOf, resolveIntegrationBranch } from '../../../specs/integration-branch';
+import {
+  integrationBranchOf,
+  resolveIntegrationBranch,
+  type IntegrationBranch,
+} from '../../../specs/integration-branch';
 import { isAncestor, isObjectId, mergeBase, resolveCommit } from '../../../specs/branch-update/git';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
-import { findUpstreamBranch } from '../../../version-control/remote/branches';
+import { findUpstreamBranch, type RemoteBranch } from '../../../version-control/remote/branches';
+import type { GitWorktreePolicy } from '../../../version-control/worktrees/policy';
 import type { AgentAttemptDependencies } from '../../agent/dependencies';
 import { openCheckout, readingRepository } from '../repository-read';
 import { commitNotFound, isInHistoryOf } from './git';
@@ -48,52 +53,82 @@ export type HiddenCommitPaths = (root: string) => Promise<(path: string) => bool
  */
 export type CommitReadAccess = 'attempts' | 'branch';
 
-type Checkout = Awaited<ReturnType<typeof openCheckout>>;
+/** The branch whose commits are read, and where Git is asked. */
+interface ReadableBranch {
+  readonly root: string;
+  readonly policy: GitWorktreePolicy;
+  /** The branch itself, as Git takes it. */
+  readonly head: string;
+  readonly integration: () => Promise<IntegrationBranch | undefined>;
+  /** The branch of the same name on the project's remote. */
+  readonly published: () => Promise<RemoteBranch | undefined>;
+  /** The folder of the Specification whose records a manifest tells; absent: no file is a record. */
+  readonly directory?: string;
+}
 
 /**
- * The tips whose history `branch` access opens beside the checkout's HEAD, as of the last fetch: the
+ * The branch checked out for the Specification. Its folder is the one its attempts ran in
+ * (`specs/active/<slug>`): an archived Specification has moved since.
+ */
+async function openBranch(engine: SpecFlowEngine, specId: string): Promise<ReadableBranch> {
+  const { policy, found } = await openCheckout(engine, specId);
+  const root = found.workspaceRoot;
+
+  return {
+    root,
+    policy,
+    head: 'HEAD',
+    integration: async () => {
+      const registry = await readRegistrySnapshot(engine);
+      const workspace = registry.workspaces.find(
+        (entry) => entry.workspaceId === found.workspaceId,
+      );
+
+      return workspace ? integrationBranchOf(workspace, policy) : undefined;
+    },
+    published: () => findUpstreamBranch(root, policy.integrationTargetBranch),
+    directory: `${SPECIFICATION_ROOT}/active/${found.specification.slug}`,
+  };
+}
+
+/**
+ * The tips whose history `branch` access opens beside the branch itself, as of the last fetch: the
  * integration branch, and the branch of the same name on the project's remote.
  */
-async function otherTips(
-  engine: SpecFlowEngine,
-  { policy, found }: Checkout,
-): Promise<readonly string[]> {
-  const root = found.workspaceRoot;
-  const registry = await readRegistrySnapshot(engine);
-  const workspace = registry.workspaces.find((entry) => entry.workspaceId === found.workspaceId);
-  const integration = workspace ? integrationBranchOf(workspace, policy) : undefined;
+async function otherTips({
+  root,
+  policy,
+  integration: integrationOf,
+  published,
+}: ReadableBranch): Promise<readonly string[]> {
+  const integration = await integrationOf();
   const branches = await Promise.all([
     integration && resolveIntegrationBranch(root, integration, policy),
-    findUpstreamBranch(root, policy.integrationTargetBranch),
+    published(),
   ]);
 
   return branches.flatMap((branch) => (branch?.commit !== undefined ? [branch.commit] : []));
 }
 
-/** Whether `branch` access opens the commit `sha`. HEAD first: one Git process answers most reads. */
-async function isInReadableHistory(
-  engine: SpecFlowEngine,
-  checkout: Checkout,
-  sha: string,
-): Promise<boolean> {
-  const root = checkout.found.workspaceRoot;
-  if (await isInHistoryOf(root, 'HEAD', sha)) {
+/** Whether `branch` access opens `sha`. The branch first: one Git process answers most reads. */
+async function isInReadableHistory(branch: ReadableBranch, sha: string): Promise<boolean> {
+  const { root, head } = branch;
+  if (await isInHistoryOf(root, head, sha)) {
     return true;
   }
 
   const found = await Promise.all(
-    (await otherTips(engine, checkout)).map((tip) => isInHistoryOf(root, tip, sha)),
+    (await otherTips(branch)).map((tip) => isInHistoryOf(root, tip, sha)),
   );
 
   return found.includes(true);
 }
 
 /**
- * The repository root of the Specification and its folder (`specs/active/<slug>`) once the range
- * `base`..`head` is proven readable: under `branch` access, `head` is a commit it opens and `base` is
- * in the history of `head`, so it opens `base` and every commit between them too. A range stays
- * readable while the branches only move forward. Any other range, and every one under `attempts`
- * access, is `COMMIT_NOT_FOUND` with the one message of an unknown commit.
+ * The branch once the range `base`..`head` is proven readable: under `branch` access, `head` is a
+ * commit it opens and `base` is in the history of `head`, so it opens `base` and every commit between
+ * them too. A range stays readable while the branches only move forward. Any other range, and every one
+ * under `attempts` access, is `COMMIT_NOT_FOUND` with the one message of an unknown commit.
  */
 async function openReadableRange(
   engine: SpecFlowEngine,
@@ -101,24 +136,19 @@ async function openReadableRange(
   base: string,
   head: string,
   access: CommitReadAccess,
-): Promise<{ readonly root: string; readonly directory: string }> {
-  const checkout = await openCheckout(engine, specId);
-  const root = checkout.found.workspaceRoot;
+): Promise<ReadableBranch> {
+  const branch = await openBranch(engine, specId);
   const readable =
     access === 'branch' &&
     (await readingRepository(
       async () =>
-        (await isInHistoryOf(root, head, base)) &&
-        (await isInReadableHistory(engine, checkout, head)),
+        (await isInHistoryOf(branch.root, head, base)) && (await isInReadableHistory(branch, head)),
     ));
   if (!readable) {
     throw commitNotFound();
   }
 
-  return {
-    root,
-    directory: `${SPECIFICATION_ROOT}/active/${checkout.found.specification.slug}`,
-  };
+  return branch;
 }
 
 /** Two full commit ids. */
@@ -141,11 +171,11 @@ export async function readProposedRanges(
     return [];
   }
 
-  const checkout = await openCheckout(engine, specId);
-  const root = checkout.found.workspaceRoot;
+  const branch = await openBranch(engine, specId);
+  const { root } = branch;
   const [current, others] = await Promise.all([
-    resolveCommit(root, 'HEAD'),
-    otherTips(engine, checkout),
+    resolveCommit(root, branch.head),
+    otherTips(branch),
   ]);
   const tips = [...(current !== undefined ? [current] : []), ...others];
 
@@ -167,12 +197,11 @@ export async function readProposedRanges(
 }
 
 /**
- * The repository root of the Specification and its folder when its attempts ran
- * (`specs/active/<slug>`: an archived Specification has moved since), once `sha` is proven readable
- * under `access`: with `branch` access in a history it opens first (cheaper than the attempts'
- * journals), then an attempt commit of it. `SPEC_SOURCE_UNAVAILABLE`
- * with Git off or its checkout unavailable, `COMMIT_NOT_FOUND` for any other commit, with one
- * message whatever the reason, so a reader cannot tell a commit elsewhere from an unknown one.
+ * The branch once `sha` is proven readable under `access`: with `branch` access in a history it opens
+ * first (cheaper than the attempts' journals), then an attempt commit of it.
+ * `SPEC_SOURCE_UNAVAILABLE` with Git off or its checkout unavailable, `COMMIT_NOT_FOUND` for any other
+ * commit, with one message whatever the reason, so a reader cannot tell a commit elsewhere from an
+ * unknown one.
  */
 async function openReadableCommit(
   engine: SpecFlowEngine,
@@ -180,21 +209,16 @@ async function openReadableCommit(
   specId: string,
   sha: string,
   access: CommitReadAccess,
-): Promise<{ readonly root: string; readonly directory: string }> {
-  const checkout = await openCheckout(engine, specId);
-  const { found } = checkout;
+): Promise<ReadableBranch> {
+  const branch = await openBranch(engine, specId);
   const readable =
-    (access === 'branch' &&
-      (await readingRepository(() => isInReadableHistory(engine, checkout, sha)))) ||
+    (access === 'branch' && (await readingRepository(() => isInReadableHistory(branch, sha)))) ||
     (await isAttemptCommitOf(dependencies, specId, sha));
   if (!readable) {
     throw commitNotFound();
   }
 
-  return {
-    root: found.workspaceRoot,
-    directory: `${SPECIFICATION_ROOT}/active/${found.specification.slug}`,
-  };
+  return branch;
 }
 
 /**

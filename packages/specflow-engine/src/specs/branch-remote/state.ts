@@ -4,6 +4,7 @@ import { remoteBranchRef } from '../../version-control/git/refs';
 import {
   aheadBehind,
   attachedBranch,
+  attachedBranchOf,
   gitRead,
   listCommits,
   OUTSIDE_RECORDS,
@@ -95,6 +96,14 @@ export interface BranchRemoteReadOptions {
   readonly merged?: readonly MergedChange[] | undefined;
 }
 
+/** What the Git part of the state is read for. */
+interface BranchAgainstRemoteInput extends BranchRemoteReadOptions {
+  readonly integration?: string;
+  readonly occupants: readonly string[];
+  /** Absent: the branch checked out at the root. */
+  readonly branch?: { readonly name: string; readonly head: string };
+}
+
 /**
  * How a Specification's branch and its integration branch stand against the project's remote, as of
  * the last fetch. A pure read without network: everything but the time of that fetch comes from the
@@ -131,8 +140,9 @@ export async function readTargetRemoteState(
       occupants: target.occupants.map((entry) => entry.specId),
       commits: options.commits,
       merged: options.merged ?? [],
+      ...(target.named ? { branch: target.named } : {}),
     }),
-    attachedBranch(target.root).then((branch) => pushBlockers(engine, target, remote, branch)),
+    attachedBranchOf(target).then((branch) => pushBlockers(engine, target, remote, branch)),
   ]);
 
   const pinned = integration?.branch !== target.policy.integrationTargetBranch;
@@ -151,10 +161,7 @@ export async function readTargetRemoteState(
 export async function readBranchAgainstRemote(
   root: string,
   remote: string,
-  input: BranchRemoteReadOptions & {
-    readonly integration?: string;
-    readonly occupants: readonly string[];
-  },
+  input: BranchAgainstRemoteInput,
 ): Promise<BranchAgainstRemote> {
   const [integration, branch] = await Promise.all([
     input.integration === undefined
@@ -192,12 +199,9 @@ async function integrationAgainstRemote(
 async function publishedBranch(
   root: string,
   remote: string,
-  input: BranchRemoteReadOptions & {
-    readonly integration?: string;
-    readonly occupants: readonly string[];
-  },
+  input: BranchAgainstRemoteInput,
 ): Promise<PublishedBranch | undefined> {
-  const [name, head] = await Promise.all([attachedBranch(root), resolveCommit(root, 'HEAD')]);
+  const { name, head } = input.branch ?? (await checkedOut(root));
   if (name === undefined || head === undefined) {
     return undefined;
   }
@@ -239,6 +243,14 @@ async function publishedBranch(
     ...(missing !== undefined ? { missing } : {}),
     incoming: { total: behind, ...(incomingCommits ? { commits: incomingCommits } : {}) },
   };
+}
+
+async function checkedOut(
+  root: string,
+): Promise<{ readonly name?: string; readonly head?: string }> {
+  const [name, head] = await Promise.all([attachedBranch(root), resolveCommit(root, 'HEAD')]);
+
+  return { ...(name !== undefined ? { name } : {}), ...(head !== undefined ? { head } : {}) };
 }
 
 function relationOf(

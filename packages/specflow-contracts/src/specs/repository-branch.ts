@@ -73,6 +73,11 @@ export const RepositoryBranchWorktreeSchema = Type.Union([
     {
       state: Type.Literal('present'),
       worktree: RepositoryWorktreeSchema,
+      /**
+       * The commit the folder is on, so that a commit made there is seen also when it leaves the number
+       * of files the same. Absent while HEAD is not the branch: during a rebase or a bisect.
+       */
+      head: Type.Optional(Type.String()),
       uncommittedFiles: Type.Integer({ minimum: 0 }),
       /** Whether the caller may read which files they are and what they hold. */
       canViewWorktree: Type.Boolean(),

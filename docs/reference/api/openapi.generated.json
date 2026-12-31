@@ -63932,7 +63932,7 @@
         "tags": [
           "Repository"
         ],
-        "description": "Whether the branch is checked out (`none`), in a folder that is gone (`missing`) or in one that is there, with the number of files not committed in it. `managed` says that SpecFlow made the folder, which is named and never located. `rebasing` says that a rebase of the branch is not finished there. `canViewWorktree` says whether the caller may read which files they are and what they hold (`/api/repository/branch/worktree/changes`); it is `false` also when a Specification there cannot be read. `branch` is the raw name of a local branch, never a tag, a commit or another ref. When Git gives no branch such a name it is 400 `DOCUMENT_OPERATION_INVALID`, when there is none 404 `COMMIT_NOT_FOUND` with `details.cause` `branch-not-found`, and 503 `SPEC_SOURCE_UNAVAILABLE` with the cause `branch-unavailable` when it only stands for another branch. Needs `repository.view` at the project scope `{projectId}`.",
+        "description": "Whether the branch is checked out (`none`), in a folder that is gone (`missing`) or in one that is there, with the number of files not committed in it and the commit it is on (`head`). `head` is absent while a rebase or a bisect there is not finished: HEAD is not the branch then. `managed` says that SpecFlow made the folder, which is named and never located. `rebasing` says that a rebase of the branch is not finished there. `canViewWorktree` says whether the caller may read which files they are and what they hold (`/api/repository/branch/worktree/changes`); it is `false` also when a Specification there cannot be read. `branch` is the raw name of a local branch, never a tag, a commit or another ref. When Git gives no branch such a name it is 400 `DOCUMENT_OPERATION_INVALID`, when there is none 404 `COMMIT_NOT_FOUND` with `details.cause` `branch-not-found`, and 503 `SPEC_SOURCE_UNAVAILABLE` with the cause `branch-unavailable` when it only stands for another branch. Needs `repository.view` at the project scope `{projectId}`.",
         "parameters": [
           {
             "schema": {
@@ -64098,6 +64098,9 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "head": {
+                          "type": "string"
                         },
                         "uncommittedFiles": {
                           "type": "integer",

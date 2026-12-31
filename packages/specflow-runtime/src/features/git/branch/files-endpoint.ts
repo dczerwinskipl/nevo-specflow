@@ -178,7 +178,7 @@ export const branchFilesEndpoint: FastifyPluginCallback<RepositoryBranchOptions>
         tags,
         summary: 'Read where a branch is checked out',
         description:
-          'Whether the branch is checked out (`none`), in a folder that is gone (`missing`) or in one that is there, with the number of files not committed in it. `managed` says that SpecFlow made the folder, which is named and never located. `rebasing` says that a rebase of the branch is not finished there. `canViewWorktree` says whether the caller may read which files they are and what they hold (`/api/repository/branch/worktree/changes`); it is `false` also when a Specification there cannot be read.' +
+          'Whether the branch is checked out (`none`), in a folder that is gone (`missing`) or in one that is there, with the number of files not committed in it and the commit it is on (`head`). `head` is absent while a rebase or a bisect there is not finished: HEAD is not the branch then. `managed` says that SpecFlow made the folder, which is named and never located. `rebasing` says that a rebase of the branch is not finished there. `canViewWorktree` says whether the caller may read which files they are and what they hold (`/api/repository/branch/worktree/changes`); it is `false` also when a Specification there cannot be read.' +
           BRANCH +
           VIEW,
         querystring: RepositoryBranchQuerySchema,

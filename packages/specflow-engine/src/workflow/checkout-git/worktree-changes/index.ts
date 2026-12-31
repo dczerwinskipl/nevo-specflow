@@ -65,6 +65,8 @@ export type BranchWorktree =
   | {
       readonly state: 'present';
       readonly worktree: RepositoryWorktree;
+      /** The commit the folder is on; absent while HEAD is not the branch, as during a rebase. */
+      readonly head?: string;
       readonly uncommittedFiles: number;
     };
 
@@ -78,14 +80,19 @@ export async function readBranchWorktree(
     return { state: 'none' };
   }
 
-  const { root, worktree } = checkout;
+  const { root, worktree, head } = checkout;
   if (worktree.missing) {
     return { state: 'missing', worktree };
   }
 
   const { tracked, untracked } = await readingRepository(() => readUncommittedPaths(root));
 
-  return { state: 'present', worktree, uncommittedFiles: tracked.size + untracked.length };
+  return {
+    state: 'present',
+    worktree,
+    ...(head !== undefined ? { head } : {}),
+    uncommittedFiles: tracked.size + untracked.length,
+  };
 }
 
 /**

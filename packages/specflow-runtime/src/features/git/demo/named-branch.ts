@@ -497,7 +497,12 @@ export function createDemoNamedBranch({ project, remote, now }: DemoProjectDeps)
           ? { state: 'none' }
           : worktree.missing
             ? { state: 'missing', worktree }
-            : { state: 'present', worktree, uncommittedFiles: uncommittedOf(found).length };
+            : {
+                state: 'present',
+                worktree,
+                ...(worktree.rebasing ? {} : { head: found.own.head }),
+                uncommittedFiles: uncommittedOf(found).length,
+              };
       },
       specifications: async (ref) => (await openFiles(ref)).specifications,
       async worktreeChanges(ref) {

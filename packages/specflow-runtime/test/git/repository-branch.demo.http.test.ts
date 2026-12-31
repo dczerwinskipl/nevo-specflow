@@ -135,6 +135,10 @@ it('says of each branch what the Repository lists', async () => {
       expect(checkout.worktree).toEqual(worktree);
     }
 
+    if (checkout.state === 'present') {
+      expect([name, checkout.head]).toEqual([name, worktree?.rebasing ? undefined : head]);
+    }
+
     if (pulls.status !== 'available') {
       throw new Error(pulls.status);
     }

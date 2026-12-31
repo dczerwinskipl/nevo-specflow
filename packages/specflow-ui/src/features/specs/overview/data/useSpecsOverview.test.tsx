@@ -149,6 +149,13 @@ describe('a list that shows a closing', () => {
     ['none', undefined, 0],
     ['one that waits for a person', closings.review(), 1],
     ['one that goes on', closings['ci-running'](), 1],
+    ['a worktree that a program uses', closings['worktree-in-use'](), 1],
+    ['a removal that was cut off', { ...closings.worktree(), cleanup: 'interrupted' as const }, 1],
+    [
+      'files to decide about',
+      { ...closings.worktree(), cleanup: 'files-need-decision' as const },
+      0,
+    ],
   ])(
     'is read on a return to the page only with a closing: %s',
     async (_name, closing, onReturn) => {
@@ -165,8 +172,11 @@ describe('a list that shows a closing', () => {
     },
   );
 
-  it('is not read by time while the closing waits for a person', async () => {
-    const { getOverview, unmount } = list(closings.review());
+  it.each([
+    ['the closing waits for a person', closings.review()],
+    ['a program uses the worktree', closings['worktree-in-use']()],
+  ])('is not read by time while %s', async (_name, closing) => {
+    const { getOverview, unmount } = list(closing);
     await pass(0);
     getOverview.mockClear();
     await pass(60_000);

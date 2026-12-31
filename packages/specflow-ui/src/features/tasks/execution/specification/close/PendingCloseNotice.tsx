@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SpecificationClosing } from '@nevo/specflow-contracts/specs';
-import { AccentBlock, Button, InlineNote, Typography, type IconGlyph } from '@nevo/ui';
+import { AccentBlock, Button, InlineNote, Spinner, Typography, type IconGlyph } from '@nevo/ui';
 import { useRuntimeMode } from '../../../../../app/useRuntimeMode';
 import { message, useMessage } from '../../../../../i18n/message';
 import { DisclosureToggle } from '../../../../../shared/actions';
@@ -42,7 +42,7 @@ function Disclosed({ label, children }: { readonly label: string; readonly child
 
 /**
  * Now's band with the attention bar: one line, why under it, what to do behind a disclosure, and the
- * actions at its end.
+ * actions at its end. Without `icon` SpecFlow does it now: a spinner, and the bar of Now.
  */
 function Band({
   icon,
@@ -53,23 +53,27 @@ function Band({
   note,
   actions,
 }: {
-  readonly icon: IconGlyph;
+  readonly icon?: IconGlyph;
   readonly title: string;
   readonly detail?: ReactNode;
   readonly how?: ReactNode;
   readonly files?: ReactNode;
   readonly note?: ReactNode;
-  readonly actions: ReactNode;
+  readonly actions?: ReactNode;
 }) {
   const { t } = useTranslation();
 
   return (
-    <AccentBlock bleed="narrow" className="border-status-attention" data-close-pending="">
+    <AccentBlock
+      bleed="narrow"
+      className={icon ? 'border-status-attention' : undefined}
+      data-close-pending=""
+    >
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <InlineNote
           announce="status"
           tone="attention"
-          icon={icon}
+          icon={icon ?? <Spinner size="sm" />}
           className="flex-1 basis-72"
           title={
             <Typography as="h2" variant="label-md">
@@ -87,9 +91,11 @@ function Band({
         >
           {detail}
         </InlineNote>
-        <div className="flex flex-wrap gap-2 @max-[40rem]/app-content:w-full @max-[40rem]/app-content:flex-row-reverse @max-[40rem]/app-content:justify-end">
-          {actions}
-        </div>
+        {actions ? (
+          <div className="flex flex-wrap gap-2 @max-[40rem]/app-content:w-full @max-[40rem]/app-content:flex-row-reverse @max-[40rem]/app-content:justify-end">
+            {actions}
+          </div>
+        ) : null}
       </div>
     </AccentBlock>
   );
@@ -110,8 +116,9 @@ interface Subject {
  * On the Overview of an archived Specification whose Close is not finished: the branch waits for its
  * merge, only the worktree is left, or the Close stopped on its way ({@link pendingStateOf}). The
  * files nobody decided about are asked in the dialog. After a Close through a pull request also what
- * keeps the local integration branch behind. Nothing without such a Close or without a
- * repository (the demo), and nothing for a person who cannot close.
+ * SpecFlow still does by itself, without a button, and what keeps the local integration branch behind.
+ * Nothing without such a Close or without a repository (the demo), and nothing for a person who cannot
+ * close.
  */
 export function PendingCloseNotice(subject: Subject) {
   return useRuntimeMode() === 'project' ? <UnfinishedClose {...subject} /> : null;
@@ -154,8 +161,8 @@ function Finish({
   );
 }
 
-/** Closed through a pull request, and it cannot end by itself, as when the local branch cannot follow. */
-function MainBehind({
+/** Closed through a pull request: what SpecFlow still does, or why it cannot, as when the local branch cannot follow. */
+function AfterRequest({
   integrationBranch,
   operation,
   closing,
@@ -168,7 +175,7 @@ function MainBehind({
   const { t, i18n } = useTranslation();
   const say = useMessage();
   const now = useNow();
-  if (closing.closedAt === undefined || !isClosingStopped(closing, now)) {
+  if (closing.closedAt === undefined) {
     return null;
   }
 
@@ -179,6 +186,11 @@ function MainBehind({
     now,
     locale: i18n.language,
   });
+  const title = line ? say(line.text) : t('workflowExecution.close.unfinished.title');
+  if (!isClosingStopped(closing, now)) {
+    return <Band title={title} detail={t('workflowExecution.close.closedLine')} />;
+  }
+
   const help =
     closing.standing?.kind === 'main-not-level' && mainNotLevelHelp(closing.standing, target);
   const paths = 'obstacle' in operation ? operation.obstacle?.paths : undefined;
@@ -186,7 +198,7 @@ function MainBehind({
   return (
     <Band
       icon={productIcons.repository}
-      title={line ? say(line.text) : t('workflowExecution.close.unfinished.title')}
+      title={title}
       detail={[help && say(help), t('workflowExecution.close.closedLine')]
         .filter(Boolean)
         .join(' ')}
@@ -229,7 +241,7 @@ function UnfinishedClose(subject: Subject) {
     pending.status === 'in-progress' || pending.status === 'main-pending' || isRemovedAlone;
   if (isGoingOn && 'closing' in pending && pending.closing) {
     return (
-      <MainBehind {...subject} operation={pending} closing={pending.closing} {...{ continued }} />
+      <AfterRequest {...subject} operation={pending} closing={pending.closing} {...{ continued }} />
     );
   }
 

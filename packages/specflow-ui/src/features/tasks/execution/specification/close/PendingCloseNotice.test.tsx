@@ -275,15 +275,33 @@ it('says that it is closed while the local branch waits for the person, and trie
   await waitFor(() => expect(resumeClose).toHaveBeenCalledWith(SPEC, operation, undefined));
 });
 
-it.each(['ci-running', 'worktree'] as const)(
-  'says nothing of a Close that SpecFlow finishes by itself: %s',
-  async (scenario) => {
-    renderNotice(throughRequest(closings[scenario]()), vi.fn());
+it('says nothing of a Close that is not closed yet and goes on by itself', async () => {
+  renderNotice(throughRequest(closings['ci-running']()), vi.fn());
 
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(screen.queryByRole('heading')).toBeNull();
-  },
-);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.queryByRole('heading')).toBeNull();
+});
+
+it('says that SpecFlow removes the worktree, without a button', async () => {
+  renderNotice(throughRequest(closings.worktree()), vi.fn());
+
+  const heading = await screen.findByRole('heading', { name: 'Removing the worktree' });
+  const band = heading.closest('[data-close-pending]')!;
+  expect(band.querySelector('.animate-spin')).toBeTruthy();
+  expect(band.querySelector('.text-status-attention, .border-status-attention')).toBeNull();
+  expect(band.className).not.toContain('border-status-attention');
+  expect(screen.queryByRole('button')).toBeNull();
+});
+
+it('offers to remove the worktree when the removal was cut off', async () => {
+  renderNotice(throughRequest({ ...closings.worktree(), cleanup: 'interrupted' }), vi.fn());
+
+  expect(
+    await screen.findByRole('heading', { name: 'Only the worktree is left to remove' }),
+  ).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Remove the worktree' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Keep the worktree' })).toBeTruthy();
+});
 
 it('asks about the worktree once SpecFlow could not remove it, and keeps the band until the answer', async () => {
   const answer = Promise.withResolvers<CloseResult>();

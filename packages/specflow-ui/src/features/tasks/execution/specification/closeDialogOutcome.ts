@@ -97,7 +97,12 @@ export type CloseDialogOutcome =
     }
   | { readonly kind: 'unfinished'; readonly operation: CloseOperation }
   | { readonly kind: 'not-integrated'; readonly refusal: NotIntegrated }
-  | { readonly kind: 'going-on'; readonly closing: SpecificationClosing }
+  | {
+      readonly kind: 'going-on';
+      readonly closing: SpecificationClosing;
+      /** Nothing of it is left to do; its `step` stays the last one. */
+      readonly isOver?: true;
+    }
   | { readonly kind: 'closing'; readonly merge: CloseMerge }
   | { readonly kind: 'ready'; readonly merge: CloseMerge; readonly filesChanged: boolean };
 
@@ -202,7 +207,7 @@ export function followed(
   }
 
   if (read.closedAt !== undefined) {
-    return { kind: 'going-on', closing: { ...over(outcome.closing), closedAt: read.closedAt } };
+    return over({ ...outcome.closing, closedAt: read.closedAt });
   }
 
   return read.wasRead
@@ -210,13 +215,13 @@ export function followed(
     : outcome;
 }
 
-/** A closing with nothing left to do. */
+/** A closing with nothing left to do, without what stopped it before. */
 const over = ({
   standing: _standing,
   cleanup: _cleanup,
   failedAt: _failedAt,
   ...closing
-}: SpecificationClosing): SpecificationClosing => closing;
+}: SpecificationClosing): CloseDialogOutcome => ({ kind: 'going-on', closing, isOver: true });
 
 /** Whether what the Runtime recorded tells more than the dialog knows: {@link withRecorded}. */
 export const readsPendingClose = (outcome: CloseDialogOutcome): boolean =>
@@ -257,7 +262,7 @@ export function withRecorded(
   }
 
   if (operation === undefined) {
-    return { kind: 'going-on', closing: over(closing) };
+    return over(closing);
   }
 
   // What was read before the closing got this far tells nothing.

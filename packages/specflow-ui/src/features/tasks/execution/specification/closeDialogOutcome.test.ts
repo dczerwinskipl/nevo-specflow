@@ -575,6 +575,11 @@ describe('a Close through a pull request', () => {
     const closed = followed(accepted, { ...read, closedAt: '2026-12-30T21:14:00.000Z' });
     expect(closed).toMatchObject({ closing: { closedAt: '2026-12-30T21:14:00.000Z' } });
     expect(closed).not.toHaveProperty('closing.standing');
+    expect(closed).toHaveProperty('isOver', true);
+
+    // Closed, and SpecFlow still removes the worktree.
+    const removing = followed(accepted, { ...read, closing: closings.worktree() });
+    expect(removing).not.toHaveProperty('isOver');
   });
 
   describe('at the worktree', () => {
@@ -621,7 +626,11 @@ describe('a Close through a pull request', () => {
     it('is over when the next attempt of SpecFlow removed it', () => {
       const stopped = withRecorded(seen, { operation: operation(inUse) }, alone);
       for (const outcome of [seen, stopped]) {
-        expect(withRecorded(outcome, {}, alone)).toEqual({ kind: 'going-on', closing: removing });
+        expect(withRecorded(outcome, {}, alone)).toEqual({
+          kind: 'going-on',
+          closing: removing,
+          isOver: true,
+        });
       }
 
       // A Close without a pull request is not followed.

@@ -791,10 +791,12 @@ function OpenCloseDialog({
           ),
         };
       case 'going-on': {
-        const { closing } = outcome;
+        const { closing, isOver } = outcome;
 
         return {
-          status: <GoingOn specId={specId} closing={closing} isAccepted />,
+          status: (
+            <GoingOn specId={specId} closing={closing} isAccepted {...(isOver ? { isOver } : {})} />
+          ),
           body: <ClosingRefusal refusal={closingCommands.refusal} />,
           footer: footerOf(
             closing.closedAt === undefined ? (

@@ -91,6 +91,9 @@ export type BranchUpdateBlockerKind =
   | 'specifications-unknown'
   | 'worktree-missing'
   | 'worktree-unmanaged'
+  /** Of an update by the name, which merges without a checkout: Git could give another result there. */
+  | 'git-too-old'
+  | 'merge-settings'
   | 'spec-records-changed'
   | 'document-commits-failed';
 
@@ -112,6 +115,8 @@ export interface BranchUpdateBlocker {
   readonly paths?: readonly string[];
   /** `document-commits-failed`: how many document commits failed or need recovery. */
   readonly count?: number;
+  /** `merge-settings`: the names of the settings, without their values. */
+  readonly settings?: readonly string[];
 }
 
 /** A consequence of the update, named before it. */

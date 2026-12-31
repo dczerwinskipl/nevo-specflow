@@ -130,8 +130,9 @@ remote) are needed on every Specification of the checkout. `spec.push-branch` al
 request of the branch and mark a draft as ready. `spec.merge-change-request` (merge a pull request of
 the branch) is needed there as well, and is separate because it changes the integration branch for
 everybody ([ADR 0048](../../architecture/decisions/0048-what-the-git-host-merges.md)).
-A branch that belongs to no Specification can be pushed, pulled, proposed and merged by its name with the
-same three capabilities and `repository.view`, all at `{projectId}`. An assignment for one Specification
+A branch that belongs to no Specification can be pushed, pulled, updated, proposed and merged by its name with
+the same three capabilities and `repository.view`, all at `{projectId}`. `spec.merge-change-request` also lets
+close a pull request of such a branch when the integration branch has all of its work. An assignment for one Specification
 only does not reach such a branch. The branch of an active Specification is refused there, whatever the
 caller has. What the host
 allows is decided by the rights of the same Git host account.

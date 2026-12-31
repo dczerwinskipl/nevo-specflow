@@ -4,6 +4,7 @@ import {
   RepositoryBranchQuerySchema,
   SpecChangeRequestsSchema,
   SquashMessageSchema,
+  type ChangeRequest,
 } from '@nevo/specflow-contracts/specs';
 import { BranchRemoteError } from '@nevo/specflow-engine';
 import type { FastifyPluginCallback } from 'fastify';
@@ -20,6 +21,7 @@ import {
   withoutOpenChange,
 } from '../hosting/answer';
 import { mergedOf } from '../hosting/merged-changes';
+import type { HostedBranch, HostingRead } from '../hosting/reads';
 import type { NamedBranch, NamedBranchWrites } from '../hosting/source';
 import { REPOSITORY_BRANCH, type RepositoryBranchOptions } from './options';
 
@@ -41,7 +43,7 @@ export const branchChangeRequestsEndpoint: FastifyPluginCallback<
         tags,
         summary: 'Read the pull requests of a branch',
         description:
-          'The list of `/api/specs/{specId}/change-requests` for a branch by its name, also for the integration branch and a protected one. `can` and `create` say what the caller may do with the rights they have at the project scope (`spec.push-branch`, `spec.merge-change-request`). `can` offers nothing for a branch of an active Specification of this computer whose files can be read, in a folder that is there and on the branch or rebasing it, because its own page does that, and while a Close of it has still something to do. `can.push` is then for the end of a draft; whether a new one can be created is for `create` alone, which is absent for every branch SpecFlow does not write to (`blockers` of `/api/repository/branch/remote`). A `range` is for `/api/repository/branch/compare/{base}/{head}/changes`. Without a supported host the name is not looked at; the refusals of `branch` are those of `/api/repository/branch/remote`. Needs `repository.view` at the project scope `{projectId}`.',
+          'The list of `/api/specs/{specId}/change-requests` for a branch by its name, also for the integration branch and a protected one. `can` and `create` say what the caller may do with the rights they have at the project scope (`spec.push-branch`, `spec.merge-change-request`). `can` offers nothing for a branch of an active Specification of this computer whose files can be read, in a folder that is there and on the branch or rebasing it, because its own page does that, and while a Close of it has still something to do. `can.push` is then for the end of a draft; whether a new one can be created is for `create` alone, which is absent for every branch SpecFlow does not write to (`blockers` of `/api/repository/branch/remote`). An open pull request has `integrated` when the integration branch, as of the last fetch, has all of its work: a merge of its newest commit at the host changes nothing, or the integration branch has the commit and every file as the commit has it, and none of the work was merged and taken back. It is left out when that is not certain, and it is worked out here, without a further request to the host. A `range` is for `/api/repository/branch/compare/{base}/{head}/changes`. Without a supported host the name is not looked at; the refusals of `branch` are those of `/api/repository/branch/remote`. Needs `repository.view` at the project scope `{projectId}`.',
         querystring: RepositoryBranchQuerySchema,
         response: { 200: SpecChangeRequestsSchema, ...HOST_ERRORS_OF_BRANCH },
       },
@@ -64,14 +66,15 @@ export const branchChangeRequestsEndpoint: FastifyPluginCallback<
           (may.push || may.merge) && isForHost(current, ref),
         ]);
         const free = isOffering && may.push ? withoutOpenChange(read) : undefined;
-        const [create, behind, ranges] = await Promise.all([
+        const [create, behind, ranges, integrated] = await Promise.all([
           free && current.creatable(ref, mergedOf(free)),
           current.behind(ref),
           current.ranges(ref, read.value?.changes ?? []),
+          integratedOf(current, ref, read),
         ]);
 
         return {
-          ...listOfBranch(host, read, { integration, behind, ranges }),
+          ...listOfBranch(host, read, { integration, behind, ranges, integrated }),
           ...(create !== undefined ? { create } : {}),
           can: { push: isOffering && may.push, merge: isOffering && may.merge },
         };
@@ -138,6 +141,29 @@ export const branchChangeRequestsEndpoint: FastifyPluginCallback<
 
   done();
 };
+
+/** An old answer of the host confirms nothing, and a failure of Git is no error: it stays open. */
+const integratedOf = (
+  current: NamedBranchWrites,
+  ref: NamedBranch,
+  { value, failure }: HostingRead<HostedBranch>,
+): Promise<readonly ChangeRequest['integrated'][]> =>
+  Promise.all(
+    (failure === undefined ? (value?.changes ?? []) : []).map(async (change) => {
+      if (change.state !== 'open') {
+        return undefined;
+      }
+
+      const work = await current.proposedWork(ref, change, mergedOf(value)).catch(() => undefined);
+      if (work?.state !== 'integrated') {
+        return undefined;
+      }
+
+      const { headCommit, localCommits } = work;
+
+      return { headCommit, ...(localCommits > 0 ? { localCommits } : {}) };
+    }),
+  );
 
 /** Whether they are merged and marked as ready here, and not on the page of a Specification. */
 const isForHost = (current: NamedBranchWrites, ref: NamedBranch): Promise<boolean> =>

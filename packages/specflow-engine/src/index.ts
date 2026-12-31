@@ -301,6 +301,9 @@ export {
   type ResolverAgentInput,
   type ReviewedFile,
   type SkippedFile,
+  readProposedWork,
+  type IntegratedWork,
+  type ProposedWork,
 } from './specs/branch-update';
 export {
   BranchRemoteError,
@@ -308,6 +311,7 @@ export {
   fetchProjectRemote,
   moveCommitsToBranch,
   previewCommitsMove,
+  previewNamedUpdate,
   pullBranch,
   pullIntegrationBranch,
   assertBranchWritable,
@@ -326,8 +330,13 @@ export {
   type CommitsMovePreview,
   type CommitsMoveRequest,
   type CommitsMoveResult,
+  updateNamedBranch,
+  whileNoSpecificationHere,
   type FastForward,
   type IntegrationPullResult,
+  type NamedUpdatePreview,
+  type NamedUpdateRequest,
+  type NamedUpdateResult,
   type RepositoryRemoteState,
 } from './specs/branch-remote';
 export {

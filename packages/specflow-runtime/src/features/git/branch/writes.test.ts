@@ -5,7 +5,9 @@ import {
   BranchRemoteError,
   BranchUpdateError,
   pullBranch,
+  updateNamedBranch,
   type BranchRemoteState,
+  type NamedUpdateResult,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -17,6 +19,7 @@ import type { ChangeRequestHost, ChangeRequestSource, NamedBranchWrites } from '
 vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
   pullBranch: vi.fn(),
+  updateNamedBranch: vi.fn(),
 }));
 
 const NAME = 'feature/one';
@@ -40,6 +43,7 @@ const proposal = {
   description: '',
   draft: false,
 };
+const chosen = { previewFingerprint: 'f'.repeat(64), takenBack: 'keep' };
 const decision = { headCommit: HEAD, base: 'main', via: 'merge', method: 'rebase' };
 const state: BranchRemoteState = {
   remote: { name: 'origin' },
@@ -70,11 +74,16 @@ const blockers = [
 const ROUTES = {
   push: { method: 'POST', path: 'push', payload: seen, right: PUSH },
   pull: { method: 'POST', path: 'pull', payload: seen, right: UPDATE },
+  update: { method: 'POST', path: 'update', payload: chosen, right: UPDATE },
   form: { method: 'GET', path: 'change-requests/new', right: PUSH },
   create: { method: 'POST', path: 'change-requests', payload: proposal, right: PUSH },
   stage: { method: 'GET', path: `change-requests/new/${OPERATION}/stage`, right: PUSH },
   ready: { method: 'POST', path: 'change-requests/7/ready', right: PUSH },
   merge: { method: 'POST', path: 'change-requests/7/merge', payload: decision, right: MERGE },
+  close: {
+    ...{ method: 'POST', path: 'change-requests/7/close', right: MERGE },
+    payload: { headCommit: HEAD },
+  },
 } as const;
 type Route = keyof typeof ROUTES;
 const EVERY = Object.keys(ROUTES) as Route[];
@@ -99,6 +108,7 @@ function setUp(granted: readonly string[] = ALL, options: { readonly noEngine?: 
     create: vi.fn<ChangeRequestHost['create']>(),
     markReady: vi.fn<ChangeRequestHost['markReady']>(),
     merge: vi.fn<ChangeRequestHost['merge']>(),
+    close: vi.fn<ChangeRequestHost['close']>(),
     expire: vi.fn<ChangeRequestHost['expire']>(),
   };
   const named = {
@@ -120,6 +130,8 @@ function setUp(granted: readonly string[] = ALL, options: { readonly noEngine?: 
     assertNoSpecificationHere: vi.fn<NamedBranchWrites['assertNoSpecificationHere']>(() =>
       Promise.resolve(),
     ),
+    whileNoSpecificationHere: vi.fn((_ref: unknown, action: () => Promise<unknown>) => action()),
+    proposedWork: vi.fn<NamedBranchWrites['proposedWork']>(),
   };
   const engine = { context: { project: { projectId: PROJECT } } } as unknown as SpecFlowEngine;
   const app = gitAppFor(granted, {
@@ -141,7 +153,7 @@ function setUp(granted: readonly string[] = ALL, options: { readonly noEngine?: 
   };
 
   const untouched = () => {
-    for (const write of [named.host, named.push, named.publish, pullBranch]) {
+    for (const write of [named.host, named.push, named.publish, pullBranch, updateNamedBranch]) {
       expect(write).not.toHaveBeenCalled();
     }
   };
@@ -170,6 +182,7 @@ describe('the rights', () => {
       result: { moved: false, reason: 'up-to-date' },
       state,
     });
+    vi.mocked(updateNamedBranch).mockResolvedValue({ updated: false, reason: 'up-to-date' });
     expect((await send(route)).statusCode).not.toBe(403);
   });
 });
@@ -204,6 +217,7 @@ it.each([
   // Only the host acts: SpecFlow is not stricter than it is.
   ['ready', 'assertNoSpecificationHere'],
   ['merge', 'assertNoSpecificationHere'],
+  ['close', 'assertNoSpecificationHere'],
 ] as const)('%s asks no host when %s refuses the branch', async (route, gate) => {
   const { send, named, untouched } = setUp();
   named[gate].mockRejectedValue(
@@ -274,6 +288,53 @@ describe('push and pull', () => {
     });
     expect(response.body).not.toContain('C:/work');
   });
+});
+
+describe('an update from the integration branch', () => {
+  it('gets what the user confirmed, and names uncommitted files to nobody', async () => {
+    const { send } = setUp();
+    const conflicts = {
+      ...({ updated: false, reason: 'conflicts' } as const),
+      ...{ paths: ['a.txt'], total: 1 },
+    };
+    const answers: readonly (readonly [NamedUpdateResult, object])[] = [
+      [
+        { updated: true, from: HEAD, to: 'b'.repeat(40) },
+        { updated: true, from: HEAD, to: 'b'.repeat(40) },
+      ],
+      [conflicts, conflicts],
+      [
+        { updated: false, reason: 'dirty', paths: ['secret.txt'] },
+        { updated: false, reason: 'dirty' },
+      ],
+    ];
+    for (const [result, shown] of answers) {
+      vi.mocked(updateNamedBranch).mockResolvedValueOnce(result);
+      const response = await send('update');
+      expect([response.statusCode, response.json()]).toEqual([200, shown]);
+    }
+
+    expect(vi.mocked(updateNamedBranch).mock.lastCall?.[1]).toEqual({
+      ...{ ...ref, ...chosen, merged: [] },
+    });
+  });
+
+  it.each(['BLOCKED', 'STALE', 'CONFIRMATION_REQUIRED'] as const)(
+    'is refused as %s, and says why',
+    async (reason) => {
+      const code = `BRANCH_UPDATE_${reason}` as const;
+      const { send } = setUp();
+      const settings = [{ ...blockers[0]!, kind: 'merge-settings' as const, settings: ['x.y'] }];
+      vi.mocked(updateNamedBranch).mockRejectedValue(
+        new BranchUpdateError(code, 'Why.', { blockers: settings }),
+      );
+      const response = await send('update');
+      expect([response.statusCode, response.json()]).toMatchObject([
+        409,
+        { code, message: 'Why.', blockers: settings },
+      ]);
+    },
+  );
 });
 
 describe('a new pull request', () => {
@@ -388,6 +449,143 @@ describe('a pull request of the branch', () => {
     expect((await send('merge')).json()).toMatchObject({ result: 'merged' });
     expect(named.fetch).toHaveBeenCalledOnce();
     expect(host.merge).not.toHaveBeenCalled();
+  });
+
+  describe('whose work is in the integration branch', () => {
+    const at = (more: Partial<HostedChangeRequest> = {}) => ({
+      value: {
+        change: {
+          ...{ number: 7, state: 'open', reference: '#7', title: 'feat: one', base: 'main' },
+          ...{ url: 'https://h/7', branch: NAME, headCommit: HEAD, draft: false },
+          ...{ baseCommit: 'c'.repeat(40), openedAt: readAt, ...more },
+        } as unknown as HostedChangeRequest,
+      },
+      readAt,
+    });
+    const integrated = {
+      ...({ state: 'integrated', headCommit: HEAD } as const),
+      ...{ tip: 'd'.repeat(40), localCommits: 0 },
+    };
+
+    /** Everything says that it can be closed. */
+    function closing() {
+      const all = setUp();
+      all.host.details.mockResolvedValue(at());
+      all.named.proposedWork.mockResolvedValue(integrated);
+      all.host.close.mockResolvedValue({ ok: true, value: { outcome: 'done', value: 'closed' } });
+
+      return all;
+    }
+
+    it('is closed after a fetch and a second look under the lock', async () => {
+      const { send, host, named } = closing();
+      const steps: string[] = [];
+      const inOrder = (name: string) => () => void steps.push(name);
+      named.fetch.mockImplementation(() => Promise.resolve(inOrder('fetch')()));
+      host.details.mockImplementation(() => {
+        steps.push('look');
+
+        return Promise.resolve(at());
+      });
+      named.whileNoSpecificationHere.mockImplementation(async (_ref, action) => {
+        steps.push('lock');
+        const result = await action();
+        steps.push('unlock');
+
+        return result;
+      });
+      named.proposedWork.mockImplementation(() => {
+        steps.push('compare');
+
+        return Promise.resolve(integrated);
+      });
+      host.close.mockImplementation(() => {
+        steps.push('close');
+
+        return Promise.resolve({ ok: true, value: { outcome: 'done', value: 'closed' } });
+      });
+
+      const response = await send('close');
+      expect([response.statusCode, response.json()]).toEqual([200, { result: 'closed' }]);
+      expect(steps).toEqual(['look', 'fetch', 'lock', 'look', 'compare', 'close', 'unlock']);
+      expect(host.close).toHaveBeenCalledExactlyOnceWith(7, HEAD);
+      expect(host.details).toHaveBeenCalledWith(7, NAME, { fresh: true });
+      expect(host.expire).toHaveBeenCalled();
+    });
+
+    it.each(['closed', 'merged'] as const)('is said to be %s when it is already', async (is) => {
+      const { send, host, named } = closing();
+      host.details.mockResolvedValueOnce(at({ state: is }));
+      expect((await send('close')).json()).toEqual({ result: is });
+      expect(named.fetch).not.toHaveBeenCalled();
+      // Meanwhile, and at the last moment.
+      host.details.mockResolvedValueOnce(at()).mockResolvedValueOnce(at({ state: is }));
+      expect((await send('close')).json()).toEqual({ result: is });
+      expect(host.close).not.toHaveBeenCalled();
+      host.close.mockResolvedValue({ ok: true, value: { outcome: 'done', value: is } });
+      expect((await send('close')).json()).toEqual({ result: is });
+    });
+
+    it.each([
+      ['other-base', 'other-base'],
+      ['empty', 'empty'],
+      ['work-missing', 'work-missing'],
+      ['unknown', 'not-confirmed'],
+    ] as const)('stays open when Git says %s', async (reason, said) => {
+      const { send, host, named } = closing();
+      named.proposedWork.mockResolvedValue({ state: 'not-integrated', reason });
+      expect((await send('close')).json()).toEqual({ result: 'not-closed', reason: said });
+      expect(host.close).not.toHaveBeenCalled();
+    });
+
+    it('stays open when it got commits, or the host or the remote does not answer', async () => {
+      const { send, host, named } = closing();
+      const failure = { kind: 'unreachable' } as const;
+      const pushed = at({ headCommit: 'b'.repeat(40) });
+      host.details.mockResolvedValueOnce(pushed);
+      const newCommits = { result: 'not-closed', reason: 'new-commits' };
+      expect((await send('close')).json()).toEqual(newCommits);
+      host.details.mockResolvedValueOnce(at()).mockResolvedValueOnce(pushed);
+      expect((await send('close')).json()).toEqual(newCommits);
+
+      const hostFailure = { result: 'not-closed', reason: 'host-failure', failure };
+      host.details.mockResolvedValueOnce({ failure });
+      expect((await send('close')).json()).toEqual(hostFailure);
+      host.ofBranch.mockResolvedValueOnce({ failure });
+      expect((await send('close')).json()).toEqual(hostFailure);
+      named.fetch.mockResolvedValueOnce({ kind: 'other', detail: '' });
+      expect((await send('close')).json()).toEqual({ result: 'not-closed', reason: 'not-fetched' });
+      expect(host.close).not.toHaveBeenCalled();
+
+      for (const [sent, answer] of [
+        [{ ok: false, failure }, hostFailure],
+        [{ ok: true, value: { outcome: 'unknown' } }, { result: 'unknown' }],
+        [{ ok: true, value: { outcome: 'done', value: 'other-commit' } }, newCommits],
+      ] as const) {
+        host.close.mockResolvedValueOnce(sent);
+        expect((await send('close')).json()).toEqual(answer);
+      }
+
+      host.details.mockResolvedValueOnce({ readAt });
+      expect((await send('close')).statusCode).toBe(404);
+    });
+
+    it('is not closed twice at once', async () => {
+      const { send, host } = closing();
+      const sent = Promise.withResolvers<Awaited<ReturnType<ChangeRequestHost['close']>>>();
+      host.close.mockReturnValue(sent.promise);
+      const first = send('close');
+      await vi.waitFor(() => expect(host.close).toHaveBeenCalled());
+      for (const route of ['close', 'merge'] as const) {
+        const second = await send(route);
+        expect([second.statusCode, second.json<{ code: string }>().code]).toEqual([
+          ...[409, 'CHANGE_REQUEST_BUSY'],
+        ]);
+      }
+
+      sent.resolve({ ok: true, value: { outcome: 'done', value: 'closed' } });
+      expect((await first).json()).toEqual({ result: 'closed' });
+    });
   });
 
   it('is not asked about when the text of the squash is too long', async () => {

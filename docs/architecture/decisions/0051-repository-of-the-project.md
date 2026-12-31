@@ -13,7 +13,9 @@ summary: >
   All branches of the project's repository are read, whoever made them. Git and the Git host are two reads,
   so a slow host delays no branch. "Not pushed" comes from Git and "merged" from the host's pull requests
   compared with the commits here, and what cannot be told is unknown. A branch that belongs to no
-  Specification is read, pushed, pulled, proposed and merged by its name, with rights at the project.
+  Specification is read, pushed, pulled, updated, proposed and merged by its name, with rights at the
+  project. An update that would conflict changes nothing. An open pull request can be closed when the
+  integration branch is confirmed to have all of its work.
   Commits that only the local integration branch has are moved to a new branch, which has them before the
   integration branch moves.
 related:
@@ -33,18 +35,20 @@ related:
 ## Status
 
 Current. It covers the Engine and the Runtime, and one decision about the screens. What the screens show is in
-[Repository of the project](../../product/specflow/ui/project-repository.md). What is still open is under
-[Not decided yet](#not-decided-yet).
+[Repository of the project](../../product/specflow/ui/project-repository.md).
 
 It **extends**:
 
 - [ADR 0039](0039-branch-commits-readable-with-repository-view.md): `repository.view` also opens the list of
   all branches, and each of them by its name.
+- [ADR 0038](0038-specification-branch-update.md): a branch by its name is updated too, only when the merge is
+  clean.
 - [ADR 0044](0044-git-remote.md), points 7 and 8: push and pull take a branch by its name, and the commits
   that only the local integration branch has can be moved to a new branch.
 - [ADR 0046](0046-pull-requests-of-the-git-host.md), points 2, 9 and 11: two more reads of the host, for the
   whole project.
-- [ADR 0048](0048-what-the-git-host-merges.md), point 11: pull requests of a branch by its name.
+- [ADR 0048](0048-what-the-git-host-merges.md), point 11: pull requests of a branch by its name, and
+  closing one without a merge.
 
 ## Context
 
@@ -79,7 +83,9 @@ know which Git commands move the commits without losing any.
 3. **"Not pushed" counts against the remote.** `notOnRemote` is the number of commits of a branch that no
    branch of the project's remote has, as of the last fetch. It has three forms: a number, "at least" a
    number when more than 20,000 commits would have to be read, and unknown when none of the ones read
-   belongs to the branch. Without a remote it is absent. An upstream that is gone is a separate fact and no
+   belongs to the branch. Without a remote it is absent. The upstream of the branch does not matter: a branch
+   that was never pushed, that has no upstream or that follows another branch is counted like any other,
+   because its commits are only on this computer. An upstream that is gone is a separate fact and no
    sign of lost work, because hosts delete a branch after its merge.
 4. **"Merged" needs two proofs.** A merged pull request into the integration branch must have a head that
    contains the commit the branch is at now. The integration branch, as of the last fetch, must contain the
@@ -108,7 +114,7 @@ know which Git commands move the commits without losing any.
    than a path parameter may be. It is matched against `refs/heads/` alone, and the branch is read from its
    own commit and never from `HEAD`: it can be checked out nowhere, in a worktree SpecFlow does not know, or
    be in the middle of a rebase. Files under `specs/` count as any other files there.
-8. **Push, Pull and a new pull request leave the branches of Specifications alone.** They are refused for
+8. **Push, Pull, an update and a new pull request leave the branches of Specifications alone.** They are refused for
    the integration branch, a protected branch, a name SpecFlow does not take and a branch that belongs to a
    Specification. That one is written from its own page, which checks its agents, its records and its Close.
    A branch belongs to a Specification when
@@ -132,12 +138,61 @@ know which Git commands move the commits without losing any.
     page's answer admits a write.
 11. **Files change only in folders SpecFlow knows.** Pull moves a branch that is checked out nowhere by its
     ref. In the main folder and in a registered worktree it brings the files along, when nobody works there
-    and nothing is uncommitted. In a worktree that SpecFlow does not know it changes nothing. A push needs
+    and nothing is uncommitted. An update does the same. A worktree that SpecFlow does not manage is
+    read-only for now: its files are shown, and SpecFlow neither commits nor moves files there. A push needs
     no clean folder, and runs the `pre-push` hook in the folder of the branch, because hooks read its files.
+
+### Updating a branch from the integration branch
+
+12. **Only a clean merge.** `POST /api/repository/branch/update` merges the integration branch, as of the last
+    fetch, into the branch. SpecFlow first makes the merge with `git merge-tree --write-tree`, which touches no
+    folder, then writes the merge commit, and moves the branch as Pull does (decision 11). With conflicts the
+    answer names the files, and nothing has changed. There is no merge to continue or to abort, also when
+    SpecFlow is stopped in the middle: until the branch moves there is only a commit that nothing refers to,
+    and Git removes it in time.
+13. **The rules are those of the branch of a Specification** ([ADR 0038](0038-specification-branch-update.md),
+    [ADR 0048](0048-what-the-git-host-merges.md)): what the branch lacks, what was merged by a squash, the
+    question about work that was taken back, the message and the author. The preview has a fingerprint. A
+    request with another branch, integration branch, checkout or merged pull request than the preview had is
+    refused, and the branch moves only from the commit that was merged.
+14. **What a merge in a checkout could do otherwise is refused.** `git merge-tree` does not follow every
+    setting of `git merge`, so the preview refuses the update and names the settings (`merge-settings`):
+    - a merge driver (`merge.<name>.driver`), which a preview does not start;
+    - `branch.<name>.mergeOptions` and `pull.twohead`, which choose how to merge;
+    - `merge.verifySignatures`;
+    - a `diff.algorithm` other than `histogram`.
+
+    Attributes are read from the commit of the branch and not from a folder. That and the merge need
+    Git 2.41 (`git-too-old`). Settings about renames and `merge.renormalize` count for both. What `rerere`
+    recorded helps only with conflicts, so it is not used.
+
+### Closing a pull request whose work is in the integration branch
+
+15. **Only when it is confirmed that all of its work is there.** This is for a branch that belongs to no
+    Specification, and the pull request must be open into the integration branch. What counts is its newest
+    commit on the host and the integration branch on the remote after a fetch. Both of these must hold:
+    - the comparison of a branch ([ADR 0048](0048-what-the-git-host-merges.md), decision 21) finds no work of
+      the pull request that is missing, and none that was merged and taken back;
+    - merging the commit into the integration branch changes no file. When the integration branch contains the
+      commit already, no file of the work may have changed there since.
+
+    The same title, number of commits or a merged pull request of the same branch prove nothing, and neither
+    does the local branch. A pull request without a change, and one whose commits are not here, are not
+    confirmed. So is work whose files the integration branch changed later, although it can be there: nothing
+    tells such a change from one that took the work back.
+
+16. **Checked again right before it is closed.** The list of pull requests of the branch says `integrated` with
+    the commit it is true for, as of the last fetch and without a further request to the host. The request to
+    close names that commit. SpecFlow fetches, asks the host, and under the control lock asks the host once
+    more and compares again. The pull request is closed only when everything still holds, else the answer has
+    the reason. One that is closed already is said to be closed, and one that was merged meanwhile to be
+    merged.
+17. **Closing deletes nothing.** Both the local branch and the one on the remote stay. Commits that are only on
+    the local branch do not stop it, and `localCommits` counts them, so that the screen can name them.
 
 ### Who may do what
 
-12. **Every right is asked for at the project.** A branch by its name belongs to no Specification, so a
+18. **Every right is asked for at the project.** A branch by its name belongs to no Specification, so a
     right that somebody has on some Specifications gives nothing here.
 
     | What                                               | Capabilities at `{projectId}`                  |
@@ -146,27 +201,28 @@ know which Git commands move the commits without losing any.
     | Read what the uncommitted files of its folder hold | also `repository.view-worktree`                |
     | Fetch                                              | `repository.fetch`                             |
     | Push, create a pull request, mark it as ready      | `repository.view`, `spec.push-branch`          |
-    | Pull                                               | `repository.view`, `spec.update-branch`        |
-    | Merge a pull request                               | `repository.view`, `spec.merge-change-request` |
+    | Pull, update from the integration branch           | `repository.view`, `spec.update-branch`        |
+    | Merge a pull request, close one (decision 15)      | `repository.view`, `spec.merge-change-request` |
     | Pull the integration branch                        | `project-git.integrate`                        |
     | Move its unpushed commits, or preview the move     | `repository.view`, `project-git.integrate`     |
 
     The uncommitted files also need `spec.view` on every Specification in that folder (ADR 0039, point 8).
     The list leaves out Specifications the caller may not view and says that there are others. A refusal
-    says that the branch belongs to a Specification and never which one. There is no new capability.
+    says that the branch belongs to a Specification and never which one. There is no new capability. Closing needs
+    the one to merge, because it also decides for everybody that the work of the pull request is done.
 
 ### Moving unpushed commits of the integration branch
 
-13. **The commits are on a branch at every moment.** The user names a new branch. SpecFlow creates it at the
+19. **The commits are on a branch at every moment.** The user names a new branch. SpecFlow creates it at the
     commit of the integration branch first, keeps that commit under `refs/nevo/main-before/<commit>` too,
     and only then moves the integration branch to the commit of the remote. The last step runs only while
     the new branch has the commits. Somebody can delete that branch while a move is interrupted; it is then
     made again first.
-14. **Every step compares before it writes.** Refs move only from the commit they were expected at. The
+20. **Every step compares before it writes.** Refs move only from the commit they were expected at. The
     files move as in [ADR 0050](0050-close-through-a-pull-request.md): no uncommitted file and no file that
     Git ignores is overwritten. It works where the integration branch is in the main folder, in another
     worktree or checked out nowhere. Nothing is pushed.
-15. **A stop in the middle is finished.** A record in the local state names the move. The next start of the
+21. **A stop in the middle is finished.** A record in the local state names the move. The next start of the
     Runtime finishes it, or the same request does. When something is in the way by then, the record stays
     and the preview names the reason. A start waits up to 10 seconds for the locks of Git, and nothing
     tries again after that: the preview shows the move as interrupted until the next start or the same
@@ -187,7 +243,7 @@ know which Git commands move the commits without losing any.
     - **A lock file that Git left is named** (`git-lock`) once it is 10 seconds old, and never deleted by
       SpecFlow. A slow Git command has the same file, and nothing tells the two apart for certain.
 
-16. **SpecFlow keeps the files it needs.** Moving the integration branch back takes the files of these
+22. **SpecFlow keeps the files it needs.** Moving the integration branch back takes the files of these
     commits out of its folder. The move is refused when they
     - hold work of a Specification that is active in that very folder (`active-specifications`);
     - hold the only files of a closed one (`archived-specifications`);
@@ -199,7 +255,7 @@ know which Git commands move the commits without losing any.
     active again in that folder until the new branch is merged and pulled, and the preview counts such ones
     (`activeAgain`).
 
-17. **The way out of these refusals is in Git.** It leaves the files where they are, because the folder goes
+23. **The way out of these refusals is in Git.** It leaves the files where they are, because the folder goes
     to the new branch and not back. It works with a protected integration branch too. In the folder that has
     the integration branch, here `main` of `origin`:
 
@@ -214,7 +270,7 @@ know which Git commands move the commits without losing any.
 
 ### The screens
 
-18. **A branch has one page.** A branch that belongs to an active Specification with its worktree opens the Branch
+24. **A branch has one page.** A branch that belongs to an active Specification with its worktree opens the Branch
     page of that Specification, also from an address with its name. Every other branch opens by its name, with the
     same parts. Both reads answer for the first kind too, and they can say different things about it: by name the
     records of the Specification count as files. The integration branch always opens by its name, because work of a
@@ -247,7 +303,11 @@ Measured on Windows.
   also without `spec.view` ([ADR 0039](0039-branch-commits-readable-with-repository-view.md), point 3).
 - The API answers for one branch through its Specification and by its name. By name its records count as
   files, so the two can say different things about what is left to merge. The screens use one of them (decision
-  18).
+  24).
+- A branch with conflicts is still updated with Git, in a worktree of the user.
+- An update by the name does not look at the definitions of the Project Home or at stashes, as Pull does not.
+- Closing holds the control lock during its last requests to the host, each at most 10 seconds. Other changes wait
+  5 seconds for it and are then refused as busy.
 - After a move the commits are still only on this computer until the new branch is pushed.
 
 ### Known limitations
@@ -273,16 +333,12 @@ Measured on Windows.
   does not look at the record. While `HEAD` is on no branch there, SpecFlow refuses its own commits, and
   commits made by hand are listed under "Commits on no branch" of the Repository.
 
-## Not decided yet
-
-- Updating a branch from the integration branch by its name. SpecFlow shows how far it is behind and offers
-  no update.
-- Committing in a worktree that SpecFlow does not manage. Its files can be read.
-- Closing a pull request whose work is in the integration branch already.
-- Whether "not pushed" should include branches that were never on the remote. The count includes them today.
-
 ## Rejected
 
+- **An update by the name that stops at conflicts, as the one of a Specification.** Without a page and an agent
+  for it, the user would find a half-done merge in a folder, or in a temporary worktree nobody knows.
+- **Closing a pull request because one with the same work was merged.** Part of the work can be missing, or
+  can have been taken back since.
 - **One read for Git and the host.** The branches would wait for the slowest answer, and a failure of the
   host would have to be told apart from one of Git in every field.
 - **Taking a deleted upstream for a merge.** Somebody can delete a branch that was never merged.

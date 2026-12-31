@@ -22,7 +22,12 @@ export {
   type LevelResult,
 } from './level';
 export { fetchMergedHeads } from './merged-heads';
-export { assertBranchWritable, assertNoSpecificationHere, isOffLimits } from './named-branch';
+export {
+  assertBranchWritable,
+  assertNoSpecificationHere,
+  isOffLimits,
+  whileNoSpecificationHere,
+} from './named-branch';
 export {
   pullBranch,
   pullIntegrationBranch,
@@ -34,6 +39,13 @@ export {
   type IntegrationPullResult,
 } from './pull';
 export { pushBranch, type BranchPushRequest, type BranchPushResult } from './push';
+export {
+  previewNamedUpdate,
+  updateNamedBranch,
+  type NamedUpdatePreview,
+  type NamedUpdateRequest,
+  type NamedUpdateResult,
+} from './update';
 export {
   readBranchRemoteState,
   readTargetRemoteState,

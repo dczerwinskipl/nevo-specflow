@@ -79,6 +79,7 @@ import {
   resolveBranchUpdateTarget,
   type BranchRef,
 } from './target';
+import { hasMergeProgram, mergeSettings } from './merge-settings';
 import { hasOwnWorkMissing, readWorkFate, type WorkFate } from './work-fate';
 
 /** Everything the answer depends on, apart from the Git configuration. */
@@ -244,7 +245,7 @@ async function comparedBranch(
  * {@link compareBranch}, once for the same commits and facts, also for several clients at a time: the
  * work goes on while one of them waits for it.
  */
-async function compareOnce(branch: ComparedBranch): Promise<Compared> {
+export async function compareOnce(branch: ComparedBranch): Promise<Compared> {
   const { root, merged, ...facts } = branch;
   const start = () =>
     new SharedRead(() =>
@@ -596,7 +597,11 @@ const mergedOf = (branch: ComparedBranch): Promise<MergedChanges | undefined> =>
  * The merge that brought `commit` to `tip`: the oldest commit of its first parents that has it.
  * `undefined`: `tip` does not have it, or was itself at `commit`.
  */
-async function mergeOf(root: string, commit: string, tip: string): Promise<string | undefined> {
+export async function mergeOf(
+  root: string,
+  commit: string,
+  tip: string,
+): Promise<string | undefined> {
   if (!(await isAncestor(root, commit, tip))) {
     return undefined;
   }
@@ -624,17 +629,27 @@ async function simulateUpdate(
 ): Promise<Simulated> {
   const side = update && (await sideOfUpdate(root, integration.commit, update));
   const theirs = side === undefined ? integration.commit : await commitOf(root, side);
-  // Not the attributes files of the checkout, where somebody can be changing them.
-  const attributes = (await supportsAttrSource(root)) ? [`--attr-source=${head}`] : [];
 
-  return simulateMerge(
+  return mergeWithoutCheckout(
     root,
     { ours: head, theirs },
-    {
-      settings: [...attributes, ...(archived ? KEEP_ADDED_FILES_IN_PLACE : [])],
-      timeoutMs: SIMULATION_TIMEOUT_MS,
-    },
+    archived ? KEEP_ADDED_FILES_IN_PLACE : [],
   );
+}
+
+/** Merges `theirs` into `ours` as in a clean checkout of `ours`; `settings` are options of `git`. */
+export async function mergeWithoutCheckout(
+  root: string,
+  sides: { readonly ours: string; readonly theirs: string },
+  settings: readonly string[] = [],
+): ReturnType<typeof simulateMerge> {
+  // Not the attributes files of the checkout, where somebody can be changing them.
+  const attributes = (await supportsAttrSource(root)) ? [`--attr-source=${sides.ours}`] : [];
+
+  return simulateMerge(root, sides, {
+    settings: [...attributes, ...settings],
+    timeoutMs: SIMULATION_TIMEOUT_MS,
+  });
 }
 
 type Simulated = Awaited<ReturnType<typeof simulateMerge>>;
@@ -742,14 +757,3 @@ async function mergeInputsOf(root: string): Promise<readonly (string | undefined
 /** `undefined`: there is none, or nobody can read it, Git included. */
 const readIfThere = (path: string): Promise<string | undefined> =>
   readFile(path, 'utf8').catch(() => undefined);
-
-async function mergeSettings(root: string): Promise<string> {
-  const listed = await executeGit(root, ['config', '-z', '--get-regexp', '^(merge|diff\\.rename)']);
-
-  return listed.exitCode === 0 ? listed.stdout : '';
-}
-
-const hasMergeProgram = async (root: string): Promise<boolean> =>
-  (await mergeSettings(root))
-    .split('\0')
-    .some((setting) => /^merge\..+\.driver(?:\n|$)/u.test(setting));

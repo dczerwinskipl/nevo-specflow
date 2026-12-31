@@ -55,7 +55,10 @@ const blocker = (
 export function createDemoNamedBranch({ project, remote, now }: DemoProjectDeps): {
   readonly reads: RepositoryBranchReads;
   readonly onHost: Omit<BranchesOnHost<NamedBranch>, 'host'> &
-    Pick<NamedBranchWrites, 'assertWritable' | 'assertNoSpecificationHere'>;
+    Pick<
+      NamedBranchWrites,
+      'assertWritable' | 'assertNoSpecificationHere' | 'whileNoSpecificationHere' | 'proposedWork'
+    >;
 } {
   async function find(name: string): Promise<Found | undefined> {
     const { integration, checkouts } = await project();
@@ -542,6 +545,13 @@ export function createDemoNamedBranch({ project, remote, now }: DemoProjectDeps)
       async assertNoSpecificationHere(ref) {
         refuse(ofSpecification(await open(ref)));
       },
+      async whileNoSpecificationHere(ref, action) {
+        refuse(ofSpecification(await open(ref)));
+
+        return action();
+      },
+      // Every open one of the demo has work that the integration branch does not have.
+      proposedWork: () => Promise.resolve({ state: 'not-integrated', reason: 'work-missing' }),
     },
   };
 }

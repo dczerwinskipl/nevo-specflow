@@ -7,6 +7,7 @@ import {
   BranchUpdateError,
   DocumentError,
   fetchMergedHeads,
+  previewNamedUpdate,
   readBranchCommits,
   readBranchComparison,
   readBranchPreview,
@@ -19,6 +20,7 @@ import {
   readNewChangeRequest,
   readProjectHosting,
   readProposedRanges,
+  readProposedWork,
   readWorktreeChanges,
   SpecificationError,
   type BranchRemoteState,
@@ -33,6 +35,7 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
   assertNoSpecificationHere: vi.fn(),
   fetchMergedHeads: vi.fn(),
+  previewNamedUpdate: vi.fn(),
   readBranchCommits: vi.fn(),
   readBranchComparison: vi.fn(),
   readBranchPreview: vi.fn(),
@@ -45,6 +48,7 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   readNewChangeRequest: vi.fn(),
   readProjectHosting: vi.fn(),
   readProposedRanges: vi.fn(),
+  readProposedWork: vi.fn(),
   readWorktreeChanges: vi.fn(),
 }));
 
@@ -103,6 +107,9 @@ beforeEach(() => {
     integration: 'main',
   });
   vi.mocked(readProposedRanges).mockResolvedValue([]);
+  vi.mocked(readProposedWork).mockResolvedValue({
+    ...{ state: 'not-integrated', reason: 'work-missing' },
+  });
   vi.mocked(fetchMergedHeads).mockResolvedValue();
   vi.mocked(assertNoSpecificationHere).mockResolvedValue();
 });
@@ -185,17 +192,19 @@ describe('a branch by its name', () => {
     });
   });
 
-  it('has a preview that no update can use', async () => {
+  it('has a preview an update can use, unless it is the one against its own remote', async () => {
     const preview = {
       branch: NAME,
       head: SHA,
       integration: { branch: 'main', source: 'configured' as const, commit: SHA },
       blockers: [],
     };
-    vi.mocked(readBranchPreview).mockImplementation(async (_engine, _ref, _from, merged) => {
+    const update = { ...preview, fingerprint: 'f'.repeat(64) };
+    vi.mocked(readBranchPreview).mockResolvedValue(preview);
+    vi.mocked(previewNamedUpdate).mockImplementation(async (_engine, _ref, merged) => {
       await merged?.();
 
-      return preview;
+      return update;
     });
     answers(list([]));
 
@@ -208,12 +217,13 @@ describe('a branch by its name', () => {
     });
     // Its own counterpart on the remote knows nothing of a merge into another branch.
     expect(fetched).not.toHaveBeenCalled();
-    expect((await app.inject(at('update'))).statusCode).toBe(200);
+    const shown = { kind: 'preview', preview: update, canCompare: true };
+    expect((await app.inject(at('update'))).json()).toEqual({ ...shown, canUpdate: true });
     expect(fetched).toHaveBeenCalledOnce();
-    expect(vi.mocked(readBranchPreview).mock.calls.map((call) => call.slice(1, 3))).toEqual([
+    expect(vi.mocked(readBranchPreview).mock.calls.map((call) => call.slice(1))).toEqual([
       [ref, 'upstream'],
-      [ref, undefined],
     ]);
+    expect((await appFor().inject(at('update'))).json()).toEqual({ ...shown, canUpdate: false });
   });
 
   it('lists its commits as asked, with what was merged only for what a push sends', async () => {
@@ -249,7 +259,7 @@ describe('a branch by its name', () => {
     ['BRANCH_UPDATE_GIT_OFF', 422],
   ] as const)('that is refused as %s is %d', async (code, status) => {
     const refusal = new BranchUpdateError(code, 'Why.');
-    for (const read of [readBranchRemoteState, readBranchPreview, readChangeRequestBranch]) {
+    for (const read of [readBranchRemoteState, previewNamedUpdate, readChangeRequestBranch]) {
       vi.mocked(read).mockRejectedValue(refusal);
     }
 
@@ -392,6 +402,30 @@ describe('the pull requests of a branch by its name', () => {
       can: { push: false, merge: true },
     });
     expect(readNewChangeRequest).not.toHaveBeenCalled();
+  });
+
+  it('say which open one can be closed because its work is in the integration branch', async () => {
+    answers(list([pull([run('build')])]));
+    const shown = async () =>
+      (await appFor().inject(at('change-requests'))).json<{ changeRequests: object[] }>()
+        .changeRequests[0];
+    const integrated = { state: 'integrated', headCommit: HEAD, tip: SHA } as const;
+    vi.mocked(readProposedWork).mockResolvedValueOnce({ ...integrated, localCommits: 2 });
+    expect(await shown()).toMatchObject({ integrated: { headCommit: HEAD, localCommits: 2 } });
+    expect(vi.mocked(readProposedWork).mock.lastCall?.slice(1)).toMatchObject([
+      ...[ref, { headCommit: HEAD }, []],
+    ]);
+    // Nothing more is asked at the host for it.
+    expect(fetched).toHaveBeenCalledOnce();
+    vi.mocked(readProposedWork).mockResolvedValueOnce({ ...integrated, localCommits: 0 });
+    expect(await shown()).toMatchObject({ integrated: { headCommit: HEAD } });
+
+    vi.mocked(readProposedWork).mockResolvedValueOnce({
+      ...{ state: 'not-integrated', reason: 'unknown' },
+    });
+    expect(await shown()).not.toHaveProperty('integrated');
+    vi.mocked(readProposedWork).mockRejectedValueOnce(new Error('Git'));
+    expect(await shown()).not.toHaveProperty('integrated');
   });
 
   it('are offered a new one, and nothing for the branch of a Specification', async () => {

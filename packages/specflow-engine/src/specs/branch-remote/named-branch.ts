@@ -1,4 +1,5 @@
 import type { SpecFlowEngine } from '../../application';
+import { withProjectControlLock } from '../../project/control-lock';
 import { runReadRequest } from '../../project/request-verification-memo';
 import type { WorkspaceRegistry } from '../../project/workspace/registry/types';
 import { matchesBranchPattern } from '../../version-control/commits/branch-patterns';
@@ -69,7 +70,7 @@ const NOT_OURS: BranchUpdateBlocker = {
   kind: 'worktree-unmanaged',
   summary: 'The branch is checked out in a worktree SpecFlow does not know.',
   reason: 'SpecFlow changes no files there.',
-  remedy: 'Pull there with Git.',
+  remedy: 'Use Git there.',
 };
 
 /** The kinds that stop every write, also one that sends nothing from here. */
@@ -163,6 +164,21 @@ export async function assertNoSpecificationHere(
   });
   assertNoBlockers(isSettledThere ? [OF_SPECIFICATION] : []);
 }
+
+/**
+ * Runs `action` under the control lock when {@link assertNoSpecificationHere} admits it there: nothing of
+ * SpecFlow changes a branch or starts a Close meanwhile.
+ */
+export const whileNoSpecificationHere = <T>(
+  engine: SpecFlowEngine,
+  ref: Exclude<BranchRef, string>,
+  action: () => Promise<T>,
+): Promise<T> =>
+  withProjectControlLock(engine.context, async () => {
+    await assertNoSpecificationHere(engine, ref);
+
+    return action();
+  });
 
 export function assertNoBlockers(blockers: readonly BranchUpdateBlocker[]): void {
   if (blockers.length > 0) {

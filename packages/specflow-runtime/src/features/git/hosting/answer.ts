@@ -2,7 +2,11 @@ import {
   AuthenticationRequiredErrorResponseSchema,
   AuthorizationForbiddenErrorResponseSchema,
 } from '@nevo/specflow-contracts/authorization';
-import { ChangeRequestErrorSchema, type ChangeRequestCheck } from '@nevo/specflow-contracts/specs';
+import {
+  ChangeRequestErrorSchema,
+  type ChangeRequest,
+  type ChangeRequestCheck,
+} from '@nevo/specflow-contracts/specs';
 import { runBranchRead, type CommitRange } from '@nevo/specflow-engine';
 import type { FastifyReply } from 'fastify';
 
@@ -97,17 +101,25 @@ export const listOfBranch = (
     integration,
     behind,
     ranges,
+    integrated = [],
   }: {
     readonly integration: string | undefined;
     readonly behind: number | undefined;
     /** What each one brings, in their order. */
     readonly ranges: readonly (CommitRange | undefined)[];
+    /** What the list says of the ones whose work the integration branch has, in their order. */
+    readonly integrated?: readonly ChangeRequest['integrated'][];
   },
 ) => ({
   ...available(host, read),
-  changeRequests: (read.value?.changes ?? []).map((change, index) =>
-    shownChange(change, read, ranges[index]),
-  ),
+  changeRequests: (read.value?.changes ?? []).map((change, index) => {
+    const known = integrated[index];
+
+    return {
+      ...shownChange(change, read, ranges[index]),
+      ...(known !== undefined ? { integrated: known } : {}),
+    };
+  }),
   ...(integration !== undefined ? { integration } : {}),
   ...(behind !== undefined ? { behind } : {}),
 });

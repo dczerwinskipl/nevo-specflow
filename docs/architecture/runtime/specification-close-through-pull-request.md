@@ -227,5 +227,5 @@ Otherwise the Close waits as `main-not-level`, with a `reason`:
 
 The Specification stays closed, and the worktree stays until this is settled. For `own-commits`, SpecFlow can
 move the commits of the local integration branch to a new branch
-([ADR 0051](../decisions/0051-repository-of-the-project.md), decisions 13 to 17).
+([ADR 0051](../decisions/0051-repository-of-the-project.md), decisions 19 to 23).
 [Known limitations](../decisions/0050-close-through-a-pull-request.md#known-limitations) are in the ADR.

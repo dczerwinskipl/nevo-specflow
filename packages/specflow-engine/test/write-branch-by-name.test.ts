@@ -15,10 +15,15 @@ import { abandonWorkspaceExecutionAdmission, admitWorkspaceExecution } from '../
 import {
   assertBranchWritable,
   assertNoSpecificationHere,
+  previewNamedUpdate,
   pullBranch,
   pushBranch,
   readBranchRemoteState,
+  updateNamedBranch,
+  type NamedUpdateRequest,
 } from '../src/specs/branch-remote';
+import type { MergedChange } from '../src/specs/branch-update';
+import type { NamedUpdateHooks } from '../src/specs/branch-remote/update';
 import {
   publishChangeRequestBranch,
   readChangeRequestDraft,
@@ -359,6 +364,259 @@ describe('a pull', () => {
     const folder = worktree('by-hand');
     expect(await refused(pull('by-hand'))).toEqual(['BRANCH_BLOCKED', 'worktree-unmanaged']);
     expect([headOf('by-hand'), git(folder, 'status', '--porcelain')]).toEqual([head, '']);
+  });
+});
+
+describe('an update from the integration branch', () => {
+  const TEXT = Array.from({ length: 9 }, (_, index) => `line ${String(index)}\n`);
+  const textWith = (line: number, text: string) => TEXT.with(line, `${text}\n`).join('');
+  let base: string;
+  let tip: string;
+
+  /** A branch from before the newest commit of the integration branch. */
+  function behind(branch: string, files: Readonly<Record<string, string>>, from = base): string {
+    const head = commit(from, 'mine', files);
+    git(work, 'branch', branch, head);
+
+    return head;
+  }
+
+  async function update(
+    branch: string,
+    request: Partial<NamedUpdateRequest> = {},
+    hooks?: NamedUpdateHooks,
+  ) {
+    const { merged = [] } = request;
+    const { fingerprint } = await previewNamedUpdate(engine, { branch }, () =>
+      Promise.resolve(merged),
+    );
+
+    return updateNamedBranch(
+      engine,
+      { branch, previewFingerprint: fingerprint, ...request },
+      hooks,
+    );
+  }
+
+  /** What an update must leave alone: every ref and worktree, and the files of `folder`. */
+  const stateOf = (folder = work) => [
+    git(work, 'for-each-ref'),
+    git(work, 'worktree', 'list', '--porcelain'),
+    git(folder, 'status', '--porcelain'),
+    existsSync(git(folder, 'rev-parse', '--path-format=absolute', '--git-path', 'MERGE_HEAD')),
+  ];
+
+  beforeAll(() => {
+    base = commit(headOf('main'), 'a text', { 'text.txt': TEXT.join(''), 'moved.txt': 'm\n' });
+    tip = commit(base, 'theirs', { 'text.txt': textWith(0, 'theirs'), 'new.txt': 'new\n' });
+    git(work, 'push', '-q', 'origin', `${tip}:refs/heads/main`);
+    git(work, 'fetch', '-q', 'origin');
+  });
+
+  it('merges into a branch that is checked out nowhere as Git does in a checkout', async () => {
+    const branch = 'update/nowhere';
+    const head = behind(branch, { 'text.txt': textWith(8, 'mine') });
+    const before = stateOf().slice(1);
+    const result = await update(branch);
+    expect(result).toEqual({ updated: true, from: head, to: headOf(branch) });
+    expect(stateOf().slice(1)).toEqual(before);
+    expect(git(work, 'log', '-1', '--format=%P|%an|%ae|%cn|%s', branch)).toBe(
+      `${head} ${tip}|Test|test@example.org|Nevo SpecFlow Engine|spec(update): merge origin/main into ${branch}`,
+    );
+    expect(git(work, 'log', '-1', '--format=%(trailers:only)', branch)).toContain(
+      `Nevo-Integration-Commit: ${tip}`,
+    );
+    expect(git(work, 'reflog', '-1', '--format=%gs', branch)).toContain('commit (merge): ');
+
+    const folder = join(sandbox, 'plain-merge');
+    git(work, 'worktree', 'add', '-q', '--detach', folder, head);
+    git(folder, 'merge', '-q', '--no-ff', '--no-edit', tip);
+    expect(git(work, 'rev-parse', `${branch}^{tree}`)).toBe(
+      git(folder, 'rev-parse', 'HEAD^{tree}'),
+    );
+    git(work, 'worktree', 'remove', '--force', folder);
+
+    expect(await update(branch)).toEqual({ updated: false, reason: 'up-to-date' });
+  });
+
+  it('leaves nothing behind when it stops before the branch moves', async () => {
+    behind('update/stopped', { 'text.txt': textWith(8, 'mine') });
+    const before = stateOf();
+    const afterMerged = () => Promise.reject(new Error('stopped'));
+    await expect(update('update/stopped', {}, { afterMerged })).rejects.toThrow('stopped');
+    expect(stateOf()).toEqual(before);
+    expect(await update('update/stopped')).toMatchObject({ updated: true });
+  });
+
+  it.each(['nowhere', 'in the main folder'])(
+    'leaves nothing of one with conflicts behind, checked out %s',
+    async (where) => {
+      const branch = `conflicts-${String(where.length)}`;
+      // The main folder gets no Specification with it.
+      behind(branch, { 'text.txt': textWith(0, 'mine'), 'new.txt': 'also new\n' }, 'main~1');
+      if (where !== 'nowhere') {
+        git(work, 'checkout', '-q', branch);
+      }
+
+      try {
+        const before = stateOf();
+        expect(await update(branch)).toEqual({
+          updated: false,
+          reason: 'conflicts',
+          paths: ['new.txt', 'text.txt'],
+          total: 2,
+        });
+        expect(stateOf()).toEqual(before);
+      } finally {
+        git(work, 'checkout', '-q', 'main');
+      }
+    },
+  );
+
+  it('brings the files of the main folder, unless they changed or an agent works there', async () => {
+    const branch = 'update/here';
+    const head = behind(branch, { 'mine.txt': 'mine\n' }, 'main~1');
+    git(work, 'checkout', '-q', branch);
+    const { primaryWorkspaceId: workspaceId } = await engine.readRegistry();
+    const turn = { operationId: randomUUID(), ownerId: 'session-2', binding: 'b'.repeat(64) };
+    const during = (afterMerged: () => Promise<void>) => update(branch, {}, { afterMerged });
+    const extra = join(work, 'extra.txt');
+    try {
+      await writeFile(extra, 'x\n');
+      const uncommitted = ['BRANCH_UPDATE_BLOCKED', 'uncommitted-changes'];
+      expect(await refused(update(branch))).toEqual(uncommitted);
+      await rm(extra);
+      // The same between the merge and the move.
+      expect(await during(() => writeFile(extra, 'x\n'))).toEqual({
+        updated: false,
+        reason: 'dirty',
+        paths: ['extra.txt'],
+      });
+      await rm(extra);
+      expect(
+        await during(async () => {
+          await admitWorkspaceExecution(engine, turn, { workspaceId });
+        }),
+      ).toEqual({ updated: false, reason: 'busy' });
+      expect(await refused(update(branch))).toEqual(['BRANCH_UPDATE_BLOCKED', 'agent-turn']);
+      await abandonWorkspaceExecutionAdmission(engine, turn);
+      expect([headOf(branch), git(work, 'status', '--porcelain')]).toEqual([head, '']);
+
+      expect(await update(branch)).toMatchObject({ updated: true, from: head });
+      expect([await readFile(join(work, 'new.txt'), 'utf8'), ...stateOf().slice(2)]).toEqual([
+        'new\n',
+        '',
+        false,
+      ]);
+    } finally {
+      git(work, 'checkout', '-q', '-f', 'main');
+    }
+  });
+
+  it('is refused when the branch, what it merges or the folder is not what the user saw', async () => {
+    const branch = 'update/moved';
+    const head = behind(branch, { 'text.txt': textWith(8, 'mine') });
+    const { fingerprint } = await previewNamedUpdate(engine, { branch });
+    const later = commit(head, 'later', { 'later.txt': 'x\n' });
+    const move = (ref: string, to: string) => git(work, 'update-ref', ref, to);
+    const stale = ['BRANCH_UPDATE_STALE'];
+
+    move(`refs/heads/${branch}`, later);
+    expect(await refused(update(branch, { previewFingerprint: fingerprint }))).toEqual(stale);
+    move(`refs/heads/${branch}`, head);
+    for (const [ref, to] of [
+      [`refs/heads/${branch}`, later],
+      ['refs/remotes/origin/main', base],
+    ] as const) {
+      const was = git(work, 'rev-parse', ref);
+      const afterMerged = () => Promise.resolve(void move(ref, to));
+      expect(await refused(update(branch, {}, { afterMerged }))).toEqual(stale);
+      move(ref, was);
+    }
+
+    let folder = '';
+    const afterMerged = () => Promise.resolve(void (folder = worktree(branch)));
+    expect(await refused(update(branch, {}, { afterMerged }))).toEqual([
+      ...['BRANCH_UPDATE_BLOCKED', 'worktree-unmanaged'],
+    ]);
+    expect(await refused(update(branch))).toEqual(['BRANCH_UPDATE_BLOCKED', 'worktree-unmanaged']);
+    expect([headOf(branch), git(folder, 'status', '--porcelain')]).toEqual([head, '']);
+  });
+
+  it('leaves branches SpecFlow does not write to alone', async () => {
+    behind('release/2', { 'a.txt': 'a\n' });
+    behind('update-records', recordsOf('update-records'));
+    for (const [branch, kind] of [
+      ['main', 'on-integration-branch'],
+      ['release/2', 'branch-protected'],
+      ['update-records', 'specification-branch'],
+    ] as const) {
+      const before = headOf(branch);
+      expect((await refused(update(branch))).slice(0, 2)).toEqual(['BRANCH_UPDATE_BLOCKED', kind]);
+      expect(headOf(branch)).toBe(before);
+    }
+  });
+
+  it.each([
+    ['merge.custom.driver', 'false'],
+    ['branch.with-settings.mergeOptions', '-Xours'],
+    ['merge.verifySignatures', 'true'],
+    ['diff.algorithm', 'patience'],
+  ])('is refused with %s, which Git follows only in a checkout', async (name, value) => {
+    const branch = 'with-settings';
+    git(work, 'branch', '-f', branch, commit(base, 'mine', { 'text.txt': textWith(8, 'mine') }));
+    git(work, 'config', name, value);
+    try {
+      expect((await previewNamedUpdate(engine, { branch })).blockers).toMatchObject([
+        { kind: 'merge-settings', settings: [name.replace(/[^.]+$/u, (key) => key.toLowerCase())] },
+      ]);
+      expect(await refused(update(branch))).toEqual(['BRANCH_UPDATE_BLOCKED', 'merge-settings']);
+    } finally {
+      git(work, 'config', '--unset', name);
+    }
+
+    expect((await previewNamedUpdate(engine, { branch })).blockers).toEqual([]);
+  });
+
+  it('follows the attributes of the branch, not of the main folder', async () => {
+    const branch = 'with-attributes';
+    const head = behind(branch, {
+      'text.txt': textWith(8, 'mine'),
+      '.gitattributes': 'text.txt merge=binary\n',
+    });
+    expect(await update(branch)).toMatchObject({ reason: 'conflicts', paths: ['text.txt'] });
+    expect(headOf(branch)).toBe(head);
+  });
+
+  it('takes squash-merged work into account, and asks when it was taken back', async () => {
+    const branch = 'squashed';
+    const mine = behind(branch, { 'text.txt': textWith(4, 'mine') });
+    const squash = commit(tip, 'squash (#7)', {
+      'text.txt': TEXT.with(0, 'theirs\n').with(4, 'mine\n').join(''),
+    });
+    const revert = commit(squash, 'revert', { 'text.txt': textWith(0, 'theirs') });
+    const merged: MergedChange[] = [
+      { reference: '#7', headCommit: mine, mergeCommit: squash, base: 'main' },
+    ];
+    const head = commit(mine, 'more', { 'more.txt': 'x\n' });
+    git(work, 'update-ref', `refs/heads/${branch}`, head);
+    git(work, 'update-ref', 'refs/remotes/origin/main', revert);
+    const line = () => git(work, 'show', `${branch}:text.txt`).split('\n')[4];
+    try {
+      expect(await refused(update(branch, { merged }))).toEqual([
+        'BRANCH_UPDATE_CONFIRMATION_REQUIRED',
+      ]);
+      expect(headOf(branch)).toBe(head);
+      expect(await update(branch, { merged, takenBack: 'remove' })).toMatchObject({
+        updated: true,
+      });
+      expect(line()).toBe('line 4');
+      git(work, 'update-ref', `refs/heads/${branch}`, head);
+      expect(await update(branch, { merged, takenBack: 'keep' })).toMatchObject({ updated: true });
+      expect(line()).toBe('mine');
+    } finally {
+      git(work, 'update-ref', 'refs/remotes/origin/main', tip);
+    }
   });
 });
 

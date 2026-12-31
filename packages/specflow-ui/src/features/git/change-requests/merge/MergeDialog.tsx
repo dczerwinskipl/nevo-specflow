@@ -31,6 +31,7 @@ const ON_TEXT = 'pl-5.5';
 /** The rest of a squash commit, closed at first; without one the commit has only its title. */
 function CommitDescription({ text }: { readonly text: SquashText | undefined }) {
   const { t } = useTranslation();
+  const say = useMessage();
   const name = t('git.changeRequests.mergeDialog.description');
   if (text?.commitBody === '') {
     return null;
@@ -39,7 +40,7 @@ function CommitDescription({ text }: { readonly text: SquashText | undefined }) 
   return (
     <FormRows>
       {text ? (
-        <Row quiet name={name} show={t('git.changeRequests.show')}>
+        <Row quiet name={name} show={t('git.changeRequests.show')} hide={say(LEFT_OUT.hide)}>
           <div
             role="region"
             aria-label={name}

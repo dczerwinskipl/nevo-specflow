@@ -309,6 +309,7 @@ describe('the text of a squash commit', () => {
     await openMerge('passed', 'text-long');
     expect(shownText().commitBody).toBeUndefined();
     await showText();
+    expect(inDialog().getByRole('button', { name: 'Hide' })).toBeTruthy();
     const text = shownText();
     expect(text.commitBody).toMatch(/^## Summary\n\nThe form [^]*\n<b>Not bold<\/b> and \*\*not/);
     expect(document.querySelector('[data-commit-body]')?.children).toHaveLength(0);

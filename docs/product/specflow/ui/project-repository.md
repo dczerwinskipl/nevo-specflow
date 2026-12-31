@@ -102,7 +102,8 @@ ignored file is in the way.
 **CI of `main`** is about the commit `origin/main` is at: "CI passed.", "CI failed. Checks passed: 4 of 6",
 "CI running" or "It is not known whether CI passed". All checks count here, required or not. A commit
 without checks says nothing. While a check of `main` or of a pull request runs, the page reads the results
-again once a minute.
+again once a minute. While the CI of a pull request has not started, or the host does not know yet whether
+it can merge, it does so for two minutes.
 
 ### Pull requests
 
@@ -236,13 +237,15 @@ Git.
 When SpecFlow does not push or pull the branch at all, one line above the branch says why, and there are no
 buttons for it:
 
-| Reason                                                         | What to do                    |
-| -------------------------------------------------------------- | ----------------------------- |
-| The settings of the project protect the branch                 | push and pull in Git          |
-| The branch belongs to a Specification                          | push and pull in Git          |
-| SpecFlow could not check whether it belongs to a Specification | push and pull in Git          |
-| The name has characters that SpecFlow does not take            | rename the branch, or use Git |
-| The user has no right to change anything                       | ask the project owner         |
+| Reason                                                         | What to do            |
+| -------------------------------------------------------------- | --------------------- |
+| The settings of the project protect the branch                 | push and pull in Git  |
+| The branch belongs to a Specification                          | push and pull in Git  |
+| SpecFlow could not check whether it belongs to a Specification | push and pull in Git  |
+| The name has characters that SpecFlow does not take            | push and pull in Git  |
+| The user has no right to change anything                       | ask the project owner |
+
+A user who can only merge reads that instead, while the branch has an open pull request.
 
 The line is there only when something waits for a push or a pull. The first four do not stop a merge, which
 is made on the host. A merge is refused only while a Close of the branch's Specification is not finished, or
@@ -264,8 +267,8 @@ When the action has to wait, its button stays and is held, with the reason under
 
 `main` has a page too, without a pull request, history or comparison, because it has nothing to be compared
 with but `origin/main`. Beside **Fetch** its only action is **Pull**, also when the settings protect `main`.
-It is never pushed from SpecFlow. When it has unpushed commits, **Move to a new branch** leads to the
-Repository, for a user who may move them.
+It is never pushed from SpecFlow. When both sides have commits, the page says why it cannot pull. When
+`main` has unpushed commits, **Move to a new branch** leads to the Repository, for a user who may move them.
 
 ## Moving unpushed commits to a new branch
 
@@ -293,7 +296,9 @@ Nothing is moved while one of these is there. The dialog names it, and **Check a
 
 | In the way                                                           | What to do                                                          |
 | -------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Files in the folder with `main` are not committed                    | commit or stash them. **Show files** lists them                     |
+| Files in the folder with `main` are not committed                    | stash them. **Show files** lists them                               |
+| The same in an unfinished move                                       | copy them elsewhere and restore their Git versions in the folder    |
+| Git left a lock file, such as `.git/index.lock`                      | delete it, only when no Git command runs in this repository         |
 | A file that Git ignores is in the place of a file from `origin/main` | move or rename it. **Show files** lists it                          |
 | A merge or rebase is unfinished there                                | finish or abort it                                                  |
 | An agent, SpecFlow or Git uses `main`                                | wait                                                                |
@@ -301,6 +306,10 @@ Nothing is moved while one of these is there. The dialog names it, and **Check a
 | The folder of the worktree with `main` was deleted                   | `git worktree prune`, after `git worktree unlock` when it is locked |
 | `origin` has no `main`, or there is no local one                     | fetch, or create it                                                 |
 | `main` or `origin/main` changed in the meantime                      | check again what will be moved                                      |
+
+In an unfinished move a part of the files may have moved already, and a commit or a stash would take them
+too. The dialog names only the files that are somebody's own; one of them can be half written. SpecFlow
+never deletes a lock file: a slow Git command has the same one.
 
 An unfinished move can also stop because its name was taken or because the integration branch in the
 settings was changed. The dialog then says what to rename or to set back.
@@ -319,7 +328,7 @@ to the new branch:
 
 1. In the folder with `main`: `git switch -c <name>`.
 2. `git branch -f main origin/main`.
-3. `git push -u origin <name>`, and merge the new branch into `main`.
+3. `git push -u origin <name>`, then create the pull request on the host and merge it.
 4. Pull on the Repository page.
 5. `git switch main`, only after the pull. Before it the files are not in `main`, and SpecFlow would not
    find them.

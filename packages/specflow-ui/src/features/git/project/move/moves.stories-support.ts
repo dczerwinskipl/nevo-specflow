@@ -100,6 +100,13 @@ const moves = {
   'checkout-missing': stopped({ reason: 'checkout-unavailable', cause: 'missing' }),
   'checkout-locked': stopped({ reason: 'checkout-unavailable', cause: 'locked' }),
   'checkout-several': stopped({ reason: 'checkout-unavailable', cause: 'several' }),
+  'git-lock': stopped({ reason: 'git-lock', file: 'index.lock' }),
+  'interrupted-git-lock': {
+    preview: {
+      ...interrupted,
+      obstacle: { reason: 'git-lock', file: 'worktrees/main/index.lock' },
+    },
+  },
   dirty: stopped({ reason: 'dirty', paths: files, count: 53 }),
   'ignored-file': {
     preview,

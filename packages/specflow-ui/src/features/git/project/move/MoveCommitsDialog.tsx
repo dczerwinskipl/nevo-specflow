@@ -140,16 +140,18 @@ export function MoveCommitsDialog({
     remote,
     name: view.kind === 'moved' ? view.name : name.trim(),
   };
+  const isInterrupted = preview?.interrupted === true;
   // Only the preview tells it from a branch that has just moved.
   const isOtherBranchSet =
     view.kind === 'stopped' &&
-    view.preview.interrupted === true &&
+    isInterrupted &&
     !view.isAnswer &&
     view.obstacle.reason === 'changed-meanwhile';
   const obstacle =
-    view.kind === 'stopped' ? obstacleText(view.obstacle, names, isOtherBranchSet) : undefined;
+    view.kind === 'stopped'
+      ? obstacleText(view.obstacle, names, { isInterrupted, isOtherBranchSet })
+      : undefined;
   const isForm = view.kind === 'form' || view.kind === 'sending';
-  const isInterrupted = preview?.interrupted === true;
 
   function statusOf(): DialogStatus | undefined {
     switch (view.kind) {

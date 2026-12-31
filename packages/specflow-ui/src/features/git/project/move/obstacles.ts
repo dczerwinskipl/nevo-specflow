@@ -32,10 +32,19 @@ const isPlain = (name: string) => /^[a-zA-Z0-9][a-zA-Z0-9._/-]*$/.test(name);
 export function obstacleText(
   obstacle: CommitsMoveObstacle,
   names: ObstacleNames,
-  isOtherBranchSet: boolean,
+  {
+    isInterrupted,
+    isOtherBranchSet,
+  }: {
+    /** Some files may have moved already: a commit or a stash would take them too. */
+    readonly isInterrupted: boolean;
+    readonly isOtherBranchSet: boolean;
+  },
 ): ObstacleText {
   const values = { ...names };
-  const plain = (reason: Exclude<CommitsMoveObstacle['reason'], 'checkout-unavailable'>) => ({
+  const plain = (
+    reason: Exclude<CommitsMoveObstacle['reason'], 'checkout-unavailable' | 'git-lock'>,
+  ) => ({
     title: message(`git.project.move.obstacle.${reason}.title`, values),
     detail: message(`git.project.move.obstacle.${reason}.text`, values),
   });
@@ -57,13 +66,25 @@ export function obstacleText(
         title: message(`git.project.move.obstacle.checkout.${obstacle.cause}.title`, values),
         detail: message(`git.project.move.obstacle.checkout.${obstacle.cause}.text`, values),
       };
+    case 'git-lock': {
+      const named = { ...values, file: obstacle.file };
+
+      return {
+        title: message('git.project.move.obstacle.git-lock.title', named),
+        detail: message('git.project.move.obstacle.git-lock.text', named),
+      };
+    }
+
     case 'dirty':
     case 'ignored-file-in-the-way': {
       const { reason, paths, count } = obstacle;
 
       return {
         title: message(`git.project.move.obstacle.${reason}.title`, { ...values, count }),
-        detail: message(`git.project.move.obstacle.${reason}.text`, { ...values, count }),
+        detail:
+          reason === 'dirty' && isInterrupted
+            ? message('git.project.move.obstacle.dirty.interrupted', values)
+            : message(`git.project.move.obstacle.${reason}.text`, { ...values, count }),
         ...(paths.length > 0 ? { paths: { shown: paths, more: count - paths.length } } : {}),
       };
     }

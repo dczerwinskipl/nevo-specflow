@@ -7131,7 +7131,12 @@
             "title_few": "{{count}} pliki w folderze z branchem {{branch}} nie są zacommitowane",
             "title_many": "{{count}} plików w folderze z branchem {{branch}} nie jest zacommitowanych",
             "title_other": "{{count}} pliku w folderze z branchem {{branch}} nie jest zacommitowane",
-            "text": "Zrób stash i sprawdź ponownie."
+            "text": "Zrób stash i sprawdź ponownie.",
+            "interrupted": "Skopiuj je w inne miejsce, przywróć w tym folderze ich wersje z Gita i sprawdź ponownie."
+          },
+          "git-lock": {
+            "title": "Git zostawił plik blokady .git/{{file}}",
+            "text": "Usuń go tylko wtedy, gdy w tym repozytorium nie działa żadne polecenie Git. Potem sprawdź ponownie."
           },
           "ignored-file-in-the-way": {
             "title_one": "{{count}} ignorowany plik jest w miejscu pliku z {{target}}",

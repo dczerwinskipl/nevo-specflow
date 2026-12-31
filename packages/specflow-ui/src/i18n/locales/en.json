@@ -7131,7 +7131,12 @@
             "title_few": "{{count}} files in the folder with the {{branch}} branch are not committed",
             "title_many": "{{count}} files in the folder with the {{branch}} branch are not committed",
             "title_other": "{{count}} files in the folder with the {{branch}} branch are not committed",
-            "text": "Stash them and check again."
+            "text": "Stash them and check again.",
+            "interrupted": "Copy them somewhere else, restore their Git versions in this folder and check again."
+          },
+          "git-lock": {
+            "title": "Git left the lock file .git/{{file}}",
+            "text": "Delete it only when no Git command is running in this repository. Then check again."
           },
           "ignored-file-in-the-way": {
             "title_one": "{{count}} ignored file is in the place of a file from {{target}}",

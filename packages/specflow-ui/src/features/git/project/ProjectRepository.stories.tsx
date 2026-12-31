@@ -70,6 +70,11 @@ export const MoveCommitsByHand: Story = {
   ...MoveCommits,
   args: { ...MoveCommits.args, move: 'archived-specifications' },
 };
+/** A lock file of Git stops the move, and a person decides whether it can go. */
+export const MoveCommitsGitLock: Story = {
+  ...MoveCommits,
+  args: { ...MoveCommits.args, move: 'git-lock' },
+};
 export const MainDiverged: Story = { args: { state: 'main-diverged' } };
 /** One check of another service may never end: how many passed is said, and nothing is green. */
 export const MainWaitsForACheck: Story = { args: { state: 'ci-waiting' } };

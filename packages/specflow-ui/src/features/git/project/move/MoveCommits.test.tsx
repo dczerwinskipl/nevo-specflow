@@ -136,15 +136,22 @@ describe('moving the unpushed commits of main', () => {
     const dialog = await start();
     await within(dialog).findByText('The move has not finished yet');
     expect(within(dialog).queryByRole('textbox')).toBeNull();
+    // How many Specifications are active again is not known here.
+    expect(textOf(dialog)).not.toMatch(/specification/i);
     press(dialog, 'Finish');
 
     await within(dialog).findByText('The commits are on fix/booking-example-readme');
+    expect(textOf(dialog)).not.toMatch(/specification/i);
     expect(moved.map(({ name }) => name)).toEqual(['fix/booking-example-readme']);
   });
 
   it.each<[MoveStateName, string]>([
     ['interrupted-other-branch', 'The integration branch in the settings is no longer main'],
     ['interrupted-dirty', '2 files in the folder with the main branch are not committed'],
+    ['interrupted-dirty', 'Copy them somewhere else, restore their Git versions in this folder'],
+    ['git-lock', 'Git left the lock file .git/index.lock'],
+    ['git-lock', 'Delete it only when no Git command is running in this repository.'],
+    ['interrupted-git-lock', 'Git left the lock file .git/worktrees/main/index.lock'],
     ['not-on-remote', 'origin has no main branch'],
     ['no-local-branch', 'There is no local main branch'],
     ['busy', 'The main branch is in use'],

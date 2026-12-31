@@ -656,7 +656,9 @@ for all of them, **The resolved files are reviewed**, and their content is sent 
 
 While the merge cannot be finished, the first of these reasons stands under the heading: a version to choose,
 staged changes, changes outside the conflict, a check that could not be read, the files to review, changes that
-are still loading or are older than the files, files that Git cannot stage. An answer the Engine can no longer take, such
+are still loading or are older than the files, files that Git cannot stage. Where the answer is under a diff, a
+check that could not be read and changes that are older than the files come before it: **Review files** is held,
+and the line says why, with **Refresh** under it. An answer the Engine can no longer take, such
 as a file kept earlier and staged since, is dropped before it is sent.
 
 ### Abort

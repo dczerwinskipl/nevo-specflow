@@ -1097,6 +1097,33 @@ describe('a merge that waits', () => {
     },
   );
 
+  it('offers to read the changes again when they are old, before a version is chosen', async () => {
+    const path = 'docs/images/kalendarz.png';
+    const disk: MergeDisk = { files: new Map([[path, 'a'.repeat(64)]]) };
+    open('conflict-choice', '', 'desktop', { disk });
+    await openFile(path);
+    await canPress(path);
+
+    // The read for the choice finds another file, and the list of the changes cannot be read.
+    disk.files.set(path, 'b'.repeat(64));
+    const list = Promise.withResolvers<void>();
+    disk.listAfter = list.promise;
+    fireEvent.click(fileButton(path)!);
+    list.reject(new Error('offline'));
+
+    const merge = await section('conflict');
+    const refresh = await merge.findByRole('button', { name: 'Refresh' });
+    expect(merge.getByText('The changes shown are older than the files.')).toBeTruthy();
+    const next = () => merge.getByRole<HTMLButtonElement>('button', { name: 'Review files' });
+    expect(next().disabled).toBe(true);
+
+    disk.listAfter = undefined;
+    fireEvent.click(refresh);
+    await waitFor(() => expect(next().disabled).toBe(false));
+    expect(merge.queryByRole('button', { name: 'Refresh' })).toBeNull();
+    await canPress(path);
+  });
+
   it('is asked for a file with a large diff once that is loaded', async () => {
     const path = 'src/rooms/RoomPicker.tsx';
     open('conflict-choice', '', 'desktop', {

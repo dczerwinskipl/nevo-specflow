@@ -210,13 +210,39 @@ export function finishState(
     canReview: false,
     ...more,
   });
-  /** What is still to be answered is under the diffs: the button leads there, where they can be opened. */
-  const answer = (note: Message): FinishState =>
-    canOpenFiles
-      ? { does: 'review', action: { kind: 'ready' }, note, canReview: false }
-      : held(note);
-  const left = leftOf(merge, view);
   const { readiness } = view;
+  /**
+   * What the button waits for while the changes beside the page are not those of the files. Only a list
+   * that is read right now leads to them already: the button under the diff waits for it.
+   */
+  const notShown = (does: FinishState['does']): FinishState | undefined => {
+    if (view.isUnread || diff === 'unread') {
+      return held(message('git.page.merge.unread'), { does, canReadAgain: true });
+    }
+
+    if (does === 'review' && diff !== 'behind') {
+      return undefined;
+    }
+
+    // A read that takes a moment: the button waits, and nothing appears to say so.
+    if (!readiness || view.rechecking || diff === 'loading') {
+      return held();
+    }
+
+    if (diff === 'reading') {
+      return held(message('git.page.merge.readingChanges'));
+    }
+
+    return diff === 'behind'
+      ? held(message('git.page.merge.oldChanges'), { does, canReadAgain: true })
+      : undefined;
+  };
+
+  /** The answers are under the diffs: the button leads there. */
+  const review = (note: Message): FinishState =>
+    notShown('review') ?? { does: 'review', action: { kind: 'ready' }, note, canReview: false };
+  const answer = (note: Message) => (canOpenFiles ? review(note) : held(note));
+  const left = leftOf(merge, view);
   if (view.busy) {
     return held();
   }
@@ -235,36 +261,21 @@ export function finishState(
 
   const { done, all } = reviewProgress(reviewFiles(merge, view));
   const isWholeLeft = isWithoutConflicts(readiness) && !view.reviewed.has(WHOLE_MERGE);
-  const does = canOpenFiles && done < all ? 'review' : 'finish';
-  if (view.isUnread || diff === 'unread') {
-    return held(message('git.page.merge.unread'), { does, canReadAgain: true });
+  if (canOpenFiles && done < all) {
+    return review(
+      view.changed && view.changed.length > 0
+        ? message('git.page.merge.changedAndReviewed', {
+            changed: changedText(view.changed),
+            done,
+            all,
+          })
+        : message('git.page.merge.toReview', { done, all }),
+    );
   }
 
-  if (does === 'review' && diff !== 'behind') {
-    return {
-      does,
-      action: { kind: 'ready' },
-      note:
-        view.changed && view.changed.length > 0
-          ? message('git.page.merge.changedAndReviewed', {
-              changed: changedText(view.changed),
-              done,
-              all,
-            })
-          : message('git.page.merge.toReview', { done, all }),
-      canReview: false,
-    };
-  }
-
-  // A read that takes a moment: the button waits, and nothing appears to say so.
-  if (!readiness || view.rechecking || diff === 'loading') {
-    return held();
-  }
-
-  if (diff !== 'current') {
-    return diff === 'reading'
-      ? held(message('git.page.merge.readingChanges'))
-      : held(message('git.page.merge.oldChanges'), { does, canReadAgain: true });
+  const waits = notShown('finish');
+  if (waits) {
+    return waits;
   }
 
   if (done < all || isWholeLeft) {
@@ -279,9 +290,9 @@ export function finishState(
     );
   }
 
-  return readiness.ready
+  return readiness?.ready
     ? {
-        does,
+        does: 'finish',
         action: { kind: 'ready' },
         note: message('git.page.merge.willFinish'),
         canReview: true,

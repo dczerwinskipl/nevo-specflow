@@ -109,6 +109,22 @@ describe('what the end of a merge waits for', () => {
     expect(reasonOf(finish({ ...NOT_READ, accepted }, closed))).toBe('outsideFirst');
   });
 
+  it.each([
+    ['whose merge could not be read', { isUnread: true }, 'current', 'unread'],
+    ['whose changes could not be read', {}, 'unread', 'unread'],
+    ['whose changes are old', {}, 'behind', 'oldChanges'],
+  ] as const)('is a read, before an answer about files %s', (_what, overrides, diff, reason) => {
+    const accepted = new Set([choice.path]);
+    for (const state of [
+      finish({ ...NOT_READ, ...overrides }, { conflicts: [choice], diff }),
+      finish({ ...NOT_READ, ...overrides, accepted }, { outside: [changed], diff }),
+      finish({ ...NOT_READ, ...overrides }, { diff }),
+    ]) {
+      expect(state).toMatchObject({ does: 'review', canReadAgain: true, canReview: false });
+      expect(reasonOf(state)).toBe(reason);
+    }
+  });
+
   it('is to read the file that was taken in, when only that one is left', () => {
     expect(
       finish(

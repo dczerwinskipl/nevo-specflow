@@ -392,6 +392,50 @@ describe('the pull request on the Overview', () => {
     expect(markReady).toHaveBeenCalledTimes(1);
   });
 
+  // That it is read only once: `useChangeRequests.test.tsx`.
+  it.each([
+    ['Now', undefined],
+    ['Branch', 'repository'],
+    ['CI/CD', 'ci'],
+  ] as const)(
+    'learns of a closing from the list that comes after a refused draft: %s',
+    async (_, page) => {
+      const props = { phase: 'closing', pullRequest: 'draft', ...(page ? { page } : {}) } as const;
+      const before = overviewPullRequestSource(props);
+      const after = overviewPullRequestSource({ ...props, closing: 'ci-running' });
+      const pulls = before.changeRequests!;
+      let isClosing = false;
+      const workspace = () => (isClosing ? after : before).workspace();
+      show(
+        props,
+        {
+          workspace,
+          changeRequests: {
+            ...pulls,
+            list: async (...args) => {
+              const read = await pulls.list(...args);
+
+              return isClosing && read.status === 'available'
+                ? { ...read, can: { push: false, merge: false, withheld: 'closing' } }
+                : read;
+            },
+            markReady: () => {
+              isClosing = true;
+
+              return Promise.reject(new Error('Refused'));
+            },
+          },
+        },
+        page && `/specs/${SPEC}/${page}`,
+      );
+      const mark = await screen.findByRole('button', { name: 'Mark as ready' });
+      await waitFor(() => expect(mark).toHaveProperty('disabled', false));
+      fireEvent.click(mark);
+
+      expect((await screen.findAllByText(/PR #83 with the archive/)).length).toBeGreaterThan(0);
+    },
+  );
+
   it('says why a push was refused, also while the list is slow', async () => {
     const props = {
       phase: 'closing',

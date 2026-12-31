@@ -156,11 +156,7 @@ export function CiView({
               mergeNote={withMerge ? unpushed : undefined}
               read={read}
               can={content.can}
-              staysOut={{
-                isKnown: facts?.isReading === false && facts.leftOut !== 'unknown',
-                leftOut: facts?.leftOut === 'unknown' ? undefined : facts?.leftOut,
-                onOpenList,
-              }}
+              staysOut={{ facts, onOpenList }}
               next={content.next}
               onUpdateBranch={onUpdateBranch}
               onCreate={onCreate}

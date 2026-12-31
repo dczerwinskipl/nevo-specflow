@@ -1,9 +1,11 @@
 import { Button } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../i18n/message';
+import type { MergeJudge } from '../../repository/model/pulls';
 import { ExternalLink } from '../ExternalLink';
+import type { OutsideList } from '../LeftOutList';
 import { useListFromDialog } from '../useListFromDialog';
-import { MergeDialog, type StaysOut } from './MergeDialog';
+import { MergeDialog } from './MergeDialog';
 import { nextAfter } from './mergeTexts';
 import { StatusLine } from './StatusLine';
 import type { PullRequestMerge } from './usePullRequestMerge';
@@ -117,6 +119,14 @@ function RefusalLine({
 export const MergeRunLine = ({ merge }: Props) =>
   merge.line === 'run' ? <RunLine merge={merge} /> : <RefusalLine merge={merge} />;
 
+/** What a merge does not take, by the rules of the page that has the dialog. */
+export interface StaysOut {
+  /** Absent until the page has them. */
+  readonly facts: MergeJudge | undefined;
+  /** To the whole list on the Branch page; absent where it cannot be opened. */
+  readonly onOpenList: ((list: OutsideList) => void) | undefined;
+}
+
 export function MergeRunDialog({
   merge,
   staysOut,
@@ -140,7 +150,15 @@ export function MergeRunDialog({
       provider={merge.provider}
       shown={dialog.shown}
       progress={merge.progress}
-      staysOut={{ ...staysOut, onOpenList: leaving.openList }}
+      facts={
+        staysOut.facts?.ofMerge(dialog.shown) ?? {
+          leftOut: 'reading',
+          outdated: undefined,
+          readiness: undefined,
+        }
+      }
+      isAgentWorking={staysOut.facts?.isAgentWorking === true}
+      onOpenList={leaving.openList}
       rebasing={merge.rebasing}
       reading={merge.reading}
       unread={merge.unread}

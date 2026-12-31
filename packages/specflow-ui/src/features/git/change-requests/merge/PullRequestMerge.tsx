@@ -7,9 +7,8 @@ import { closingAction } from '../../next-action/closing';
 import { changeRequestKeys, useAwaitedRead, useCheckoutGitState } from '../../read-model';
 import { ClosingLine } from '../ClosingLine';
 import { MergeLine } from './MergeLine';
-import type { StaysOut } from './MergeDialog';
 import { isOffered } from './mergeRequest';
-import { MergeRunDialog, MergeRunLine } from './RequestedMerge';
+import { MergeRunDialog, MergeRunLine, type StaysOut } from './RequestedMerge';
 import { useMarkReady } from './useMarkReady';
 import { usePullRequestMerge, type MergedPullRequest } from './usePullRequestMerge';
 

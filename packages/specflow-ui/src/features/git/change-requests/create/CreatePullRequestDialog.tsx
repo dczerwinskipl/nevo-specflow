@@ -14,7 +14,7 @@ import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { OperationProgress } from '../../../../shared/operations/progress/OperationProgress';
 import { LongDialog } from '../../branch-update/BranchUpdateDialogs';
 import { FormRows } from '../FormRows';
-import { LeftOutList, type OutsideList } from '../LeftOutList';
+import { hasLists, LeftOutList, type OutsideList } from '../LeftOutList';
 import { LEFT_OUT } from '../pageTexts';
 import { SignInCommand } from '../SignInCommand';
 import { unavailableReason, type CreateNote } from './createOutcome';
@@ -71,6 +71,7 @@ function SentAndLeftOut({
   const { t } = useTranslation();
   const say = useMessage();
   const { paths: files = [], count = 0, complete = true } = uncommitted ?? {};
+  const sent = { total: push?.commits ?? 0, first: commits };
   if (!push && count === 0) {
     return null;
   }
@@ -88,8 +89,8 @@ function SentAndLeftOut({
           show={t('git.changeRequests.show')}
           hide={say(LEFT_OUT.hide)}
         >
-          {commits.length > 0 ? (
-            <LeftOutList commits={{ total: push.commits, first: commits }} onOpen={onOpenList} />
+          {hasLists({ commits: sent }, onOpenList !== undefined) ? (
+            <LeftOutList commits={sent} onOpen={onOpenList} />
           ) : null}
         </Row>
       ) : null}
@@ -105,7 +106,10 @@ function SentAndLeftOut({
           hide={say(LEFT_OUT.hide)}
         >
           {files.length > 0 ? (
-            <LeftOutList files={{ total: count, paths: files }} onOpen={onOpenList} />
+            // On the text of the row, which has an icon.
+            <div className="pl-5.5">
+              <LeftOutList files={{ total: count, paths: files }} onOpen={onOpenList} />
+            </div>
           ) : null}
         </Row>
       ) : null}

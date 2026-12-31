@@ -19,18 +19,22 @@ export interface OutsideLists {
   readonly files?: { readonly total: number; readonly paths: readonly string[] };
 }
 
-/** Whether there is anything to list, and not only a number. */
-export const hasLists = ({ commits, files }: OutsideLists): boolean =>
-  (commits?.first.length ?? 0) + (files?.paths.length ?? 0) > 0;
+/** Whether there is anything to list, or a way to commits that were not read here. */
+export const hasLists = ({ commits, files }: OutsideLists, canOpen: boolean): boolean =>
+  (commits?.first.length ?? 0) + (files?.paths.length ?? 0) > 0 ||
+  (canOpen && commits !== undefined && commits.total > 0);
 
 function ShortList<T>({
   title,
+  isNamed,
   total,
   items,
   children,
   onOpen,
 }: {
-  readonly title: Message | undefined;
+  readonly title: Message;
+  /** The line that opens it names it already. */
+  readonly isNamed: boolean;
   readonly total: number;
   readonly items: readonly T[];
   readonly children: (items: readonly T[]) => ReactNode;
@@ -42,19 +46,31 @@ function ShortList<T>({
   const folds = isFolded(listed.length);
   const isShort = folds && !isWhole;
   const more = total - listed.length;
+  const way = onOpen ? (
+    <TextAction chevron="navigate" onClick={onOpen}>
+      {say(LEFT_OUT.open)}
+    </TextAction>
+  ) : null;
+  // They could not be read here: how many there are, and where they are.
+  if (listed.length === 0) {
+    return (
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
+        <span>
+          {say(title)}: {total}
+        </span>
+        {way}
+      </div>
+    );
+  }
 
   return (
     <div className="grid min-w-0 justify-items-start gap-1">
-      {title ? <div>{say(title)}</div> : null}
+      {isNamed ? null : <div>{say(title)}</div>}
       {children(isShort ? listed.slice(0, SHOWN) : listed)}
       {!isShort && more > 0 ? (
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
           <span>{say(moreLeftOutText(more))}</span>
-          {onOpen ? (
-            <TextAction chevron="navigate" onClick={onOpen}>
-              {say(LEFT_OUT.open)}
-            </TextAction>
-          ) : null}
+          {way}
         </div>
       ) : null}
       {folds ? (
@@ -78,16 +94,16 @@ export function LeftOutList({
   /** Absent where the list cannot be opened. */
   readonly onOpen: ((list: OutsideList) => void) | undefined;
 }) {
-  const hasCommits = commits !== undefined && commits.first.length > 0;
-  const hasFiles = files !== undefined && files.paths.length > 0;
-  // One list alone is named by the line that opens it.
-  const isBoth = commits !== undefined && commits.total > 0 && hasFiles;
+  const hasCommits = commits !== undefined && commits.total > 0;
+  const hasFiles = files !== undefined && files.total > 0;
+  const isOne = !hasCommits || !hasFiles;
 
   return (
     <div className="grid min-w-0 gap-4">
       {hasCommits ? (
         <ShortList
-          title={isBoth ? LEFT_OUT.commits : undefined}
+          title={LEFT_OUT.commits}
+          isNamed={isOne}
           total={commits.total}
           items={commits.first}
           onOpen={onOpen && (() => onOpen('unpushed'))}
@@ -97,10 +113,12 @@ export function LeftOutList({
       ) : null}
       {hasFiles ? (
         <ShortList
-          title={isBoth ? LEFT_OUT.files : undefined}
+          title={LEFT_OUT.files}
+          isNamed={isOne}
           total={files.total}
           items={files.paths}
-          onOpen={onOpen && (() => onOpen('uncommitted'))}
+          // Whoever may not see their names here may not see them on that page either.
+          onOpen={onOpen && files.paths.length > 0 ? () => onOpen('uncommitted') : undefined}
         >
           {(shown) => <PathList paths={shown} />}
         </ShortList>

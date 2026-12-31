@@ -1,4 +1,4 @@
-import { useSecondaryNavigation } from '@nevo/ui';
+import { useSecondaryNavigation, useWorkspaceLayout } from '@nevo/ui';
 import { useLayoutEffect, useRef, type MouseEvent, type RefObject } from 'react';
 
 /** What was pressed last: a new button can take the place of one that a dialog came from. */
@@ -34,7 +34,8 @@ function actionOf(root: HTMLElement, section: string): HTMLElement | null {
 export function usePageFocus(root: RefObject<HTMLDivElement | null>, isMerging: boolean) {
   const opener = useRef<Opener | undefined>(undefined);
   const holder = useRef<HTMLElement | undefined>(undefined);
-  const { isOpen: isCovered } = useSecondaryNavigation();
+  const { isOpen: isDetailOpen } = useSecondaryNavigation();
+  const isCovered = useWorkspaceLayout().mode === 'stacked' && isDetailOpen;
 
   // A dialog closes after the render that ended it: what it knew of the page is older.
   const merging = useRef(false);

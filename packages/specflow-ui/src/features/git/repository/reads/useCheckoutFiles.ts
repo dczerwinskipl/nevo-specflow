@@ -1,6 +1,7 @@
+import { useMemo } from 'react';
 import { ofBranch, type BranchRef } from '../../read-model';
 import type { BranchCheckout } from '../model/model';
-import { useSourceFiles } from './sourceFiles';
+import { inTreeOrder, useSourceFiles } from './sourceFiles';
 
 /**
  * The files of a checkout that are not committed, for every page that counts them. Where its state
@@ -20,10 +21,14 @@ export function useCheckoutFiles(
     checkout?.canViewWorktree === true &&
     (checkout.incompleteCause !== undefined || (checkout.unnamedFiles ?? 0) > 0);
   const list = useSourceFiles(ref, isListRead ? { kind: 'worktree', ...ofBranch(ref) } : undefined);
+  const named = list.files ?? checkout?.files;
+  const files = useMemo(() => named && inTreeOrder(named), [named]);
 
   return {
-    /** In place of the ones that the state names. */
-    list: list.files,
+    /** In the order of every page and dialog that lists them. */
+    files,
+    /** They are of the list, in place of the ones that the state names. */
+    isOfList: list.files !== undefined,
     /** Reads the list again, where there is one. */
     readListAgain: isListRead ? list.readAgain : undefined,
     /** The first read is not there yet. */

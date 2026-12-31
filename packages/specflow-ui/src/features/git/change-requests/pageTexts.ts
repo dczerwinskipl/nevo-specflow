@@ -96,6 +96,9 @@ export const LEFT_OUT = {
   open: message('git.changeRequests.page.leftOut.open'),
 } as const;
 
+/** Said beside what a merge leaves out. */
+export const AGENT_ADDS = message('git.page.cause.agent-alone');
+
 /** What a list that ends with its twentieth row still has. */
 export const moreLeftOutText = (count: number): Message =>
   message('git.changeRequests.page.leftOut.more', { count });

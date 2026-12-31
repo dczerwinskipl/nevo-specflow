@@ -5774,6 +5774,7 @@
           "github": "Trwa lokalny rebase. Merge obejmie commity z GitHuba, bez lokalnych zmian.",
           "gitlab": "Trwa lokalny rebase. Merge obejmie commity z GitLaba, bez lokalnych zmian."
         },
+        "leftOutReading": "Sprawdzanie, czy wszystkie zmiany wejdą do {{base}}…",
         "leftOutUnknown": "Nie wiadomo, czy wszystkie zmiany wejdą do {{base}}",
         "titleInto": "Zmerguj {{reference}} do {{base}}"
       },

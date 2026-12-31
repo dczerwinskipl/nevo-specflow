@@ -5774,6 +5774,7 @@
           "github": "A local rebase is in progress. The merge takes the commits on GitHub, not the local changes.",
           "gitlab": "A local rebase is in progress. The merge takes the commits in GitLab, not the local changes."
         },
+        "leftOutReading": "Checking whether all changes will go into {{base}}…",
         "leftOutUnknown": "Can't tell whether all changes will go into {{base}}",
         "titleInto": "Merge {{reference}} into {{base}}"
       },

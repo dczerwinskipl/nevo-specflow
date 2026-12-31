@@ -127,16 +127,22 @@ in progress. The merge takes the commits on GitHub, not the local changes."; oth
 replace commits and say nothing here. Where the base branch has a merge queue, the same dialog adds to it.
 SpecFlow never merges what the host blocks, and does not turn on auto-merge.
 
-The dialog has one icon. It is green, with "PR ready to merge", only when the merge takes everything
-there is. Work that stays out is said with the words of the Branch page, commits and files together:
+The dialog has one icon, and its texts and lists start on one edge beside it. It is green, with "PR ready
+to merge", by the rule of the Branch page: only when the merge takes everything there is. The dialog keeps
+the pull request as it was when it opened, so when somebody pushes meanwhile it says "The PR status is for another commit
+than the one on `origin`" instead, and **Merge** is not blue any more. Work that stays out is said with the words of the Branch page, commits and files together:
 "The PR leaves out 5 commits and 2 files." It then stands first, with the amber icon, over "The version on
 GitHub is ready to merge". It has no icon of its own under a state that already has one, such as "CI has not
-finished", and when the commits have only files of SpecFlow. When the branch or its files could not be read, the
-row says "Can't tell whether all changes will go into `main`", and the merge can still go on.
+finished", and when the commits have only files of SpecFlow. While the branch and
+its files are read for the first time, the row says "Checking whether all changes will go into `main`…". When they
+could not be read, it says "Can't tell whether all changes will go into `main`", and the merge can still go
+on. While an agent works in the checkout, a quiet line says "The agent is working and may add more
+changes."; it blocks nothing.
 
 **Show** opens the unpushed commits and the uncommitted files, and **Hide** closes them. A list of eight
 or more shows its first five rows, then up to twenty on request. After the twentieth it says how many
-more there are, with a link to all of them on the Branch page. The dialog that [creates a pull
+more there are, with a link to all of them on the Branch page. Commits that could not be listed are counted,
+with the same link. The files are in the order of the Branch page. The dialog that [creates a pull
 request](specification-repository.md#creating-a-pull-request) has the same lists.
 
 Under the title of a squash commit one row, "Commit description" with **Show**, has the rest of the
@@ -185,7 +191,8 @@ A lost answer is never told as a merge that failed. **Check again** opens the co
 request is now, so the user decides again; when it cannot be read, the dialog says why. **Retry** on
 the page needs the right to merge. After its dialog is closed a refusal stands in the place of
 "Ready to merge", until the pull request changes (its newest commit, whether it can be merged, or the
-result of CI) or another merge is asked for, and always has one of the two buttons: **Check again** where the table has none. When
+result of CI) or another merge is asked for. When the host was still checking the pull request at the refusal, its first
+answer after that is no change. The line always has one of the two buttons: **Check again** where the table has none. When
 something else is against a merge by then, that is the line, with the refusal under it. When another commit was merged than the confirmed one, a plain line
 under the result names it.
 

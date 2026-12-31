@@ -92,15 +92,6 @@ const beside = (first: Message, second: Message) =>
   message('git.page.pulls.beside', { first, second });
 
 /**
- * Whether {@link leftOutside} can tell. One half alone would read as all of it, and until a push is
- * read again the counts are of before.
- */
-export const isLeftOutKnown = (
-  { areFilesKnown, isRemoteKnown }: Pick<PullModel, 'areFilesKnown' | 'isRemoteKnown'>,
-  { pushed }: Pick<PullContext, 'pushed'>,
-): boolean => !pushed && areFilesKnown && isRemoteKnown;
-
-/**
  * The commits and the files that are here and not in the pull request, the same on every page that
  * says it. Nothing is asked of anybody for the commits that only record the work in SpecFlow.
  */
@@ -112,7 +103,9 @@ export function leftOutside(
     pushed,
   }: Pick<PullContext, 'pushed'> & { readonly list: Pick<PullRequestList, 'provider'> },
 ): LeftOutside | undefined {
-  if (!isLeftOutKnown(model, { pushed })) {
+  const { areFilesKnown, isRemoteKnown } = model;
+  // One half alone would read as all of it, and until a push is read again it is of before.
+  if (pushed || !areFilesKnown || !isRemoteKnown) {
     return undefined;
   }
 
@@ -317,6 +310,41 @@ export function outdatedOf(
           { remote },
         ),
       };
+}
+
+/** What the confirmation of a merge says beside the merge itself, with the rules of the page. */
+export interface MergeFacts {
+  /** `reading`, `unknown`: nobody can say now whether there is anything. */
+  readonly leftOut: LeftOutside | 'reading' | 'unknown' | undefined;
+  /** The host spoke of another commit: this stands in place of whether it can be merged. */
+  readonly outdated: PullSummary | undefined;
+  readonly readiness: PullSummary | undefined;
+}
+
+/** The facts for a dialog, which keeps the pull request as it was when the dialog opened (`shown`). */
+export interface MergeJudge {
+  readonly ofMerge: (shown: ChangeRequest) => MergeFacts;
+  /** What stays out can still grow. */
+  readonly isAgentWorking: boolean;
+}
+
+/** `pull`: as the page has it now. `notKnown`: why nobody can say what stays out, when nobody can. */
+export function mergeFacts(
+  model: PullModel,
+  { shown, pull }: Readonly<Record<'shown' | 'pull', ChangeRequest>>,
+  context: Omit<VersionContext, 'list'> & MergeContext,
+  notKnown: 'reading' | 'unknown',
+): MergeFacts {
+  const isKnown = !context.pushed && model.areFilesKnown && model.isRemoteKnown;
+  // A dialog has no fetch to offer.
+  const version = { ...context, fetch: context.fetch === 'running' ? context.fetch : undefined };
+
+  return {
+    leftOut: isKnown ? leftOutside(model, shown, context) : notKnown,
+    // Before a fetch knows of a push by somebody else, only the host has the newer commit.
+    outdated: outdatedOf(model, shown, version) ?? outdatedOf(model, pull, version),
+    readiness: readyToMerge(model, shown, context),
+  };
 }
 
 /** CI of a commit that the host does not know, or whose checks it did not start yet. */

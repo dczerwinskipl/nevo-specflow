@@ -1,3 +1,4 @@
+import { focusManager } from '@tanstack/react-query';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, waitFor, within } from 'storybook/test';
 import { remoteScenarios } from '../../remote/remote.stories-support';
@@ -11,6 +12,7 @@ import {
 } from '../changeRequests.stories-support';
 import { ChangeRequestPage } from '../ChangeRequestPage.stories-support';
 import { forgetMerge } from './mergeRun';
+import { pushedWhileOpen } from './pushedWhileOpen.stories-support';
 
 /** Marking a draft as ready, and the merge of a pull request with everything it can come to. */
 const meta = {
@@ -98,6 +100,34 @@ export const WorkStaysOutWithoutCi: Story = asked('none-required', {
   remote: 'to-push',
   uncommitted: true,
 });
+export const AgentWorking: Story = { ...visual, ...asked('passed', { agent: true }) };
+export const AgentWorkingOnPhone: Story = { ...AgentWorking, globals: phone };
+export const WorkStaysOutAgentWorking: Story = {
+  ...asked('passed', { remote: 'to-push', uncommitted: true, agent: true }),
+  play: openLeftOut,
+};
+/** Of another commit than the dialog shows, as the read that comes with the focus says. */
+const theirs = pushedWhileOpen();
+export const PushedWhileOpen: Story = {
+  ...asked('passed', { hold: theirs.hold }),
+  beforeEach: () => {
+    const { now } = Date;
+
+    return () => {
+      Date.now = now;
+      theirs.push(false);
+    };
+  },
+  play: async (context) => {
+    await openMerge(context);
+    theirs.push();
+    const later = Date.now() + 60_000;
+    Date.now = () => later;
+    focusManager.onFocus();
+    const dialog = within(within(context.canvasElement.ownerDocument.body).getByRole('dialog'));
+    await expect(await dialog.findByText(/^Stan PR dotyczy innego commita/)).toBeVisible();
+  },
+};
 export const SeveralMethods: Story = asked('methods');
 export const MergeCommit: Story = asked('merge-commit');
 export const TitleOnly: Story = asked('passed', { answer: 'text-none' });

@@ -75,6 +75,8 @@ const dirty = (count: number): CheckoutGitState => ({
     .map((path) => ({ path, kind: 'outside', status: 'M' })),
 });
 
+const AGENT = { holder: 'agent', waits: { commit: 'agent-working' } } as const;
+
 /** The checkout names the branch a rebase works on; HEAD is on none. */
 const REBASING: CheckoutGitState = {
   ...CLEAN,
@@ -111,6 +113,8 @@ export interface ChangeRequestPageProps {
   readonly rebasing?: boolean;
   /** Files of the checkout no commit has: two, or as many as given. */
   readonly uncommitted?: boolean | number;
+  /** An agent works in the checkout. */
+  readonly agent?: boolean;
   /** Of the list: how the Close of one Specification stands. */
   readonly closing?: SpecificationClosing;
   /** Keeps what the page reads after its own operation, to show it before. */
@@ -171,6 +175,7 @@ function createApplication({
   number,
   answer,
   uncommitted = false,
+  agent = false,
   rebasing = false,
   closing: ofCalendar,
   hold,
@@ -212,9 +217,14 @@ function createApplication({
     workspaceApi: { list: () => Promise.resolve({ projectFolderId: 'project', workspaces: [] }) },
     checkoutGitApi: over('checkout', {
       state: () =>
-        Promise.resolve(
-          rebasing ? REBASING : uncommitted ? dirty(uncommitted === true ? 2 : uncommitted) : CLEAN,
-        ),
+        Promise.resolve({
+          ...(rebasing
+            ? REBASING
+            : uncommitted
+              ? dirty(uncommitted === true ? 2 : uncommitted)
+              : CLEAN),
+          ...(agent ? AGENT : {}),
+        }),
       commit: () => Promise.reject(new Error('Nothing to commit in this story')),
     }),
     branchUpdateApi: over(

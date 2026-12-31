@@ -101,7 +101,7 @@ function factsOf(
 describe('the facts of a pull request on CI/CD', () => {
   it('are what it leaves out, and that an agent can add to it', async () => {
     const { result, settled } = factsOf(pullOf({ headCommit: BASE }), {
-      git: { ...gitOf({ files: filesOf('a', 'b', 'c') }), holder: 'agent' },
+      git: { ...gitOf({ files: filesOf('b', 'c', 'a') }), holder: 'agent' },
       remote: remoteOf({ unpushed: chain(2, { base: BASE }) }),
     });
     expect(result.current.leftOut).toBeUndefined();

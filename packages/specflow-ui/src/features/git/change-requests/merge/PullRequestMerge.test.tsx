@@ -17,13 +17,14 @@ import {
   type ChangeRequestWrites,
 } from '../changeRequests.stories-support';
 import type { ChangeRequestsApi } from '../../read-model';
-import type { RemoteScenario } from '../../remote/remote.stories-support';
+import { remoteScenarios, type RemoteScenario } from '../../remote/remote.stories-support';
 import { createReadHold } from '../../readHold.stories-support';
 import {
   ChangeRequestPage,
   type ChangeRequestPageProps,
 } from '../ChangeRequestPage.stories-support';
 import { forgetMerge } from './mergeRun';
+import { pushedWhileOpen } from './pushedWhileOpen.stories-support';
 
 beforeEach(() => {
   stubLayoutApis();
@@ -158,6 +159,79 @@ describe('the confirmation of a merge', () => {
     expect(inDialog().getByRole<HTMLButtonElement>('button', { name: 'Merge' }).disabled).toBe(
       false,
     );
+  });
+
+  it('says that it is checked, and not that nobody knows, while the branch is read', async () => {
+    const hold = {
+      ...createReadHold(),
+      over: <T extends object>(of: string, api: T): T =>
+        of === 'remote' ? { ...api, state: () => new Promise(() => undefined) } : api,
+    };
+    await openMerge('passed', undefined, 'to-push', { hold });
+    expect(inDialog().getByText('Checking whether all changes will go into main…')).toBeTruthy();
+    expect(inDialog().queryByText(/^Can't tell/)).toBeNull();
+    expect(inDialog().queryByText('PR ready to merge')).toBeNull();
+  });
+
+  const AGENT = 'The agent is working and may add more changes.';
+
+  it('says that an agent works, with and without changes outside, and lets merge', async () => {
+    const { unmount } = await openMerge('passed', undefined, 'in-sync', { agent: true });
+    expect(await inDialog().findByText('PR ready to merge')).toBeTruthy();
+    expect(inDialog().getByText(AGENT).closest('li')?.querySelector('svg')).toBeNull();
+    expect(inDialog().getByRole<HTMLButtonElement>('button', { name: 'Merge' }).disabled).toBe(
+      false,
+    );
+    unmount();
+
+    await openMerge('passed', undefined, 'to-push', { agent: true });
+    const outside = await inDialog().findByText('The PR leaves out 5 commits.');
+    expect(outside.closest('li')?.textContent).toContain(AGENT);
+  });
+
+  it('is not green any more after somebody else pushed', async () => {
+    const { hold, push } = pushedWhileOpen();
+    await openMerge('passed', undefined, 'in-sync', { hold });
+    expect(await inDialog().findByText('PR ready to merge')).toBeTruthy();
+
+    push();
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 60_000);
+    act(() => focusManager.onFocus());
+    expect(
+      await inDialog().findByText('The PR status is for another commit than the one on origin.'),
+    ).toBeTruthy();
+    expect(inDialog().queryByText('PR ready to merge')).toBeNull();
+    expect(inDialog().getByRole('button', { name: 'Merge' }).className).not.toContain(
+      'bg-action-primary',
+    );
+  });
+
+  it('counts commits that it cannot list, with the way to them', async () => {
+    const hold = {
+      ...createReadHold(),
+      over: <T extends object>(of: string, api: T): T =>
+        of === 'remote'
+          ? {
+              ...api,
+              state: () => {
+                const state = remoteScenarios['in-sync']();
+
+                return Promise.resolve({
+                  ...state,
+                  branch: { ...state.branch!, missing: { code: 3, records: 0 } },
+                });
+              },
+            }
+          : api,
+    };
+    await openMerge('passed', undefined, 'in-sync', { hold, uncommitted: true });
+    expect(await inDialog().findByText('The PR leaves out 3 commits and 2 files.')).toBeTruthy();
+    fireEvent.click(inDialog().getAllByRole('button', { name: 'Show' })[0]!);
+    expect(inDialog().getByText('Unpushed commits: 3').parentElement?.textContent).toContain(
+      'Show all on the Branch page',
+    );
+    expect(listed('Uncommitted files')).toHaveLength(2);
   });
 
   it('says what it takes while the commits are rebased here', async () => {

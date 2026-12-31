@@ -16,13 +16,13 @@ import {
 } from '../../change-requests/merge/usePullRequestMerge';
 import { ChangeRequestIcon, CiStateIcon } from '../../change-requests/stateIcons';
 import { usePullRequestRead } from '../../change-requests/usePullRequestRead';
+import { isAgentWorking } from '../../read-model';
 import { GitNotice } from '../../remote/GitNotice';
 import { currentPullOf, openPullOf, type PullRequestList } from '../model/model';
 import {
   endedSummary,
   isIntegrated,
-  isLeftOutKnown,
-  leftOutside,
+  mergeFacts,
   openPullState,
   type OpenPullState,
   type PullContext,
@@ -234,6 +234,8 @@ function OwnPull({
   const { read, shown } = usePullRequestRead(ref, listed, { onlyForMerge: true });
   const pull = shown ?? listed;
   const { isStale, context } = useOpenPullState({ page, list, pull });
+  // After an operation the counts are of before it, until the branch is read again.
+  const isAwaited = knownLeftOut(page, pull) === undefined;
   const merge = usePullRequestMerge({
     of: ref,
     provider: list.provider,
@@ -250,8 +252,16 @@ function OwnPull({
       <MergeRunDialog
         merge={merge}
         staysOut={{
-          isKnown: knownLeftOut(page, pull) !== undefined && isLeftOutKnown(page.model, context),
-          leftOut: leftOutside(page.model, pull, context),
+          facts: {
+            ofMerge: (now) =>
+              mergeFacts(
+                isAwaited ? { ...page.model, isRemoteKnown: false, isPushed: false } : page.model,
+                { shown: now, pull },
+                context,
+                page.isReading ? 'reading' : 'unknown',
+              ),
+            isAgentWorking: isAgentWorking(page.reads.git),
+          },
           onOpenList: openerOf(navigation),
         }}
         onCloseAutoFocus={onCloseAutoFocus}

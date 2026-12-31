@@ -22,6 +22,7 @@ import { modelOf, type RepositoryReads } from './model';
 import {
   awaitedCi,
   endedSummary,
+  mergeFacts,
   openPullState,
   type PullContext,
   type PullSummary,
@@ -426,5 +427,49 @@ describe('what a merge would leave out', () => {
     expect(icon).toBe('state');
     expect(first).toMatch(/^Zmergowany [^.]*$/);
     expect(second).toBe('Nie obejmuje 3 commitów.');
+  });
+});
+
+describe('the confirmation of a merge', () => {
+  /** `there`: the pull request as the host has it now, where it is not the one the dialog shows. */
+  function facts(reads: Partial<RepositoryReads>, dialog: ChangeRequest, there = dialog) {
+    const { t } = createSpecFlowI18n('pl');
+    const list = requestsOf([there]);
+    const { leftOut, outdated, readiness } = mergeFacts(
+      modelOf(readsOf({ requests: list, ...reads })),
+      { shown: dialog, pull: there },
+      { list, fetch: 'allowed' },
+      'unknown',
+    );
+
+    return {
+      leftOut: typeof leftOut === 'object' ? leftOut.icon : leftOut,
+      outdated: outdated && translateMessage(t, outdated.first, 'pl').replaceAll('\u00a0', ' '),
+      readiness: readiness?.icon,
+    };
+  }
+
+  const OTHER = 'Stan PR dotyczy innego commita niż ten na origin.';
+  const theirs = shaOf('theirs');
+
+  it('is green only for everything there is', () => {
+    expect(facts({}, pullOf())).toEqual({ readiness: 'ready' });
+    expect(facts({ git: gitOf({ files: filesOf('a') }) }, pullOf())).toEqual({
+      leftOut: 'attention',
+      readiness: 'passed',
+    });
+    expect(facts({ isRemoteRead: false }, pullOf())).toEqual({
+      leftOut: 'unknown',
+      readiness: 'passed',
+    });
+  });
+
+  it('says that somebody pushed while it was open, whoever knows it first', () => {
+    const remote = remoteOf({ origin: chain(1, { head: theirs }) });
+    const updated = pullOf({ headCommit: theirs });
+    // The fetch and the host; the host alone, before a fetch; the fetch alone.
+    expect(facts({ remote }, pullOf(), updated).outdated).toBe(OTHER);
+    expect(facts({}, pullOf(), updated).outdated).toBe(OTHER);
+    expect(facts({ remote }, pullOf()).outdated).toBe(OTHER);
   });
 });

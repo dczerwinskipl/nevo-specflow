@@ -13,13 +13,15 @@ import {
   SpecsOverviewReadErrorSchema,
   SpecsOverviewSchema,
   type CurrentSpecSectionId,
+  type SpecsOverviewReadError,
 } from '@nevo/specflow-contracts/specs/overview';
 
 import { requireCapabilityInAnyScope } from '../../auth';
 import type { Closings } from '../closing/closings';
+import { seesRepository } from '../closing/shown';
 import type { ProjectIdSource } from '../scope';
 import type { SpecsOverviewRepository } from './repository/read-repository';
-import { isSpecsSourceError, SpecsReadError, type SpecsReadErrorCode } from '../read/error';
+import { isSpecsSourceError, SpecsReadError } from '../read/error';
 import { getArchiveOverview } from './archive/get-overview';
 import { getCurrentOverview } from './current/get-overview';
 import type { OverviewRowAttentionSources } from './current/row-attention';
@@ -81,6 +83,7 @@ export const specsOverviewEndpoint: FastifyPluginCallback<SpecsOverviewEndpointO
               authorization: request.authz,
               repository: options.repository,
               projectId: options.projectId?.(),
+              seesRepository: seesRepository(request.authz, options.projectId?.()),
               ...shown,
             })
           : getCurrentOverview({
@@ -106,8 +109,8 @@ export const specsOverviewEndpoint: FastifyPluginCallback<SpecsOverviewEndpointO
   done();
 };
 
-function readErrorCode(error: unknown): SpecsReadErrorCode | undefined {
-  if (error instanceof SpecsReadError) {
+function readErrorCode(error: unknown): SpecsOverviewReadError['code'] | undefined {
+  if (error instanceof SpecsReadError && error.code === 'ENGINE_UNAVAILABLE') {
     return error.code;
   }
 

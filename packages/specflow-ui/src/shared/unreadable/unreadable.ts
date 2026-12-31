@@ -12,11 +12,36 @@ import type { MessageKey } from '../../i18n/message';
  *   only an operator's recovery helps, and the copy names the command;
  * - `replaced`: the project's Git repository is another one than when SpecFlow started
  *   (`PROJECT_HOME_MISMATCH`): only a restart helps;
+ * - `worktreeMissing`, `worktreeMismatch`, `manifestMissing`: the folder of the worktree is not at its
+ *   place, is another one than SpecFlow registered, or has no files of the Specification: a person
+ *   puts them back;
+ * - `worktreeUnreadable`: the system does not let SpecFlow read that folder: permissions, or a program
+ *   that holds it;
+ * - `manifestInvalid`: a `specification.yaml` in the worktree is not valid: a person corrects it;
  * - `unreachable`: no answer from the Runtime (offline, timeout);
  * - `failed`: anything else (an unexpected server error or answer).
  */
 export type UnreadableCause =
-  'busy' | 'recovery' | 'source' | 'replaced' | 'unreachable' | 'failed';
+  | 'busy'
+  | 'recovery'
+  | 'source'
+  | 'replaced'
+  | 'worktreeMissing'
+  | 'worktreeMismatch'
+  | 'worktreeUnreadable'
+  | 'manifestMissing'
+  | 'manifestInvalid'
+  | 'unreachable'
+  | 'failed';
+
+/** What is wrong with the checkout of a Specification, from the code of the answer. */
+const CHECKOUT_CAUSES: Readonly<Record<string, UnreadableCause>> = {
+  SPEC_WORKSPACE_UNAVAILABLE: 'worktreeMissing',
+  SPEC_WORKSPACE_MISMATCH: 'worktreeMismatch',
+  SPEC_WORKSPACE_UNREADABLE: 'worktreeUnreadable',
+  SPEC_MANIFEST_MISSING: 'manifestMissing',
+  SPEC_MANIFEST_INVALID: 'manifestInvalid',
+};
 
 /** The cause of a failed read, from the classified error of its request. */
 export function unreadableCauseOf(error: unknown): UnreadableCause {
@@ -36,7 +61,7 @@ export function unreadableCauseOf(error: unknown): UnreadableCause {
           ? 'recovery'
           : isReplacedRepository(failure)
             ? 'replaced'
-            : 'source';
+            : (CHECKOUT_CAUSES[failure.code ?? ''] ?? 'source');
     default:
       return 'failed';
   }
@@ -56,4 +81,9 @@ export function unreadableCopy(cause: UnreadableCause): {
     title: `unreadable.${cause}.title` as MessageKey,
     description: `unreadable.${cause}.description` as MessageKey,
   };
+}
+
+/** Whether the cause stays until a person does something: no later read succeeds by itself. */
+export function isLastingCause(cause: UnreadableCause): boolean {
+  return cause === 'replaced' || Object.values(CHECKOUT_CAUSES).includes(cause);
 }

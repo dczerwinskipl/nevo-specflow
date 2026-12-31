@@ -553,6 +553,22 @@ describe('commits with a Specification', { timeout: 120_000 }, () => {
     expect(await found(project)).toEqual([[workspaceRoot, 'active']]);
   });
 
+  it('stay while main is in its worktree and SpecFlow cannot read a manifest there', async () => {
+    const project = await open({ definitions: true });
+    const { work, move, preview, heads } = project;
+    const { workspaceRoot, head } = await specify(project, false);
+    git(work, 'merge', '-q', '--ff-only', git(workspaceRoot, 'branch', '--show-current'));
+    git(work, 'checkout', '-q', '-b', 'docs/other');
+    git(workspaceRoot, 'checkout', '-q', 'main');
+    await mkdir(join(workspaceRoot, 'specs/active/left-behind'));
+    const was = [heads(), ...stateOf(workspaceRoot)];
+
+    const invalid = { code: 'SPEC_SOURCE_INVALID' };
+    await expect(preview()).rejects.toMatchObject(invalid);
+    await expect(move({ head: head() })).rejects.toMatchObject(invalid);
+    expect([heads(), ...stateOf(workspaceRoot)]).toEqual(was);
+  });
+
   it('stay when they create and archive it, and nothing else has it', async () => {
     const project = await open({ definitions: true });
     const { engine, work, move, preview, heads, resume } = project;

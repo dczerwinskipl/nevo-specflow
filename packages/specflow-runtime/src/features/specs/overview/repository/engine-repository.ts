@@ -8,7 +8,6 @@ import {
 } from '@nevo/specflow-engine';
 
 import type { ReadClosings } from '../../closing/closings';
-import { SpecsReadError } from '../../read/error';
 import type {
   ArchivedSpecRecord,
   CurrentSpecAttentionRecord,
@@ -68,7 +67,8 @@ export function workflowAttentionSignal(
 
 /**
  * Live Overview projection of Engine-verified canonical manifests, with the execution the workflow
- * owner reports. Never reads generated indexes, primary fallbacks or demonstration records.
+ * owner reports. One whose checkout cannot be read keeps a row that says why. Never reads
+ * generated indexes, primary fallbacks or demonstration records.
  */
 export function createEngineSpecsOverviewRepository(
   engine: SpecFlowEngine,
@@ -80,37 +80,21 @@ export function createEngineSpecsOverviewRepository(
     // First: one that is over by the time the sources are read is in the archive there.
     const closing = closings && (await closings());
     const isUnreadable = closings !== undefined && closing === undefined;
-    const discovered = await readCanonicalSpecSources(engine, isVisibleSpec);
-    // The existing Overview DTO cannot represent unavailable canonical rows.
-    // Fail closed with typed 503 instead of silently losing a bound Spec.
-    for (const item of discovered) {
-      if (item.status === 'workspace_unavailable') {
-        throw new SpecsReadError(
-          'SPEC_WORKSPACE_UNAVAILABLE',
-          'A canonical specification workspace is unavailable.',
-        );
-      }
-
-      if (item.status === 'manifest_missing') {
-        throw new SpecsReadError(
-          'SPEC_MANIFEST_MISSING',
-          'A bound canonical specification manifest is missing.',
-        );
-      }
-    }
-
-    const available = discovered.filter(
-      (item): item is Extract<CanonicalSpecSource, { status: 'available' }> =>
-        item.status === 'available',
-    );
+    const discovered = await readCanonicalSpecSources(engine, isVisibleSpec, { committed: true });
     const executions: ReadonlyMap<string, OverviewExecutionRead> =
-      (await execution?.(available.map((item) => item.specId))) ?? new Map();
-    const projected = available.map((item) =>
-      project(item, executions.get(item.specId), {
+      (await execution?.(
+        discovered.filter(({ status }) => status === 'available').map(({ specId }) => specId),
+      )) ?? new Map();
+    const projected = discovered.map((item) => {
+      const closes = {
         closing: closing?.closings.get(item.specId),
         closed: closing?.closed.get(item.specId),
-      }),
-    );
+      };
+
+      return item.status === 'available'
+        ? project(item, executions.get(item.specId), closes)
+        : projectUnreadable(item, closes);
+    });
     const unreadable = isUnreadable ? { closingsUnreadable: true as const } : {};
     const revision = createHash('sha256')
       .update(JSON.stringify(isUnreadable ? [projected, unreadable] : projected))
@@ -143,16 +127,87 @@ export function createEngineSpecsOverviewRepository(
   };
 }
 
+type AvailableSource = Extract<CanonicalSpecSource, { status: 'available' }>;
+
+interface Closes {
+  readonly closing: PublicClosing | undefined;
+  readonly closed: ClosedSpecification | undefined;
+}
+
+type UnreadableSource = Exclude<CanonicalSpecSource, AvailableSource>;
+
+const UNUSABLE = {
+  mismatch: 'worktree-mismatch',
+  invalid: 'manifest-invalid',
+  unreadable: 'worktree-unreadable',
+} as const;
+
+function unreadableReasonOf(item: UnreadableSource) {
+  switch (item.status) {
+    case 'workspace_unavailable':
+      return 'worktree-missing';
+    case 'workspace_unusable':
+      return UNUSABLE[item.cause];
+    case 'manifest_missing':
+      return 'manifest-missing';
+  }
+}
+
+/** Of the Close through a pull request that archived it; of any other nothing is known. */
+function closedFacts(
+  closed: ClosedSpecification | undefined,
+): Pick<ArchivedSpecRecord, 'archivedAt' | 'pullRequests'> {
+  if (closed === undefined) {
+    return {};
+  }
+
+  const { closedAt, changeRequest } = closed;
+
+  return {
+    archivedAt: closedAt,
+    ...(changeRequest !== undefined ? { pullRequests: [changeRequest] } : {}),
+  };
+}
+
+/** Only named, by what Git still knows of it; its branch or its id when that is nothing. */
+function projectUnreadable(item: UnreadableSource, { closing, closed }: Closes) {
+  const { branch, specification } = item.committed ?? {};
+  const common: SpecOverviewRecord = {
+    id: item.specId,
+    title: specification?.title ?? branch ?? item.specId,
+    ...(specification?.key !== undefined ? { key: specification.key } : {}),
+    progress: null,
+    ...(closing ? { closing } : {}),
+  };
+  const unreadable = { reason: unreadableReasonOf(item) } as const;
+  const current: CurrentSpecRecord = {
+    ...common,
+    workflow: null,
+    unreadable,
+    signals: null,
+    currentExecutions: null,
+  };
+  const archive: ArchivedSpecRecord = {
+    ...common,
+    ...closedFacts(closed),
+    unreadable,
+  };
+
+  return {
+    location:
+      closing?.closedAt !== undefined
+        ? ('archive' as const)
+        : (specification?.location ?? 'active'),
+    current,
+    archive,
+    evidence: { workspaceId: item.workspaceId, binding: item.binding },
+  };
+}
+
 function project(
-  item: Extract<CanonicalSpecSource, { status: 'available' }>,
+  item: AvailableSource,
   read: OverviewExecutionRead | undefined,
-  {
-    closing,
-    closed,
-  }: {
-    readonly closing: PublicClosing | undefined;
-    readonly closed: ClosedSpecification | undefined;
-  },
+  { closing, closed }: Closes,
 ) {
   const spec = item.specification;
   const execution = read?.kind === 'read' ? read : null;
@@ -184,7 +239,7 @@ function project(
   };
   const archive: ArchivedSpecRecord = {
     ...common,
-    ...(closed ? { archivedAt: closed.closedAt } : {}),
+    ...closedFacts(closed),
   };
 
   return {

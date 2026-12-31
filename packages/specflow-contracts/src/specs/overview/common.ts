@@ -24,10 +24,17 @@ export const SpecOverviewItemSchema = Type.Object({
   title: Type.String(),
   key: Type.Optional(Type.String()),
   pullRequests: Type.Optional(
-    Type.Array(Type.Object({ number: Type.Integer(), url: Type.String() })),
+    Type.Array(Type.Object({ number: Type.Integer(), url: Type.String() }), {
+      description:
+        'Of an archived Specification: the pull request that brought its archive, only for a person with repository.view. Absent when it was closed without one or in another clone. A current one never has it: its pull requests are in GET /api/change-requests.',
+    }),
   ),
   tags: Type.Optional(Type.Array(Type.String())),
-  updatedAt: Type.String(),
+  updatedAt: Type.Optional(
+    Type.String({
+      description: 'Absent when the checkout of the Specification could not be read.',
+    }),
+  ),
   // Null means progress was not projected, not zero completed tasks.
   progress: Type.Union(
     [

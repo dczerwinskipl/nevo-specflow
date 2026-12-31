@@ -18545,9 +18545,43 @@
             ]
           },
           "code": {
-            "type": "string",
-            "enum": [
-              "CONTROL_LOCK_RECOVERY_REQUIRED"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "CONTROL_LOCK_RECOVERY_REQUIRED"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "SPEC_WORKSPACE_UNAVAILABLE"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "SPEC_WORKSPACE_MISMATCH"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "SPEC_WORKSPACE_UNREADABLE"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "SPEC_MANIFEST_MISSING"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "SPEC_MANIFEST_INVALID"
+                ]
+              }
             ]
           }
         }
@@ -94330,7 +94364,6 @@
                             "required": [
                               "id",
                               "title",
-                              "updatedAt",
                               "progress",
                               "workflow",
                               "classification",
@@ -94363,7 +94396,8 @@
                                       "type": "string"
                                     }
                                   }
-                                }
+                                },
+                                "description": "Of an archived Specification: the pull request that brought its archive, only for a person with repository.view. Absent when it was closed without one or in another clone. A current one never has it: its pull requests are in GET /api/change-requests."
                               },
                               "tags": {
                                 "type": "array",
@@ -94372,7 +94406,8 @@
                                 }
                               },
                               "updatedAt": {
-                                "type": "string"
+                                "type": "string",
+                                "description": "Absent when the checkout of the Specification could not be read."
                               },
                               "progress": {
                                 "anyOf": [
@@ -96134,12 +96169,42 @@
                                         "enum": [
                                           "unexpected"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "worktree-missing"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "worktree-mismatch"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "worktree-unreadable"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "manifest-missing"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "manifest-invalid"
+                                        ]
                                       }
                                     ]
                                   }
                                 },
                                 "additionalProperties": false,
-                                "description": "Why the Specification's workflow could not be read (workflow is then null): invalid (its files hold no valid state), filesystem (a file could not be read), busy (another writer held the project longer than a read waits), recovery (the project lock is held by a process nothing proves stopped, or is corrupt: only an operator's recovery helps) or unexpected."
+                                "description": "Why the Specification's workflow could not be read (workflow is then null): invalid (its files hold no valid state), filesystem (one of its workflow files could not be read), busy (another writer held the project longer than a read waits), recovery (the project lock is held by a process nothing proves stopped, or is corrupt: only an operator's recovery helps), unexpected, worktree-missing (the folder of its worktree is not at its place), worktree-mismatch (the folder there is not the worktree SpecFlow registered), worktree-unreadable (the system does not let SpecFlow read that folder), manifest-missing (the folder has no specification.yaml of it) or manifest-invalid (a specification.yaml in its worktree is not valid or missing from its folder, for example with the conflict markers of a merge). When the checkout itself could not be read, title and key come from the last commit of its branch; without one the title is the branch or the id."
                               },
                               "signals": {
                                 "anyOf": [
@@ -96386,7 +96451,6 @@
                             "required": [
                               "id",
                               "title",
-                              "updatedAt",
                               "progress"
                             ],
                             "properties": {
@@ -96415,7 +96479,8 @@
                                       "type": "string"
                                     }
                                   }
-                                }
+                                },
+                                "description": "Of an archived Specification: the pull request that brought its archive, only for a person with repository.view. Absent when it was closed without one or in another clone. A current one never has it: its pull requests are in GET /api/change-requests."
                               },
                               "tags": {
                                 "type": "array",
@@ -96424,7 +96489,8 @@
                                 }
                               },
                               "updatedAt": {
-                                "type": "string"
+                                "type": "string",
+                                "description": "Absent when the checkout of the Specification could not be read."
                               },
                               "progress": {
                                 "anyOf": [
@@ -96952,6 +97018,50 @@
                               "archivedAt": {
                                 "type": "string",
                                 "description": "Authoritative archive timestamp when known; never derive it from updatedAt."
+                              },
+                              "unreadable": {
+                                "type": "object",
+                                "required": [
+                                  "reason"
+                                ],
+                                "properties": {
+                                  "reason": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "worktree-missing"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "worktree-mismatch"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "worktree-unreadable"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "manifest-missing"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "manifest-invalid"
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "description": "Why the checkout of the Specification could not be read, as in the current collection. Its archive is known from the last commit of its branch."
                               }
                             },
                             "additionalProperties": false
@@ -97061,18 +97171,6 @@
                               "type": "string",
                               "enum": [
                                 "ENGINE_UNAVAILABLE"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "SPEC_WORKSPACE_UNAVAILABLE"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "SPEC_MANIFEST_MISSING"
                               ]
                             },
                             {

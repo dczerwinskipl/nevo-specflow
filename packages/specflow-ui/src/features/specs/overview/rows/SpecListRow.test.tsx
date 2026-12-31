@@ -327,6 +327,35 @@ describe('SpecListRow situation', () => {
     ).toBe('Could not read this Specification | Its workflow files could not be read.');
   });
 
+  it('says what to do about its checkout as attention, also in the archive', () => {
+    const unreadable = { reason: 'worktree-missing' } as const;
+    const said =
+      'The worktree folder is missing | It was deleted or moved. Restore the same folder; a new worktree does not replace it.';
+    expect(situation({ workflow: null, classification: { section: 'unknown' }, unreadable })).toBe(
+      said,
+    );
+    const line = () => document.querySelector('[data-spec-unreadable="worktree-missing"]');
+    expect(line()?.className).toContain('text-status-attention');
+    cleanup();
+
+    renderRow({ item: archiveRow(createArchiveItem({ unreadable })) });
+    expect(line()?.parentElement?.textContent).toBe(said.replace(' | ', ''));
+    expect(document.body.textContent).not.toContain('Date unavailable');
+    cleanup();
+
+    const archivedAt = '2026-09-25T09:00:00Z';
+    renderRow({ item: archiveRow(createArchiveItem({ unreadable, archivedAt })) });
+    expect(line()).not.toBeNull();
+    expect(document.querySelector('time')?.dateTime).toBe(archivedAt);
+    cleanup();
+
+    // What is left of its Close does not need the folder: only that is said.
+    const closing = closings['main-behind']();
+    renderRow({ item: archiveRow({ ...createArchiveItem({ unreadable }), closing }) });
+    expect(line()).toBeNull();
+    expect(document.querySelector('[data-closing-stopped]')?.textContent).toContain('unpushed');
+  });
+
   it('names the recovery command when the project lock needs a recovery', () => {
     expect(
       situation({

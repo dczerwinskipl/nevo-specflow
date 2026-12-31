@@ -18,6 +18,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { specificationActionsKey } from '../tasks/read-model';
 import { invalidateSpecificationWorkspace, specificationKeys } from './read-model/queries';
 import { useRuntimeMode } from '../../app/useRuntimeMode';
 import { unreadableCauseOf, unreadableCopy } from '../../shared/unreadable/unreadable';
@@ -204,7 +205,11 @@ function SpecificationSurfaceConnected({
   const refreshWorkspace = async () => {
     setRefreshing(true);
     try {
-      await (onRefresh ?? (() => invalidateSpecificationWorkspace(queryClient, specId)))();
+      // The step too: while both fail, the page's notice has the only Retry.
+      await Promise.all([
+        (onRefresh ?? (() => invalidateSpecificationWorkspace(queryClient, specId)))(),
+        queryClient.invalidateQueries({ queryKey: specificationActionsKey(specId), exact: true }),
+      ]);
       // The owner's own read: a failure is said at once (background ticks wait to be persistent).
       const state = queryClient.getQueryState(specificationKeys.detail(specId));
       setOwnFailedAt(state?.status === 'error' ? state.errorUpdatedAt : undefined);
@@ -229,6 +234,7 @@ function SpecificationSurfaceConnected({
       onOpenSession={onOpenSession}
       onNewSession={onNewSession}
       refreshFailed={refreshFailed}
+      {...(refreshFailed ? { refreshCause: unreadableCauseOf(error) } : {})}
       readAt={dataUpdatedAt}
       refreshing={refreshing}
     />

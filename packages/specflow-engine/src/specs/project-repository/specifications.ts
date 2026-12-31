@@ -1,6 +1,6 @@
 import type { SpecFlowEngine } from '../../application';
 import type { WorkspaceRegistry } from '../../project/workspace/registry/types';
-import type { DiscoveredSpecification } from '../discovery';
+import type { ListedSpecification } from '../discovery';
 import { listCloseJournals } from '../lifecycle/journal/store';
 import { isCloseEffective, type CloseJournal } from '../lifecycle/model';
 import { discoverInUsableWorkspaces } from '../workspaces/inspection';
@@ -54,7 +54,8 @@ export async function readRepositorySpecifications(
     readonly integrationBranch: string | undefined;
   },
 ): Promise<RepositorySpecifications> {
-  // One broken manifest or journal fails its whole list, and must not take the branches away.
+  // A broken manifest of the main folder or a broken journal fails its whole list, and must not take the
+  // branches away.
   const [discovered, journals] = await Promise.all([
     discoverInUsableWorkspaces(engine, registry, unusable).catch(() => undefined),
     listCloseJournals(engine.context).catch(() => undefined),
@@ -111,7 +112,10 @@ export async function readRepositorySpecifications(
     inWorkspace,
     onBranch,
     closed,
-    incomplete: discovered === undefined || journals === undefined,
+    incomplete:
+      discovered === undefined ||
+      journals === undefined ||
+      discovered.some(({ status }) => status === 'workspace_unusable'),
   };
 }
 
@@ -149,10 +153,10 @@ interface BranchClose {
   readonly isEffective: boolean;
 }
 
-const isIn = (found: DiscoveredSpecification, location: 'active' | 'archive'): boolean =>
+const isIn = (found: ListedSpecification, location: 'active' | 'archive'): boolean =>
   found.status === 'available' && found.specification.location === location;
 
-function describe(found: DiscoveredSpecification): BranchSpecification {
+function describe(found: ListedSpecification): BranchSpecification {
   if (found.status !== 'available') {
     return { specId: found.specId };
   }

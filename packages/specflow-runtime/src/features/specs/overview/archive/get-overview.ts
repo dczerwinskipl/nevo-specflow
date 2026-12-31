@@ -15,6 +15,8 @@ export interface GetArchiveOverviewDependencies {
   readonly projectId?: string | undefined;
   /** A closing as the caller may see it. */
   readonly showClosing?: ShowClosing;
+  /** Whether the pull requests are told to the caller. */
+  readonly seesRepository: boolean;
 }
 
 export async function getArchiveOverview(
@@ -27,7 +29,7 @@ export async function getArchiveOverview(
     dependencies.authorization,
     dependencies.projectId,
     snapshot.items,
-  ).map((spec) => toOverviewItem(spec, dependencies.showClosing));
+  ).map((spec) => toOverviewItem(spec, dependencies));
 
   return {
     revision: snapshot.revision,
@@ -39,18 +41,21 @@ export async function getArchiveOverview(
 
 function toOverviewItem(
   spec: ArchivedSpecRecord,
-  showClosing: ShowClosing | undefined,
+  { showClosing, seesRepository }: GetArchiveOverviewDependencies,
 ): ArchivedSpecOverviewItem {
   return {
     id: spec.id,
     title: spec.title,
     ...(spec.key === undefined ? {} : { key: spec.key }),
-    ...(spec.pullRequests === undefined ? {} : { pullRequests: [...spec.pullRequests] }),
+    ...(spec.pullRequests !== undefined && seesRepository
+      ? { pullRequests: [...spec.pullRequests] }
+      : {}),
     ...(spec.tags === undefined ? {} : { tags: [...spec.tags] }),
-    updatedAt: spec.updatedAt,
+    ...(spec.updatedAt === undefined ? {} : { updatedAt: spec.updatedAt }),
     ...(spec.closing && showClosing ? { closing: showClosing(spec.closing) } : {}),
     progress: spec.progress,
     ...(spec.completedAt === undefined ? {} : { completedAt: spec.completedAt }),
     ...(spec.archivedAt === undefined ? {} : { archivedAt: spec.archivedAt }),
+    ...(spec.unreadable ? { unreadable: { reason: spec.unreadable.reason } } : {}),
   };
 }

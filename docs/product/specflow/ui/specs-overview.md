@@ -81,7 +81,22 @@ recovering from a stop) is the quiet marker **State unavailable · busy** with "
 moment. If it keeps happening, restart SpecFlow.", not the danger line of files that cannot be read. A `recovery` read (the project lock
 is held by a process nothing proves stopped) keeps the danger line and names the exact command
 (`nevo-specflow specs documents recover --confirmed-stopped`, after stopping every SpecFlow
-process of the project). An empty collection shows only the empty state, without column headers.
+process of the project).
+
+A Specification whose checkout cannot be used keeps its row, and the other rows are as always:
+`worktree-missing` when the folder of its worktree was deleted or moved, `worktree-mismatch` when the
+folder there is not the worktree SpecFlow registered (for example made again with `git worktree add`),
+`worktree-unreadable` when the system does not let SpecFlow read that folder (permissions, or a program
+that holds it), `manifest-missing` when the checkout is there without the files of the Specification,
+`manifest-invalid` when a `specification.yaml` in its worktree is not valid or gone while its folder
+stays, as with the conflict markers of a merge (`nevo-specflow specs validate` in that worktree names the
+file and the error). The row has the tone of attention, not of
+danger, and says what to do in the words its own page uses; in the archive the line stands under
+**Closed** and its date. When something of its Close is left, only that is said: the rest of a Close
+completes without the folder of the worktree. Title and key come from the last commit of its branch. A Specification
+that no commit has is named by its branch, or by its id when the branch is not known either.
+
+An empty collection shows only the empty state, without column headers.
 
 ## Row anatomy and information budget
 
@@ -226,6 +241,10 @@ above the list says so), with `archivedAt`, or `completedAt` where only that is 
 date. When something of a Close is left that needs a person, such as the worktree or the local integration
 branch, a line with the warning icon says it under the date. The UI never takes that date from another
 field. Archive has no sections and no disclosure.
+
+A Specification that was closed through a pull request links the one that brought its archive, as the
+Details of its Overview do. Like there, it needs `repository.view`. The place stays empty for one that was
+closed without a pull request or in another clone. The list never asks the Git host for it.
 
 ## Search, counts and disclosure
 

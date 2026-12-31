@@ -7,6 +7,7 @@ import {
   useSearch,
 } from '@tanstack/react-router';
 import { parseSpecificationCollection } from '../../app/router/search';
+import { isLastingCause, unreadableCauseOf } from '../../shared/unreadable/unreadable';
 import { useSpecificationWorkspace } from '../specs/read-model/useSpecificationWorkspace';
 import { specificationRoute } from '../specs/routes';
 import { tasksStepOf } from '../tasks/execution/decisions/useCreateTasks';
@@ -76,6 +77,7 @@ function NotesLayout() {
   const notes = useAgentNotes(specId);
   useNotesPageRefresh(specId);
   const workspace = useSpecificationWorkspace(specId);
+  const specificationCause = unreadableCauseOf(workspace.error);
   // The workflow's position says whether the Specification has ended (completed or abandoned):
   // then no note can be changed, and the page says so instead of offering the actions.
   const workflow = useSpecificationActions(specId);
@@ -145,6 +147,7 @@ function NotesLayout() {
       loading={notes.isPending}
       // A failed background read keeps the notes already shown (the next read replaces them).
       loadFailed={notes.isError && notes.data === undefined}
+      {...(isLastingCause(specificationCause) ? { loadFailedCause: specificationCause } : {})}
       onRetry={() => void notes.refetch()}
       {...(decisions ? { decisions } : {})}
       {...(busy ? { busy } : {})}

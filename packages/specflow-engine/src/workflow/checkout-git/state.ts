@@ -1,6 +1,7 @@
 import type { SpecFlowEngine } from '../../application';
 import { sha256Hex } from '../../hash';
 import { resourcesForBranchUpdate } from '../../specs/branch-update/model';
+import { DocumentError } from '../../specs/document-rules/errors';
 import { unfinishedGitOperationOf } from '../../specs/coordination/git-operation';
 import { isCheckoutInOperation, readExecutionClaimOn } from '../../specs/coordination/resources';
 import {
@@ -342,7 +343,7 @@ export async function readCheckoutGitFacts(
 
   const found = await resolveSpecificationForRead(engine, specId);
   if (found.status !== 'available') {
-    throw new Error('The Specification source is unavailable.');
+    throw new DocumentError('SPEC_SOURCE_UNAVAILABLE', 'The Specification source is unavailable.');
   }
 
   const { workspaceId, workspaceRoot } = found;

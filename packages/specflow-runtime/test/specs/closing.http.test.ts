@@ -228,7 +228,13 @@ it('answers 202, tells everybody how it stands, and goes on after a restart whil
     );
     expect(host.find(archive)?.state).toBe('merged');
     expect(await rowOf(third.guest, 'current')).toBeUndefined();
-    const { archivedAt } = (await rowOf(third.guest, 'archive')) as ArchivedSpecOverviewItem;
+    const row = (await rowOf(third.guest, 'archive')) as ArchivedSpecOverviewItem;
+    const { archivedAt } = row;
+    // The list tells the pull request to the same people as the page of the Specification.
+    expect(row).not.toHaveProperty('pullRequests');
+    expect((await rowOf(third.owner, 'archive'))?.pullRequests).toEqual([
+      { number: archive, url: host.find(archive)?.url },
+    ]);
     const workspaceOf = async (ask: Ask) =>
       (await ask<SpecificationWorkspaceResponse>(`/api/specs/${specId}/workspace`)).body;
     expect(await workspaceOf(third.owner)).toMatchObject({

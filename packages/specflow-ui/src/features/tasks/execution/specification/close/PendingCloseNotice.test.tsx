@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryHistory } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CloseResult } from '@nevo/specflow-contracts/specs';
@@ -42,8 +43,10 @@ function renderNotice(
   resumeClose: WorkflowExecutionApi['resumeClose'],
   worktreeClosePreview = mergedPreview,
   inRequests = false,
+  mayViewProject = false,
 ) {
   stubLayoutApis();
+  const history = createMemoryHistory({ initialEntries: ['/'] });
   const defaults = createSpecFlowAppServices();
   const services = createSpecFlowAppServices({
     workflowExecutionApi: {
@@ -53,13 +56,17 @@ function renderNotice(
       worktreeClosePreview,
       closeWorktree,
     },
+    projectRepositoryApi: {
+      ...defaults.projectRepositoryApi,
+      access: () => Promise.resolve({ view: mayViewProject, 'view-worktree': false, fetch: false }),
+    },
     ...(inRequests ? { branchRemoteApi: fakeBranchRemoteApi(remoteOf()) } : {}),
   });
   const queryClient = createSpecFlowQueryClient();
   queryClient.setQueryData(runtimeKeys.info, { dataMode: 'project' });
   const ui = (sessions: readonly SpecificationSession[]) => (
     <QueryClientProvider client={queryClient}>
-      <TestServicesRouterContext services={services}>
+      <TestServicesRouterContext services={services} history={history}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
           <PendingCloseNotice
             specId={SPEC}
@@ -74,7 +81,10 @@ function renderNotice(
   );
   const { rerender } = render(ui([]));
 
-  return { readSessions: (sessions: readonly SpecificationSession[]) => rerender(ui(sessions)) };
+  return {
+    history,
+    readSessions: (sessions: readonly SpecificationSession[]) => rerender(ui(sessions)),
+  };
 }
 
 it.each(['in-progress', 'recovery-required'] as const)(
@@ -261,6 +271,22 @@ it('says that it is closed while the local branch waits for the person, and trie
   ).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
   await waitFor(() => expect(resumeClose).toHaveBeenCalledWith(SPEC, operation, undefined));
+  // Nobody who may not see the Repository of the project is sent there.
+  expect(screen.queryByRole('button', { name: 'Open Repository' })).toBeNull();
+});
+
+it('leads to the Repository of the project, where the commits of the local branch are moved', async () => {
+  const { history } = renderNotice(
+    throughRequest(closings['main-behind']()),
+    vi.fn(),
+    mergedPreview,
+    false,
+    true,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Open Repository' }));
+
+  await waitFor(() => expect(history.location.pathname).toBe('/repository'));
+  expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
 });
 
 it.each(['ci-running', 'worktree'] as const)(

@@ -1,5 +1,5 @@
 import type { AuthSessionResponse } from '@nevo/specflow-contracts/authentication';
-import type { RepositoryRemoteState } from '@nevo/specflow-contracts/specs';
+import type { CommitsMoveRequest, RepositoryRemoteState } from '@nevo/specflow-contracts/specs';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider, type RouterHistory } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
@@ -16,6 +16,7 @@ import type { AppLocale } from '../../../i18n';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { createSpecFlowAppServices } from '../../../services';
 import { specificationKeys } from '../../specs/read-model';
+import { fakeMove, type MoveStateName } from './move/moves.stories-support';
 import {
   namedBranchApis,
   namedBranchState,
@@ -70,7 +71,11 @@ export interface ProjectRepositoryStoryProps {
   readonly requests?: string[];
   /** In place of the state's answers: a test can change them between two reads. */
   readonly answers?: { current: ProjectState };
-  /** How long a Fetch, a Pull and a read of Git take, in ms. */
+  /** What a move of the unpushed commits of `main` answers; a test can change it. */
+  readonly move?: MoveStateName | { name: MoveStateName };
+  /** Receives every request to move them. */
+  readonly moved?: CommitsMoveRequest[];
+  /** How long a Fetch, a Pull, a move and a read of Git take, in ms. */
   readonly latency?: number;
   /** What a fetch brings: the answers after it. */
   readonly onFetch?: (answers: { current: ProjectState }) => RepositoryRemoteState;
@@ -113,6 +118,8 @@ function createApplication({
   requests = [],
   answers = { current: stateOf(name, branch) },
   latency = 0,
+  move = 'usual',
+  moved = [],
   onFetch,
 }: ProjectRepositoryStoryProps) {
   const named = namedBranchState(branch ?? 'not-checked-out');
@@ -142,6 +149,23 @@ function createApplication({
       : { remote: null };
   };
 
+  /** The integration branch is at the commit of the remote's. */
+  const levelMain = () => {
+    const { repository } = answers.current;
+    if (typeof repository === 'object') {
+      answers.current = {
+        ...answers.current,
+        repository: {
+          ...repository,
+          integration: {
+            ...repository.integration!,
+            comparison: { behind: 0, ahead: 0, commits: [] },
+          },
+        },
+      };
+    }
+  };
+
   const services = createSpecFlowAppServices({
     ...byName.services,
     authStore: createAuthStore(
@@ -158,6 +182,12 @@ function createApplication({
     projectRepositoryApi: {
       access: () => Promise.resolve({ view: mayView, 'view-worktree': mayView, fetch: mayView }),
       checkout: byName.checkout,
+      ...fakeMove(typeof move === 'string' ? { name: move } : move, {
+        wait,
+        onRead: () => requests.push('commits-move'),
+        onRequest: (request) => moved.push(request),
+        onMoved: levelMain,
+      }),
       repository: () => {
         requests.push('repository');
 
@@ -200,16 +230,7 @@ function createApplication({
           };
         }
 
-        answers.current = {
-          ...answers.current,
-          repository: {
-            ...repository,
-            integration: {
-              ...repository.integration!,
-              comparison: { behind: 0, ahead: 0, commits: [] },
-            },
-          },
-        };
+        levelMain();
 
         return {
           branch,

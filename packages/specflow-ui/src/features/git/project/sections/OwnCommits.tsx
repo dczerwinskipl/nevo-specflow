@@ -2,10 +2,19 @@ import { useTranslation } from 'react-i18next';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { Note, Section } from '../../repository/sections/Section';
 import { commitTime } from '../../repository/times';
+import type { MoveCommits } from '../move/useMoveCommits';
 import type { ShownRepository } from '../useProjectRepository';
 
 /** Commits made on the integration branch here, which the remote does not have. */
-export function OwnCommits({ repository: { integration } }: ShownRepository) {
+export function OwnCommits({
+  page: {
+    repository: { integration, can },
+  },
+  move,
+}: {
+  readonly page: ShownRepository;
+  readonly move: MoveCommits;
+}) {
   const { t, i18n } = useTranslation();
   const now = useNow();
   const { ahead = 0, commits = [] } = integration?.comparison ?? {};
@@ -18,6 +27,20 @@ export function OwnCommits({ repository: { integration } }: ShownRepository) {
       marker="project-own-commits"
       title={t('git.project.main.ownCommits', { branch: integration.branch })}
       count={String(ahead)}
+      action={
+        can.pullIntegration
+          ? {
+              label: t('git.project.move.action'),
+              state:
+                move.left === 'sending'
+                  ? { kind: 'running', label: { key: 'git.project.move.moving' } }
+                  : { kind: 'ready' },
+              onPress: move.open,
+              marker: 'data-move-commits',
+            }
+          : undefined
+      }
+      lead={move.left === 'stopped' ? <Note>{t('git.project.move.notMoved')}</Note> : undefined}
     >
       <ul className="grid min-w-0 gap-2">
         {commits.map(({ sha, subject, author, authoredAt }) => (

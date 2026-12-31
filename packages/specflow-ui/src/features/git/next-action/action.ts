@@ -37,6 +37,8 @@ export type NextStep =
         | 'update'
         | 'create'
         | 'open-branch'
+        /** The page of the whole project, where the unpushed commits of the integration branch are moved. */
+        | 'open-project'
         | 'read-again'
         /** Fetches first: somebody merges on a host that SpecFlow cannot ask. */
         | 'fetch-again'

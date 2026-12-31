@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { moveStateNames } from './move/moves.stories-support';
 import { projectStateNames } from './projectReads.stories-support';
 import { namedBranchStateNames } from './namedBranch.stories-support';
 import { ProjectRepositoryStory } from './ProjectRepository.stories-support';
@@ -18,6 +19,7 @@ const meta = {
   argTypes: {
     state: { control: 'select', options: projectStateNames },
     branch: { control: 'select', options: [undefined, ...namedBranchStateNames] },
+    move: { control: 'select', options: moveStateNames },
     screen: { control: 'inline-radio', options: ['repository', 'branches'] },
     fromSpecification: { control: 'boolean' },
     mayView: { control: 'boolean' },
@@ -54,6 +56,20 @@ export const NoNetwork: Story = { args: { state: 'offline' } };
 export const HostStillRead: Story = { args: { state: 'host-loading' } };
 export const MainBehind: Story = { args: { state: 'main-behind' } };
 export const MainWithOwnCommits: Story = { ...visual, args: { state: 'main-ahead' } };
+/** The dialog that moves the unpushed commits of main to a new branch. */
+export const MoveCommits: Story = {
+  ...visual,
+  args: { state: 'main-ahead', move: 'active-again', locale: 'en' },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Move…' }));
+  },
+};
+export const MoveCommitsOnPhone: Story = { ...MoveCommits, ...onPhone };
+/** SpecFlow needs files of these commits in the folder, so a person moves them in a terminal. */
+export const MoveCommitsByHand: Story = {
+  ...MoveCommits,
+  args: { ...MoveCommits.args, move: 'archived-specifications' },
+};
 export const MainDiverged: Story = { args: { state: 'main-diverged' } };
 /** One check of another service may never end: how many passed is said, and nothing is green. */
 export const MainWaitsForACheck: Story = { args: { state: 'ci-waiting' } };

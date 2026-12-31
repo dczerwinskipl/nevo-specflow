@@ -134,7 +134,7 @@ describe('the next action of finished work', () => {
     [
       'closed, local main has commits of its own',
       [{}, { closing: closing({ kind: 'main-not-level', at, reason: 'own-commits', count: 2 }) }],
-      ['main-not-level', 'W lokalnym main są 2 niewypchnięte commity', 'resume-closing'],
+      ['main-not-level', 'W lokalnym main są 2 niewypchnięte commity', 'open-project'],
     ],
     // 4–6: the checkout
     [

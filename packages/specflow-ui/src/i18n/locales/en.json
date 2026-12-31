@@ -5839,7 +5839,8 @@
         "open-ci": "Open CI/CD",
         "open-request": "Open PR #{{number}}",
         "cancel-closing": "Cancel closing",
-        "take-closing": "Resume closing"
+        "take-closing": "Resume closing",
+        "open-project": "Open Repository"
       },
       "closing": {
         "title": "Closing the specification",
@@ -7000,6 +7001,151 @@
         "unknown": "There is no branch {{name}}",
         "unknownText": "It may have been deleted, or it has another name.",
         "toList": "See all branches"
+      },
+      "move": {
+        "action": "Move…",
+        "title": "Move to a new branch",
+        "moving": "Moving…",
+        "notMoved": "The move did not finish.",
+        "unread": "Could not check what can be moved",
+        "goesBack": "The local {{branch}} goes back to {{target}}",
+        "showCommits_one": "Show {{count}} commit",
+        "showCommits_few": "Show {{count}} commits",
+        "showCommits_many": "Show {{count}} commits",
+        "showCommits_other": "Show {{count}} commits",
+        "activeAgain_one": "Until the new branch is in {{branch}}, {{count}} closed specification will be active again: do not edit or close it.",
+        "activeAgain_few": "Until the new branch is in {{branch}}, {{count}} closed specifications will be active again: do not edit or close them.",
+        "activeAgain_many": "Until the new branch is in {{branch}}, {{count}} closed specifications will be active again: do not edit or close them.",
+        "activeAgain_other": "Until the new branch is in {{branch}}, {{count}} closed specifications will be active again: do not edit or close them.",
+        "name": "Branch name",
+        "nameMissing": "Enter a branch name.",
+        "nameRefused": "This name is not allowed. Use unaccented letters, digits and . _ - /",
+        "nameTaken": {
+          "local": "This name conflicts with another local branch. Enter a different one.",
+          "remote": "This name conflicts with a branch on {{remote}}. Enter a different one."
+        },
+        "confirm_one": "Move {{count}} commit",
+        "confirm_few": "Move {{count}} commits",
+        "confirm_many": "Move {{count}} commits",
+        "confirm_other": "Move {{count}} commits",
+        "finish": "Finish",
+        "interrupted": {
+          "title": "The move was not finished",
+          "text": "The commits go to {{name}}, and the local {{branch}} goes back to {{target}}.",
+          "row": "The move to {{name}} still has to be finished."
+        },
+        "failed": "Could not move the commits",
+        "unknown": {
+          "title": "It is not known whether the commits were moved",
+          "text": "Retry, and SpecFlow finishes the move or confirms that the commits are on {{name}}."
+        },
+        "moved": {
+          "title": "The commits are on {{name}}",
+          "text": "The local {{branch}} is the same as {{target}} again."
+        },
+        "openBranch": "Open branch",
+        "showFiles": "Show files",
+        "showCommands": "Show commands",
+        "obstacle": {
+          "not-on-remote": {
+            "title": "{{remote}} has no {{branch}} branch",
+            "text": "Fetch and check again."
+          },
+          "no-local-branch": {
+            "title": "There is no local {{branch}} branch",
+            "text": "Create it and check again."
+          },
+          "nothing-to-move": {
+            "title": "There is nothing left to move",
+            "text": "{{target}} has all commits of the local {{branch}}."
+          },
+          "name-refused": {
+            "title": "The name {{name}} is not allowed",
+            "text": "Rename this branch and check again."
+          },
+          "name-taken": {
+            "title": "The name {{name}} is taken",
+            "text": "Rename the branch that has it and check again."
+          },
+          "busy": {
+            "title": "The {{branch}} branch is in use",
+            "text": "Wait until the agent, SpecFlow or Git is done, then check again."
+          },
+          "unfinished-operation": {
+            "title": "The folder with the {{branch}} branch has an unfinished Git operation",
+            "text": "Finish or abort the merge or rebase, then check again."
+          },
+          "changed-meanwhile": {
+            "title": "{{branch}} or {{target}} has just changed",
+            "text": "Check again what will be moved."
+          },
+          "other-branch-set": {
+            "title": "The integration branch in the settings is no longer {{branch}}",
+            "text": "Set it back to {{branch}} to finish the move to {{name}}."
+          },
+          "no-configuration-there": {
+            "title": "{{target}} has no SpecFlow configuration, which this folder needs",
+            "text": "Move the commits in a terminal."
+          },
+          "checkout": {
+            "missing": {
+              "title": "The folder of the worktree with the {{branch}} branch was deleted from the disk",
+              "text": "Run git worktree prune and check again."
+            },
+            "locked": {
+              "title": "The folder of the worktree with the {{branch}} branch is gone, and the worktree is locked",
+              "text": "Run git worktree unlock, then git worktree prune, and check again."
+            },
+            "several": {
+              "title": "{{branch}} is checked out in more than one worktree",
+              "text": "Leave it in one of them and check again."
+            }
+          },
+          "dirty": {
+            "title_one": "{{count}} file in the folder with the {{branch}} branch is not committed",
+            "title_few": "{{count}} files in the folder with the {{branch}} branch are not committed",
+            "title_many": "{{count}} files in the folder with the {{branch}} branch are not committed",
+            "title_other": "{{count}} files in the folder with the {{branch}} branch are not committed",
+            "text": "Commit or stash, then check again."
+          },
+          "ignored-file-in-the-way": {
+            "title_one": "{{count}} ignored file is in the place of a file from {{target}}",
+            "title_few": "{{count}} ignored files are in the place of files from {{target}}",
+            "title_many": "{{count}} ignored files are in the place of files from {{target}}",
+            "title_other": "{{count}} ignored files are in the place of files from {{target}}",
+            "text_one": "Move or rename it, then check again.",
+            "text_few": "Move or rename them, then check again.",
+            "text_many": "Move or rename them, then check again.",
+            "text_other": "Move or rename them, then check again."
+          },
+          "active-specifications": {
+            "title_one": "The commits have files of {{count}} active specification",
+            "title_few": "The commits have files of {{count}} active specifications",
+            "title_many": "The commits have files of {{count}} active specifications",
+            "title_other": "The commits have files of {{count}} active specifications",
+            "text": "SpecFlow needs them in this folder. Move the commits in a terminal."
+          },
+          "archived-specifications": {
+            "title_one": "{{count}} closed specification is only in these commits",
+            "title_few": "{{count}} closed specifications are only in these commits",
+            "title_many": "{{count}} closed specifications are only in these commits",
+            "title_other": "{{count}} closed specifications are only in these commits",
+            "text_one": "SpecFlow needs its files in this folder. Move the commits in a terminal.",
+            "text_few": "SpecFlow needs their files in this folder. Move the commits in a terminal.",
+            "text_many": "SpecFlow needs their files in this folder. Move the commits in a terminal.",
+            "text_other": "SpecFlow needs their files in this folder. Move the commits in a terminal."
+          }
+        },
+        "byHand": {
+          "create": "In the folder with the {{branch}} branch, create a new branch.",
+          "back": "Set {{branch}} back.",
+          "push": "Push the new branch and merge it into {{branch}}.",
+          "pull": "Pull on the Repository page.",
+          "return": "Switch back to {{branch}}.",
+          "meanwhile": "Until then, do not add commits in this folder. If you do, push and merge them too.",
+          "anyName": "new-branch",
+          "copy": "Copy command: {{command}}"
+        }
       }
     }
   },

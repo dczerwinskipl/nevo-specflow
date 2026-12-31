@@ -24,7 +24,7 @@ export interface SectionAction {
   /** After the reason it waits for. */
   readonly wayOut?: ReactNode;
   /** To find the button again after its dialog. */
-  readonly marker?: 'data-create-pull-request';
+  readonly marker?: 'data-create-pull-request' | 'data-move-commits';
 }
 
 /**

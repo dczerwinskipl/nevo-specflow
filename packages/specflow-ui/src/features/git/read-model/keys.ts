@@ -79,4 +79,6 @@ export const projectRepositoryKeys = {
   repository: ['git', 'project', 'repository'] as const,
   changeRequests: ['git', 'project', 'change-requests'] as const,
   access: ['git', 'project', 'access'] as const,
+  /** Outside `all`: what the user confirms does not change under them. */
+  commitsMove: (opening: number) => ['git', 'project-commits-move', opening] as const,
 };

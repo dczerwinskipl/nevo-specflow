@@ -5839,7 +5839,8 @@
         "open-ci": "Otwórz CI/CD",
         "open-request": "Otwórz PR #{{number}}",
         "cancel-closing": "Anuluj zamykanie",
-        "take-closing": "Wznów zamykanie"
+        "take-closing": "Wznów zamykanie",
+        "open-project": "Otwórz Repozytorium"
       },
       "closing": {
         "title": "Zamykanie specyfikacji",
@@ -7000,6 +7001,151 @@
         "unknown": "Nie ma brancha {{name}}",
         "unknownText": "Mógł zostać usunięty albo ma inną nazwę.",
         "toList": "Zobacz wszystkie branche"
+      },
+      "move": {
+        "action": "Przenieś…",
+        "title": "Przenieś na nowy branch",
+        "moving": "Przenoszenie…",
+        "notMoved": "Przenoszenie nie zostało zakończone.",
+        "unread": "Nie udało się sprawdzić, co można przenieść",
+        "goesBack": "Lokalny {{branch}} wróci do {{target}}",
+        "showCommits_one": "Pokaż {{count}} commit",
+        "showCommits_few": "Pokaż {{count}} commity",
+        "showCommits_many": "Pokaż {{count}} commitów",
+        "showCommits_other": "Pokaż {{count}} commita",
+        "activeAgain_one": "Dopóki nowy branch nie trafi do {{branch}}, {{count}} zamknięta specyfikacja znów będzie aktywna: nie edytuj jej i nie zamykaj.",
+        "activeAgain_few": "Dopóki nowy branch nie trafi do {{branch}}, {{count}} zamknięte specyfikacje znów będą aktywne: nie edytuj ich i nie zamykaj.",
+        "activeAgain_many": "Dopóki nowy branch nie trafi do {{branch}}, {{count}} zamkniętych specyfikacji znów będzie aktywnych: nie edytuj ich i nie zamykaj.",
+        "activeAgain_other": "Dopóki nowy branch nie trafi do {{branch}}, {{count}} zamkniętej specyfikacji znów będzie aktywne: nie edytuj ich i nie zamykaj.",
+        "name": "Nazwa brancha",
+        "nameMissing": "Wpisz nazwę brancha.",
+        "nameRefused": "Ta nazwa jest niedozwolona. Użyj liter bez polskich znaków, cyfr i znaków . _ - /",
+        "nameTaken": {
+          "local": "Ta nazwa koliduje z innym lokalnym branchem. Wpisz inną.",
+          "remote": "Ta nazwa koliduje z branchem na {{remote}}. Wpisz inną."
+        },
+        "confirm_one": "Przenieś {{count}} commit",
+        "confirm_few": "Przenieś {{count}} commity",
+        "confirm_many": "Przenieś {{count}} commitów",
+        "confirm_other": "Przenieś {{count}} commita",
+        "finish": "Dokończ",
+        "interrupted": {
+          "title": "Przenoszenie nie zostało dokończone",
+          "text": "Commity trafią na {{name}}, a lokalny {{branch}} wróci do {{target}}.",
+          "row": "Przenoszenie na {{name}} czeka na dokończenie."
+        },
+        "failed": "Nie udało się przenieść commitów",
+        "unknown": {
+          "title": "Nie wiadomo, czy commity zostały przeniesione",
+          "text": "Spróbuj ponownie, a SpecFlow dokończy przenoszenie albo potwierdzi, że commity są już na {{name}}."
+        },
+        "moved": {
+          "title": "Commity są na {{name}}",
+          "text": "Lokalny {{branch}} jest znów taki jak {{target}}."
+        },
+        "openBranch": "Otwórz branch",
+        "showFiles": "Pokaż pliki",
+        "showCommands": "Pokaż polecenia",
+        "obstacle": {
+          "not-on-remote": {
+            "title": "{{remote}} nie ma brancha {{branch}}",
+            "text": "Zrób fetch i sprawdź ponownie."
+          },
+          "no-local-branch": {
+            "title": "Nie ma lokalnego brancha {{branch}}",
+            "text": "Utwórz go i sprawdź ponownie."
+          },
+          "nothing-to-move": {
+            "title": "Nie ma już czego przenosić",
+            "text": "{{target}} ma wszystkie commity z lokalnego {{branch}}."
+          },
+          "name-refused": {
+            "title": "Nazwa {{name}} jest niedozwolona",
+            "text": "Zmień nazwę tego brancha i sprawdź ponownie."
+          },
+          "name-taken": {
+            "title": "Nazwa {{name}} jest już zajęta",
+            "text": "Zmień nazwę brancha, który ją ma, i sprawdź ponownie."
+          },
+          "busy": {
+            "title": "Branch {{branch}} jest teraz używany",
+            "text": "Poczekaj, aż agent, SpecFlow albo Git skończy, i sprawdź ponownie."
+          },
+          "unfinished-operation": {
+            "title": "W folderze z branchem {{branch}} jest niedokończona operacja Git",
+            "text": "Dokończ merge albo rebase lub go przerwij i sprawdź ponownie."
+          },
+          "changed-meanwhile": {
+            "title": "{{branch}} albo {{target}} właśnie się zmienił",
+            "text": "Sprawdź ponownie, co zostanie przeniesione."
+          },
+          "other-branch-set": {
+            "title": "Branch integracyjny w ustawieniach to już nie {{branch}}",
+            "text": "Ustaw z powrotem {{branch}}, aby dokończyć przenoszenie na {{name}}."
+          },
+          "no-configuration-there": {
+            "title": "{{target}} nie ma konfiguracji SpecFlow, której potrzebuje ten folder",
+            "text": "Przenieś commity w terminalu."
+          },
+          "checkout": {
+            "missing": {
+              "title": "Folder worktree z branchem {{branch}} usunięto z dysku",
+              "text": "Uruchom git worktree prune i sprawdź ponownie."
+            },
+            "locked": {
+              "title": "Folderu worktree z branchem {{branch}} nie ma, a worktree jest zablokowany",
+              "text": "Uruchom git worktree unlock, potem git worktree prune i sprawdź ponownie."
+            },
+            "several": {
+              "title": "{{branch}} jest otwarty w kilku worktree",
+              "text": "Zostaw go w jednym i sprawdź ponownie."
+            }
+          },
+          "dirty": {
+            "title_one": "{{count}} plik w folderze z branchem {{branch}} nie jest zacommitowany",
+            "title_few": "{{count}} pliki w folderze z branchem {{branch}} nie są zacommitowane",
+            "title_many": "{{count}} plików w folderze z branchem {{branch}} nie jest zacommitowanych",
+            "title_other": "{{count}} pliku w folderze z branchem {{branch}} nie jest zacommitowane",
+            "text": "Zrób commit albo stash i sprawdź ponownie."
+          },
+          "ignored-file-in-the-way": {
+            "title_one": "{{count}} ignorowany plik jest w miejscu pliku z {{target}}",
+            "title_few": "{{count}} ignorowane pliki są w miejscu plików z {{target}}",
+            "title_many": "{{count}} ignorowanych plików jest w miejscu plików z {{target}}",
+            "title_other": "{{count}} ignorowanego pliku jest w miejscu plików z {{target}}",
+            "text_one": "Przenieś go albo zmień mu nazwę i sprawdź ponownie.",
+            "text_few": "Przenieś je albo zmień im nazwy i sprawdź ponownie.",
+            "text_many": "Przenieś je albo zmień im nazwy i sprawdź ponownie.",
+            "text_other": "Przenieś je albo zmień im nazwy i sprawdź ponownie."
+          },
+          "active-specifications": {
+            "title_one": "Commity mają pliki {{count}} aktywnej specyfikacji",
+            "title_few": "Commity mają pliki {{count}} aktywnych specyfikacji",
+            "title_many": "Commity mają pliki {{count}} aktywnych specyfikacji",
+            "title_other": "Commity mają pliki {{count}} aktywnej specyfikacji",
+            "text": "SpecFlow potrzebuje ich w tym folderze. Przenieś commity w terminalu."
+          },
+          "archived-specifications": {
+            "title_one": "{{count}} zamknięta specyfikacja jest tylko w tych commitach",
+            "title_few": "{{count}} zamknięte specyfikacje są tylko w tych commitach",
+            "title_many": "{{count}} zamkniętych specyfikacji jest tylko w tych commitach",
+            "title_other": "{{count}} zamkniętej specyfikacji jest tylko w tych commitach",
+            "text_one": "SpecFlow potrzebuje jej plików w tym folderze. Przenieś commity w terminalu.",
+            "text_few": "SpecFlow potrzebuje ich plików w tym folderze. Przenieś commity w terminalu.",
+            "text_many": "SpecFlow potrzebuje ich plików w tym folderze. Przenieś commity w terminalu.",
+            "text_other": "SpecFlow potrzebuje ich plików w tym folderze. Przenieś commity w terminalu."
+          }
+        },
+        "byHand": {
+          "create": "W folderze z branchem {{branch}} utwórz nowy branch.",
+          "back": "Cofnij {{branch}}.",
+          "push": "Wypchnij nowy branch i zmerguj go do {{branch}}.",
+          "pull": "Zrób pull na stronie Repozytorium.",
+          "return": "Wróć na {{branch}}.",
+          "meanwhile": "Do tego czasu nie dodawaj commitów w tym folderze, a jeśli jakieś dodasz, też je wypchnij i zmerguj.",
+          "anyName": "nowy-branch",
+          "copy": "Kopiuj polecenie: {{command}}"
+        }
       }
     }
   },

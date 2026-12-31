@@ -105,19 +105,19 @@ export function useProjectRepository() {
     await readAgain();
   }
 
+  /** The integration branch may have moved here. */
+  function onIntegrationMoved(): Promise<void> {
+    // The Branch pages compare with the local integration branch; none of them is open.
+    void queryClient.invalidateQueries({ queryKey: ['git', 'branch-update'], refetchType: 'none' });
+
+    return readAgain();
+  }
+
   const canFetch = git.data?.can.fetch === true && git.data.remote !== null;
   useRemoteFetch('project', { enabled: canFetch, onAnswer: onFetched });
   const pull = useMutation({
     mutationFn: (branch: string) => branchRemoteApi.pullIntegration({ branch }),
-    onSettled: () => {
-      // The Branch pages compare with the local integration branch; none of them is open.
-      void queryClient.invalidateQueries({
-        queryKey: ['git', 'branch-update'],
-        refetchType: 'none',
-      });
-
-      return readAgain();
-    },
+    onSettled: onIntegrationMoved,
   });
   const fetch = useMutation({
     mutationFn: () => branchRemoteApi.fetch({}),
@@ -147,6 +147,7 @@ export function useProjectRepository() {
       isRunning: pull.isPending,
       notice: pulled,
     },
+    onIntegrationMoved,
   };
 }
 

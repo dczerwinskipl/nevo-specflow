@@ -263,6 +263,8 @@ function stepOf({
       return { do: 'cancel-closing' };
     case 'not-allowed':
       return { do: 'take-closing' };
+    case 'main-not-level':
+      return standing.reason === 'own-commits' ? { do: 'open-project' } : again;
     case 'ci-silent':
     case 'ci-failed':
     case 'ci-unknown':

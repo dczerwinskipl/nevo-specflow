@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import type { SpecificationClosing } from '@nevo/specflow-contracts/specs';
 import { AccentBlock, Button, InlineNote, Typography, type IconGlyph } from '@nevo/ui';
@@ -12,6 +13,7 @@ import {
   isClosingStopped,
   mainNotLevelHelp,
   useMergesThroughRequests,
+  useOffersRepository,
 } from '../../../../git';
 import type { CloseOperation } from '../../api';
 import {
@@ -168,17 +170,20 @@ function MainBehind({
   const { t, i18n } = useTranslation();
   const say = useMessage();
   const now = useNow();
+  const navigate = useNavigate();
+  const offersProject = useOffersRepository();
   if (closing.closedAt === undefined || !isClosingStopped(closing, now)) {
     return null;
   }
 
   const target = integrationBranch ?? t('git.next.target');
-  const { line } = closingAction(closing, {
+  const { line, action } = closingAction(closing, {
     host: message('git.next.host'),
     target,
     now,
     locale: i18n.language,
   });
+  const leadsToProject = offersProject && action?.do === 'open-project';
   const help =
     closing.standing?.kind === 'main-not-level' && mainNotLevelHelp(closing.standing, target);
   const paths = 'obstacle' in operation ? operation.obstacle?.paths : undefined;
@@ -193,13 +198,21 @@ function MainBehind({
       files={paths?.length ? <PathList paths={paths} count={closing.standing?.count} /> : undefined}
       note={<ClosingRefusal refusal={continued.refusal} />}
       actions={
-        <Button
-          disabled={continued.isPending}
-          aria-busy={continued.isPending || undefined}
-          onClick={() => continued.send(operation)}
-        >
-          {t('git.changeRequests.checkAgain')}
-        </Button>
+        <>
+          <Button
+            variant={leadsToProject ? 'secondary' : 'primary'}
+            disabled={continued.isPending}
+            aria-busy={continued.isPending || undefined}
+            onClick={() => continued.send(operation)}
+          >
+            {t('git.changeRequests.checkAgain')}
+          </Button>
+          {leadsToProject ? (
+            <Button onClick={() => void navigate({ to: '/repository' })}>
+              {t('git.next.step.open-project')}
+            </Button>
+          ) : null}
+        </>
       }
     />
   );

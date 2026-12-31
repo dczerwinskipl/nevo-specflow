@@ -921,6 +921,7 @@ describe('a Close through a pull request, on the Overview', () => {
     show({ ...props, closing: 'main-behind' });
 
     expect(await screen.findByRole('button', { name: 'Check again' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Open Repository' })).toBeTruthy();
     expect(document.querySelector('[data-page-kind]')?.textContent).toMatch(/· Closed$/);
     await waitFor(() =>
       expect(document.querySelector('a[href^="/specs/"][href*="collection=archive"]')).toBeTruthy(),

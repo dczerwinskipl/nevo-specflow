@@ -3,12 +3,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import type { HostingProvider } from '@nevo/specflow-contracts/specs';
 import { ExternalLink } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useApplicationCollection } from '../../../app/navigation/ApplicationLocation';
 import { useAppServices } from '../../../app/useAppServices';
 import { CommitPanel } from '../commit/CommitPanel';
-import { readCheckoutAndHostAgain } from '../read-model';
+import { readCheckoutAndHostAgain, useOffersRepository } from '../read-model';
 import { FirstPushDialog } from '../remote/FirstPushDialog';
 import { GitNotice } from '../remote/GitNotice';
 import { useRemoteActions } from '../remote/useRemoteActions';
@@ -115,6 +115,23 @@ function ReadAgainStep({ specId, variant, fetches }: StepProps & { readonly fetc
   );
 }
 
+/** The Repository of the project, for who may see it; `otherwise` in its place for who may not. */
+function OpenProjectStep({
+  variant,
+  otherwise,
+}: Pick<StepProps, 'variant'> & { readonly otherwise: ReactNode }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+
+  return useOffersRepository() ? (
+    <Button variant={variant} onClick={() => void navigate({ to: '/repository' })}>
+      {t('git.next.step.open-project')}
+    </Button>
+  ) : (
+    otherwise
+  );
+}
+
 export interface NextStepButtonProps extends StepProps, Partial<Held> {
   readonly step: NextStep;
   /** Names the Specification in the message of a commit. */
@@ -191,6 +208,13 @@ export function NextStepButton({
       );
     case 'open-branch':
       return button(t('git.repository.openRepository'), () => toBranch());
+    case 'open-project':
+      return (
+        <OpenProjectStep
+          variant={variant}
+          otherwise={closingButton(t('git.changeRequests.checkAgain'), 'resume')}
+        />
+      );
     case 'update':
       return button(t('git.branchUpdate.update'), () => toBranch({ specflowUpdateBranch: true }));
     case 'create':

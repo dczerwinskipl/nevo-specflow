@@ -1,6 +1,6 @@
 import type { SpecFlowEngine } from '../../application';
 import { engineExecutionStore } from '../../workflow/composition';
-import { gitRead, sharedPart, wasHere, type MergedChange } from '../branch-update';
+import { gitRead, sharedPart, wasHere, type BranchRef, type MergedChange } from '../branch-update';
 import { resolveSpecification } from '../discovery';
 import {
   readProposedBranch,
@@ -13,8 +13,13 @@ export interface ChangeRequestDraft extends Pick<
   ProposedBranch,
   'branch' | 'head' | 'base' | 'push'
 > {
-  /** The title of the Specification. */
-  readonly specification: string;
+  /** The title of the Specification; absent for a branch by its name. */
+  readonly specification?: string;
+  /**
+   * Of a branch by its name, instead: the subjects of the commits that `base` and the merged change
+   * requests do not have, the 20 newest, the oldest of them first. Merges are left out.
+   */
+  readonly commits?: readonly string[];
   /** The titles of the Tasks finished since the last merged change request, in that order. */
   readonly tasks: readonly string[];
   /** Whether it follows a merged one. */
@@ -24,23 +29,23 @@ export interface ChangeRequestDraft extends Pick<
 }
 
 const TITLES_READ = 20;
+const SUBJECTS_READ = 20;
 const TYPED_TITLE = /^[a-z]+(?:\([^()]+\))?!?: \S/u;
 
 /** As `readNewChangeRequest`, with the draft when it is `available`. */
 export async function readChangeRequestDraft(
   engine: SpecFlowEngine,
-  specId: string,
+  ref: BranchRef,
   merged: readonly MergedChange[],
 ): Promise<ChangeRequestDraft | Exclude<NewChangeRequest, 'available'> | undefined> {
-  const found = await readProposedBranch(engine, specId, merged);
+  const found = await readProposedBranch(engine, ref, merged);
   if (typeof found !== 'object') {
     return found;
   }
 
   const { root, branch, head, base, baseCommit, push } = found;
-  const [canonical, last, titles] = await Promise.all([
-    resolveSpecification(engine, specId),
-    lastMergedAt(root, head, base, merged),
+  const [parts, titles] = await Promise.all([
+    mergedParts(root, head, base, merged),
     gitRead(root, [
       'log',
       '--first-parent',
@@ -56,21 +61,56 @@ export async function readChangeRequestDraft(
     head,
     base,
     ...(push !== undefined ? { push } : {}),
-    specification: canonical.status === 'available' ? canonical.specification.title : branch,
-    tasks: await tasksFinishedAfter(engine, specId, last),
-    next: last !== undefined,
+    ...(typeof ref === 'string'
+      ? await ofSpecification(engine, ref, branch, await newestOf(root, parts))
+      : { tasks: [], commits: await ownSubjects(root, head, [baseCommit, ...parts]) }),
+    next: parts.length > 0,
     typedTitles: read.filter((title) => TYPED_TITLE.test(title)).length * 2 > read.length,
   };
 }
 
-/** When the newest commit of the branch that a merged change request brought was made. */
-async function lastMergedAt(
+async function ofSpecification(
+  engine: SpecFlowEngine,
+  specId: string,
+  branch: string,
+  after: number | undefined,
+): Promise<Pick<ChangeRequestDraft, 'specification' | 'tasks'>> {
+  const canonical = await resolveSpecification(engine, specId);
+
+  return {
+    specification: canonical.status === 'available' ? canonical.specification.title : branch,
+    tasks: await tasksFinishedAfter(engine, specId, after),
+  };
+}
+
+const ownSubjects = async (
+  root: string,
+  head: string,
+  known: readonly string[],
+): Promise<readonly string[]> =>
+  (
+    await gitRead(root, [
+      'log',
+      '--no-merges',
+      `--max-count=${String(SUBJECTS_READ)}`,
+      '--format=%s',
+      head,
+      '--not',
+      ...known,
+    ])
+  )
+    .split('\n')
+    .filter(Boolean)
+    .reverse();
+
+/** The last commit of the branch that each merged change request brought. */
+async function mergedParts(
   root: string,
   head: string,
   integration: string,
   merged: readonly MergedChange[],
-): Promise<number | undefined> {
-  const times = await Promise.all(
+): Promise<readonly string[]> {
+  const parts = await Promise.all(
     merged
       .filter(({ base }) => base === integration)
       .map(async (change) => {
@@ -79,13 +119,22 @@ async function lastMergedAt(
           (await sharedPart(root, head, change)) ??
           ((await wasHere(root, change)) ? change.headCommit : undefined);
 
-        return last === undefined
-          ? []
-          : [Date.parse((await gitRead(root, ['show', '-s', '--format=%cI', last])).trim())];
+        return last === undefined ? [] : [last];
       }),
   );
 
-  return times.flat().length === 0 ? undefined : Math.max(...times.flat());
+  return parts.flat();
+}
+
+/** When the newest of these commits was made. */
+async function newestOf(root: string, commits: readonly string[]): Promise<number | undefined> {
+  const times = await Promise.all(
+    commits.map(async (commit) =>
+      Date.parse((await gitRead(root, ['show', '-s', '--format=%cI', commit])).trim()),
+    ),
+  );
+
+  return times.length === 0 ? undefined : Math.max(...times);
 }
 
 /** None when the Tasks cannot be read: they are only a proposal for a text the user edits. */

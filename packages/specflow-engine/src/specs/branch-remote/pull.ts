@@ -7,20 +7,22 @@ import { isGitLockFileHeld } from '../../version-control/git/ref-locks';
 import { remoteBranchRef } from '../../version-control/git/refs';
 import {
   aheadBehind,
-  attachedBranch,
   branchUpdateError,
   resolveBranchUpdateTarget,
   resolveCommit,
-  resourcesForBranchUpdate,
+  resourcesOf,
   statusEntries,
+  type BranchTarget,
   type MergedChange,
 } from '../branch-update';
 import { disabledIntegrationHooksDirectory } from '../lifecycle/git/scratch-directories';
 import { checkoutOf, gitWorkIn, isHeld, refResource, type Checkout } from './checkout';
 import { moveBranchRef } from './checkout-move';
 import { BranchRemoteError } from './errors';
+import { assertNoBlockers, moveBlockers, writeBlockers } from './named-branch';
 import { enabledGitPolicy, fetchProjectRemote, type RepositoryRemoteState } from './fetch';
 import { readTargetRemoteState, type BranchRemoteState } from './state';
+import { readBranchNow, refOf, targetNow, type SeenBranch } from './written-branch';
 
 /** What a pull did to a local branch. A reason is information: the branch is as it was. */
 export type FastForward =
@@ -55,11 +57,8 @@ export type FastForward =
       readonly count: number;
     };
 
-export interface BranchPullRequest {
-  readonly specId: string;
-  /** The branch and its commit as the caller saw them. Another one now refuses the pull. */
-  readonly branch: string;
-  readonly head: string;
+/** Another branch or commit now refuses the pull. */
+export interface BranchPullRequest extends SeenBranch {
   /** See `BranchRemoteReadOptions`: for the state in the answer only. */
   readonly merged?: readonly MergedChange[];
 }
@@ -82,16 +81,23 @@ export interface IntegrationPullResult {
   readonly state: RepositoryRemoteState;
 }
 
-/** Fetches, then fast-forwards the branch of a Specification's checkout to the remote's. */
+/**
+ * Fetches, then fast-forwards the branch to the remote's: the one of a Specification's checkout, or one
+ * by its name, which can be checked out nowhere. What keeps SpecFlow from the latter is `BRANCH_BLOCKED`.
+ */
 export async function pullBranch(
   engine: SpecFlowEngine,
   request: BranchPullRequest,
 ): Promise<BranchPullResult> {
-  const target = await resolveBranchUpdateTarget(engine, request.specId);
+  const resolved = await resolveBranchUpdateTarget(engine, refOf(request));
   const { remote } = await fetchProjectRemote(engine);
-  const { root, workspace, occupants, policy } = target;
   const result = await withProjectControlLock(engine.context, async (): Promise<FastForward> => {
-    const [branch, head] = await Promise.all([attachedBranch(root), resolveCommit(root, 'HEAD')]);
+    const { target, branch, commit } = await readBranchNow(engine, resolved);
+    if (target.named) {
+      assertNoBlockers(await writeBlockers(engine, target));
+      assertNoBlockers(moveBlockers(target));
+    }
+
     if (remote === null) {
       return { moved: false, reason: 'not-on-remote' };
     }
@@ -100,28 +106,31 @@ export async function pullBranch(
       return { moved: false, reason: 'no-local-branch' };
     }
 
-    if (branch !== request.branch || head !== request.head) {
+    if (branch !== request.branch || commit !== request.head) {
       throw new BranchRemoteError('PULL_STALE', 'The branch has changed. Check it and pull again.');
     }
 
-    if (branch === policy.integrationTargetBranch) {
+    if (branch === target.policy.integrationTargetBranch) {
       return { moved: false, reason: 'on-integration-branch' };
     }
 
-    return fastForward(engine, branch, remote.name, {
-      root,
-      resources: resourcesForBranchUpdate({
-        workspaceId: workspace.workspaceId,
-        branch,
-        occupants: occupants.map((entry) => entry.specId),
-      }),
-    });
+    return fastForward(engine, branch, remote.name, checkoutWith(target, branch));
   });
 
   return {
     result,
-    state: await readTargetRemoteState(engine, target, { commits: false, merged: request.merged }),
+    state: await readTargetRemoteState(engine, await targetNow(engine, resolved), {
+      commits: false,
+      merged: request.merged,
+    }),
   };
+}
+
+/** The checkout whose files move with `branch`, the one of the target. */
+function checkoutWith(target: BranchTarget, branch: string): Checkout | undefined {
+  const root = target.named ? target.named.checkout?.root : target.root;
+
+  return root === undefined ? undefined : { root, resources: resourcesOf(target, branch) };
 }
 
 /** The project's integration branch: the only one {@link pullIntegrationBranch} moves. */

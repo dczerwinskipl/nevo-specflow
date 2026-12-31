@@ -310,6 +310,7 @@ export {
   previewCommitsMove,
   pullBranch,
   pullIntegrationBranch,
+  assertBranchWritable,
   pushBranch,
   readBranchRemoteState,
   readProjectIntegrationBranch,

@@ -47,7 +47,7 @@ export interface BranchUpdateOccupant {
 
 /**
  * Whose branch a read is about: a Specification's, by its id, or one of the repository, by its name.
- * Operations take the id alone.
+ * An update takes the id alone.
  */
 export type BranchRef = string | { readonly branch: string };
 
@@ -75,8 +75,9 @@ export interface BranchUpdateTarget extends BranchFacts {
 }
 
 /**
- * A branch of the repository by its name, for reads: no operation takes one. `root` is the main folder
- * of the project, which can be on another branch, so nothing here may ask for HEAD. It has no
+ * A branch of the repository by its name. What is known here can be over at once: a write resolves it
+ * again under the control lock and asks whether SpecFlow writes to it at all. `root` is the main folder of
+ * the project, which can be on another branch, so nothing here may ask for HEAD. It has no
  * `occupants`: which Specifications it has is not known here, and their records are files as any other.
  */
 export interface NamedBranchTarget extends BranchFacts {

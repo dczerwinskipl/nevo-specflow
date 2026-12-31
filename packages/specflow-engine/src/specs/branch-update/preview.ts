@@ -85,6 +85,12 @@ export type BranchUpdateBlockerKind =
   | 'attempt-records-unreadable'
   | 'branch-protected'
   | 'push-target-differs'
+  /** Of a branch by its name: why SpecFlow does not write to it, or not to its files. */
+  | 'branch-name-refused'
+  | 'specification-branch'
+  | 'specifications-unknown'
+  | 'worktree-missing'
+  | 'worktree-unmanaged'
   | 'spec-records-changed'
   | 'document-commits-failed';
 

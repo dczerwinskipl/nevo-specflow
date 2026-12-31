@@ -23,6 +23,8 @@ export interface RepositorySpecifications {
   readonly inWorkspace: ReadonlyMap<string, readonly BranchSpecification[]>;
   /** By the name of the branch. */
   readonly onBranch: ReadonlyMap<string, readonly BranchSpecification[]>;
+  /** The ids of the ones a Close is done with, also where no files of them are there to say so. */
+  readonly closed: ReadonlySet<string>;
   /** Something could not be read, so a branch may have Specifications that are not here. */
   readonly incomplete: boolean;
 }
@@ -48,7 +50,7 @@ export async function readRepositorySpecifications(
     /** The ids of the registered checkouts that failed their verification. */
     readonly unusable: ReadonlySet<string>;
     readonly worktrees: readonly CheckedOut[];
-    readonly branches: readonly LocalBranch[];
+    readonly branches: readonly Pick<LocalBranch, 'name' | 'head'>[];
     readonly integrationBranch: string | undefined;
   },
 ): Promise<RepositorySpecifications> {
@@ -84,6 +86,7 @@ export async function readRepositorySpecifications(
     }
   }
 
+  const closed = new Set<string>();
   const known = new Map(discovered?.map((found) => [found.specId, found]));
   for (const { branch, specIds, isEffective } of closesOf(branches, journals ?? [])) {
     if (branch === integrationBranch) {
@@ -97,6 +100,9 @@ export async function readRepositorySpecifications(
         isEffective && found?.status === 'manifest_missing' && isPrimary(found.workspaceId);
       if (found && (isIn(found, 'archive') || isNotThere)) {
         add(onBranch, branch, describe(found));
+        if (isEffective) {
+          closed.add(specId);
+        }
       }
     }
   }
@@ -104,6 +110,7 @@ export async function readRepositorySpecifications(
   return {
     inWorkspace,
     onBranch,
+    closed,
     incomplete: discovered === undefined || journals === undefined,
   };
 }
@@ -114,7 +121,7 @@ export async function readRepositorySpecifications(
  * as a whole, and that Close names them all.
  */
 function closesOf(
-  branches: readonly LocalBranch[],
+  branches: readonly Pick<LocalBranch, 'name' | 'head'>[],
   journals: readonly CloseJournal[],
 ): readonly BranchClose[] {
   const heads = new Map(branches.map(({ name, head }) => [name, head]));

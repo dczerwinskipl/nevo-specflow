@@ -5,9 +5,9 @@ import { createLocalGitClient } from '../../../version-control/git/client';
 import { projectGitPolicyWith } from '../../../version-control/worktrees/config';
 import { gitRead } from '../../branch-update';
 import { discoverSpecifications } from '../../discovery';
-import { SPECIFICATION_ROOT } from '../../repository';
 import { isHeld, refResource, resourcesOf, samePath, type Checkout } from '../checkout';
 import { uncommittedIn, useOf, type CheckoutObstacle } from '../checkout-move';
+import { ACTIVE_FOLDER, ARCHIVE_FOLDER, slugsAt, slugsIn } from '../specification-folders';
 import type { CommitsMove } from './record';
 
 /** What stands in the way in the checkout that has the integration branch. */
@@ -43,9 +43,6 @@ export type Place =
       /** How many Specifications these commits archive: in the checkout they are active again. */
       readonly activeAgain?: number;
     };
-
-const ACTIVE = SPECIFICATION_ROOT + '/active';
-const ARCHIVE = SPECIFICATION_ROOT + '/archive';
 
 /** Where `branch` is checked out, and whether it can be moved there without losing anything. */
 export async function placeOf(engine: SpecFlowEngine, move: CommitsMove): Promise<Place> {
@@ -121,9 +118,9 @@ async function neededHere(
   );
   const [found, changed, active, archived] = await Promise.all([
     discoverSpecifications(engine, (specId) => !elsewhere.has(specId)),
-    slugsIn(home, ACTIVE, ['diff', '--no-renames', '--name-only', '-z', `${to}...${from}`]),
-    slugsIn(home, ACTIVE, ['ls-tree', '-r', '--name-only', '-z', to]),
-    slugsIn(home, ARCHIVE, ['ls-tree', '-r', '--name-only', '-z', to]),
+    slugsIn(home, ACTIVE_FOLDER, ['diff', '--no-renames', '--name-only', '-z', `${to}...${from}`]),
+    slugsAt(home, ACTIVE_FOLDER, to),
+    slugsAt(home, ARCHIVE_FOLDER, to),
   ]);
   const here = found.flatMap((entry) =>
     entry.status === 'available' && entry.workspaceId === workspaceId
@@ -182,15 +179,3 @@ async function isConfiguredAt(
     throw error;
   }
 }
-
-/** The Specifications with files in `folder` that `command` lists. */
-const slugsIn = async (
-  home: string,
-  folder: string,
-  command: readonly string[],
-): Promise<ReadonlySet<string>> =>
-  new Set(
-    (await gitRead(home, [...command, '--', folder + '/']))
-      .split('\0')
-      .flatMap((path) => (path === '' ? [] : [path.slice(folder.length + 1).split('/')[0]!])),
-  );

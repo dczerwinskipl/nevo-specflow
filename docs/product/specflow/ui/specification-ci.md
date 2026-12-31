@@ -102,8 +102,10 @@ While an agent works in the checkout, "The agent is working and may add more cha
 stays out, or under the state when everything is in.
 
 After somebody else pushed, the remote has a newer commit than the host speaks of. The line then says "The
-PR status is for another commit than the one on `origin`.", without **Merge**, and the CI section names the
-commit that its result is about, without green.
+PR status is for another commit than the one on `origin`.", without **Merge** and with **Branch**, and the
+CI section names the commit that its result is about, without green. The host can also be the first to name
+the new commit, while the page is open. SpecFlow then fetches once for that commit, at the earliest a
+minute after the last fetch, and **Merge** is back when the fetch brought it. After one that failed the line stays, and **Branch** leads to the page with **Fetch**.
 
 "GitHub allows the merge" takes the place of the green line when CI is not all there: with "CI is not
 required." where no check is, "Some optional checks failed.", "Optional checks are still running.", or "Not
@@ -125,7 +127,8 @@ stands with them:
 | The account of SpecFlow has no permission on GitHub | nothing                                                |
 
 **Update branch** opens the Branch page with the confirmation of its
-[update](specification-repository.md#updating-the-branch). A held one has its reason beside it. It is left
+[update](specification-repository.md#updating-the-branch). A held one waits for the same reasons as on
+that page, and has its reason beside it. It is left
 out when the pull request goes to another branch than the integration one, as the update would merge the
 wrong one. A conflict that is being solved here, or was solved and not pushed, has no update either: the line says
 "The version on GitHub still conflicts with `main`", as the Branch page does, and leads there

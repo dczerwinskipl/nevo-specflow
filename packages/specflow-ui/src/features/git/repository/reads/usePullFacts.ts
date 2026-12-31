@@ -13,14 +13,17 @@ import {
 } from '../../read-model';
 import { useBranchUpdateStatus } from '../../branch-update/queries';
 import { useFetchFromRemote, useRemoteRead } from '../../remote/queries';
+import { useFetchOfCommit } from '../../remote/useFetchOfCommit';
 import { updateState, type ActionState } from '../model/actions';
 import { modelOf } from '../model/model';
 import {
   awaitedCi,
   hasConflict,
   isConflictSolvedHere,
+  isOfOtherCommit,
   leftOutside,
   mergeFacts,
+  needsUpdate,
   outdatedOf,
   readyToMerge,
   type AwaitedCi,
@@ -69,9 +72,10 @@ const keep = () => undefined;
 /**
  * The facts of one pull request of a Specification. Of the checkout it takes the files and what works
  * there, and of the remote its commits, and not the comparison with the integration branch, which takes
- * Git seconds. The state of an update is read only for a conflict that somebody can have solved here
- * since. Nothing is read on an interval for it. It fetches as the
- * Branch page does, when the page opens and on focus: only then it is known which commit is newer.
+ * Git seconds. The state of an update is read only where the page offers one: it waits for the same
+ * reasons as on the Branch page, and somebody can have solved a conflict here since. Nothing is read on
+ * an interval for it. It fetches as the Branch page does, when the page opens and on focus: only then it
+ * is known which commit is newer. It fetches once more for a commit that the host names since.
  */
 export function usePullFacts(
   specId: string,
@@ -91,15 +95,15 @@ export function usePullFacts(
     onFetched: keep,
   });
   const checkout = git.state;
-  const conflicts =
-    judged?.isCurrent === true &&
-    !judged.isOld &&
+  const isUpdateOffered =
+    judged?.isOld === false &&
     judged.changeRequest.state === 'open' &&
     judged.changeRequest.base === judged.integration &&
-    hasConflict(judged.changeRequest);
+    needsUpdate(judged.changeRequest);
+  const conflicts = isUpdateOffered && judged.isCurrent && hasConflict(judged.changeRequest);
   // A merge that is open here says it already.
   const isMerging = checkout?.operation?.kind === 'merge';
-  const isUpdateRead = conflicts && checkout !== undefined && !checkout.operation;
+  const isUpdateRead = isUpdateOffered && checkout !== undefined && !checkout.operation;
   const status = useBranchUpdateStatus(specId, { enabled: isUpdateRead });
   const reads = {
     ref: specId,
@@ -118,6 +122,19 @@ export function usePullFacts(
   };
   const model = modelOf(reads);
   const afterPush = useAfterPush(specId, { model, pull: judged?.changeRequest, afterRemote });
+  // After an own push the host is the one that is late, and before the first fetch nobody knows.
+  const isCommitMissing =
+    judged?.changeRequest.state === 'open' &&
+    !judged.isOld &&
+    !refreshing &&
+    afterPush.pushed === undefined &&
+    remote.data?.remote != null &&
+    remote.data.can.fetch &&
+    isOfOtherCommit(model, judged.changeRequest);
+  const fetchesCommit = useFetchOfCommit(
+    specId,
+    isCommitMissing ? judged.changeRequest.headCommit : undefined,
+  );
   if (!judged) {
     return undefined;
   }
@@ -127,7 +144,7 @@ export function usePullFacts(
   const version = {
     list: { provider },
     ...afterPush,
-    fetch: refreshing ? ('running' as const) : undefined,
+    fetch: refreshing || fetchesCommit ? ('running' as const) : undefined,
   };
   const saysOutside = isOpen || judged.isCurrent;
   // One that failed is not on its way: what it would say is not known.
@@ -165,9 +182,9 @@ export function usePullFacts(
         : isUpdateRead && status.data && isConflictSolvedHere(model, pull)
           ? 'merged'
           : undefined,
-    // Not offered before it is known that nobody solves the conflict here already.
+    // Not offered before it is known what it waits for, and that nobody solves the conflict here.
     update:
-      conflicts && (files.isUnread || (isUpdateRead && status.isPending))
+      isUpdateOffered && (files.isUnread || (isUpdateRead && status.isPending))
         ? { kind: 'held' }
         : updateState(model, reads),
     branch: checkout?.branch,

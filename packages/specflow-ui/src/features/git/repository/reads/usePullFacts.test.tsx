@@ -58,6 +58,7 @@ function factsOf(
   isCurrent = true,
 ) {
   const remoteApi = fakeBranchRemoteApi(there.remote);
+  const fetches = vi.fn();
   let isLost = false;
   const services = createSpecFlowAppServices({
     checkoutGitApi: {
@@ -76,7 +77,8 @@ function factsOf(
     branchRemoteApi: {
       ...remoteApi,
       state: () => (isLost ? Promise.reject(new Error('gone')) : Promise.resolve(there.remote)),
-      fetch: async () => {
+      fetch: async (input) => {
+        fetches(input);
         await there.fetching;
         there.remote = there.fetched ?? there.remote;
 
@@ -110,7 +112,7 @@ function factsOf(
     isLost = true;
   };
 
-  return { result, rerender, settled, client, lose };
+  return { result, rerender, settled, client, lose, fetches };
 }
 
 describe('the facts of a pull request on CI/CD', () => {
@@ -214,6 +216,76 @@ describe('the facts of a pull request on CI/CD', () => {
     await waitFor(() => expect(result.current.awaitedCi).toBeUndefined());
   });
 
+  describe('when the host names a commit that the last fetch did not bring', () => {
+    const theirs = shaOf('theirs');
+    const newer = pullOf({
+      headCommit: theirs,
+      ci: passed,
+      merge: mergeOf('ready', { headCommit: theirs }),
+    });
+    const other = 'Stan PR dotyczy innego commita niż ten na origin.';
+    const withTheirs = () => ({
+      ...remoteOf({ origin: chain(1, { head: theirs }) }),
+      fetch: { at: '2026-01-02T00:00:00.000Z' },
+    });
+    const start = async () => {
+      const there: Parameters<typeof factsOf>[1] = { git: gitOf(), remote: remoteOf() };
+      const page = factsOf(pullOf(), there);
+      await page.settled();
+      await waitFor(() => expect(page.fetches).toHaveBeenCalledTimes(1));
+      expect(page.result.current.outdated).toBeUndefined();
+
+      return { ...page, there };
+    };
+
+    it('fetch once, and are of that commit then', async () => {
+      const { result, rerender, fetches, there } = await start();
+      const fetching = Promise.withResolvers<void>();
+      Object.assign(there, { fetched: withTheirs(), fetching: fetching.promise });
+      rerender(newer);
+      await waitFor(() => expect(result.current.outdated?.icon).toBe('reading'));
+      fetching.resolve();
+      await waitFor(() => expect(result.current.outdated).toBeUndefined());
+      expect(say(result.current.readiness?.first)).toBe('Wersja na GitHubie jest gotowa do merge');
+      // Within a minute the Runtime answers with the fetch it has.
+      expect(fetches.mock.calls).toEqual([
+        [{ ifOlderThanSeconds: 60 }],
+        [{ ifOlderThanSeconds: 60 }],
+      ]);
+    });
+
+    it('do not fetch again for it after one that failed', async () => {
+      const { result, rerender, settled, fetches, there, client } = await start();
+      there.fetched = { ...there.remote, fetch: { failure: { kind: 'unreachable' } } };
+      rerender(newer);
+      await waitFor(() => expect(fetches).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(say(result.current.outdated?.first)).toBe(other));
+
+      await act(() => client.invalidateQueries({ queryKey: branchUpdateKeys.remote(SPEC) }));
+      rerender({ ...newer });
+      await settled();
+      expect(say(result.current.outdated?.first)).toBe(other);
+      expect(fetches).toHaveBeenCalledTimes(2);
+    });
+
+    it('ask once more a minute after an answer from before', async () => {
+      vi.useFakeTimers({
+        toFake: ['Date', 'setTimeout', 'clearTimeout'],
+        shouldAdvanceTime: true,
+      });
+      const { result, rerender, fetches, there } = await start();
+      rerender(newer);
+      await waitFor(() => expect(fetches).toHaveBeenCalledTimes(2));
+      // It does not look as if it was still reading until then.
+      await waitFor(() => expect(say(result.current.outdated?.first)).toBe(other));
+
+      there.fetched = withTheirs();
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      await waitFor(() => expect(result.current.outdated).toBeUndefined());
+      expect(fetches).toHaveBeenCalledTimes(3);
+    });
+  });
+
   it('say that it is not known when the read after a push fails', async () => {
     const { result, settled, client, lose } = factsOf(pullOf({ headCommit: BASE }), {
       git: gitOf(),
@@ -279,7 +351,39 @@ describe('the facts of a pull request on CI/CD', () => {
     }
   });
 
-  it('read how an update stands only for a conflict', async () => {
+  it('hold the update of a branch that is behind for the reason that the Branch page has', async () => {
+    const answer = Promise.withResolvers<BranchUpdateStatusView>();
+    const readStatus = vi.fn(() => answer.promise);
+    const behind = pullOf({
+      merge: mergeOf('blocked', { blockers: [{ kind: 'behind', commits: 2 }] }),
+    });
+    const files = filesOf('a', 'b');
+    const { result, settled } = factsOf(behind, {
+      git: gitOf({ files }),
+      remote: remoteOf(),
+      readStatus,
+    });
+    await settled();
+    // Not offered before that is known.
+    await waitFor(() => expect(readStatus).toHaveBeenCalled());
+    expect(result.current.update).toEqual({ kind: 'held' });
+
+    const uncommitted = {
+      kind: 'uncommitted-changes' as const,
+      paths: ['a', 'b'],
+      summary: '-',
+      reason: '-',
+      remedy: '-',
+    };
+    answer.resolve(statusOf(previewOf({ behind: 2, blockers: [uncommitted] })));
+    const reason = () =>
+      result.current.update.kind === 'held' ? say(result.current.update.reason) : undefined;
+    await waitFor(() => expect(reason()).toBe('Najpierw zacommituj 2 pliki albo zrób stash.'));
+    expect(result.current.conflictHere).toBeUndefined();
+    expect(readStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('read how an update stands only where the page offers one', async () => {
     const readStatus = vi.fn(() => Promise.resolve(statusOf(previewOf())));
     const { settled } = factsOf(pullOf(), { git: gitOf(), remote: remoteOf(), readStatus });
     await settled();

@@ -5881,7 +5881,7 @@
         "details": {
           "title": "Check details",
           "gone": "This check is no longer here",
-          "goneText": "The newest commit did not run it.",
+          "goneText": "The newest commit does not have it yet.",
           "workflow": "Workflow",
           "required": "Required to merge",
           "yes": "Yes",

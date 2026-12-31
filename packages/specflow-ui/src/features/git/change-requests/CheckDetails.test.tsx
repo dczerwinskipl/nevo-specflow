@@ -84,10 +84,16 @@ describe('the details of a check', () => {
   it('are a screen of their own on a phone', async () => {
     const { check } = await open('', { on: 390 });
 
+    // jsdom has no layout, and the focus returns only to what is shown; a press gives it in a browser.
+    vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([
+      new DOMRect(),
+    ] as unknown as DOMRectList);
+    row().focus();
     fireEvent.click(row());
     await waitFor(() => expect(details()).not.toBeNull());
     expect(check()).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Back to CI/CD' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Back to CI/CD' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(row()));
   });
 });

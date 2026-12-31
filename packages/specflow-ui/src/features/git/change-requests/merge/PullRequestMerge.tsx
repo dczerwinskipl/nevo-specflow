@@ -269,7 +269,7 @@ export function PullRequestMerge({
       }
     >
       <div
-        className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 pb-1"
+        className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 pb-1 pointer-coarse:gap-6"
         data-merge-state={merge.progress?.kind ?? hostState?.state ?? state}
       >
         {lead}

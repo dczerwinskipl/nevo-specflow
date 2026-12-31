@@ -24,7 +24,7 @@ import {
   type ChangeRequestPageProps,
 } from '../ChangeRequestPage.stories-support';
 import { forgetMerge } from './mergeRun';
-import { pushedWhileOpen } from './pushedWhileOpen.stories-support';
+import { pushedAtHostFirst, pushedWhileOpen } from './pushedWhileOpen.stories-support';
 
 beforeEach(() => {
   stubLayoutApis();
@@ -218,10 +218,28 @@ describe('the confirmation of a merge', () => {
     const said = 'The PR status is for another commit than the one on origin.';
     await screen.findByText(said);
     const rows = [...document.querySelectorAll('[data-merge-row]')].map((row) => row.textContent);
-    expect(rows).toEqual([said]);
+    // The way on, when the fetch of the page did not bring that commit.
+    expect(rows).toEqual([`${said}Branch`]);
     expect(screen.queryByText('PR ready to merge')).toBeNull();
     expect(screen.queryByText('CI passed')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Merge' })).toBeNull();
+  });
+
+  it('fetches once and can be merged again after a push that the host says first', async () => {
+    const { hold, push, fetches } = pushedAtHostFirst();
+    render(<ChangeRequestPage page="ci" scenario="passed" hold={hold} locale="en" />);
+    await button('Merge');
+    await waitFor(() => expect(fetches).toHaveLength(1));
+
+    // Less than the minute after which the page fetches on focus by itself.
+    push();
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 30_000);
+    act(() => focusManager.onFocus());
+    await waitFor(() => expect(fetches).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByText(/another commit/)).toBeNull());
+    expect(await button('Merge')).toBeTruthy();
+    expect(fetches).toHaveLength(2);
   });
 
   it('says on the page too that an agent works while everything is in', async () => {

@@ -256,7 +256,11 @@ export function mergeSection(subject: MergeSubject): MergeSection {
 
   // Nothing of it, also not how many commits it has, is about what is there now.
   if (facts.outdated) {
-    return { rows: [summaryRow(facts.outdated), ...outside], start: undefined };
+    const row = summaryRow(facts.outdated);
+    // The Branch page can fetch, and shows what the remote has.
+    const state = facts.outdated.icon === 'reading' ? row : { ...row, link: 'branch' as const };
+
+    return { rows: [state, ...outside], start: undefined };
   }
 
   if (merge && isOffered(pull) && can.merge) {

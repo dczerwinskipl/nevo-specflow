@@ -407,6 +407,10 @@ export function awaitedCi(
 export const hasConflict = ({ headline, merge }: ChangeRequest): boolean =>
   headline === 'conflict' || merge?.blockers.some(({ kind }) => kind === 'conflict') === true;
 
+/** What the host misses for its merge is the update of its branch. */
+export const needsUpdate = (pull: ChangeRequest): boolean =>
+  hasConflict(pull) || pull.merge?.blockers.some(({ kind }) => kind === 'behind') === true;
+
 /** The conflict is being solved here, or is solved, and the host does not know it yet. */
 export const isConflictSolvedHere = (model: BranchModel, pull: ChangeRequest): boolean =>
   model.merge !== undefined ||

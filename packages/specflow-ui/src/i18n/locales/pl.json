@@ -5881,7 +5881,7 @@
         "details": {
           "title": "Szczegóły sprawdzenia",
           "gone": "Tego sprawdzenia już tu nie ma",
-          "goneText": "Najnowszy commit go nie uruchomił.",
+          "goneText": "Nie ma go jeszcze dla najnowszego commita.",
           "workflow": "Workflow",
           "required": "Wymagane do merge",
           "yes": "Tak",

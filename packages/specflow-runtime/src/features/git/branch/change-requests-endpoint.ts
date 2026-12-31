@@ -41,7 +41,7 @@ export const branchChangeRequestsEndpoint: FastifyPluginCallback<
         tags,
         summary: 'Read the pull requests of a branch',
         description:
-          'The list of `/api/specs/{specId}/change-requests` for a branch by its name, also for the integration branch and a protected one. `can` and `create` say what the caller may do with the rights they have at the project scope (`spec.push-branch`, `spec.merge-change-request`), and offer nothing for a branch SpecFlow does not write to (`blockers` of `/api/repository/branch/remote`). A `range` is for `/api/repository/branch/compare/{base}/{head}/changes`. Without a supported host the name is not looked at; the refusals of `branch` are those of `/api/repository/branch/remote`. Needs `repository.view` at the project scope `{projectId}`.',
+          'The list of `/api/specs/{specId}/change-requests` for a branch by its name, also for the integration branch and a protected one. `can` and `create` say what the caller may do with the rights they have at the project scope (`spec.push-branch`, `spec.merge-change-request`). `can` offers nothing while a Specification of this computer works on the branch, or its Close has still something to do: its own page does that. `can.push` is then for the end of a draft; whether a new one can be created is for `create` alone, which is absent for every branch SpecFlow does not write to (`blockers` of `/api/repository/branch/remote`). A `range` is for `/api/repository/branch/compare/{base}/{head}/changes`. Without a supported host the name is not looked at; the refusals of `branch` are those of `/api/repository/branch/remote`. Needs `repository.view` at the project scope `{projectId}`.',
         querystring: RepositoryBranchQuerySchema,
         response: { 200: SpecChangeRequestsSchema, ...HOST_ERRORS_OF_BRANCH },
       },
@@ -61,7 +61,7 @@ export const branchChangeRequestsEndpoint: FastifyPluginCallback<
         };
         const [read, isOffering] = await Promise.all([
           host.ofBranch(branch),
-          (may.push || may.merge) && isWritable(current, ref),
+          (may.push || may.merge) && isForHost(current, ref),
         ]);
         const free = isOffering && may.push ? withoutOpenChange(read) : undefined;
         const [create, behind, ranges] = await Promise.all([
@@ -139,8 +139,9 @@ export const branchChangeRequestsEndpoint: FastifyPluginCallback<
   done();
 };
 
-const isWritable = (current: NamedBranchWrites, ref: NamedBranch): Promise<boolean> =>
-  current.assertWritable(ref).then(
+/** Whether they are merged and marked as ready here, and not on the page of a Specification. */
+const isForHost = (current: NamedBranchWrites, ref: NamedBranch): Promise<boolean> =>
+  current.assertNoSpecificationHere(ref).then(
     () => true,
     (error: unknown) => {
       if (error instanceof BranchRemoteError) {

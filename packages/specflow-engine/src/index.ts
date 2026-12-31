@@ -311,6 +311,7 @@ export {
   pullBranch,
   pullIntegrationBranch,
   assertBranchWritable,
+  assertNoSpecificationHere,
   pushBranch,
   readBranchRemoteState,
   readProjectIntegrationBranch,

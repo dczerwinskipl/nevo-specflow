@@ -91,7 +91,8 @@ worktree SpecFlow made. A branch that belongs to an active Specification is refu
 checks what the Specification needs. It belongs to one when SpecFlow has the Specification bound to it or
 to its checkout, or when the branch itself added or changed a folder in `specs/active` that is neither
 archived on the integration branch nor on another branch. The integration branch, a protected branch and
-a name SpecFlow does not take are refused as well.
+a name SpecFlow does not take are refused as well. A merge and the end of a draft happen at the host only,
+so they are refused only for the branch of a Specification that SpecFlow has here.
 
 An operation neither takes nor leaves a kept answer: it proves the checkout with Git and asks everything
 itself, each time. A changed preview is refused whatever a read saw.

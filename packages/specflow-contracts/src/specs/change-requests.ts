@@ -395,8 +395,8 @@ export const SpecChangeRequestsSchema = Type.Union([
        */
       behind: Type.Optional(Count),
       /**
-       * What the caller may do in SpecFlow: `push` creates one and marks a draft as ready. Whether the
-       * host's account may merge is said by `merge`.
+       * What the caller may do in SpecFlow: `push` creates one, when `create` is there, and marks a draft
+       * as ready. Whether the host's account may merge is said by `merge`.
        */
       can: Type.Object({ push: Type.Boolean(), merge: Type.Boolean() }, closed),
     },

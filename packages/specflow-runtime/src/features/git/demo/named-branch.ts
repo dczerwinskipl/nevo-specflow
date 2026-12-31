@@ -55,7 +55,7 @@ const blocker = (
 export function createDemoNamedBranch({ project, remote, now }: DemoProjectDeps): {
   readonly reads: RepositoryBranchReads;
   readonly onHost: Omit<BranchesOnHost<NamedBranch>, 'host'> &
-    Pick<NamedBranchWrites, 'assertWritable'>;
+    Pick<NamedBranchWrites, 'assertWritable' | 'assertNoSpecificationHere'>;
 } {
   async function find(name: string): Promise<Found | undefined> {
     const { integration, checkouts } = await project();
@@ -164,6 +164,18 @@ export function createDemoNamedBranch({ project, remote, now }: DemoProjectDeps)
       ? [blocker('on-integration-branch', `${name} is the integration branch.`, reason, remedy)]
       : [];
 
+  const ofSpecification = ({ specifications }: Found): readonly BranchUpdateBlocker[] =>
+    specifications.length === 0
+      ? []
+      : [
+          blocker(
+            'specification-branch',
+            'The branch belongs to a specification.',
+            'Its own page checks what the specification needs.',
+            'Open the specification.',
+          ),
+        ];
+
   /** Why SpecFlow does not write to it. */
   const offLimitsOf = (found: Found): readonly BranchUpdateBlocker[] => [
     ...onIntegration(found, 'SpecFlow does not push the integration branch.', 'Push it with Git.'),
@@ -187,17 +199,14 @@ export function createDemoNamedBranch({ project, remote, now }: DemoProjectDeps)
             'Use Git, or rename the branch.',
           ),
         ]),
-    ...(found.specifications.length > 0
-      ? [
-          blocker(
-            'specification-branch',
-            'The branch belongs to a specification.',
-            'Its own page checks what the specification needs.',
-            'Open the specification.',
-          ),
-        ]
-      : []),
+    ...ofSpecification(found),
   ];
+
+  const refuse = (blockers: readonly BranchUpdateBlocker[]) => {
+    if (blockers.length > 0) {
+      throw new BranchRemoteError('BRANCH_BLOCKED', blockers[0]!.summary, { blockers });
+    }
+  };
 
   /** Why a push of it waits. */
   const ofCheckout = ({ worktree }: Found): readonly BranchUpdateBlocker[] =>
@@ -523,10 +532,10 @@ export function createDemoNamedBranch({ project, remote, now }: DemoProjectDeps)
       },
       fetchHeads: () => Promise.resolve(),
       async assertWritable(ref) {
-        const blockers = offLimitsOf(await open(ref));
-        if (blockers.length > 0) {
-          throw new BranchRemoteError('BRANCH_BLOCKED', blockers[0]!.summary, { blockers });
-        }
+        refuse(offLimitsOf(await open(ref)));
+      },
+      async assertNoSpecificationHere(ref) {
+        refuse(ofSpecification(await open(ref)));
       },
     },
   };

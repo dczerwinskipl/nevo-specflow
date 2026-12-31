@@ -26,7 +26,7 @@ import {
 } from '../hosting/writes/actions';
 import { createChangeRequest } from '../hosting/writes/create';
 import { creationStages } from '../hosting/writes/creation-stages';
-import { assertAskedBranch, WRITTEN_BRANCH } from './asked-branch';
+import { assertAskedBranch, NAMED_BRANCH, WRITTEN_BRANCH } from './asked-branch';
 import { REPOSITORY_BRANCH, type BranchWriteOptions } from './options';
 
 const tags = ['Repository'];
@@ -36,7 +36,9 @@ const CreationParamsSchema = Type.Object({
 });
 const NEEDS_PUSH =
   ' Needs `spec.push-branch` and `repository.view` at the project scope `{projectId}`.';
-const BLOCKED = ' A branch it does not write to is 409 `BRANCH_BLOCKED` with `blockers`.';
+/** Only the host acts, by its own rules: SpecFlow is not stricter. */
+const OF_SPECIFICATION =
+  ' A branch that a Specification of this computer works on, or whose Close has still something to do, is 409 `BRANCH_BLOCKED` with the blocker `specification-branch`: its own page does that. Nothing else is refused before the host is asked, also for the integration branch, a protected one or a name SpecFlow does not write to.';
 
 /** What SpecFlow writes to the Git host for a branch by its name (ADR 0048). */
 export const branchChangeRequestWritesEndpoint: FastifyPluginCallback<BranchWriteOptions> = (
@@ -80,7 +82,7 @@ export const branchChangeRequestWritesEndpoint: FastifyPluginCallback<BranchWrit
         summary: 'Create a pull request of a branch',
         description:
           'The creation of `/api/specs/{specId}/change-requests` for a branch by its name, with the push it needs and the same results and refusals. What stands in the way of that push is 409 `PUSH_BLOCKED` with `blockers`. `branch` in the body is the one of the query: another one is 400 `BRANCH_UPDATE_INVALID`.' +
-          BLOCKED +
+          ' A branch it does not write to is 409 `BRANCH_BLOCKED` with `blockers`.' +
           NEEDS_PUSH +
           WRITTEN_BRANCH,
         querystring: RepositoryBranchQuerySchema,
@@ -143,9 +145,9 @@ export const branchChangeRequestWritesEndpoint: FastifyPluginCallback<BranchWrit
         summary: 'Mark a draft pull request of a branch as ready for review',
         description:
           'As `/api/specs/{specId}/change-requests/{number}/ready` for a branch by its name. A number that is not a pull request of this branch is 404 `CHANGE_REQUEST_NOT_FOUND`.' +
-          BLOCKED +
+          OF_SPECIFICATION +
           NEEDS_PUSH +
-          WRITTEN_BRANCH,
+          NAMED_BRANCH,
         params: NumberParamsSchema,
         querystring: RepositoryBranchQuerySchema,
         response: { 200: ReadyChangeRequestResultSchema, ...WRITE_ERRORS },
@@ -156,7 +158,7 @@ export const branchChangeRequestWritesEndpoint: FastifyPluginCallback<BranchWrit
         reply,
         host &&
           (async () => {
-            await host.assertWritable(query);
+            await host.assertNoSpecificationHere(query);
 
             return markReadyOf(host, query, Number(number));
           }),
@@ -172,9 +174,9 @@ export const branchChangeRequestWritesEndpoint: FastifyPluginCallback<BranchWrit
         summary: 'Merge a pull request of a branch',
         description:
           'The merge of `/api/specs/{specId}/change-requests/{number}/merge` for a branch by its name: the same checks of the pull request as it is at the host, the same results, and the fetch after it. No branch and no worktree is deleted. A number that is not a pull request of this branch is 404 `CHANGE_REQUEST_NOT_FOUND`.' +
-          BLOCKED +
+          OF_SPECIFICATION +
           ' Needs `spec.merge-change-request` and `repository.view` at the project scope `{projectId}`.' +
-          WRITTEN_BRANCH,
+          NAMED_BRANCH,
         params: NumberParamsSchema,
         querystring: RepositoryBranchQuerySchema,
         body: MergeChangeRequestRequestSchema,
@@ -187,7 +189,7 @@ export const branchChangeRequestWritesEndpoint: FastifyPluginCallback<BranchWrit
         host &&
           (async () => {
             assertMessageFits(body);
-            await host.assertWritable(query);
+            await host.assertNoSpecificationHere(query);
 
             return mergeOf(host, query, Number(number), body, (error) => {
               log.warn({ err: error }, NOT_FETCHED);

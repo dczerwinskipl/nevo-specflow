@@ -105,6 +105,24 @@ export async function discoverSpecificationsForCreateAdmission(
   });
 }
 
+/**
+ * Those of one checkout, for a change of its files: refused with the error of its check when it cannot
+ * be used, because nothing then says which Specifications the change takes files from.
+ */
+export function requireSpecificationsIn(
+  engine: SpecFlowEngine,
+  workspaceId: string,
+  isIncluded: (specId: string) => boolean,
+): Promise<readonly DiscoveredSpecification[]> {
+  return runVerifiedMutation(async () =>
+    requireUsable(
+      (await discoverInScope(engine, isIncluded)).filter(
+        (item) => item.workspaceId === workspaceId,
+      ),
+    ),
+  );
+}
+
 /** What acts on a Specification refuses a checkout that cannot be used, with the error of its check. */
 function requireUsable(items: readonly FoundSpecification[]): readonly DiscoveredSpecification[] {
   return items.map((item) => {
@@ -359,14 +377,26 @@ export function resolveSpecificationForRead(
 }
 
 /** Why a failure to verify or list one linked checkout is about it alone; `undefined` when it is not. */
-function unusableCauseOf(error: unknown): UnusableSpecification['cause'] | undefined {
+export function unusableCauseOf(error: unknown): UnusableSpecification['cause'] | undefined {
   if (!(error instanceof SpecificationError)) {
     return unusableCheckout(error);
   }
 
   // Only the listing of its manifests refuses with this one; the system can be the cause of that too.
-  return unusableCheckout(error.cause) === 'unreadable' ? 'unreadable' : 'invalid';
+  const { cause } = error;
+  switch (unusableCheckout(cause)) {
+    case 'unreadable':
+      return 'unreadable';
+    case 'mismatch':
+      return 'invalid';
+    case undefined:
+      return isSystemError(cause) ? undefined : 'invalid';
+  }
 }
+
+/** An answer of the operating system, such as `EMFILE`; the codes of Node.js itself are `ERR_*`. */
+const isSystemError = (error: unknown): boolean =>
+  /^E[A-Z0-9]+$/u.test(String((error as NodeJS.ErrnoException | undefined)?.code));
 
 function assertCanonicalSlugs(found: ReadonlyMap<string, FoundSpecification>): void {
   const owners = new Map<string, string>();

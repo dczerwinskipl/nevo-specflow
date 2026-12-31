@@ -27,6 +27,7 @@ import {
 } from '../execution/automation/automation.stories-support';
 import { scenarioReads, type Scenario } from '../execution/now/SpecificationNow.stories-support';
 import { SPEC } from '../execution/projections.stories-support';
+import { specificationActionsKey } from '../read-model';
 import { OVERVIEW_REFRESH_MS } from '../execution/specification/useSpecificationOverviewRefresh';
 import {
   controlCenterProjection,
@@ -436,17 +437,20 @@ describe('Specification control center', () => {
   it('re-reads quietly in the background and says only a persistent failure', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     try {
-      let next: 'ok' | 'pending' | 'fail' | 'gone' = 'ok';
+      let next: 'ok' | 'pending' | 'fail' | 'gone' | 'step-fails' = 'ok';
       let release: () => void = () => undefined;
+      const gone = new HttpClientError('503', {
+        kind: 'http',
+        status: 503,
+        data: { code: 'SPEC_WORKSPACE_UNAVAILABLE' },
+      });
       const workspace = () => {
         if (next === 'fail') {
           return Promise.reject(new Error('429'));
         }
 
         if (next === 'gone') {
-          const data = { code: 'SPEC_WORKSPACE_UNAVAILABLE' };
-
-          return Promise.reject(new HttpClientError('503', { kind: 'http', status: 503, data }));
+          return Promise.reject(gone);
         }
 
         const read = controlCenterWorkspace('waiting');
@@ -458,13 +462,20 @@ describe('Specification control center', () => {
           : read;
       };
 
-      const { queryClient } = await renderAt(`/specs/${SPEC}`, 'waiting', workspace);
+      const specificationActions = () =>
+        next === 'gone' || next === 'step-fails'
+          ? Promise.reject(gone)
+          : Promise.resolve(controlCenterProjection('waiting'));
+      const { queryClient } = await renderAt(`/specs/${SPEC}`, 'waiting', workspace, undefined, {
+        taskAuthoringApi: fakeTaskAuthoringApi({ specificationActions }),
+      });
       await screen.findByRole('region', { name: NOW_REGION });
       const tick = () =>
         act(async () => {
           await vi.advanceTimersByTimeAsync(OVERVIEW_REFRESH_MS);
         });
       const stale = () => screen.queryByText(/^Shown as read /);
+      const stepStale = () => screen.queryByText(/could not refresh this step/);
 
       // A background re-read in flight is not the owner's Refresh: nothing says "Refreshing".
       next = 'pending';
@@ -502,18 +513,36 @@ describe('Specification control center', () => {
         screen.getAllByRole('link', { name: /Token exchange endpoint/ }).length,
       ).toBeGreaterThan(0);
 
-      // A cause that no later read removes is named.
+      // A cause that no later read removes is named, once for the page and its step.
       next = 'gone';
       await tick();
+      expect(await screen.findByText('The worktree folder is missing')).toBeTruthy();
       expect(
-        await screen.findByText(/^The worktree folder is missing\. It was deleted/),
-      ).toBeTruthy();
-      expect(screen.queryByText(/did not answer the last refresh/)).toBeNull();
+        document.getElementById(run().getAttribute('aria-describedby') ?? '')?.textContent,
+      ).toMatch(/^It was deleted.* Older data is shown, and commands are off\.$/);
+      expect(stale()).toBeNull();
+      await tick();
+      await waitFor(() =>
+        expect(queryClient.getQueryState(specificationActionsKey(SPEC))?.errorUpdateCount).toBe(2),
+      );
+      expect(stepStale()).toBeNull();
+      // Its Retry reads the step again too.
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      await waitFor(() =>
+        expect(queryClient.getQueryState(specificationActionsKey(SPEC))?.errorUpdateCount).toBe(3),
+      );
+
+      // Only the step still fails: its own notice says it.
+      next = 'step-fails';
+      await tick();
+      expect(await screen.findByText(/could not refresh this step/)).toBeTruthy();
+      expect(screen.queryByText('The worktree folder is missing')).toBeNull();
+      expect(run().disabled).toBe(true);
 
       // The next good read clears it.
       next = 'ok';
       await tick();
-      await waitFor(() => expect(stale()).toBeNull());
+      await waitFor(() => expect(stepStale()).toBeNull());
       await waitFor(() => expect(run().disabled).toBe(false));
     } finally {
       vi.useRealTimers();

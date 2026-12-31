@@ -89,10 +89,11 @@ folder there is not the worktree SpecFlow registered (for example made again wit
 `worktree-unreadable` when the system does not let SpecFlow read that folder (permissions, or a program
 that holds it), `manifest-missing` when the checkout is there without the files of the Specification,
 `manifest-invalid` when a `specification.yaml` in its worktree is not valid or gone while its folder
-stays, as with the conflict markers of a merge. The row has the tone of attention, not of
+stays, as with the conflict markers of a merge (`nevo-specflow specs validate` in that worktree names the
+file and the error). The row has the tone of attention, not of
 danger, and says what to do in the words its own page uses; in the archive the line stands under
-**Closed** and its date. When something of its Close is left, only that is said: the rest of a Close needs
-no file of the worktree. Title and key come from the last commit of its branch. A Specification
+**Closed** and its date. When something of its Close is left, only that is said: the rest of a Close
+completes without the folder of the worktree. Title and key come from the last commit of its branch. A Specification
 that no commit has is named by its branch, or by its id when the branch is not known either.
 
 An empty collection shows only the empty state, without column headers.

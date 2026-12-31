@@ -87,15 +87,3 @@ export function unreadableCopy(cause: UnreadableCause): {
 export function isLastingCause(cause: UnreadableCause): boolean {
   return cause === 'replaced' || Object.values(CHECKOUT_CAUSES).includes(cause);
 }
-
-/** A cause of {@link isLastingCause} as text over data that was read earlier. */
-export function lastingCauseText(cause: UnreadableCause): readonly MessageKey[] | undefined {
-  if (!isLastingCause(cause)) {
-    return undefined;
-  }
-
-  const { title, description } = unreadableCopy(cause);
-
-  // The description of a replaced repository says all of it.
-  return cause === 'replaced' ? [description] : [title, description];
-}

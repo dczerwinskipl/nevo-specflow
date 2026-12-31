@@ -62,15 +62,24 @@ describe('Specification aggregate resource boundary', () => {
   });
 
   it.each([
-    { code: undefined, says: 'mogą być nieaktualne' },
+    {
+      code: undefined,
+      title: 'Wyświetlane są wcześniej pobrane dane',
+      says: 'mogą być nieaktualne.',
+    },
     {
       code: 'SPEC_WORKSPACE_UNAVAILABLE',
-      says: 'Brak folderu worktree. Usunięto go albo przeniesiono.',
+      title: 'Brak folderu worktree',
+      says: 'nowy worktree go nie zastąpi. Widać starsze dane.',
     },
-    { code: 'PROJECT_HOME_MISMATCH', says: 'Repozytorium Git' },
+    {
+      code: 'PROJECT_HOME_MISMATCH',
+      title: 'Repozytorium Git zostało podmienione',
+      says: 'uruchom SpecFlow ponownie. Widać starsze dane.',
+    },
   ])(
     'labels a retained snapshot as stale after success followed by HTTP 503 $code',
-    ({ code, says }) => {
+    ({ code, title, says }) => {
       const specId = 'temporary';
       const client = createSpecFlowQueryClient();
       const key = specificationKeys.detail(specId);
@@ -108,7 +117,7 @@ describe('Specification aggregate resource boundary', () => {
       );
 
       expect(html).toContain('Retained content:');
-      expect(html).toContain('Wyświetlane są wcześniej pobrane dane');
+      expect(html).toContain(title);
       expect(html).toContain(says);
       expect(html).toContain('Spróbuj ponownie');
       expect(html).toContain('role="status"');

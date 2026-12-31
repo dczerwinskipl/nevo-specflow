@@ -342,7 +342,10 @@ export const WorktreeGone: Story = {
       await within(document.body).findByRole('menuitem', { name: 'Refresh' }, wait),
     );
     await expect(
-      await canvas.findByText(/^The worktree folder is missing\. It was deleted/, undefined, wait),
+      await canvas.findByText('The worktree folder is missing', undefined, wait),
+    ).toBeVisible();
+    await expect(
+      canvas.getByText(/^It was deleted.* Older data is shown, and commands are off\.$/),
     ).toBeVisible();
   },
 };

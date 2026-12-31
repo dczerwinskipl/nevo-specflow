@@ -68,7 +68,7 @@ export function SpecRowSummary({ item }: { readonly item: SpecRowModel }) {
   const { t, i18n } = useTranslation();
   if (item.collection === 'archive') {
     const { closedAt, closing } = item;
-    // What is left of a Close needs no file of the worktree: it alone says what comes next.
+    // The rest of a Close completes without the folder of the worktree: it alone says what comes next.
     const unreadable = closing ? undefined : item.unreadable;
     const date =
       closedAt !== undefined && Number.isFinite(Date.parse(closedAt))

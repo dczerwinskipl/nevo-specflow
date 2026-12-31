@@ -14,7 +14,7 @@ export function useNowStale(): boolean {
 }
 
 /**
- * The id of the page's one stale notice (the Overview's "Shown as read …", the Task page's read
+ * The id of the page's one stale notice (the Overview's, the Task page's read
  * failure): the reason every command a stale page disabled points to.
  */
 export const NOW_STALE_REASON_ID = 'now-stale-reason';

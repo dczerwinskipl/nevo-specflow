@@ -194,6 +194,8 @@
     "staleReadTitleRecent": "Shown as read moments ago",
     "staleReadBody": "The Runtime did not answer the last refresh, so everything on this page may have changed since.",
     "staleCommandsOff": "Commands are off until the page is read again.",
+    "staleOlderData": "Older data is shown.",
+    "staleOlderDataCommandsOff": "Older data is shown, and commands are off.",
     "details": {
       "title": "Details",
       "closed": "Closed",
@@ -1899,7 +1901,7 @@
     },
     "manifestInvalid": {
       "title": "Problem with specification.yaml",
-      "description": "Correct or restore the file in the worktree, for example remove the conflict markers. Run nevo-specflow specs validate there to see the errors."
+      "description": "Correct it in the worktree or restore it from the last commit. Conflict markers may have been left in it."
     },
     "busy": {
       "title": "SpecFlow is busy",

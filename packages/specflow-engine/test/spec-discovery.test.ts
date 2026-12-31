@@ -24,7 +24,8 @@ import {
   type SpecificationScaffold,
   seedCatalogueForTesting,
 } from '../src/testing';
-import { discoverSpecificationsForCreateAdmission } from '../src/specs/discovery';
+import { discoverSpecificationsForCreateAdmission, unusableCauseOf } from '../src/specs/discovery';
+import { SpecificationError } from '../src/specs/model';
 
 const catalogue = await seedCatalogueForTesting();
 
@@ -336,6 +337,19 @@ describe('E2.T03 — canonical Specification binding and discovery (real Git)', 
     // In the primary checkout nothing tells which Specification it is: a failure of the project.
     await inConflict(primary);
     await expect(discoverSpecifications(engine)).rejects.toMatchObject(invalid);
+  });
+
+  it.each([
+    ['EMFILE', undefined],
+    ['ENOMEM', undefined],
+    ['EBUSY', 'unreadable'],
+    ['ENOENT', 'invalid'],
+    ['ERR_ENCODING_INVALID_ENCODED_DATA', 'invalid'],
+    [undefined, 'invalid'],
+  ])('takes a manifest that could not be read with %s for %s', (code, expected) => {
+    const cause = Object.assign(new Error('No read.'), { code });
+    const error = new SpecificationError('SPEC_SOURCE_INVALID', 'No manifest.', { cause });
+    expect(unusableCauseOf(error)).toBe(expected);
   });
 
   it('refreshes manifest edits between reads, without relying on an index or cache', async () => {

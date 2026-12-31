@@ -194,6 +194,8 @@
     "staleReadTitleRecent": "Stan z odczytu sprzed chwili",
     "staleReadBody": "Runtime nie odpowiedział na ostatnie odświeżenie, więc wszystko na tej stronie mogło się od tego czasu zmienić.",
     "staleCommandsOff": "Polecenia są wyłączone, dopóki strona nie zostanie odczytana ponownie.",
+    "staleOlderData": "Widać starsze dane.",
+    "staleOlderDataCommandsOff": "Widać starsze dane, a polecenia są wyłączone.",
     "details": {
       "title": "Szczegóły",
       "closed": "Zamknięta",
@@ -1899,7 +1901,7 @@
     },
     "manifestInvalid": {
       "title": "Błąd w pliku specification.yaml",
-      "description": "Popraw albo przywróć ten plik w worktree, na przykład usuń znaczniki konfliktu. Błędy pokaże tam polecenie nevo-specflow specs validate."
+      "description": "Popraw go w worktree albo przywróć z ostatniego commita. Mogły zostać w nim znaczniki konfliktu."
     },
     "busy": {
       "title": "SpecFlow jest zajęty",

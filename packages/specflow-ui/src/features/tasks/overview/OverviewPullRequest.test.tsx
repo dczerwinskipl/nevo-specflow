@@ -690,6 +690,49 @@ describe('a Close through a pull request, on the Overview', () => {
     expect(said(dialog)).not.toContain('Closing the specification');
   });
 
+  it('ends in the dialog as on the page when a program holds the worktree', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const props = { phase: 'closing', pullRequest: 'merged-now', close: 'done' } as const;
+    const source = overviewPullRequestSource(props);
+    let read = source.workspace;
+    let operation = {};
+    show(props, {
+      ...source,
+      workspace: () => read(),
+      closes: { ...source.closes, pendingClose: () => Promise.resolve({ operation } as never) },
+    });
+    const dialog = await openDialog();
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
+    await waitFor(() => expect(said(dialog)).toContain('The archive is in main'));
+    await waitFor(() => expect(next()[0]).toBe('Removing the worktree'));
+    expect(now().querySelector('.animate-spin')).toBeTruthy();
+
+    const closing = closings['worktree-in-use']();
+    operation = {
+      operationId: closing.operationId,
+      specId: SPEC,
+      kind: 'specification-close',
+      status: 'cleanup-pending',
+      cleanup: { reason: 'files-in-use', worktree: 'nevo-1' },
+      closing,
+    };
+    read = overviewPullRequestSource({ ...props, closing: 'worktree-in-use' }).workspace;
+    await act(() => vi.advanceTimersByTimeAsync(CLOSING_REFRESH_MS));
+
+    const held = 'Another program is using the worktree';
+    await waitFor(() => expect(next()).toEqual([held]));
+    expect(now().querySelector('.animate-spin')).toBeNull();
+    expect(await within(dialog).findByRole('button', { name: 'Try removing again' })).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Keep the worktree' })).toBeTruthy();
+    expect(said(dialog)).toContain(held);
+
+    // Closed, the page of the archive says it at once.
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(await screen.findByRole('heading', { name: held })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try removing again' })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('names in a refused dialog what Now would do', async () => {
     show({ phase: 'closing', pullRequest: 'update-first', close: 'missing' });
     await waitFor(() => expect(next()[1]).toBe('*Update branch'));

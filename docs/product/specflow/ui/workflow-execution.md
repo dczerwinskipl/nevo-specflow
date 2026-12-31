@@ -758,6 +758,10 @@ the archived Specification:
 - Beside **Remove the worktree** and **Try removing again** a `cleanup-pending` Close also has **Keep the
   worktree** (secondary). If the files need a decision, Remove the worktree asks the same question as
   before the Close.
+- After a Close through a pull request SpecFlow removes the worktree by itself, and nothing is asked meanwhile.
+  When the removal stops, the dialog that is still open, Now behind it, the archived Specification and its row
+  of the list say why with the same message, within 10 s and without a reload. SpecFlow tries again after a
+  few minutes when a program used the worktree. Once that worked, the message goes.
 - After `archived-not-merged` the action plans a new Worktree Close, which reads its own preview and shows
   its own blockers. With `done` that Close merges nothing. Every other action resumes the operation.
 - When the merge was refused, the dialog shows what stops it. A conflict reads "Merge conflict" and "The

@@ -35,8 +35,10 @@ import {
   DOCUMENT_COMMIT_RECHECK,
   closeDialogOutcome,
   followed,
+  readsPendingClose,
   readsRecordedClose,
   waitsForDocumentCommits,
+  withRecorded,
   type CloseDialogOutcome,
   type DocumentCommitRecheck,
 } from './closeDialogOutcome';
@@ -366,13 +368,9 @@ function OpenCloseDialog({
   });
   const goingOn = settled.kind === 'going-on' ? settled.closing : undefined;
   const closingCommands = useClosingCommands(specId, goingOn);
-  // A refused attempt to go on may have changed whether it is merged: what is recorded now.
-  const latest = usePendingClose(specId, { enabled: settled.kind === 'unfinished' }).data
-    ?.operation;
-  const outcome: CloseDialogOutcome =
-    settled.kind === 'unfinished' && latest?.operationId === settled.operation.operationId
-      ? { ...settled, operation: latest }
-      : settled;
+  // A refused attempt to go on may have changed whether it is merged, and the worktree can be gone since.
+  const latest = usePendingClose(specId, { enabled: readsPendingClose(settled) }).data;
+  const outcome = withRecorded(settled, latest, { isContinued: continued.isPending });
   // The check says that a Git operation is in the way, the Git state which one.
   const git = useCheckoutGitState(specId, {
     onlyDuringOperation: true,
@@ -396,7 +394,7 @@ function OpenCloseDialog({
     merging ||
     outcome.kind === 'cleanup-pending' ||
     outcome.kind === 'not-merged' ||
-    (outcome.kind === 'going-on' && goingOn?.closedAt !== undefined) ||
+    (outcome.kind === 'going-on' && outcome.closing.closedAt !== undefined) ||
     (outcome.kind === 'agent-working' && outcome.archived === true) ||
     (outcome.kind === 'unfinished' && archivedMeanwhile);
   const dismiss = () => {

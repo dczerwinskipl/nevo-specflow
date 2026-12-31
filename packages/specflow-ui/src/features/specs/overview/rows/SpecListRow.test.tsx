@@ -184,7 +184,7 @@ describe('SpecListRow situation', () => {
   });
 
   it('says of a closed one only what waits for the person', () => {
-    const closed = (scenario: 'worktree' | 'main-behind') => {
+    const closed = (scenario: 'worktree' | 'worktree-in-use' | 'main-behind') => {
       renderRow({ item: archiveRow({ ...createArchiveItem(), closing: closings[scenario]() }) });
       const left = document.querySelector('[data-closing-stopped]')?.textContent ?? '';
       cleanup();
@@ -193,6 +193,7 @@ describe('SpecListRow situation', () => {
     };
 
     expect(closed('worktree')).toBe('');
+    expect(closed('worktree-in-use')).toBe('Another program is using the worktree');
     expect(closed('main-behind')).toContain('has 2 unpushed commits');
   });
 

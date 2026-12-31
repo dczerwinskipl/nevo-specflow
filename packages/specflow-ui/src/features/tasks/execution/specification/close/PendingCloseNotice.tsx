@@ -23,7 +23,7 @@ import { asksAboutFiles, CleanupActions, pendingStatus, workingSessions } from '
 import { ClosingRefusal } from './ClosingAction';
 import { PathList } from './PathList';
 import { Behind } from '../../../../../shared/dialog-status';
-import { pendingStateOf, type PendingState } from './pendingState';
+import { isRemovingWorktree, pendingStateOf, type PendingState } from './pendingState';
 import { useContinueClose, usePendingClose, type ContinuedClose } from './usePendingClose';
 
 /** Closed at first, as in the dialogs: an instruction with a commit id or a command, or files. */
@@ -154,7 +154,7 @@ function Finish({
   );
 }
 
-/** Closed through a pull request, and the local integration branch cannot follow by itself. */
+/** Closed through a pull request, and it cannot end by itself, as when the local branch cannot follow. */
 function MainBehind({
   integrationBranch,
   operation,
@@ -223,7 +223,10 @@ function UnfinishedClose(subject: Subject) {
     return null;
   }
 
-  const isGoingOn = pending.status === 'in-progress' || pending.status === 'main-pending';
+  // While the person's own request removes it, the band says so.
+  const isRemovedAlone = isRemovingWorktree(pending) && !continued.isPending && asked === undefined;
+  const isGoingOn =
+    pending.status === 'in-progress' || pending.status === 'main-pending' || isRemovedAlone;
   if (isGoingOn && 'closing' in pending && pending.closing) {
     return (
       <MainBehind {...subject} operation={pending} closing={pending.closing} {...{ continued }} />

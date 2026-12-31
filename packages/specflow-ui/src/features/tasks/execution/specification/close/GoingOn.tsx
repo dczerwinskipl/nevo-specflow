@@ -14,8 +14,8 @@ import { useSpecificationWorkspace } from '../../../../specs/read-model';
 
 /**
  * How far a Close through a pull request got. Once the integration branch has the archive the
- * Specification is closed, which the title of the dialog says, and only the local branch may still be
- * behind.
+ * Specification is closed, which the title of the dialog says, and only what stopped it after that is
+ * left to say, such as a local branch that is still behind.
  */
 export function GoingOn({
   specId,
@@ -33,9 +33,10 @@ export function GoingOn({
   const { checkout, branchChangeRequest } = useSpecificationWorkspace(specId).data ?? {};
   const target = checkout?.integrationBranch?.branch;
   const work = useWorkRequest(specId, branchChangeRequest ?? closing.branchChangeRequest);
-  const { kind, line } = useNextAction(specId, closing).next;
+  const { line } = useNextAction(specId, closing).next;
+  const isStopped = isClosingStopped(closing, now);
 
-  const goesOnAlone = isAccepted && !closing.cancelling && !isClosingStopped(closing, now);
+  const goesOnAlone = isAccepted && !closing.cancelling && !isStopped;
 
   // One live region for all of it: it changes by itself while the dialog is open.
   return closing.closedAt === undefined ? (
@@ -51,7 +52,7 @@ export function GoingOn({
         silent
         tone="success"
         title={t('git.next.closing.arrived', { target: target ?? t('git.next.target') })}
-        detail={kind === 'main-not-level' && line ? say(line.text) : undefined}
+        detail={isStopped && line ? say(line.text) : undefined}
       />
       {work && work.outcome !== 'closed' ? (
         <Rows>

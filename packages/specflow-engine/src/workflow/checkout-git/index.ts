@@ -28,7 +28,9 @@ export {
   type HiddenCommitPaths,
 } from './commit-changes';
 export {
+  readBranchWorktree,
   readHiddenWorktreeFiles,
   readWorktreeChanges,
   readWorktreePatches,
+  type BranchWorktree,
 } from './worktree-changes';

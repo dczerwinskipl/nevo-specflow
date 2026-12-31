@@ -10,48 +10,118 @@ import type {
 } from '@nevo/specflow-contracts/documents';
 
 import type { SpecFlowEngine } from '../../../application';
-import type { HiddenCommitPaths } from '../commit-changes';
+import {
+  openNamedBranch,
+  ruleFoldersOf,
+  type BranchRef,
+} from '../../../specs/branch-update/target';
+import { DocumentError } from '../../../specs/document-rules/errors';
+import type { RepositoryWorktree } from '../../../specs/project-repository';
+import { hiddenIn, type HiddenCommitPaths } from '../commit-changes/hidden';
 import { assertPatchesRequest } from '../commit-changes/request';
 import { openCheckout, readingRepository } from '../repository-read';
+import { readUncommittedPaths } from './git';
 import { readWorktreeManifest } from './manifest';
 import { readWorktreeFilePatches } from './patches';
 
 export { readHiddenWorktreeFiles } from './hidden';
 
+/** A checkout whose uncommitted files are read. */
+interface ReadableCheckout {
+  readonly root: string;
+  /** The folder of the Specification whose records the manifest tells; absent: no file is a record. */
+  readonly directory?: string;
+  /** The folders whose rules hide its files. */
+  readonly ruleFolders: readonly string[];
+}
+
+async function openFiles(engine: SpecFlowEngine, ref: BranchRef): Promise<ReadableCheckout> {
+  if (typeof ref === 'string') {
+    const { found } = await openCheckout(engine, ref);
+    const root = found.workspaceRoot;
+    const manifest = found.specification.relativeManifestPath;
+
+    return { root, directory: manifest.slice(0, manifest.lastIndexOf('/')), ruleFolders: [root] };
+  }
+
+  const target = await openNamedBranch(engine, ref);
+  const { checkout } = target.named;
+  if (checkout === undefined || checkout.worktree.missing) {
+    throw new DocumentError(
+      'SPEC_SOURCE_UNAVAILABLE',
+      checkout ? 'The folder of the branch is gone.' : 'The branch is checked out nowhere.',
+      { cause: 'checkout-unavailable' },
+    );
+  }
+
+  return { root: checkout.root, ruleFolders: ruleFoldersOf(target) };
+}
+
+/** Where a branch is checked out, and how many files are not committed there. */
+export type BranchWorktree =
+  | { readonly state: 'none' }
+  /** Git lists the folder and it is gone. */
+  | { readonly state: 'missing'; readonly worktree: RepositoryWorktree }
+  | {
+      readonly state: 'present';
+      readonly worktree: RepositoryWorktree;
+      readonly uncommittedFiles: number;
+    };
+
+/** Errors: those of `openNamedBranch`, and a repository that cannot be read. */
+export async function readBranchWorktree(
+  engine: SpecFlowEngine,
+  ref: Exclude<BranchRef, string>,
+): Promise<BranchWorktree> {
+  const { checkout } = (await openNamedBranch(engine, ref)).named;
+  if (checkout === undefined) {
+    return { state: 'none' };
+  }
+
+  const { root, worktree } = checkout;
+  if (worktree.missing) {
+    return { state: 'missing', worktree };
+  }
+
+  const { tracked, untracked } = await readingRepository(() => readUncommittedPaths(root));
+
+  return { state: 'present', worktree, uncommittedFiles: tracked.size + untracked.length };
+}
+
 /**
- * Every uncommitted file of the checkout of the Specification `specId` (`WorktreeChanges`), however
- * many there are. Errors: `SPEC_NOT_FOUND`, `SPEC_SOURCE_UNAVAILABLE`. A file `hidden` names on
+ * Every uncommitted file of the checkout of the branch `ref` says (`WorktreeChanges`), however many there
+ * are. Errors: `SPEC_NOT_FOUND`, `SPEC_SOURCE_UNAVAILABLE`, and for a branch by its name those of
+ * `openNamedBranch`. A file `hidden` names on
  * either path is listed `hidden`.
  */
 export async function readWorktreeChanges(
   engine: SpecFlowEngine,
-  specId: string,
+  ref: BranchRef,
   hidden: HiddenCommitPaths,
 ): Promise<WorktreeChanges> {
-  const { found } = await openCheckout(engine, specId);
-  const root = found.workspaceRoot;
-  const manifest = found.specification.relativeManifestPath;
+  const { root, directory, ruleFolders } = await openFiles(engine, ref);
 
   return readingRepository(async () =>
-    readWorktreeManifest(root, manifest.slice(0, manifest.lastIndexOf('/')), await hidden(root)),
+    readWorktreeManifest(root, directory, await hiddenIn(ruleFolders, hidden)),
   );
 }
 
 /**
- * The patches of a batch of uncommitted files of the checkout of the Specification `specId`
+ * The patches of a batch of uncommitted files of the checkout of the branch `ref` says
  * (`WorktreePatches`). The errors of {@link readWorktreeChanges}; `DOCUMENT_OPERATION_INVALID` for a
  * request outside its rules (those of a commit's patches), and `COMMIT_READ_STALE` when the last
  * commit or the diff settings are no longer the manifest's.
  */
 export async function readWorktreePatches(
   engine: SpecFlowEngine,
-  specId: string,
+  ref: BranchRef,
   request: WorktreePatchesRequest,
   hidden: HiddenCommitPaths,
 ): Promise<WorktreePatches> {
   assertPatchesRequest(request);
-  const { found } = await openCheckout(engine, specId);
-  const root = found.workspaceRoot;
+  const { root, ruleFolders } = await openFiles(engine, ref);
 
-  return readingRepository(async () => readWorktreeFilePatches(root, request, await hidden(root)));
+  return readingRepository(async () =>
+    readWorktreeFilePatches(root, request, await hiddenIn(ruleFolders, hidden)),
+  );
 }

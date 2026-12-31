@@ -19,7 +19,10 @@ import { ENGINE_EMAIL } from '../../version-control/commits/git-adapter';
 import { fixedRepositoryIdentity } from '../../version-control/git/fixed-answers';
 import { KEEP_ADDED_FILES_IN_PLACE } from '../../version-control/git/integration-scratch';
 import { simulateMerge, UNKNOWN_OPTION } from '../../version-control/git/simulated-merge';
-import type { HiddenCommitPaths } from '../../workflow/checkout-git/commit-changes';
+import {
+  hiddenIn,
+  type HiddenCommitPaths,
+} from '../../workflow/checkout-git/commit-changes/hidden';
 import { readWithWholeConflicts } from '../../workflow/checkout-git/commit-changes/conflict-patch';
 import { diffTreeOf, readGit } from '../../workflow/checkout-git/commit-changes/git';
 import { filePatchOf } from '../../workflow/checkout-git/commit-changes/parse';
@@ -67,7 +70,14 @@ import {
   type MergedUpdate,
 } from './merged-changes';
 import { branchUpdateError } from './model';
-import { currentBranchOf, headOf, recordDirectoriesOf, resolveBranchUpdateTarget } from './target';
+import {
+  currentBranchOf,
+  headOf,
+  recordDirectoriesOf,
+  resolveBranchUpdateTarget,
+  ruleFoldersOf,
+  type BranchRef,
+} from './target';
 import { hasOwnWorkMissing, readWorkFate, type WorkFate } from './work-fate';
 
 /** Everything the answer depends on, apart from the Git configuration. */
@@ -101,16 +111,16 @@ interface Kept {
 const kept = new Map<string, Kept>();
 
 /**
- * How the branch of `specId` stands against its integration branch as of the last fetch. `merged`: its
+ * How the branch of `ref` stands against its integration branch as of the last fetch. `merged`: its
  * merged change requests, as the host process read them. Refuses as the commit list does when there is
  * nothing to compare with. A pure read.
  */
 export async function readBranchComparison(
   engine: SpecFlowEngine,
-  specId: string,
+  ref: BranchRef,
   merged: MergedFacts,
 ): Promise<BranchComparison> {
-  const branch = await comparedBranch(engine, specId, merged);
+  const { branch } = await comparedBranch(engine, ref, merged);
 
   return { head: branch.head, tip: branch.integration.commit, ...(await compareOnce(branch)) };
 }
@@ -121,7 +131,7 @@ export async function readBranchComparison(
  */
 export async function readConflictPatches(
   engine: SpecFlowEngine,
-  specId: string,
+  ref: BranchRef,
   merged: MergedFacts,
   request: ConflictPatchesRequest,
   hidden: HiddenCommitPaths,
@@ -131,7 +141,7 @@ export async function readConflictPatches(
     throw branchUpdateError('BRANCH_UPDATE_INVALID', 'Only one file is read in full.');
   }
 
-  const branch = await comparedBranch(engine, specId, merged);
+  const { branch, ruleFolders } = await comparedBranch(engine, ref, merged);
   if (branch.head !== head || branch.integration.commit !== tip) {
     throw branchUpdateError(
       'BRANCH_UPDATE_STALE',
@@ -140,7 +150,7 @@ export async function readConflictPatches(
   }
 
   const { root } = branch;
-  const isHidden = await hidden(root);
+  const isHidden = await hiddenIn(ruleFolders, hidden);
 
   return withScratchObjects(
     root,
@@ -185,10 +195,10 @@ export async function readConflictPatches(
 
 async function comparedBranch(
   engine: SpecFlowEngine,
-  specId: string,
+  ref: BranchRef,
   merged: MergedFacts,
-): Promise<ComparedBranch> {
-  const target = await resolveBranchUpdateTarget(engine, specId);
+): Promise<{ readonly branch: ComparedBranch; readonly ruleFolders: readonly string[] }> {
+  const target = await resolveBranchUpdateTarget(engine, ref);
   const { root } = target;
   if ('missing' in target.integration) {
     throw branchUpdateError('BRANCH_UPDATE_BLOCKED', 'No integration branch is set.', {
@@ -208,19 +218,24 @@ async function comparedBranch(
   if (head === undefined || commit === undefined) {
     throw branchUpdateError(
       'BRANCH_UPDATE_BLOCKED',
-      `There is no branch ${branch}, or the checkout has no commit.`,
+      target.named
+        ? `There is no branch ${branch}.`
+        : `There is no branch ${branch}, or the checkout has no commit.`,
     );
   }
 
   return {
-    root,
-    head,
-    integration: { branch, commit },
-    merged,
-    recordDirectories: recordDirectoriesOf(target),
-    archived: target.occupants.some(
-      (entry) => entry.specId === specId && entry.formerDirectory !== undefined,
-    ),
+    branch: {
+      root,
+      head,
+      integration: { branch, commit },
+      merged,
+      recordDirectories: recordDirectoriesOf(target),
+      archived: target.occupants.some(
+        (entry) => entry.specId === ref && entry.formerDirectory !== undefined,
+      ),
+    },
+    ruleFolders: ruleFoldersOf(target),
   };
 }
 

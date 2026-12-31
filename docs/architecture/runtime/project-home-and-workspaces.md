@@ -78,6 +78,13 @@ Git state at `git`) are such reads. They ask much, so:
   So an answer with an error on stderr is not kept, and one that leaves out the history of a commit
   (`rev-list A ^B`), where Git says nothing, only when that whole history was here before the question.
 
+The same reads exist for a branch by its name, whoever made it, under `/api/repository/branch/…?branch=`.
+They start from the commit of `refs/heads/<name>` and never from HEAD, because the branch can be checked
+out nowhere, in a worktree SpecFlow does not know, or in the middle of a rebase. They need
+`repository.view` at the project, and the uncommitted files `repository.view-worktree` too. They say
+nothing of the Specifications of its checkout and never where its folder is. No operation takes a branch
+this way.
+
 An operation neither takes nor leaves a kept answer: it proves the checkout with Git and asks everything
 itself, each time. A changed preview is refused whatever a read saw.
 

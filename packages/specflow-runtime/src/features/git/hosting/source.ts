@@ -17,6 +17,7 @@ import {
   readProposedRanges,
   type BranchPushRequest,
   type BranchPushResult,
+  type BranchRef,
   type BranchRemoteErrorDetails,
   type ChangeRequestDraft,
   type ChangeRequestPublication,
@@ -97,17 +98,38 @@ export interface ChangeRequestHost {
   expire(): void;
 }
 
+/** A branch of the repository by its name. */
+export type NamedBranch = Exclude<BranchRef, string>;
+
 /** The branch of a Specification and the one it is merged into. */
 export interface ChangeRequestBranch {
   readonly branch: string;
   readonly integration?: string;
 }
 
-/** What the change request routes ask: the host of the project and the branches on it. */
-export interface ChangeRequestSource {
+/** The host of the project and what a read about a branch on it needs, whoever made the branch. */
+export interface BranchesOnHost<Ref> {
   host(): Promise<ChangeRequestHost | Exclude<HostingChoice, { readonly status: 'ready' }>>;
   /** `branch` absent: it is on none of its own. `root` is its checkout. Rejects without one. */
-  branchOf(specId: string): Promise<Partial<ChangeRequestBranch> & { readonly root?: string }>;
+  branchOf(ref: Ref): Promise<Partial<ChangeRequestBranch> & { readonly root?: string }>;
+  /** Commits of the integration branch that its branch does not have, as of the last fetch. */
+  behind(ref: Ref): Promise<number | undefined>;
+  /**
+   * What each one brings, in their order; `undefined` when it cannot be read in this repository. The
+   * link to it on the host stays, so a failure is no error.
+   */
+  ranges(
+    ref: Ref,
+    changes: readonly Pick<HostedChangeRequest, 'baseCommit' | 'headCommit'>[],
+  ): Promise<readonly (CommitRange | undefined)[]>;
+  /** Brings the commits merged from the branch that no branch of the remote has. A failure is no error. */
+  fetchHeads(ref: Ref, merged: readonly MergedChange[]): Promise<void>;
+}
+
+/** What the change request routes ask, of a Specification's branch by its id. */
+export interface ChangeRequestSource extends BranchesOnHost<string> {
+  /** The same host for a branch by its name, only to read. Absent in the demo. */
+  readonly named?: BranchesOnHost<NamedBranch>;
   /** The branch a Specification that is closed now was made on; `undefined`: `branchOf` tells it. */
   closedBranchOf(specId: string): Promise<ChangeRequestBranch | undefined>;
   /**
@@ -116,16 +138,6 @@ export interface ChangeRequestSource {
    * Specification, must not keep somebody from a merge that a Close only makes needless.
    */
   isBeingClosed(specId: string): Promise<boolean>;
-  /** Commits of the integration branch that its branch does not have, as of the last fetch. */
-  behind(specId: string): Promise<number | undefined>;
-  /**
-   * What each one brings, in their order; `undefined` when it cannot be read in this repository. The
-   * link to it on the host stays, so a failure is no error.
-   */
-  ranges(
-    specId: string,
-    changes: readonly Pick<HostedChangeRequest, 'baseCommit' | 'headCommit'>[],
-  ): Promise<readonly (CommitRange | undefined)[]>;
   /** Whether a new one of its branch makes sense; whether one is open is for the caller to know. */
   creatable(specId: string, merged: readonly MergedChange[]): Promise<NewChangeRequest | undefined>;
   /** As `creatable`, with what the form of one starts from when it is available. */
@@ -148,8 +160,6 @@ export interface ChangeRequestSource {
   ): Promise<{ readonly pushed: boolean }>;
   /** Fetches the project's remote. A failure is recorded and is the answer, not thrown. */
   fetch(): Promise<BranchRemoteErrorDetails['failure']>;
-  /** Brings the commits merged from the branch that no branch of the remote has. A failure is no error. */
-  fetchHeads(specId: string, merged: readonly MergedChange[]): Promise<void>;
   /** Of every active Specification `visible` lets through. */
   branches(visible: (specId: string) => boolean): Promise<ReadonlyMap<string, ChangeRequestBranch>>;
 }
@@ -189,7 +199,7 @@ export function createEngineChangeRequestSource(
     }
   }
 
-  return {
+  const onHost: BranchesOnHost<BranchRef> = {
     async host() {
       const hosting = await readProjectHosting(engine);
       const choice = chooseHosting(hosting);
@@ -234,7 +244,20 @@ export function createEngineChangeRequestSource(
         },
       };
     },
-    branchOf: (specId) => readChangeRequestBranch(engine, specId),
+    branchOf: (ref) => readChangeRequestBranch(engine, ref),
+    behind: (ref) => readCommitsBehind(engine, ref),
+    ranges: (ref, changes) =>
+      readProposedRanges(
+        engine,
+        ref,
+        changes.map(({ baseCommit: base, headCommit: head }) => ({ base, head })),
+      ).catch(() => []),
+    fetchHeads: (ref, merged) => fetchMergedHeads(engine, ref, merged),
+  };
+
+  return {
+    ...onHost,
+    named: onHost,
     async closedBranchOf(specId) {
       const { closed: { branch, integration } = {} } = await readClosingsOf(engine, specId);
 
@@ -243,13 +266,6 @@ export function createEngineChangeRequestSource(
         : { branch, ...(integration !== undefined ? { integration } : {}) };
     },
     isBeingClosed: (specId) => closeInProgress(engine, specId).catch(() => false),
-    behind: (specId) => readCommitsBehind(engine, specId),
-    ranges: (specId, changes) =>
-      readProposedRanges(
-        engine,
-        specId,
-        changes.map(({ baseCommit: base, headCommit: head }) => ({ base, head })),
-      ).catch(() => []),
     creatable: (specId, merged) => readNewChangeRequest(engine, specId, merged),
     draft: (specId, merged) => readChangeRequestDraft(engine, specId, merged),
     push: (request) => expiringAfter(pushBranch(engine, request)),
@@ -260,7 +276,6 @@ export function createEngineChangeRequestSource(
 
       return state.remote === null ? undefined : state.fetch?.failure;
     },
-    fetchHeads: (specId, merged) => fetchMergedHeads(engine, specId, merged),
     branches: (visible) => listChangeRequestBranches(engine, visible),
   };
 }

@@ -14,7 +14,13 @@ import { gitRead, isObjectId, readFixed, resolveCommit } from './git';
 import type { MergedChange } from './merged-changes';
 import { branchUpdateError, type BranchUpdatePlan } from './model';
 import { parseSpecFlowTrailers, type SpecFlowTrailers, type TrailerAgent } from './message';
-import { attachedBranchOf, headOf, resolveBranchUpdateTarget, type BranchTarget } from './target';
+import {
+  attachedBranchOf,
+  headOf,
+  resolveBranchUpdateTarget,
+  type BranchRef,
+  type BranchTarget,
+} from './target';
 
 export const BRANCH_COMMITS_DEFAULT_LIMIT = 50;
 export const BRANCH_COMMITS_MAX_LIMIT = 200;
@@ -380,8 +386,7 @@ function matcherOf(search: string): (commit: BranchCommit) => boolean {
  */
 export async function readBranchCommits(
   engine: SpecFlowEngine,
-  input: {
-    readonly specId: string;
+  input: ({ readonly specId: string } | Exclude<BranchRef, string>) & {
     readonly range: BranchCommitRange;
     readonly search?: string;
     readonly limit?: number;
@@ -394,7 +399,8 @@ export async function readBranchCommits(
     throw branchUpdateError('BRANCH_UPDATE_INVALID', 'The limit is 1 to 200 commits.');
   }
 
-  const target = await resolveBranchUpdateTarget(engine, input.specId);
+  const ref: BranchRef = 'specId' in input ? input.specId : { branch: input.branch };
+  const target = await resolveBranchUpdateTarget(engine, ref);
   const { root } = target;
   const head = await headOf(target);
   if (head === undefined) {

@@ -55,7 +55,7 @@ import {
 } from './git';
 import { integrationName, integrationTip, resolveIntegrationBranch } from '../integration-branch';
 import { findRemoteBranch, readProjectRemote } from '../../version-control/remote/branches';
-import { resourcesForBranchUpdate, type BranchUpdateFrom, type IntegrationSource } from './model';
+import type { BranchUpdateFrom, IntegrationSource } from './model';
 import { createdForOf } from './created-for';
 import { decideStartPoint, type StartPointVerdict } from './start-point';
 import {
@@ -63,6 +63,7 @@ import {
   headOf,
   recordDirectoriesOf,
   resolveBranchUpdateTarget,
+  resourcesOf,
   type BranchTarget,
   type BranchUpdateTarget,
 } from './target';
@@ -245,7 +246,7 @@ export type BranchUpdateStartPoint =
     };
 
 /** The branch an update merges. */
-interface MergedBranch {
+export interface MergedBranch {
   readonly branch: string;
   readonly source: IntegrationSource;
   /** The remote the tip was read from; absent: the local branch. */
@@ -301,7 +302,7 @@ function bothSidesOf(left: readonly string[], right: readonly string[]): BothSid
   return { count: both.length, paths: named(both) };
 }
 
-function blocker(
+export function blocker(
   kind: BranchUpdateBlockerKind,
   summary: string,
   reason: string,
@@ -310,6 +311,13 @@ function blocker(
 ): BranchUpdateBlocker {
   return { kind, summary, reason, remedy, ...details };
 }
+
+export const GIT_OPERATION_BLOCKER = blocker(
+  'git-operation-in-progress',
+  'Another Git operation (a merge, rebase, cherry-pick or revert) is unfinished in this checkout.',
+  'An update cannot start on top of another operation.',
+  'Finish or abort it with Git, then update.',
+);
 
 /** Close's repository blockers of the clean-checkout check, worded for an update. */
 function fromCloseBlocker(entry: CloseRepositoryBlocker): BranchUpdateBlocker {
@@ -330,12 +338,7 @@ function fromCloseBlocker(entry: CloseRepositoryBlocker): BranchUpdateBlocker {
         'Check out the Specification branch, then update.',
       );
     case 'git-operation-in-progress':
-      return blocker(
-        'git-operation-in-progress',
-        'Another Git operation (a merge, rebase, cherry-pick or revert) is unfinished in this checkout.',
-        'An update cannot start on top of another operation.',
-        'Finish or abort it with Git, then update.',
-      );
+      return GIT_OPERATION_BLOCKER;
     default:
       return blocker(
         'uncommitted-changes',
@@ -445,6 +448,10 @@ export async function claimBlocker(
     );
   }
 }
+
+/** For a reader of a branch by its name: which Session or operation holds it is of a Specification. */
+export const withoutHolder = ({ holder: _, ...rest }: BranchUpdateBlocker): BranchUpdateBlocker =>
+  rest;
 
 /** Whether a path is one of the occupants' own records (ADR 0038 D2): SpecFlow never merges them. */
 function isRecordOf(target: BranchTarget): (path: string) => boolean {
@@ -733,7 +740,7 @@ async function startPointOf(
 }
 
 /** The integration branch an update merges, and what is wrong with it. */
-async function integrationSource(
+export async function integrationSource(
   target: BranchTarget,
   branch: string | undefined,
 ): Promise<{ readonly integration?: MergedBranch; readonly blockers: BranchUpdateBlocker[] }> {
@@ -742,7 +749,9 @@ async function integrationSource(
       blockers: [
         blocker(
           'integration-target-missing',
-          'No integration branch is set for this Specification.',
+          target.named
+            ? 'No integration branch is set.'
+            : 'No integration branch is set for this Specification.',
           'SpecFlow never assumes one: the branch to update from must be configured.',
           'Set git.integrationTargetBranch in the project configuration (the candidates are listed).',
           { repository: target.integration.missing },
@@ -773,7 +782,9 @@ async function integrationSource(
     blockers.push(
       blocker(
         'on-integration-branch',
-        `This Specification is on ${branch} itself.`,
+        target.named
+          ? `${branch} is the integration branch.`
+          : `This Specification is on ${branch} itself.`,
         'An update merges the integration branch into another branch.',
         'Pull the integration branch instead.',
         { branch },
@@ -785,7 +796,7 @@ async function integrationSource(
 }
 
 /** The branch of the same name on the remote as of the last fetch (ADR 0044). */
-async function upstreamSource(
+export async function upstreamSource(
   target: BranchTarget,
   branch: string | undefined,
 ): Promise<{ readonly integration?: MergedBranch; readonly blockers: BranchUpdateBlocker[] }> {
@@ -970,11 +981,7 @@ export async function previewForTarget(
 
   if (branch !== undefined) {
     blockers.push(...protectionOf(target, branch));
-    const resources = resourcesForBranchUpdate({
-      workspaceId: target.workspace.workspaceId,
-      branch,
-      occupants: target.occupants.map((entry) => entry.specId),
-    });
+    const resources = resourcesOf(target, branch);
     const claim = await claimBlocker(
       () =>
         assertSharedResourcesAvailable(engine.context, resources, {

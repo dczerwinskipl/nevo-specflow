@@ -4,6 +4,7 @@ import { openAgentAttempts, type SpecFlowEngine } from '@nevo/specflow-engine';
 import type { RuntimeEnvironment } from '../../config/local-environment';
 import type { RuntimeFeature } from '../runtime-feature';
 import type { ProjectIdSource } from '../specs';
+import { repositoryBranchEndpoints } from './branch/endpoints';
 import { commitChangesEndpoint } from './commit-changes/endpoint';
 import { hostingEndpoint } from './hosting/endpoint';
 import { createEngineChangeRequestSource, type ChangeRequestSource } from './hosting/source';
@@ -74,6 +75,11 @@ export function createGitFeature(dependencies: GitFeatureDependencies = {}): Run
       });
       app.register(hostingEndpoint, {
         ...(changeRequests ? { source: changeRequests } : {}),
+        projectId,
+      });
+      app.register(repositoryBranchEndpoints, {
+        ...(engine ? { engine } : {}),
+        ...(changeRequests?.named ? { host: changeRequests.named } : {}),
         projectId,
       });
       app.register(changeRequestWritesEndpoint, {

@@ -21,35 +21,42 @@ import {
   type IntegrationBranch,
 } from '../../../specs/integration-branch';
 import { isAncestor, isObjectId, mergeBase, resolveCommit } from '../../../specs/branch-update/git';
+import {
+  openNamedBranch,
+  ruleFoldersOf,
+  type BranchRef,
+} from '../../../specs/branch-update/target';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
-import { findUpstreamBranch, type RemoteBranch } from '../../../version-control/remote/branches';
+import {
+  findRemoteBranch,
+  findUpstreamBranch,
+  type RemoteBranch,
+} from '../../../version-control/remote/branches';
 import type { GitWorktreePolicy } from '../../../version-control/worktrees/policy';
 import type { AgentAttemptDependencies } from '../../agent/dependencies';
 import { openCheckout, readingRepository } from '../repository-read';
 import { commitNotFound, isInHistoryOf } from './git';
+import { hiddenIn, type HiddenCommitPaths } from './hidden';
 import { readCommitManifest, readRangeManifest } from './manifest';
 import { inBatches, readCommitFilePatches, readRangeFilePatches } from './patches';
 import { isAttemptCommitOf } from './provenance';
 import { assertCommitSha, assertPatchesRequest } from './request';
 
+export type { HiddenCommitPaths } from './hidden';
+
 /** Proposed ranges read at a time, a few Git processes each. */
 const RANGE_CONCURRENCY = 4;
 
-type Dependencies = Pick<AgentAttemptDependencies, 'workflow' | 'journal'>;
-
-/**
- * Which repository paths are hidden from the reader of a commit's changes, for the checkout root
- * the commit is read in (the Runtime's file exclusions: its sensitive file rules and the root's
- * `.nevoignore`). A hidden file is listed without its details and its patch is never read.
- */
-export type HiddenCommitPaths = (root: string) => Promise<(path: string) => boolean>;
+/** Absent: attempt commits are not opened. A branch by its name has none of its own. */
+type Dependencies = Pick<AgentAttemptDependencies, 'workflow' | 'journal'> | undefined;
 
 /**
  * Which commits of a Specification its reader may open (ADR 0039). `attempts`: only a commit an
  * agent attempt of the Specification or of one of its Tasks recorded (`isAttemptCommitOf`).
  * `branch`: those, and every commit in the history of the HEAD of the Specification's checkout, of its
  * integration branch, or of the branch of the same name on the project's remote, for a reader who may
- * read the project's repository. Any other commit reads exactly as an unknown one.
+ * read the project's repository. Any other commit reads exactly as an unknown one. Of a branch by its
+ * name only `branch` opens anything: the history of that branch in place of HEAD's.
  */
 export type CommitReadAccess = 'attempts' | 'branch';
 
@@ -64,13 +71,34 @@ interface ReadableBranch {
   readonly published: () => Promise<RemoteBranch | undefined>;
   /** The folder of the Specification whose records a manifest tells; absent: no file is a record. */
   readonly directory?: string;
+  /** The folders whose rules hide its files. */
+  readonly ruleFolders: readonly string[];
+}
+
+/** The branch {@link BranchRef} says, with the refusals of a commit read. */
+async function openBranch(engine: SpecFlowEngine, ref: BranchRef): Promise<ReadableBranch> {
+  if (typeof ref === 'string') {
+    return openOwnBranch(engine, ref);
+  }
+
+  const target = await openNamedBranch(engine, ref);
+  const { root, policy, integration, named } = target;
+
+  return {
+    root,
+    policy,
+    head: named.head,
+    integration: () => Promise.resolve('missing' in integration ? undefined : integration),
+    published: () => findRemoteBranch(root, named.name, policy.integrationTargetBranch),
+    ruleFolders: ruleFoldersOf(target),
+  };
 }
 
 /**
  * The branch checked out for the Specification. Its folder is the one its attempts ran in
  * (`specs/active/<slug>`): an archived Specification has moved since.
  */
-async function openBranch(engine: SpecFlowEngine, specId: string): Promise<ReadableBranch> {
+async function openOwnBranch(engine: SpecFlowEngine, specId: string): Promise<ReadableBranch> {
   const { policy, found } = await openCheckout(engine, specId);
   const root = found.workspaceRoot;
 
@@ -88,6 +116,7 @@ async function openBranch(engine: SpecFlowEngine, specId: string): Promise<Reada
     },
     published: () => findUpstreamBranch(root, policy.integrationTargetBranch),
     directory: `${SPECIFICATION_ROOT}/active/${found.specification.slug}`,
+    ruleFolders: [root],
   };
 }
 
@@ -132,12 +161,12 @@ async function isInReadableHistory(branch: ReadableBranch, sha: string): Promise
  */
 async function openReadableRange(
   engine: SpecFlowEngine,
-  specId: string,
+  ref: BranchRef,
   base: string,
   head: string,
   access: CommitReadAccess,
 ): Promise<ReadableBranch> {
-  const branch = await openBranch(engine, specId);
+  const branch = await openBranch(engine, ref);
   const readable =
     access === 'branch' &&
     (await readingRepository(
@@ -164,14 +193,14 @@ export interface CommitRange {
  */
 export async function readProposedRanges(
   engine: SpecFlowEngine,
-  specId: string,
+  ref: BranchRef,
   proposed: readonly CommitRange[],
 ): Promise<readonly (CommitRange | undefined)[]> {
   if (proposed.length === 0) {
     return [];
   }
 
-  const branch = await openBranch(engine, specId);
+  const branch = await openBranch(engine, ref);
   const { root } = branch;
   const [current, others] = await Promise.all([
     resolveCommit(root, branch.head),
@@ -206,14 +235,16 @@ export async function readProposedRanges(
 async function openReadableCommit(
   engine: SpecFlowEngine,
   dependencies: Dependencies,
-  specId: string,
+  ref: BranchRef,
   sha: string,
   access: CommitReadAccess,
 ): Promise<ReadableBranch> {
-  const branch = await openBranch(engine, specId);
+  const branch = await openBranch(engine, ref);
   const readable =
     (access === 'branch' && (await readingRepository(() => isInReadableHistory(branch, sha)))) ||
-    (await isAttemptCommitOf(dependencies, specId, sha));
+    (typeof ref === 'string' &&
+      dependencies !== undefined &&
+      (await isAttemptCommitOf(dependencies, ref, sha)));
   if (!readable) {
     throw commitNotFound();
   }
@@ -237,8 +268,8 @@ async function assertCommitReadSupported(root: string): Promise<void> {
 }
 
 /**
- * The manifest of the commit `sha` of the Specification `specId` (`CommitChanges`), readable under
- * `access` (an attempt commit by default). Errors: `DOCUMENT_OPERATION_INVALID` (not a full commit
+ * The manifest of the commit `sha` of the branch `ref` says (`CommitChanges`), readable under `access`
+ * (an attempt commit by default). Errors: `DOCUMENT_OPERATION_INVALID` (not a full commit
  * id), `SPEC_NOT_FOUND`, `SPEC_SOURCE_UNAVAILABLE` (`git-version-unsupported` below Git 2.41),
  * `COMMIT_NOT_FOUND` (not readable under `access`, or the object is gone). A file `hidden` names on
  * either path is listed `hidden`.
@@ -246,23 +277,29 @@ async function assertCommitReadSupported(root: string): Promise<void> {
 export async function readCommitChanges(
   engine: SpecFlowEngine,
   dependencies: Dependencies,
-  specId: string,
+  ref: BranchRef,
   sha: string,
   hidden: HiddenCommitPaths,
   access: CommitReadAccess = 'attempts',
 ): Promise<CommitChanges> {
   assertCommitSha(sha);
-  const { root, directory } = await openReadableCommit(engine, dependencies, specId, sha, access);
+  const { root, directory, ruleFolders } = await openReadableCommit(
+    engine,
+    dependencies,
+    ref,
+    sha,
+    access,
+  );
 
   return readingRepository(async () => {
     await assertCommitReadSupported(root);
 
-    return readCommitManifest(root, sha, directory, await hidden(root));
+    return readCommitManifest(root, sha, directory, await hiddenIn(ruleFolders, hidden));
   });
 }
 
 /**
- * The patches of a batch of files of the commit `sha` of the Specification `specId`
+ * The patches of a batch of files of the commit `sha` of the branch `ref` says
  * (`CommitPatches`), readable under `access` as {@link readCommitChanges}. The errors of
  * {@link readCommitChanges}; `DOCUMENT_OPERATION_INVALID` also for a request outside its rules (1
  * to 15 unique files, `full` with exactly one, the manifest's `readKey`), and `COMMIT_READ_STALE`
@@ -272,7 +309,7 @@ export async function readCommitChanges(
 export async function readCommitPatches(
   engine: SpecFlowEngine,
   dependencies: Dependencies,
-  specId: string,
+  ref: BranchRef,
   sha: string,
   request: CommitPatchesRequest,
   hidden: HiddenCommitPaths,
@@ -280,24 +317,24 @@ export async function readCommitPatches(
 ): Promise<CommitPatches> {
   assertCommitSha(sha);
   assertPatchesRequest(request);
-  const { root } = await openReadableCommit(engine, dependencies, specId, sha, access);
+  const { root, ruleFolders } = await openReadableCommit(engine, dependencies, ref, sha, access);
 
   return readingRepository(async () => {
     await assertCommitReadSupported(root);
 
-    return readCommitFilePatches(root, sha, request, await hidden(root));
+    return readCommitFilePatches(root, sha, request, await hiddenIn(ruleFolders, hidden));
   });
 }
 
 /**
- * The manifest of the range `base`..`head` of the Specification `specId` (`RangeChanges`, #428 B4):
+ * The manifest of the range `base`..`head` of the branch `ref` says (`RangeChanges`, #428 B4):
  * the tree of `head` compared with the tree of `base`, readable as {@link openReadableRange} says. The
  * errors of {@link readCommitChanges}; any other range is `COMMIT_NOT_FOUND` exactly as an
  * unknown commit. A file `hidden` names on either path is listed `hidden`.
  */
 export async function readRangeChanges(
   engine: SpecFlowEngine,
-  specId: string,
+  ref: BranchRef,
   base: string,
   head: string,
   hidden: HiddenCommitPaths,
@@ -305,23 +342,23 @@ export async function readRangeChanges(
 ): Promise<RangeChanges> {
   assertCommitSha(base);
   assertCommitSha(head);
-  const { root, directory } = await openReadableRange(engine, specId, base, head, access);
+  const { root, directory, ruleFolders } = await openReadableRange(engine, ref, base, head, access);
 
   return readingRepository(async () => {
     await assertCommitReadSupported(root);
 
-    return readRangeManifest(root, base, head, directory, await hidden(root));
+    return readRangeManifest(root, base, head, directory, await hiddenIn(ruleFolders, hidden));
   });
 }
 
 /**
- * The patches of a batch of files of the range `base`..`head` of the Specification `specId`
+ * The patches of a batch of files of the range `base`..`head` of the branch `ref` says
  * (`RangePatches`), readable as {@link readRangeChanges}, with the request rules and errors of
  * {@link readCommitPatches}. A hidden file is answered `missing`, as an unknown one is.
  */
 export async function readRangePatches(
   engine: SpecFlowEngine,
-  specId: string,
+  ref: BranchRef,
   base: string,
   head: string,
   request: CommitPatchesRequest,
@@ -331,11 +368,11 @@ export async function readRangePatches(
   assertCommitSha(base);
   assertCommitSha(head);
   assertPatchesRequest(request);
-  const { root } = await openReadableRange(engine, specId, base, head, access);
+  const { root, ruleFolders } = await openReadableRange(engine, ref, base, head, access);
 
   return readingRepository(async () => {
     await assertCommitReadSupported(root);
 
-    return readRangeFilePatches(root, base, head, request, await hidden(root));
+    return readRangeFilePatches(root, base, head, request, await hiddenIn(ruleFolders, hidden));
   });
 }

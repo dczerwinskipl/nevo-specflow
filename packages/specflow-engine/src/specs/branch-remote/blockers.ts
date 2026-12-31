@@ -4,9 +4,10 @@ import { engineCommitRefusal } from '../../version-control/commits/branch-patter
 import type { GitRemote } from '../../version-control/remote/port';
 import {
   claimBlocker,
-  resourcesForBranchUpdate,
+  withoutHolder,
+  resourcesOf,
   type BranchUpdateBlocker,
-  type BranchUpdateTarget,
+  type BranchTarget,
 } from '../branch-update';
 import { assertCheckoutNotHeld } from '../coordination/resources';
 
@@ -17,7 +18,7 @@ import { assertCheckoutNotHeld } from '../coordination/resources';
  */
 export async function pushBlockers(
   engine: SpecFlowEngine,
-  target: BranchUpdateTarget,
+  target: BranchTarget,
   remote: GitRemote,
   branch: string | undefined,
 ): Promise<readonly BranchUpdateBlocker[]> {
@@ -32,7 +33,7 @@ export async function pushBlockers(
     ];
   }
 
-  const { integration, policy } = target;
+  const { integration, policy, named } = target;
   const blockers: BranchUpdateBlocker[] = [];
   if ('missing' in integration) {
     blockers.push({
@@ -45,7 +46,9 @@ export async function pushBlockers(
   } else if (branch === integration.branch || branch === policy.integrationTargetBranch) {
     blockers.push({
       kind: 'on-integration-branch',
-      summary: `The Specification is on ${branch}.`,
+      summary: named
+        ? `${branch} is the integration branch.`
+        : `The Specification is on ${branch}.`,
       reason: 'SpecFlow does not push the integration branch.',
       remedy: 'Push it with Git.',
       branch,
@@ -72,12 +75,8 @@ export async function pushBlockers(
     });
   }
 
-  const resources = resourcesForBranchUpdate({
-    workspaceId: target.workspace.workspaceId,
-    branch,
-    occupants: target.occupants.map((entry) => entry.specId),
-  });
+  const resources = resourcesOf(target, branch);
   const held = await claimBlocker(() => assertCheckoutNotHeld(engine.context, resources), 'push');
 
-  return held === undefined ? blockers : [...blockers, held];
+  return held === undefined ? blockers : [...blockers, named ? withoutHolder(held) : held];
 }

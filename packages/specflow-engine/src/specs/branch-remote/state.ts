@@ -12,8 +12,9 @@ import {
   resolveBranchUpdateTarget,
   resolveCommit,
   type BranchCommit,
+  type BranchRef,
+  type BranchTarget,
   type BranchUpdateBlocker,
-  type BranchUpdateTarget,
   type MergedChange,
 } from '../branch-update';
 import { closeIntegration } from '../lifecycle/close-integration';
@@ -27,7 +28,7 @@ export const REMOTE_COMMITS_MAX = 20;
 
 export type BranchRemoteRelation = 'unpublished' | 'in-sync' | 'to-push' | 'to-pull' | 'diverged';
 
-/** A Specification's branch against the branch of the same name on the remote. */
+/** A branch against the branch of the same name on the remote. */
 export interface PublishedBranch {
   readonly name: string;
   readonly head: string;
@@ -105,27 +106,32 @@ interface BranchAgainstRemoteInput extends BranchRemoteReadOptions {
 }
 
 /**
- * How a Specification's branch and its integration branch stand against the project's remote, as of
+ * How a branch and its integration branch stand against the project's remote, as of
  * the last fetch. A pure read without network: everything but the time of that fetch comes from the
  * refs, so it is never out of date with them.
  */
 export function readBranchRemoteState(
   engine: SpecFlowEngine,
-  specId: string,
+  ref: BranchRef,
   options: BranchRemoteReadOptions,
 ): Promise<BranchRemoteState> {
   return runReadRequest(async () => {
-    const target = await resolveBranchUpdateTarget(engine, specId);
+    const target = await resolveBranchUpdateTarget(engine, ref);
     const state = await readTargetRemoteState(engine, target, options);
 
-    return state.remote !== null && isPushing(target) ? { ...state, activity: 'pushing' } : state;
+    // Only the branch of a checkout SpecFlow knows is ever pushed.
+    const pushed = target.named ? target.named.checkout?.workspace : target;
+
+    return state.remote !== null && pushed !== undefined && isPushing(pushed)
+      ? { ...state, activity: 'pushing' }
+      : state;
   });
 }
 
 /** {@link readBranchRemoteState} of a resolved checkout, without what is running on it. */
 export async function readTargetRemoteState(
   engine: SpecFlowEngine,
-  target: BranchUpdateTarget,
+  target: BranchTarget,
   options: BranchRemoteReadOptions = { commits: false },
 ): Promise<BranchRemoteState> {
   const remote = await projectRemote(engine, target.policy);
@@ -146,7 +152,9 @@ export async function readTargetRemoteState(
   ]);
 
   const pinned = integration?.branch !== target.policy.integrationTargetBranch;
-  const closesLocally = closeIntegration(target.policy, target.workspace, true) === 'local';
+  // Of a branch by its name nothing is closed.
+  const closesLocally =
+    !target.named && closeIntegration(target.policy, target.workspace, true) === 'local';
 
   return {
     ...remoteStateOf(remote, record),

@@ -14,7 +14,12 @@ import { verifyWorkspacesForRead } from '../workspaces/inspection';
 import { countFrom, readCommitGraph, type CommitCount, type CommitGraph } from './commit-graph';
 import { isUpstreamGone, readRepositoryRefs, shortRef, type RepositoryRefs } from './refs';
 import { readRepositorySpecifications, type BranchSpecification } from './specifications';
-import { readRepositoryWorktrees, type CheckedOut, type RepositoryWorktree } from './worktrees';
+import {
+  readRepositoryWorktrees,
+  worktreeOf,
+  type CheckedOut,
+  type RepositoryWorktree,
+} from './worktrees';
 
 /** Most branches listed, the ones with the newest commits; `total` counts all of them. */
 export const REPOSITORY_BRANCHES_MAX = 1000;
@@ -132,7 +137,7 @@ export function readProjectRepository(engine: SpecFlowEngine): Promise<ProjectRe
         entries: refs.branches.slice(0, REPOSITORY_BRANCHES_MAX).map((branch): ProjectBranch => {
           const { name, head, committedAt, subject, upstream } = branch;
           const remoteHead = remote && refs.published.get(remoteBranchRef(remote.name, name));
-          const worktree = worktreeOf(worktrees, name);
+          const worktree = worktreeOf(worktrees, name)?.worktree;
 
           return {
             name,
@@ -164,16 +169,6 @@ export function readProjectRepository(engine: SpecFlowEngine): Promise<ProjectRe
   });
 }
 
-/** `git worktree add --force` gives a branch several: one whose folder is there says more. */
-function worktreeOf(
-  worktrees: readonly CheckedOut[],
-  branch: string,
-): RepositoryWorktree | undefined {
-  const found = worktrees.filter((entry) => entry.branch === branch);
-
-  return (found.find(({ worktree }) => !worktree.missing) ?? found[0])?.worktree;
-}
-
 async function integrationFacts(
   root: string,
   {
@@ -191,7 +186,7 @@ async function integrationFacts(
   const head = refs.branches.find(({ name }) => name === branch)?.head;
   const ref = remote === undefined ? undefined : remoteBranchRef(remote, branch);
   const remoteHead = ref === undefined ? undefined : refs.published.get(ref);
-  const worktree = worktreeOf(worktrees, branch);
+  const worktree = worktreeOf(worktrees, branch)?.worktree;
 
   return {
     branch,

@@ -19,6 +19,8 @@ export type BranchRemoteErrorCode =
   | 'PUSH_REFUSED'
   /** Git could not reach the remote or finish; the remote does not show the commit. */
   | 'PUSH_FAILED'
+  /** Of a branch by its name: SpecFlow does not write to it, or not now; `blockers` says why. */
+  | 'BRANCH_BLOCKED'
   /** The same of a pull, or the project has another integration branch than the request names. */
   | 'PULL_STALE';
 

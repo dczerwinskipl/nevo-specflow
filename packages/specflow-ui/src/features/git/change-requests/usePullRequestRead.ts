@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ChangeRequest } from '@nevo/specflow-contracts/specs';
-import { changeRequestKeys, useChangeRequestDetails } from '../read-model';
+import { changeRequestKeys, useChangeRequestDetails, type BranchRef } from '../read-model';
 import { isShown, mayStillCome, useMergeRun } from './merge/mergeRun';
 import type { PullRequestRead } from './merge/usePullRequestMerge';
 
@@ -10,23 +10,23 @@ import type { PullRequestRead } from './merge/usePullRequestMerge';
  * it shows. `onlyForMerge`: a page that shows the list reads it only for such a merge.
  */
 export function usePullRequestRead(
-  specId: string,
+  ref: BranchRef,
   listed: ChangeRequest | undefined,
   { onlyForMerge = false }: { readonly onlyForMerge?: boolean } = {},
 ) {
   const queryClient = useQueryClient();
   // Its changes render the page, and so the interval of the read.
-  const run = useMergeRun(specId, listed?.number)?.run;
+  const run = useMergeRun(ref, listed?.number)?.run;
   const isRead = !onlyForMerge || run !== undefined;
-  const details = useChangeRequestDetails(specId, listed?.number, {
+  const details = useChangeRequestDetails(ref, listed?.number, {
     enabled: isRead,
     awaited: (answer, at) =>
       answer?.status === 'available'
-        ? mayStillCome(specId, listed?.number, answer.changeRequest, {
+        ? mayStillCome(ref, listed?.number, answer.changeRequest, {
             at,
             failed: answer.failure && 'host',
           })
-        : mayStillCome(specId, listed?.number),
+        : mayStillCome(ref, listed?.number),
   });
   const read: PullRequestRead = {
     at: Math.max(details.dataUpdatedAt, details.errorUpdatedAt),
@@ -65,9 +65,9 @@ export function usePullRequestRead(
   const isListBehind = listed?.state === 'open' && shown !== undefined && shown.state !== 'open';
   useEffect(() => {
     if (isListBehind) {
-      void queryClient.refetchQueries({ queryKey: changeRequestKeys.list(specId), exact: true });
+      void queryClient.refetchQueries({ queryKey: changeRequestKeys.list(ref), exact: true });
     }
-  }, [isListBehind, queryClient, specId]);
+  }, [isListBehind, queryClient, ref]);
 
   return {
     read,

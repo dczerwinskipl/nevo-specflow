@@ -143,6 +143,30 @@ const gitLab: GitHostingProvider = {
         branches: new Map(branches.map((branch) => [branch, [mergeRequest(repository, branch)]])),
       },
     }),
+  project: ({ repository }) => {
+    const { baseCommit: _base, state: _state, ...change } = mergeRequest(repository, 'feature/a');
+
+    return Promise.resolve({
+      ok: true,
+      value: {
+        changes: [{ ...change, author: 'ann', fork: false, merge: 'refused' }],
+        more: false,
+        fork: false,
+        // The newest pipeline of the branch.
+        integration: { headCommit: 'c'.repeat(40), ...(change.ci ? { ci: change.ci } : {}) },
+      },
+    });
+  },
+  merged: ({ repository }, branches) =>
+    Promise.resolve({
+      ok: true,
+      value: new Map(
+        branches.map((branch) => [
+          branch,
+          { changes: [mergeRequest(repository, branch)], more: false },
+        ]),
+      ),
+    }),
   read: ({ repository }) =>
     Promise.resolve({
       ok: true,
@@ -233,4 +257,11 @@ it('a provider for GitLab fits the port', async () => {
     },
   ]);
   expect((await reads.details(target, 12, 'feature/a')).value?.checks).toHaveLength(2);
+  expect((await reads.project(target, 'main')).value).toMatchObject({
+    changes: [{ reference: '!12', merge: 'refused' }],
+    integration: { ci: { result: 'passed' } },
+  });
+  expect((await reads.merged(target, ['feature/a'])).value?.get('feature/a')?.changes).toHaveLength(
+    1,
+  );
 });

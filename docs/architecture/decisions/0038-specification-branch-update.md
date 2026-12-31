@@ -26,6 +26,7 @@ related:
   - adr.0037-discarded-work-snapshot
   - adr.0044-git-remote
   - adr.0048-what-the-git-host-merges
+  - adr.0051-repository-of-the-project
   - reference.cli.specflow-specification-commands
   - product.specflow.ui.specification-repository
 ---
@@ -45,7 +46,9 @@ It is **amended by** [ADR 0044](0044-git-remote.md): the integration branch is t
 one, SpecFlow fetches and pushes, and a diverged branch is merged with its own remote counterpart by
 this operation. It is also **amended by** [ADR 0048](0048-what-the-git-host-merges.md): an update takes
 into account which pull requests of the branch the Git host merged, and a Specification's own records
-that came from them do not block it.
+that came from them do not block it. It is **extended by**
+[ADR 0051](0051-repository-of-the-project.md): a branch by its name is updated too, only when the merge is
+clean.
 
 ## Context
 

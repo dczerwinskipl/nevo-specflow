@@ -121,6 +121,19 @@ describe('a pull request', () => {
     answers({ data: { repository: null }, errors: [{ type: 'NOT_FOUND', path: ['repository'] }] });
     expect(await failureOf()).toEqual({ kind: 'not-found' });
   });
+
+  it('is a failure, not a missing repository, when an error of a part took it away', async () => {
+    const without = (type: string, ...path: readonly string[]) =>
+      answers({ data: { repository: null }, errors: [{ type, path: ['repository', ...path] }] });
+
+    without('INTERNAL', 'pullRequest', 'commits');
+    expect(await failureOf()).toEqual({ kind: 'other' });
+    without('FORBIDDEN', 'b0');
+    expect(await provider.list(request, ['feature/a'], 5)).toEqual({
+      ok: false,
+      failure: { kind: 'forbidden' },
+    });
+  });
 });
 
 describe('checks', () => {

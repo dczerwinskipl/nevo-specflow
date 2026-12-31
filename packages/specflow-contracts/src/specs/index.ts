@@ -6,6 +6,9 @@ export * from './branch-comparison';
 export * from './branch-remote';
 export * from './branch-update';
 export * from './change-requests';
+export * from './project-repository';
+export * from './commits-move';
+export * from './repository-branch';
 export {
   CreateCommitsSchema,
   CreateOptionsSchema,

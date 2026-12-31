@@ -9,6 +9,7 @@ import {
   patchQueryOptions,
   patchRevision,
 } from '../queries';
+import { refOf } from '../../read-model';
 import { sourceRevision, type ChangesSource } from '../source';
 import { useSameSource } from '../useSameSource';
 import { BackgroundPreload } from './backgroundPreload';
@@ -85,7 +86,7 @@ export function useFileHydration(input: FileHydrationInput): FileHydration {
         }
 
         void queryClient.invalidateQueries({
-          queryKey: commitChangesKeys.manifest(source.specId, sourceRevision(source)),
+          queryKey: commitChangesKeys.manifest(refOf(source), sourceRevision(source)),
         });
       }),
     [commitChangesApi, queryClient, source, manifest],
@@ -173,7 +174,7 @@ export function useFileHydration(input: FileHydrationInput): FileHydration {
         return;
       }
 
-      const queryKey = commitChangesKeys.manifest(source.specId, sourceRevision(source));
+      const queryKey = commitChangesKeys.manifest(refOf(source), sourceRevision(source));
       const before = queryClient.getQueryData(queryKey);
       void queryClient.invalidateQueries({ queryKey }).then(() => {
         // The same list is no new one to try its failed files again: then this file is read again.

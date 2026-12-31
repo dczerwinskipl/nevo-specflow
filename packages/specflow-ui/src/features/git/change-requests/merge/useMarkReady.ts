@@ -9,8 +9,8 @@ import { isApiError } from '../../../../api';
 import { useAppServices } from '../../../../app/useAppServices';
 import { message, useMessage, type Message } from '../../../../i18n/message';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
-import { readAfterOperation, readChangeRequestsAgain } from '../../read-model';
-import { isRefusedByClosing } from '../../remote/outcomes';
+import { readAfterOperation, readChangeRequestsAgain, type BranchRef } from '../../read-model';
+import { isLeftToSpecification, isRefusedByClosing } from '../../remote/outcomes';
 import { hostRefusalText } from '../hostFailure';
 import type { ReadyAction } from './MergeLine';
 
@@ -24,6 +24,10 @@ function failureText(
 ): Message | undefined {
   if (isRefusedByClosing(error)) {
     return message('git.page.cause.closing');
+  }
+
+  if (isLeftToSpecification(error)) {
+    return message('git.branchUpdate.blocker.specification-branch');
   }
 
   if (error) {
@@ -48,7 +52,7 @@ function failureText(
 
 /** Ends a draft. Sending it again is safe, so a lost answer needs no more than its reason. */
 export function useMarkReady(
-  specId: string,
+  ref: BranchRef,
   provider: HostingProvider,
   { number }: ChangeRequest,
 ): ReadyAction {
@@ -58,9 +62,9 @@ export function useMarkReady(
   const say = useMessage();
   const now = useNow();
   const { mutate, isPending, data, error } = useMutation({
-    mutationFn: () => changeRequestsApi.markReady(specId, number),
+    mutationFn: () => changeRequestsApi.markReady(ref, number),
     onSettled: () =>
-      readAfterOperation(queryClient, specId, () => readChangeRequestsAgain(queryClient, specId)),
+      readAfterOperation(queryClient, ref, () => readChangeRequestsAgain(queryClient, ref)),
   });
   const failure = failureText(data, error, provider, now, i18n.language);
 

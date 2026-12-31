@@ -8,6 +8,7 @@ import {
   containsCommit,
   hasHead,
   resolveBranchUpdateTarget,
+  type BranchRef,
   type MergedChange,
 } from '../branch-update';
 import { projectRemote } from './fetch';
@@ -32,7 +33,7 @@ const running = new Map<string, Promise<RemoteFetchResult>>();
  */
 export async function fetchMergedHeads(
   engine: SpecFlowEngine,
-  specId: string,
+  ref: BranchRef,
   merged: readonly MergedChange[],
   { retryAfterMs = RETRY_AFTER_MS }: { readonly retryAfterMs?: number } = {},
 ): Promise<void> {
@@ -40,14 +41,14 @@ export async function fetchMergedHeads(
     return;
   }
 
-  const { root, integration, policy } = await resolveBranchUpdateTarget(engine, specId);
+  const { root, integration, policy, named } = await resolveBranchUpdateTarget(engine, ref);
   const into = 'missing' in integration ? undefined : integration.branch;
   const missing: MergedChange[] = [];
   for (const change of merged) {
     if (
       change.base === into &&
       !(await hasHead(root, change)) &&
-      !(await containsCommit(root, 'HEAD', change.mergeCommit))
+      !(await containsCommit(root, named?.head ?? 'HEAD', change.mergeCommit))
     ) {
       missing.push(change);
     }

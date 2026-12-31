@@ -5,6 +5,7 @@ import { filteredManifest, readSourceManifest } from '../../changes/api';
 import { compareListOrder } from '../../changes/list/listModel';
 import { commitChangesKeys, retryOnceOnServerFailure } from '../../changes/queries';
 import { sourceRevision, type ChangesSource } from '../../changes/source';
+import type { BranchRef } from '../../read-model';
 import type { PageFile } from '../model/model';
 
 /** In the order of the changes beside them. */
@@ -15,10 +16,10 @@ export const inTreeOrder = (files: readonly PageFile[]): readonly PageFile[] =>
  * The files of a source, without their content: what the Changes viewer reads first, shared with it.
  * `undefined`: nothing is asked for, or the files are being read.
  */
-export function useSourceFiles(specId: string, source: ChangesSource | undefined) {
+export function useSourceFiles(ref: BranchRef, source: ChangesSource | undefined) {
   const { commitChangesApi } = useAppServices();
   const read = useQuery({
-    queryKey: commitChangesKeys.manifest(specId, source ? sourceRevision(source) : ''),
+    queryKey: commitChangesKeys.manifest(ref, source ? sourceRevision(source) : ''),
     queryFn: ({ signal }) => readSourceManifest(commitChangesApi, source!, signal),
     enabled: source !== undefined,
     staleTime: source?.kind === 'worktree' ? 0 : Infinity,

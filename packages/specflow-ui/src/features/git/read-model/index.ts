@@ -1,9 +1,20 @@
+export {
+  branchPath,
+  isNamed,
+  ofBranch,
+  refKey,
+  refOf,
+  type BranchRef,
+  type NamedBranch,
+  type OfBranch,
+} from './branchRef';
 export { checkoutGitReadOperation, createRuntimeCheckoutGitApi, type CheckoutGitApi } from './api';
 export {
   branchUpdateKeys,
   changedFilesKey,
   changeRequestKeys,
   checkoutGitKey,
+  projectRepositoryKeys,
   UNCOMMITTED,
 } from './keys';
 export { readChangeRequestsAgain, readCheckoutAgain, readCheckoutAndHostAgain } from './readAgain';
@@ -21,6 +32,7 @@ export {
 } from './ownOperation';
 export { useUnreadBranch } from './useUnreadBranch';
 export { checkoutGitQuery, useCheckoutGitState } from './useCheckoutGitState';
+export { useNamedCheckout } from './useNamedCheckout';
 export { checkoutWaitOf, isCommitAsked } from './checkoutWait';
 export {
   gitOperationHolding,
@@ -36,6 +48,13 @@ export {
   createRuntimeBranchRemoteApi,
   type BranchRemoteApi,
 } from './remoteApi';
+export {
+  createRuntimeProjectRepositoryApi,
+  projectRepositoryReadOperation,
+  type ProjectRepositoryApi,
+} from './projectRepositoryApi';
+export { useOffersRepository } from './useOffersRepository';
+export { readProjectAfterFetch, readProjectAgain } from './projectFetch';
 export { useRemoteFetch } from './useRemoteFetch';
 export {
   changeRequestsReadOperation,
@@ -52,6 +71,7 @@ export {
   useKnownChangeRequest,
   useListedChangeRequests,
   useNewChangeRequest,
+  useProjectChangeRequests,
   useSquashMessage,
   type KnownCreationStage,
   type SquashText,

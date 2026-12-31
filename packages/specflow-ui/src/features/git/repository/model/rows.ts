@@ -6,7 +6,7 @@ export type RowName = 'uncommitted' | 'unpushed' | 'origin' | 'incoming' | 'outs
 
 /** The rows of the branch's state that have something in them, in the order of the page. */
 export function stateRows(
-  { files, unpushed, origin, incoming }: BranchModel,
+  { fileCount, unpushed, origin, incoming }: BranchModel,
   {
     outdated,
     isPushShown,
@@ -21,7 +21,7 @@ export function stateRows(
   },
 ): readonly ('uncommitted' | 'unpushed' | 'origin' | 'incoming')[] {
   return [
-    ...(files.length > 0 ? (['uncommitted'] as const) : []),
+    ...(fileCount > 0 ? (['uncommitted'] as const) : []),
     ...(unpushed.total > 0 || isPushShown ? (['unpushed'] as const) : []),
     ...(origin.total > 0 ? (['origin'] as const) : []),
     ...(incoming.total > 0 && isUpdated ? (['incoming'] as const) : []),

@@ -8,7 +8,12 @@ import {
 import { isApiError } from '../../../../api';
 import { message, type Message } from '../../../../i18n/message';
 import type { KnownCreationStage } from '../../read-model';
-import { branchRemoteRefusal, isRefusedByClosing, pushNotice } from '../../remote/outcomes';
+import {
+  blockedText,
+  branchRemoteRefusal,
+  isRefusedByClosing,
+  pushNotice,
+} from '../../remote/outcomes';
 import { hostRefusalText } from '../hostFailure';
 
 type Refused = Extract<CreateChangeRequestResult, { result: 'not-created' }>;
@@ -204,6 +209,11 @@ export function outcomeOfError(
       [said?.text ?? message(`git.changeRequests.create.push.${own}`, { remote })],
       said?.detail,
     );
+  }
+
+  const blocked = blockedText(error);
+  if (blocked) {
+    return note(notCreated(provider), [blocked]);
   }
 
   // After a push nothing was asked of the host, whatever the error is called.

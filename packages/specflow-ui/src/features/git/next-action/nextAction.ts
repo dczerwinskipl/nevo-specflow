@@ -6,17 +6,13 @@ import type {
 import { message, type Message } from '../../../i18n/message';
 import { stateText } from '../change-requests/changeRequestView';
 import { hostRefusalText } from '../change-requests/hostFailure';
-import { gitOperationKey } from '../read-model';
+import { gitOperationKey, isNamed } from '../read-model';
 import { leftOutOf } from '../remote/leftOut';
 import type { ActionId, ActionState } from '../repository/model/actions';
 import { branchState, unknownText } from '../repository/model/integration';
-import {
-  type PullRequestList,
-  type RepositoryModel,
-  type RepositoryReads,
-} from '../repository/model/model';
+import type { ActionReads, BranchModel, PullRequestList } from '../repository/model/model';
 import { nextStepOf } from '../repository/model/nextStep';
-import { isOfOtherCommit } from '../repository/model/pulls';
+import { isIntegrated, isOfOtherCommit } from '../repository/model/pulls';
 import type { NextAction, NextLine, NextStep } from './action';
 import { closingAction } from './closing';
 
@@ -36,8 +32,8 @@ export interface NextFacts {
   readonly old?: 'reading' | 'failed' | undefined;
   /** A Close integrates the branch here, without a pull request. */
   readonly closesHere: boolean;
-  readonly reads: RepositoryReads;
-  readonly model: RepositoryModel;
+  readonly reads: ActionReads;
+  readonly model: BranchModel;
   /**
    * The open pull request a place is about; else the one into the integration branch. The one known
    * case of two answers: of one into another branch the Branch page names the next step, while the
@@ -59,8 +55,8 @@ const UNREAD: NextAction = {
 
 /** The open one that ends the work: a Close asks for no other. */
 export const integratingPullOf = (
-  { pulls, target }: RepositoryModel,
-  { requests }: Pick<RepositoryReads, 'requests'>,
+  { pulls, target }: BranchModel,
+  { requests }: Pick<ActionReads, 'requests'>,
 ): ChangeRequest | undefined => {
   const base = (requests?.status === 'available' ? requests.integration : undefined) ?? target;
 
@@ -87,7 +83,13 @@ export function nextAction(facts: NextFacts): NextAction {
     return { kind: 'reading' };
   }
 
-  const checkout = checkoutAction(reads.git);
+  // Closing the pull request of a branch by its name happens on the host: what works in the folder
+  // does not hold it.
+  const checkout = isNamed(reads.ref)
+    ? integratedRequest(facts)
+      ? undefined
+      : worksOn(reads)
+    : checkoutAction(reads.git);
   if (checkout) {
     return checkout;
   }
@@ -109,27 +111,51 @@ export function nextAction(facts: NextFacts): NextAction {
     return { kind: 'close-here', action: { do: 'close' } };
   }
 
-  return hostAction(facts) ?? integratedAction(facts) ?? openAction(facts) ?? missingAction(facts);
+  return (
+    hostAction(facts) ??
+    integratedRequest(facts) ??
+    integratedAction(facts) ??
+    openAction(facts) ??
+    missingAction(facts)
+  );
 }
 
 const openOf = ({ about, model, reads }: NextFacts) => about ?? integratingPullOf(model, reads);
 
-const hostName = ({ requests }: RepositoryReads): Message | string =>
+const hostName = ({ requests }: ActionReads): Message | string =>
   requests?.provider?.name ?? message('git.next.host');
 
-const uncommitted = (count: number, git: RepositoryReads['git']): NextAction => ({
+const uncommitted = (count: number, git: ActionReads['git']): NextAction => ({
   kind: 'uncommitted',
   line: { text: message('git.repository.uncommitted', { count }), to: 'branch' },
   action:
-    git?.canCommit && !git.incompleteCause && git.waits.commit !== 'agent-working'
+    git?.canCommit && !git.incompleteCause && git.waits?.commit !== 'agent-working'
       ? { do: 'commit' }
       : OPEN_BRANCH,
   waitsFor: 'commit',
 });
 
+/** Of a branch by its name: what works on it now, as the read against the remote names it. */
+function worksOn({ git, remote }: ActionReads): NextAction | undefined {
+  if (git?.operation) {
+    return checkoutAction(git);
+  }
+
+  const isUsed =
+    remote?.remote &&
+    remote.blockers.some(({ kind }) => kind === 'agent-turn' || kind === 'operation-in-progress');
+
+  return isUsed
+    ? {
+        kind: 'agent-working',
+        line: { text: message('git.next.agentWorking'), to: 'branch' },
+      }
+    : undefined;
+}
+
 /** What Close waits for in the checkout, as the Engine names it. */
-function checkoutAction(git: RepositoryReads['git']): NextAction | undefined {
-  const wait = git?.waits.close;
+function checkoutAction(git: ActionReads['git']): NextAction | undefined {
+  const wait = git?.waits?.close;
   if (git?.operation || wait === 'git-operation-in-progress') {
     return {
       kind: 'git-operation',
@@ -195,8 +221,40 @@ const requestText = (
  * The branch on the remote has work that is not here, and so not in the comparison. A host that
  * answered has compared it, and the Engine closes by that answer; without one only the count tells.
  */
-const isWorkOnRemote = ({ origin }: RepositoryModel, requests: PullRequestList | undefined) =>
+const isWorkOnRemote = ({ origin }: BranchModel, requests: PullRequestList | undefined) =>
   requests?.create === undefined ? origin.total > 0 : requests.create === 'pull-first';
+
+/**
+ * An open pull request whose work is in the integration branch is closed and not merged, also with
+ * commits here that it does not have. Only of a branch by its name: a Close does it for the others.
+ */
+function integratedRequest(facts: NextFacts): NextAction | undefined {
+  const { model, reads } = facts;
+  const open = openOf(facts);
+  const { requests } = reads;
+  if (
+    !open ||
+    requests?.status !== 'available' ||
+    !reads.arePullsRead ||
+    !isIntegrated(model, open)
+  ) {
+    return undefined;
+  }
+
+  return {
+    kind: 'request-integrated',
+    line: {
+      text: message('git.next.requestIn', { target: model.target ?? open.base }),
+      to: { ci: open.number },
+    },
+    ...(requests.can.merge
+      ? {
+          action: { do: 'close-request', number: open.number },
+          waitsFor: 'close-request',
+        }
+      : {}),
+  };
+}
 
 function integratedAction(facts: NextFacts) {
   const { model, reads, now, locale, states } = facts;
@@ -248,7 +306,7 @@ function integratedAction(facts: NextFacts) {
 }
 
 /** The newest one that was merged into the integration branch. */
-const mergedPull = ({ pulls, target }: RepositoryModel, requests: PullRequestList | undefined) =>
+const mergedPull = ({ pulls, target }: BranchModel, requests: PullRequestList | undefined) =>
   pulls.find(({ state, base }) => state === 'merged' && base === (requests?.integration ?? target));
 
 const isReady = (states: NextFacts['states'], id: ActionId) => states[id]?.kind === 'ready';
@@ -258,9 +316,9 @@ const offered = (states: NextFacts['states'], id: 'push' | 'update' | 'create'):
   isReady(states, id) || states[id]?.kind === 'running' ? { do: id } : OPEN_BRANCH;
 
 function pullFirst(
-  model: RepositoryModel,
+  model: BranchModel,
   states: NextFacts['states'],
-  { remote }: RepositoryReads,
+  { remote }: ActionReads,
 ): NextAction {
   const isDiverged = remote?.remote ? remote.branch?.state === 'diverged' : false;
 
@@ -296,7 +354,8 @@ function openAction(facts: NextFacts): NextAction | undefined {
   const step = nextStepOf({
     // What works in the checkout has had its answer already.
     isBusy: false,
-    files: model.areFilesKnown ? model.files.length : undefined,
+    // Also where the page only knows how many they are.
+    files: model.areFilesKnown ? model.fileCount : undefined,
     isDiverged: model.remoteBranch?.state === 'diverged',
     leftOut: leftOut.code,
     target: model.target ?? integration,
@@ -317,7 +376,7 @@ function openAction(facts: NextFacts): NextAction | undefined {
 
   switch (step) {
     case 'commit':
-      return uncommitted(model.files.length, reads.git);
+      return uncommitted(model.fileCount, reads.git);
     case 'pull-and-merge':
       return pullFirst(model, states, reads);
     case 'push':

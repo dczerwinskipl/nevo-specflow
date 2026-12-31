@@ -5,6 +5,10 @@ import {
   type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query';
+import { refKey, type BranchRef } from './branchRef';
+import { projectRepositoryKeys } from './keys';
+import { readWholeBranchAgain } from './readAgain';
+import { sameBranch } from './sameBranch';
 
 /** The operations that say what follows them in their own place on the page. */
 export type OwnOperation =
@@ -23,7 +27,7 @@ export interface AwaitedRead {
 /** `other`: it failed, or says nothing in a place of its own. */
 type Answered = OwnOperation | 'other';
 
-/** When the operations of this page answered last, by Specification. */
+/** When the operations of this page answered last, by branch. */
 const answers = new WeakMap<QueryClient, Map<string, Map<Answered, number>>>();
 
 /**
@@ -46,23 +50,41 @@ export async function readAnew(client: QueryClient, read: () => Promise<unknown>
   await Promise.all(reads);
 }
 
+function keepAnswer(client: QueryClient, ref: BranchRef, operation: Answered, at: number): void {
+  const ofClient = answers.get(client) ?? new Map<string, Map<Answered, number>>();
+  answers.set(client, ofClient);
+  const ofRef = ofClient.get(refKey(ref)) ?? new Map<Answered, number>();
+  ofClient.set(refKey(ref), ofRef.set(operation, at));
+}
+
 /**
  * An operation of this page answered, and what it may have changed is read again (`read`). Nobody
  * waits for these reads: the operation ended with its answer, and a read that fails is not its
  * failure. Until each of them is there, {@link useAwaitedRead} says so of what the page still shows.
+ * The other page of the same branch, by its name or of its Specification, waits for its reads too, and
+ * the lists of the project have the branch as well.
  */
 export function readAfterOperation(
   client: QueryClient,
-  specId: string,
+  ref: BranchRef,
   read: () => Promise<unknown>,
   after?: OwnOperation,
 ): void {
-  const ofClient = answers.get(client) ?? new Map<string, Map<Answered, number>>();
-  answers.set(client, ofClient);
-  const ofSpec = ofClient.get(specId) ?? new Map<Answered, number>();
-  ofClient.set(specId, ofSpec.set(after ?? 'other', Date.now()));
+  const at = Date.now();
+  const [, ...others] = sameBranch(client, ref);
+  keepAnswer(client, ref, after ?? 'other', at);
+  for (const other of others) {
+    keepAnswer(client, other, after === 'fetch' ? after : 'other', at);
+  }
 
-  void readAnew(client, read);
+  void readAnew(client, () =>
+    Promise.all([
+      read(),
+      ...others.map((other) => readWholeBranchAgain(client, other)),
+      client.invalidateQueries({ queryKey: projectRepositoryKeys.repository }),
+      client.invalidateQueries({ queryKey: projectRepositoryKeys.changeRequests }),
+    ]),
+  );
 }
 
 /** Done when what is shown at `keys` was read, by the read that runs. */
@@ -75,14 +97,14 @@ export async function endOfReads(client: QueryClient, keys: readonly QueryKey[])
 }
 
 /** {@link AwaitedRead} as one text: a component is told only of a change. */
-function snapshotOf(client: QueryClient, specId: string, queryKey: QueryKey): string | undefined {
-  const ofSpec = answers.get(client)?.get(specId);
+function snapshotOf(client: QueryClient, ref: BranchRef, queryKey: QueryKey): string | undefined {
+  const ofRef = answers.get(client)?.get(refKey(ref));
   const query = client.getQueryState(queryKey);
-  if (ofSpec === undefined || query?.data === undefined || !query.isInvalidated) {
+  if (ofRef === undefined || query?.data === undefined || !query.isInvalidated) {
     return undefined;
   }
 
-  const since = [...ofSpec].filter(([, at]) => query.dataUpdatedAt <= at).map(([one]) => one);
+  const since = [...ofRef].filter(([, at]) => query.dataUpdatedAt <= at).map(([one]) => one);
   const state = query.status === 'error' && query.fetchStatus === 'idle' ? 'failed' : 'reading';
 
   return since.length > 0 ? [state, ...since].join(' ') : undefined;
@@ -108,32 +130,32 @@ function parsed(snapshot: string | undefined): AwaitedRead | undefined {
  */
 export const awaitedRead = (
   client: QueryClient,
-  specId: string,
+  ref: BranchRef,
   queryKey: QueryKey,
-): AwaitedRead | undefined => parsed(snapshotOf(client, specId, queryKey));
+): AwaitedRead | undefined => parsed(snapshotOf(client, ref, queryKey));
 
 /** {@link awaitedRead} of what a component shows; `undefined`: it is as new as the last operation. */
-export function useAwaitedRead(specId: string, queryKey: QueryKey): AwaitedRead | undefined {
+export function useAwaitedRead(ref: BranchRef, queryKey: QueryKey): AwaitedRead | undefined {
   const client = useQueryClient();
   const subscribe = useCallback(
     (changed: () => void) => client.getQueryCache().subscribe(notifyManager.batchCalls(changed)),
     [client],
   );
-  const read = () => snapshotOf(client, specId, queryKey);
+  const read = () => snapshotOf(client, ref, queryKey);
   const snapshot = useSyncExternalStore(subscribe, read, read);
 
   return useMemo(() => parsed(snapshot), [snapshot]);
 }
 
 /** When the last of these operations of this page answered; 0: none did. */
-export function useLastAnswer(specId: string, ...operations: readonly OwnOperation[]): number {
+export function useLastAnswer(ref: BranchRef, ...operations: readonly OwnOperation[]): number {
   const client = useQueryClient();
   const subscribe = useCallback(
     (changed: () => void) => client.getQueryCache().subscribe(notifyManager.batchCalls(changed)),
     [client],
   );
-  const ofSpec = () => answers.get(client)?.get(specId);
-  const read = () => Math.max(0, ...operations.map((one) => ofSpec()?.get(one) ?? 0));
+  const ofRef = () => answers.get(client)?.get(refKey(ref));
+  const read = () => Math.max(0, ...operations.map((one) => ofRef()?.get(one) ?? 0));
 
   return useSyncExternalStore(subscribe, read, read);
 }

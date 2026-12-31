@@ -139,6 +139,16 @@ describe('what a closing waits for', () => {
       { cancelling: true, standing: { kind: 'git-failed', at: ago(1) } },
       ['Git zgłosił błąd', 'resume-closing'],
     ],
+    [
+      'commits that only the local main has',
+      { standing: { kind: 'main-not-level', reason: 'own-commits', count: 2, at: ago(1) } },
+      ['W lokalnym main są 2 niewypchnięte commity', 'open-project'],
+    ],
+    [
+      'files of the local main',
+      { standing: { kind: 'main-not-level', reason: 'dirty', count: 2, at: ago(1) } },
+      ['Główny folder ma 2 niezacommitowane pliki', 'resume-closing'],
+    ],
   ])('%s', (_, overrides, expected) => {
     expect(said(closing(overrides)).slice(0, 2)).toEqual(expected);
   });

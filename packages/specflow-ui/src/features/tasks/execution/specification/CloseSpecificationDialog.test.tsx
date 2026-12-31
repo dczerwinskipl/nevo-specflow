@@ -431,7 +431,7 @@ describe('the integration branch on the remote', () => {
 
     expect(
       await within(dialog).findByText(
-        'Local main has uncommitted changes. Commit or discard them.',
+        'Local main has uncommitted changes. Stash them, new files too, and pull again.',
       ),
     ).toBeTruthy();
     expect(closePreview).toHaveBeenCalledOnce();

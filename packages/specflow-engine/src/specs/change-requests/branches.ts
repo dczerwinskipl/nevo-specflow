@@ -4,7 +4,13 @@ import { runReadRequest } from '../../project/request-verification-memo';
 import { matchesBranchPattern } from '../../version-control/commits/branch-patterns';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import type { GitWorktreePolicy } from '../../version-control/worktrees/policy';
-import { aheadBehind, currentBranch, resolveBranchUpdateTarget } from '../branch-update';
+import {
+  aheadBehind,
+  currentBranch,
+  currentBranchOf,
+  resolveBranchUpdateTarget,
+  type BranchRef,
+} from '../branch-update';
 import { discoverSpecifications, type DiscoveredSpecification } from '../discovery';
 import { integrationBranchOf, resolveIntegrationBranch } from '../integration-branch';
 
@@ -27,20 +33,25 @@ export interface SpecificationBranch {
   readonly integration?: string;
 }
 
-/** Refuses as the branch update does: Git off, or no available checkout of an active Specification. */
+/**
+ * Refuses as the branch update does: Git off, or no available checkout of an active Specification. A
+ * branch by its name is always the answer, a protected one too: whose change requests they are does not
+ * matter there. `root` is then the main folder.
+ */
 export function readChangeRequestBranch(
   engine: SpecFlowEngine,
-  specId: string,
+  ref: BranchRef,
 ): Promise<ChangeRequestBranch> {
   return runReadRequest(async () => {
-    const { root, integration, policy } = await resolveBranchUpdateTarget(engine, specId);
-    const target = 'missing' in integration ? undefined : integration.branch;
-    const branch = ownBranch(await currentBranch(root), target, policy);
+    const target = await resolveBranchUpdateTarget(engine, ref);
+    const { root, integration, policy } = target;
+    const into = 'missing' in integration ? undefined : integration.branch;
+    const branch = target.named?.name ?? ownBranch(await currentBranchOf(target), into, policy);
 
     return {
       root,
       ...(branch !== undefined ? { branch } : {}),
-      ...(target !== undefined ? { integration: target } : {}),
+      ...(into !== undefined ? { integration: into } : {}),
     };
   });
 }
@@ -51,15 +62,17 @@ export function readChangeRequestBranch(
  */
 export function readCommitsBehind(
   engine: SpecFlowEngine,
-  specId: string,
+  ref: BranchRef,
 ): Promise<number | undefined> {
   return runReadRequest(async () => {
-    const { root, integration, policy } = await resolveBranchUpdateTarget(engine, specId);
+    const target = await resolveBranchUpdateTarget(engine, ref);
+    const { root, integration, policy } = target;
     if ('missing' in integration) {
       return undefined;
     }
 
-    const branch = ownBranch(await currentBranch(root), integration.branch, policy);
+    const branch =
+      target.named?.name ?? ownBranch(await currentBranchOf(target), integration.branch, policy);
     const { commit } = await resolveIntegrationBranch(root, integration, policy);
     if (branch === undefined || commit === undefined) {
       return undefined;

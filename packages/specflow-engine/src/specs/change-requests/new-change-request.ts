@@ -2,22 +2,24 @@ import type { SpecFlowEngine } from '../../application';
 import { withScratchObjects } from '../../git/scratch-objects';
 import { runReadRequest } from '../../project/request-verification-memo';
 import { remoteBranchRef } from '../../version-control/git/refs';
-import { readTargetRemoteState } from '../branch-remote';
+import { isOffLimits, readTargetRemoteState } from '../branch-remote';
 import {
-  attachedBranch,
+  attachedBranchOf,
   changeSameFile,
   containsCommit,
   hasHead,
   isAncestor,
   isObjectId,
+  OUTSIDE_RECORDS,
   partHere,
   resolveBranchUpdateTarget,
   resolveCommit,
+  type BranchRef,
   type MergedChange,
 } from '../branch-update';
 import { SPECIFICATION_ROOT } from '../repository';
 import { ownBranch } from './branches';
-import { changesCode, hasCodeCommits } from './records';
+import { changesCode, hasCodeCommits, type CountedPaths } from './records';
 
 /**
  * Whether a new change request of the branch makes sense now. `agent-working`: it has to be pushed
@@ -55,13 +57,15 @@ export interface ChangeRequestPush {
  * rewritten), there is no remote to compare with, or a push could not send it. `merged`: the merged
  * change requests of the branch, as the host process read them. Whether one is open already is for
  * the caller to know. A pure read as of the last fetch; refuses as {@link resolveBranchUpdateTarget}.
+ * For a branch by its name `undefined` also when SpecFlow does not write to it, and SpecFlow's records are
+ * files as any other.
  */
 export async function readNewChangeRequest(
   engine: SpecFlowEngine,
-  specId: string,
+  ref: BranchRef,
   merged: readonly MergedChange[],
 ): Promise<NewChangeRequest | undefined> {
-  const found = await readProposedBranch(engine, specId, merged);
+  const found = await readProposedBranch(engine, ref, merged);
 
   return typeof found === 'object' ? 'available' : found;
 }
@@ -69,15 +73,16 @@ export async function readNewChangeRequest(
 /** {@link readNewChangeRequest} with the branch when it is `available`. */
 export function readProposedBranch(
   engine: SpecFlowEngine,
-  specId: string,
+  ref: BranchRef,
   merged: readonly MergedChange[],
 ): Promise<ProposedBranch | Exclude<NewChangeRequest, 'available'> | undefined> {
   return runReadRequest(async () => {
-    const target = await resolveBranchUpdateTarget(engine, specId);
+    const target = await resolveBranchUpdateTarget(engine, ref);
     const { root, policy } = target;
+    const counted: CountedPaths = target.named ? ['.'] : OUTSIDE_RECORDS;
     const integration = 'missing' in target.integration ? undefined : target.integration.branch;
     const [branch, state] = await Promise.all([
-      attachedBranch(root),
+      attachedBranchOf(target),
       readTargetRemoteState(engine, target, { commits: false, merged }),
     ]);
     if (
@@ -85,7 +90,9 @@ export function readProposedBranch(
       branch === undefined ||
       ownBranch(branch, integration, policy) === undefined ||
       state.remote === null ||
-      state.branch === undefined
+      state.branch === undefined ||
+      (target.named &&
+        (target.named.checkout?.worktree.rebasing === true || isOffLimits(state.blockers)))
     ) {
       return undefined;
     }
@@ -100,12 +107,16 @@ export function readProposedBranch(
 
     const withoutOwnCode = async () =>
       isBehind &&
-      (await hasCodeElsewhere(root, published, { head, integration, baseCommit, merged }))
+      (await hasCodeElsewhere(root, published, { head, integration, baseCommit, merged }, counted))
         ? 'pull-first'
         : 'nothing-new';
 
     const notInBranch = await withScratchObjects(root, () =>
-      mergedWithoutHistory(root, head, integration, baseCommit, merged),
+      mergedWithoutHistory(
+        root,
+        { head, integration, baseCommit, merged },
+        target.named ? () => false : isRecord,
+      ),
     );
     if (notInBranch === 'unknown') {
       return 'update-first';
@@ -113,13 +124,13 @@ export function readProposedBranch(
 
     if (notInBranch.length > 0) {
       const hasNewWork = await Promise.all(
-        notInBranch.map((last) => changesCode(root, last, head)),
+        notInBranch.map((last) => changesCode(root, last, head, counted)),
       );
 
       return hasNewWork.every(Boolean) ? 'update-first' : withoutOwnCode();
     }
 
-    if (!(await changesCode(root, baseCommit, head))) {
+    if (!(await changesCode(root, baseCommit, head, counted))) {
       return withoutOwnCode();
     }
 
@@ -164,6 +175,7 @@ export async function hasCodeElsewhere(
   root: string,
   published: string,
   { head, integration, baseCommit, merged }: Known,
+  counted?: CountedPaths,
 ): Promise<boolean> {
   const heads = await Promise.all(
     merged.map(async (change) =>
@@ -171,7 +183,7 @@ export async function hasCodeElsewhere(
     ),
   );
 
-  return hasCodeCommits(root, published, [head, baseCommit, ...heads.flat()]);
+  return hasCodeCommits(root, published, [head, baseCommit, ...heads.flat()], counted);
 }
 
 /**
@@ -182,10 +194,8 @@ export async function hasCodeElsewhere(
  */
 async function mergedWithoutHistory(
   root: string,
-  head: string,
-  integration: string,
-  baseCommit: string,
-  merged: readonly MergedChange[],
+  { head, integration, baseCommit, merged }: Known,
+  isRecord: (path: string) => boolean,
 ): Promise<readonly string[] | 'unknown'> {
   const found = await Promise.all(
     merged.map(async (change) => {

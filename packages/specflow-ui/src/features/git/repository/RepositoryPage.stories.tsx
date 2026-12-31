@@ -129,31 +129,49 @@ export const LastFileToReview: Story = {
     });
 
     const list = button()!.closest<HTMLElement>('[data-changes-viewer]')!;
-    let height = 0;
-    // The diffs around the last file are read and measured: the list has its final end.
+    let place = '';
     await waitFor(
       async () => {
-        const before = height;
-        height = list.scrollHeight;
-        await expect(height).toBe(before);
+        // A diff that is read late moves the list: nothing is measured before those on the screen are there.
+        const screen = list.getBoundingClientRect();
+        const unread = [...list.querySelectorAll('[data-changes-skeleton]')].filter((diff) => {
+          const { top, bottom } = diff.getBoundingClientRect();
+
+          return bottom > screen.top && top < screen.bottom;
+        });
+        await expect(unread).toHaveLength(0);
+        const before = place;
+        place = `${list.scrollTop} of ${list.scrollHeight}`;
+        await expect(place).toBe(before);
+
+        // Where the list ends, its toolbar or the header of a file can stand over a button, and the check
+        // of the target sizes would measure what is left of it. How much depends on the fonts of the
+        // machine. The reader scrolls up until no bar covers one; the room under the last file is more.
+        const toolbar = list
+          .querySelector('[data-changes-toolbar]')!
+          .getBoundingClientRect().bottom;
+        const covered = [...list.querySelectorAll('[data-changes-card] button')].map((target) => {
+          const header = target
+            .closest('[data-changes-card]')!
+            .querySelector('[data-changes-file-header]')!;
+          const line = header.contains(target)
+            ? toolbar
+            : Math.max(toolbar, header.getBoundingClientRect().bottom);
+          const { top, bottom } = target.getBoundingClientRect();
+
+          return top < line && bottom > screen.top ? line - top : 0;
+        });
+        const by = Math.max(...covered);
+        if (by > 0) {
+          await fireEvent.wheel(list);
+          list.scrollTop -= by;
+        }
+
+        // Once more after a scroll: what it brought to the screen may move the list again.
+        await expect(by).toBe(0);
       },
-      { interval: 100 },
+      { interval: 100, timeout: 10000 },
     );
-
-    // Where the list ends, the header of the file at its top can stand over a part of that file's
-    // button, and the check of the visible targets would measure what is left of it. How much depends on
-    // the fonts of the machine. The reader scrolls up by that much; the room under the last file is more.
-    const covered = [...list.querySelectorAll<HTMLElement>('[data-review-file]')].map((answer) => {
-      const header = answer
-        .closest('[data-changes-card]')!
-        .querySelector('[data-changes-file-header]')!
-        .getBoundingClientRect();
-      const { top, bottom } = answer.getBoundingClientRect();
-
-      return top < header.bottom && bottom > header.bottom ? header.bottom - top : 0;
-    });
-    await fireEvent.wheel(list);
-    list.scrollTop -= Math.max(...covered);
     await waitFor(() =>
       expect(button()!.getBoundingClientRect().bottom).toBeLessThan(window.innerHeight),
     );

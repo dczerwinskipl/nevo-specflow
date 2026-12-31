@@ -285,6 +285,8 @@ export function refusalText(
 
     case 'closing':
       return notMerged(message('git.page.cause.closing'));
+    case 'of-specification':
+      return notMerged(message('git.branchUpdate.blocker.specification-branch'));
     case 'not-permitted':
       return notMerged(message('git.changeRequests.mergeRun.notPermitted'));
     case 'not-found':

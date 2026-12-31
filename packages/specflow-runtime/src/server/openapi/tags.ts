@@ -25,6 +25,10 @@ export const OPENAPI_TAGS = [
     description: 'Overview, creation, workspace view and closing of Specifications.',
   },
   {
+    name: 'Repository',
+    description: "The project's Git repository: its branches and what its Git host knows of them.",
+  },
+  {
     name: 'Documents',
     description: 'Specification documents: tree, reads, writes, commits and document operations.',
   },

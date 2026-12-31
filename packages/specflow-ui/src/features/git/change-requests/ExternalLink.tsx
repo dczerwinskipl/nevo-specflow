@@ -6,11 +6,14 @@ import { textActionClassName } from '../../../shared/actions';
 export function ExternalLink({
   href,
   about,
+  className,
   children,
 }: {
   readonly href: string;
   /** What it opens, for a reader who does not see the row: several links have the same text. */
   readonly about?: string;
+  /** The size of the text actions that it stands with. */
+  readonly className?: string;
   readonly children: string;
 }) {
   return (
@@ -19,7 +22,7 @@ export function ExternalLink({
       target="_blank"
       rel="noreferrer noopener"
       // The size of a text action: only its hit area reaches the touch target.
-      className={cn(textActionClassName, 'shrink-0 text-body-sm whitespace-nowrap')}
+      className={cn(textActionClassName, 'shrink-0 text-body-sm whitespace-nowrap', className)}
       {...(about === undefined ? {} : { 'aria-label': `${children}, ${about}` })}
     >
       <span className="inline-flex items-center gap-1">

@@ -5,10 +5,13 @@ const LOCAL_BRANCH = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/u;
 
 /** Pure conservative subset, followed by Git check-ref-format inside the adapter. */
 export function validateBranchName(branch: string): void {
-  if (!isSafeName(branch)) {
+  if (!isAcceptedBranchName(branch)) {
     throw invalid('Invalid or unsafe Git branch name.');
   }
 }
+
+/** Whether SpecFlow writes to a branch of this name; Git itself allows more. */
+export const isAcceptedBranchName = (branch: string): boolean => isSafeName(branch);
 
 /** Whether `ref` is the full name of one ref, `refs/pull/82/head`, and nothing else to Git. */
 export const isFullRef = (ref: string): boolean =>

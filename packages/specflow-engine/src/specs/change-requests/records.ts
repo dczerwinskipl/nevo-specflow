@@ -31,15 +31,23 @@ export async function changesOnlyRecords(
   return outside === 0 && records === 1;
 }
 
+/** What counts as work: {@link OUTSIDE_RECORDS}, or every file of a branch by its name. */
+export type CountedPaths = readonly string[];
+
 /** Whether `head` brings `base` a change of anything but SpecFlow's records. */
-export const changesCode = async (root: string, base: string, head: string): Promise<boolean> =>
-  (await differs(root, base, head, OUTSIDE_RECORDS)) === 1;
+export const changesCode = async (
+  root: string,
+  base: string,
+  head: string,
+  counted: CountedPaths = OUTSIDE_RECORDS,
+): Promise<boolean> => (await differs(root, base, head, counted)) === 1;
 
 /** Whether `commit` has a commit that none of `known` has and that changes more than records. */
 export const hasCodeCommits = async (
   root: string,
   commit: string,
   known: readonly string[],
+  counted: CountedPaths = OUTSIDE_RECORDS,
 ): Promise<boolean> => {
   const found = await gitRead(root, [
     'rev-list',
@@ -50,7 +58,7 @@ export const hasCodeCommits = async (
     '--not',
     ...known,
     '--',
-    ...OUTSIDE_RECORDS,
+    ...counted,
   ]);
 
   return found.trim() !== '';

@@ -113,8 +113,9 @@ not ownership or execution authority.
 
 Global navigation is deliberately small: the Specification switcher (with **Browse all
 specifications**), inside a Specification its views (Overview, Sessions, Tasks, Documents,
-Branch, CI/CD), Documentation, and last [Settings](settings.md), a section that expands in
-place and is offered only with `settings.view`.
+Branch, CI/CD), Documentation, the Repository of the whole project (`/repository`, offered only with
+`repository.view`), and last [Settings](settings.md), a section that expands in place and is offered
+only with `settings.view`.
 UI Playground is development-only direct navigation.
 
 Every Current/Archive row of the Specifications list is a real link to `/specs/:specId`. The
@@ -175,9 +176,9 @@ Specification. The start screen itself is specified in [Full Session](full-sessi
 On `/specs/:specId/**` the navigator shows that Specification. On `/sessions/:sessionId` the active
 Specification is the home `specId` of the Session's association read when it is `available`, with
 **Sessions** active; while the association loads, and for `standalone`, `forbidden`, `missing` or
-`unavailable`, no Specification section shows. In Settings and Documentation opened from a
-Specification or from one of its Sessions the navigator keeps that Specification and offers the way
-back to it, per browser tab ([The open Specification](settings.md#the-open-specification)). Nothing
+`unavailable`, no Specification section shows. In Settings, Documentation and the project's Repository
+opened from a Specification or from one of its Sessions the navigator keeps that Specification and
+offers the way back to it, per browser tab ([The open Specification](settings.md#the-open-specification)). Nothing
 else reads that context: there is no "last opened Specification" cache. The
 Specification's Session preview comes from the workspace Sessions section (first three
 `active`/`attention` rows, attention first); its active count shows only when the section has no
@@ -249,6 +250,8 @@ screen opened from a deep link, a reload or another tab (`app/navigation/backPar
 | A Task opened from the Overview       | the Overview it came from (that visit's router state)                              |
 | Any other Task page                   | the Tasks page (the navigation's Tasks), a deep link included                      |
 | A refused new Session (Sessions off)  | the Overview (not the turned-off Sessions area)                                    |
+| All branches of the project           | the Repository                                                                     |
+| A branch opened by its name           | the Repository or the list of branches, whichever it was opened from               |
 | A deeper Secondary screen             | its parent in the same stack                                                       |
 
 Back keeps the context the existing contracts provide: the selected Specification and its
@@ -348,6 +351,7 @@ and since 2026-12-25 marks a value of the project's configuration) and added Unc
 | Commit                | GitCommitHorizontal            | A recorded Git commit.                                                |
 | Changes               | GitCompare                     | Uncommitted or compared workspace changes.                            |
 | Repository and branch | GitBranch                      | A Specification's checkout and its branch: the Branch page.           |
+| Repository of project | FolderGit                      | All branches and pull requests of the project: `/repository`.         |
 | CI/CD                 | Infinity                       | The checks of a Specification's pull requests: the CI/CD page.        |
 | Uncommitted files     | FileDiff                       | The files of a checkout not committed yet.                            |
 | History               | History                        | Activity, Work and attempt history (Clock is Waiting).                |

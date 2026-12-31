@@ -13,8 +13,14 @@ import type { BranchUpdatePlan, ConflictKind, ResolverRecord } from './model';
 
 const short = (sha: string): string => sha.slice(0, 12);
 
+/** What the message says of the update. */
+type DescribedUpdate = Pick<
+  BranchUpdatePlan,
+  'occupants' | 'branch' | 'integration' | 'base' | 'bridge' | 'merged'
+>;
+
 export interface BranchUpdateMessageInput {
-  readonly plan: BranchUpdatePlan;
+  readonly plan: DescribedUpdate;
   /** How many paths the pinned conflict set C holds. */
   readonly conflicts: number;
   /** Every resolver Session recorded, in order. */
@@ -54,7 +60,7 @@ export function resolverTrailerLines(resolvers: readonly ResolverRecord[]): read
   ]);
 }
 
-const assumedIntegrated = ({ base, bridge, merged }: BranchUpdatePlan): readonly string[] =>
+const assumedIntegrated = ({ base, bridge, merged }: DescribedUpdate): readonly string[] =>
   merged !== undefined
     ? merged.changes.map(({ headCommit }) => headCommit)
     : base === 'start-point' && bridge !== undefined

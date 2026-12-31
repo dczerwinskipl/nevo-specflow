@@ -334,6 +334,29 @@ export const BranchUpdateBlockerSchema = Type.Object(
       Type.Literal('branch-protected'),
       /** Of a push: the remote's push URL names another repository, or there are several. */
       Type.Literal('push-target-differs'),
+      /** Of a branch by its name: SpecFlow writes to no branch of such a name; Git can. */
+      Type.Literal('branch-name-refused'),
+      /**
+       * Of a branch by its name: it belongs to a Specification that is active or whose Close is not
+       * finished. That one's page has the actions.
+       */
+      Type.Literal('specification-branch'),
+      /** Of a branch by its name: a file could not be read that would say whether it has one. */
+      Type.Literal('specifications-unknown'),
+      /** Of a branch by its name: Git lists a worktree of the branch, and its folder is gone. */
+      Type.Literal('worktree-missing'),
+      /**
+       * Of a pull or an update by the name: its files are in a worktree SpecFlow does not know, and it
+       * changes none there.
+       */
+      Type.Literal('worktree-unmanaged'),
+      /** Of an update by the name: it merges without a checkout, which needs Git 2.41. */
+      Type.Literal('git-too-old'),
+      /**
+       * Of an update by the name: a merge in a checkout follows `settings` of the Git configuration, such
+       * as a merge driver, and one without a checkout does not. The result could be another one.
+       */
+      Type.Literal('merge-settings'),
       Type.Literal('spec-records-changed'),
       Type.Literal('document-commits-failed'),
     ]),
@@ -347,6 +370,8 @@ export const BranchUpdateBlockerSchema = Type.Object(
     paths: Type.Optional(Paths),
     /** `document-commits-failed`: how many document commits failed or need recovery. */
     count: Type.Optional(Type.Integer({ minimum: 0 })),
+    /** `merge-settings`: the names, such as `merge.verifysignatures`, and never the values. */
+    settings: Type.Optional(Type.Array(Type.String())),
   },
   closed,
 );
@@ -789,6 +814,7 @@ export const BranchCommitsQuerySchema = Type.Object(
   },
   closed,
 );
+export type BranchCommitsQuery = Static<typeof BranchCommitsQuerySchema>;
 
 const TrailerAgentSchema = Type.Object(
   { provider: Type.Optional(Type.String()), model: Type.Optional(Type.String()) },

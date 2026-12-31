@@ -1,12 +1,14 @@
 import type { ChangeRequest } from '@nevo/specflow-contracts/specs';
 import { Trans, useTranslation } from 'react-i18next';
-import type { Message, MessageKey } from '../../../../i18n/message';
+import { message, type Message, type MessageKey } from '../../../../i18n/message';
 import { TextAction } from '../../../../shared/actions';
 import type { BranchStep } from '../../next-action/action';
+import { isNamed } from '../../read-model';
 import { leftOutOf, type LeftOut } from '../../remote/leftOut';
 import type { ActionId } from '../model/actions';
 import { openPullOf } from '../model/model';
-import type { BranchPageState } from '../page/useRepositoryPage';
+import { bringsNothing, isIntegrated } from '../model/pulls';
+import type { BranchPageState } from '../page/branchPageState';
 
 /**
  * What the pull request leaves out, or `undefined` while nobody knows: after an operation, until the
@@ -24,7 +26,7 @@ export const knownLeftOut = (
   model.isRemoteKnown && !waiting.has('push') ? leftOutOf(model.remoteBranch, pull) : undefined;
 
 /**
- * That everything is integrated, said of the open pull request in place of what it waits for: it has
+ * That the integration branch has all of it, said of the open pull request in place of what it waits for: it has
  * nothing more to bring there. One into another branch can have, so it keeps its own state.
  */
 export function allInText({
@@ -33,6 +35,16 @@ export function allInText({
   reads: { requests },
 }: Pick<BranchPageState, 'next' | 'model' | 'reads'>): Message | undefined {
   const integration = requests?.status === 'available' ? requests.integration : undefined;
+  // Of a branch by its name nothing is closed after it, so its own one into the target is judged.
+  if (isNamed(model.ref)) {
+    const open = openPullOf(model);
+
+    return open && isIntegrated(model, open)
+      ? message('git.next.requestIn', { target: model.target ?? open.base })
+      : open && bringsNothing(model, open)
+        ? message('git.next.allIn', { target: model.target ?? '' })
+        : undefined;
+  }
 
   return next.kind === 'integrated' && openPullOf(model)?.base === (integration ?? model.target)
     ? next.line?.text
@@ -44,13 +56,15 @@ export function stepOf({
   next,
   isWorkFinished,
   update,
+  namedUpdate,
   upstream,
   remote,
 }: BranchPageState): BranchStep | undefined {
   const isBusy =
-    update.view !== undefined ||
-    update.isRunning ||
-    upstream.isRunning ||
+    update?.view !== undefined ||
+    update?.isRunning === true ||
+    namedUpdate?.isRunning === true ||
+    upstream?.isRunning === true ||
     remote?.running !== undefined;
 
   return isBusy || (next.waitsFor === 'close' && !isWorkFinished) ? undefined : next.waitsFor;
@@ -76,7 +90,7 @@ export const FETCH_MARKER = { 'data-fetch-action': '' };
  * in Now, on the Overview.
  */
 export function NextStepLink({
-  page: { actions, remote, links },
+  page: { model, actions, remote, links },
   step,
 }: {
   readonly page: BranchPageState;
@@ -88,7 +102,7 @@ export function NextStepLink({
       <NamedStep
         step={step}
         label={t('workflowExecution.close.action')}
-        onClick={links.onOpenOverview}
+        onClick={() => links?.onOpenOverview()}
       />
     );
   }
@@ -100,7 +114,11 @@ export function NextStepLink({
   const { action, section, label } = IN_STATE[step as keyof typeof IN_STATE];
   const state = actions.states[action];
   // The host knows of commits in the base that the last fetch did not bring.
-  const isFetch = state === undefined && step === 'update' && remote?.fetch.run !== undefined;
+  const isFetch =
+    state === undefined &&
+    step === 'update' &&
+    model.incoming.total === 0 &&
+    remote?.fetch.run !== undefined;
   if (!isFetch && state?.kind !== 'ready') {
     return null;
   }

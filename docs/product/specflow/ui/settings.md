@@ -10,7 +10,7 @@ read_when:
   - changing the Settings pages, their menu or what they show of the configuration
   - adding a configuration key or a definition field that Settings should show
   - changing what Settings shows of agent instructions, skills or project files
-  - changing how the navigation keeps the open Specification in Settings and Documentation
+  - changing how the navigation keeps the open Specification in Settings, Documentation and the project's Repository
 summary: >
   Settings shows how a project is set up, read only and for administrators: its pages and menu,
   how it tells a set value from a default and from nothing, where a value comes from, the steps of
@@ -234,9 +234,9 @@ as long as the tab was not reloaded. An address opened without that page has no 
 
 ## The open Specification
 
-Opening Settings or Documentation does not close the Specification one works in. When either is
-opened from a Specification, or from a Session of one, the navigation keeps the Specification's card
-and shows **Back to <page>** in place of its pages. Back opens the same address, where that screen
+Opening Settings, Documentation or the project's Repository does not close the Specification one
+works in. When one of them is opened from a Specification, or from a Session of one, the
+navigation keeps the Specification's card and shows **Back to <page>** in place of its pages. Back opens the same address, where that screen
 restores what it restores after the browser's Back: a document and the Overview return to the reading
 position, the Tasks list and a Task open at the top. Settings then sits below the Specification,
 collapsed until it is opened.

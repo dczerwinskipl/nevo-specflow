@@ -3,29 +3,30 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { forgetGitAnswers, type MergedChange, type MergedFacts } from '@nevo/specflow-engine';
 
 import type { HostedBranch } from './reads';
-import type { ChangeRequestSource } from './source';
+import type { BranchesOnHost } from './source';
 
 /**
- * The merged change requests of a Specification's branch, for a Git read or operation (ADR 0048).
+ * The merged change requests of a branch, for a Git read or operation (ADR 0048): a Specification's, or
+ * with another `Ref` one by its name.
  * Neither rejects: without a host there are none, and Git is all that is known. A `strict` read says
  * instead that it does not know. What is wrong with the checkout is for the operation itself to say.
  */
-export interface MergedChanges {
+export interface MergedChanges<Ref = string> {
   /**
    * Waits a moment for the host; one that is slow or fails leaves what it said last. `fresh`: asked
    * now, for an operation that decides by it. The commits they brought are fetched when they are not
    * here. `unknown`: it never answered about the branch.
    */
-  readonly read: (specId: string, options?: MergedChangesOptions) => Promise<MergedFacts>;
+  readonly read: (ref: Ref, options?: MergedChangesOptions) => Promise<MergedFacts>;
   /**
    * What the host said last, at once, and read anew behind it: for what is only shown. Before the
    * first answer about the branch, and after something changed at the host, it waits as {@link read}
    * does. None when that is `unknown`.
    */
-  readonly last: (specId: string) => Promise<readonly MergedChange[]>;
+  readonly last: (ref: Ref) => Promise<readonly MergedChange[]>;
   /** The open one of the branch into its integration branch, read as {@link last} does. */
   readonly stillOpen: (
-    specId: string,
+    ref: Ref,
   ) => Promise<{ readonly number: number; readonly url: string } | undefined>;
 }
 
@@ -60,11 +61,14 @@ export const mergedOf = (read: HostedBranch | undefined): readonly MergedChange[
 const factsOf = (read: HostedBranch | undefined): MergedFacts =>
   read === undefined ? 'unknown' : mergedOf(read);
 
-export function createMergedChanges(source: ChangeRequestSource, waitMs = WAIT_MS): MergedChanges {
-  async function read(specId: string, use: 'last' | MergedChangesOptions): Promise<MergedFacts> {
+export function createMergedChanges<Ref = string>(
+  source: BranchesOnHost<Ref>,
+  waitMs = WAIT_MS,
+): MergedChanges<Ref> {
+  async function read(ref: Ref, use: 'last' | MergedChangesOptions): Promise<MergedFacts> {
     const unread = use !== 'last' && use.strict === true ? 'unknown' : [];
     try {
-      const [host, { branch }] = await Promise.all([source.host(), source.branchOf(specId)]);
+      const [host, { branch }] = await Promise.all([source.host(), source.branchOf(ref)]);
       if (host.status !== 'ready' || branch === undefined) {
         // Without a remote nobody merges a change request.
         return host.status === 'no-remote' ? [] : unread;
@@ -89,7 +93,7 @@ export function createMergedChanges(source: ChangeRequestSource, waitMs = WAIT_M
       const facts = factsOf((await Promise.race([reading, slow()]))?.value);
       if (use !== 'last' && facts !== 'unknown') {
         // Without them the operation itself says that the merged work is not known.
-        await source.fetchHeads(specId, facts).catch(() => undefined);
+        await source.fetchHeads(ref, facts).catch(() => undefined);
       }
 
       return facts;
@@ -99,18 +103,18 @@ export function createMergedChanges(source: ChangeRequestSource, waitMs = WAIT_M
   }
 
   return {
-    read: (specId, options = {}) => read(specId, options),
-    last: async (specId) => {
-      const facts = await read(specId, 'last');
+    read: (ref, options = {}) => read(ref, options),
+    last: async (ref) => {
+      const facts = await read(ref, 'last');
 
       return facts === 'unknown' ? [] : facts;
     },
-    async stillOpen(specId) {
-      await read(specId, 'last');
+    async stillOpen(ref) {
+      await read(ref, 'last');
       try {
         const [host, { branch, integration }] = await Promise.all([
           source.host(),
-          source.branchOf(specId),
+          source.branchOf(ref),
         ]);
         if (host.status !== 'ready' || branch === undefined) {
           return undefined;

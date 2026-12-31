@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { BranchUpdatePreview, TakenBackChoice } from '@nevo/specflow-contracts/specs';
 
+type AskedAbout = Pick<BranchUpdatePreview, 'merged'>;
+
 interface Answer {
   /** What was asked. */
   readonly about: string;
@@ -9,7 +11,7 @@ interface Answer {
 }
 
 /** What the person decides about; not the fingerprint, which any commit changes. */
-function questionOf(preview: BranchUpdatePreview): string | undefined {
+function questionOf(preview: AskedAbout): string | undefined {
   const takenBack = preview.merged?.takenBack;
 
   return (
@@ -29,7 +31,7 @@ function questionOf(preview: BranchUpdatePreview): string | undefined {
  * for the person. The preview can be read again under the dialog: the same question keeps its
  * answer, another one starts without.
  */
-export function useTakenBackChoice(preview: BranchUpdatePreview, open: boolean) {
+export function useTakenBackChoice(preview: AskedAbout, open: boolean) {
   const [answer, setAnswer] = useState<Answer>();
   const about = questionOf(preview);
   const isCurrent = open && answer?.about === about;

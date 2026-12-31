@@ -57,6 +57,7 @@ Operations are grouped under these tags:
 
 - Authentication and Authorization
 - Specifications, Workspaces and Operations
+- Repository (the branches of the project and their pull requests)
 - Documents, Tasks and Workflow
 - Sessions, Session Providers and Session Telemetry
 - Documentation, Settings and Runtime

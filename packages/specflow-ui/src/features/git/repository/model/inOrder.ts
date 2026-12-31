@@ -30,7 +30,7 @@ export function inOrder(
     news,
     isFetched,
     isOld,
-    saysNothingYet,
+    saysNoChanges,
     integrated,
     takenBack,
   }: {
@@ -39,8 +39,8 @@ export function inOrder(
     readonly isFetched: boolean;
     /** Read before the last operation of this page. */
     readonly isOld: boolean;
-    /** The page says elsewhere that nothing was changed yet. */
-    readonly saysNothingYet: boolean;
+    /** The page says elsewhere that there are no changes. */
+    readonly saysNoChanges: boolean;
     /** What of the branch the target has, when it has all of it. */
     readonly integrated?: Message | undefined;
     /** Merged work that the target no longer has; said only when nothing else of the branch waits. */
@@ -84,13 +84,14 @@ export function inOrder(
   }
 
   if (isUntouched(model)) {
-    return { mark: 'quiet', lines: saysNothingYet ? [] : [message('git.page.inOrder.noCommits')] };
+    return { mark: 'quiet', lines: saysNoChanges ? [] : [message('git.page.inOrder.noCommits')] };
   }
 
   return {
     mark: 'quiet',
     lines: [
-      ...(model.files.length === 0
+      // Without a folder nothing is there to commit.
+      ...(model.fileCount === 0 && model.hasFolder
         ? [
             message(
               model.isPushed ? 'git.page.inOrder.committedAndPushed' : 'git.page.inOrder.committed',
@@ -99,17 +100,21 @@ export function inOrder(
         : model.isPushed
           ? [message('git.page.inOrder.nothingToPush')]
           : []),
-      ...(model.incoming.total === 0 && model.target && model.preview?.relation && isFetched
+      ...(model.incoming.total === 0 &&
+      !model.isIntegration &&
+      model.target &&
+      model.preview?.relation &&
+      isFetched
         ? [message('git.page.inOrder.upToDate', { target })]
         : []),
-      ...(integrated && model.files.length === 0
+      ...(integrated && model.fileCount === 0
         ? [message('git.page.sentence', { text: integrated })]
         : []),
     ],
     // New work in a file that was taken back is not told from it: what still waits is asked of Git and
     // the host.
     ...(takenBack &&
-    model.files.length === 0 &&
+    model.fileCount === 0 &&
     model.unpushed.total === 0 &&
     openPullOf(model) === undefined
       ? { takenBack: message('git.page.sentence', { text: takenBack }) }

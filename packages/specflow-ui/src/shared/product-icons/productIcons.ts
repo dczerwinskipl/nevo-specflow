@@ -13,6 +13,7 @@ import {
   FilePenLine,
   Files,
   FileDiff,
+  FolderGit,
   FolderGit2,
   GitBranch,
   GitCommitHorizontal,
@@ -112,6 +113,8 @@ export const productIcons = {
    * 2026-12-01: one concept, so one glyph).
    */
   repository: GitBranch,
+  /** The Repository of the whole project: the integration branch, pull requests and all branches. */
+  projectRepository: FolderGit,
   /** The checks of a pull request: the CI/CD page. */
   ci: InfinityLoop,
   /** The files of a checkout that are not committed yet (the Repository block's count). */

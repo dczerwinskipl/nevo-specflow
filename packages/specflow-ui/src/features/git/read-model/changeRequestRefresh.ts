@@ -3,6 +3,7 @@ import type {
   ChangeRequestDetails,
   ChangeRequestOverview,
   HostingFailure,
+  ProjectChangeRequests,
   SpecChangeRequests,
 } from '@nevo/specflow-contracts/specs';
 
@@ -48,6 +49,30 @@ export const overviewActivity = (answer: ChangeRequestOverview): CiActivity =>
   answer.status === 'unavailable'
     ? 'settled'
     : activityOfOpen(answer.specifications.map(({ changeRequest }) => changeRequest));
+
+/**
+ * Of the open ones of the project and of its integration branch. Its commits may have no checks at all,
+ * so only one that runs is followed there.
+ */
+export function projectActivity(
+  answer: ProjectChangeRequests,
+  isIntegrationRunning: boolean,
+): CiActivity {
+  if (answer.status === 'unavailable') {
+    return 'settled';
+  }
+
+  const { changeRequests } = answer;
+
+  return isIntegrationRunning || changeRequests.some(({ ci }) => ci?.result === 'running')
+    ? 'running'
+    : changeRequests.some(
+          ({ ci, merge }) =>
+            ci?.result === 'not-started' || ci?.result === 'waiting' || merge === 'unknown',
+        )
+      ? 'pending'
+      : 'settled';
+}
 
 /** Of one with its checks, which tell a check that waits for a person from one still to come. */
 export function detailsActivity(answer: ChangeRequestDetails): CiActivity {

@@ -130,7 +130,7 @@ export function MergeRunDialog({
   return (
     <MergeDialog
       open={dialog.open}
-      specId={merge.specId}
+      of={merge.of}
       opening={dialog.opening}
       provider={merge.provider}
       shown={dialog.shown}

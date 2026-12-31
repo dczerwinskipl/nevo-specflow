@@ -78,6 +78,23 @@ Git state at `git`) are such reads. They ask much, so:
   So an answer with an error on stderr is not kept, and one that leaves out the history of a commit
   (`rev-list A ^B`), where Git says nothing, only when that whole history was here before the question.
 
+The same reads exist for a branch by its name, whoever made it, under `/api/repository/branch/…?branch=`.
+They start from the commit of `refs/heads/<name>` and never from HEAD, because the branch can be checked
+out nowhere, in a worktree SpecFlow does not know, or in the middle of a rebase. They need
+`repository.view` at the project, and the uncommitted files `repository.view-worktree` too. They say
+nothing of the Specifications of its checkout and never where its folder is.
+
+Push, fast-forward pull, the update from the integration branch and the writes to its pull requests take a branch this way too. They are the
+operations of a Specification's branch with another way to find it: the name is resolved again under the
+control lock, with the commit the user saw, and a write to files only happens in the main folder or in a
+worktree SpecFlow made. A branch that belongs to an active Specification is refused, because its own page
+checks what the Specification needs. It belongs to one when SpecFlow has the Specification bound to it or
+to its checkout, or when the branch itself added or changed a folder in `specs/active` that is neither
+archived on the integration branch nor on another branch. The integration branch, a protected branch and
+a name SpecFlow does not take are refused as well. A merge and the end of a draft happen at the host only,
+so they are refused only where the page of an active Specification can do them, or while a Close has still
+something to do ([ADR 0051](../decisions/0051-repository-of-the-project.md)).
+
 An operation neither takes nor leaves a kept answer: it proves the checkout with Git and asks everything
 itself, each time. A changed preview is refused whatever a read saw.
 

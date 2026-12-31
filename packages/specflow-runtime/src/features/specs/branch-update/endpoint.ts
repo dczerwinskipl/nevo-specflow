@@ -50,6 +50,7 @@ import { canViewWorktree } from '../worktree-access';
 import { answerOfBranch, BRANCH_ERRORS } from './answer';
 import { authorizeCheckout } from './authorize-checkout';
 import {
+  commitsAsked,
   engineBranchReads,
   type BranchReads,
   type LastMergedChangesOf,
@@ -531,17 +532,14 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     (request, reply) =>
       answerRead(reply, async (current) => {
         const { specId } = request.params;
-        const { range, q, limit, cursor } = request.query;
+        const { range } = request.query;
         if (range === 'outgoing' || range === 'origin') {
           request.authz.require(repositoryView());
         }
 
         const page = await current.commits({
           specId,
-          range,
-          ...(q !== undefined ? { search: q } : {}),
-          ...(limit !== undefined ? { limit: Number(limit) } : {}),
-          ...(cursor !== undefined ? { cursor } : {}),
+          ...commitsAsked(request.query),
           ...(range === 'outgoing'
             ? { merged: (await options.lastMergedChanges?.(specId)) ?? [] }
             : {}),

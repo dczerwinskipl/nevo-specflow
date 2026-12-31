@@ -17,6 +17,7 @@ import {
 import type { OpenMerge, OutsideFile } from '../model/model';
 import { firstToAnswer, reviewFiles, unreadFirst, type ReviewState } from '../model/review';
 import { statusOf } from '../model/selection';
+import type { RepositoryPageState } from '../page/useRepositoryPage';
 import { Counted, inPlace, type BranchPart } from '../sections/BranchState';
 import { entryOf } from '../sections/navigation';
 import { More, Said } from '../sections/Row';
@@ -25,6 +26,7 @@ import { StateRow } from '../sections/StateRow';
 import { Choice, ConflictRow, OutsideRow, type RowChoice } from './MergeFileRows';
 
 interface Props extends BranchPart {
+  readonly page: RepositoryPageState;
   readonly merge: OpenMerge;
   readonly view: MergeView;
   readonly refusal: ReactNode;
@@ -376,7 +378,7 @@ function Outside({
   const hint =
     rows.isOpen('outside') && merge.canAnswer ? (
       <div className="grid gap-1">
-        {outside.length > left.staged ? <Note>{t('git.page.merge.outsideHint')}</Note> : null}
+        {left.outside > 0 ? <Note>{t('git.page.merge.outsideHint')}</Note> : null}
         {left.staged > 0 ? (
           <Note>
             <Trans

@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import type { Selection } from '../address';
-import { isWhole, type RepositoryModel } from '../model/model';
+import { isWhole, type BranchModel } from '../model/model';
 import {
   knownCommit,
   shownFor,
@@ -12,7 +12,7 @@ import {
 import { useNamedCommit, useRangeBase } from '../reads/commitLists';
 import { commitTime } from '../times';
 
-export function useSelectionTexts({ remote = '' }: RepositoryModel): SelectionTexts {
+export function useSelectionTexts({ remote = '' }: BranchModel): SelectionTexts {
   const { t, i18n } = useTranslation();
   const now = useNow();
 
@@ -26,14 +26,14 @@ export function useSelectionTexts({ remote = '' }: RepositoryModel): SelectionTe
 
 /** The changes a selection stands for, with the two reads that only some selections need. */
 export function useShown(
-  model: RepositoryModel,
+  model: BranchModel,
   unread: SelectionReads['unread'],
   selection: Selection | 'loading',
 ): Shown {
   const { show, item }: Selection = selection === 'loading' ? {} : selection;
   const isKnown = knownCommit(model, item) !== undefined;
   const commit = useNamedCommit(
-    model.specId,
+    model.ref,
     show === 'commit' && !isKnown && !unread.has('branch') ? item : undefined,
     { hasRemote: model.remote !== undefined },
   );
@@ -43,7 +43,7 @@ export function useShown(
       : undefined;
   const isCut = together !== undefined && !isWhole(together);
   const base = useRangeBase(
-    model.specId,
+    model.ref,
     together?.range ?? 'branch',
     isCut ? together.first[0]?.sha : undefined,
   );

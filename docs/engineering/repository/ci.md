@@ -205,6 +205,9 @@ Ubuntu and macOS, the eight Windows shards (two hot, six rest) (`tools/ci-engine
 CLI suites on Windows, on `main`, nightly and with the `ci:full-platform` label. A test that was
 only verified on Linux therefore breaks `main`: every platform-dependent test is gated explicitly.
 
+The rest shards run `describe.concurrent` scenarios one after another (`--maxConcurrency=1`): several
+real-Git scenarios at once starve a Windows runner until a Git read passes its 10 s limit.
+
 On Unix, the jobs use an OS × suite matrix: Ubuntu/macOS × Engine/Runtime/CLI. Each suite runs
 independently and builds its required workspace dependencies, so a slow suite does not serialize
 the other two. The existing commands and platform gates are unchanged.

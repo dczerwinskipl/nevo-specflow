@@ -4,8 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../i18n/message';
 import { TextAction } from '../../../shared/actions';
 import { useNow } from '../../../shared/operations/panel/relativeTime';
-import { leftOutOf } from '../remote/leftOut';
-import type { RemoteState } from '../remote/remoteView';
 import type { PullFacts } from '../repository/reads/usePullFacts';
 import { LINKS } from '../repository/sections/Section';
 import { ChangeRequestSelect } from './ChangeRequestSelect';
@@ -27,11 +25,9 @@ import type { CiPageContent } from './useCiPage';
 export interface CiViewProps {
   readonly specId: string;
   readonly content: CiPageContent;
-  /** What the branch here adds to what the host says of the chosen one. */
+  /** What the branch here adds to what the host says of the chosen pull request. */
   readonly facts: PullFacts | undefined;
   readonly read: PullRequestRead;
-  /** The branch against the remote: CI has not seen what the pull request leaves out. */
-  readonly branch: RemoteState['branch'];
   readonly onSelect: (number: number) => void;
   readonly onRefresh: () => void;
   readonly refreshing: boolean;
@@ -48,7 +44,6 @@ export function CiView({
   content,
   facts,
   read,
-  branch,
   onSelect,
   onRefresh,
   refreshing,
@@ -172,7 +167,6 @@ export function CiView({
               can={content.can}
               stale={isOld}
               facts={facts}
-              leftOut={leftOutOf(branch, selected)}
               links={links}
               asked={asked}
               {...(hasCi ? { className: COLUMNS.second } : {})}

@@ -19,6 +19,7 @@ import {
   isChangedSinceRefusal,
   isShown,
   progressOf,
+  settleRefusal,
   startMerge,
   useMergeRun,
   type LastRead,
@@ -115,6 +116,13 @@ export function usePullRequestMerge({
       endMerge(ref, number);
     }
   }, [isRunOver, ref, number]);
+
+  const isRead = read.at > 0;
+  useEffect(() => {
+    if (isRead) {
+      settleRefusal(ref, number, changeRequest);
+    }
+  }, [isRead, ref, number, changeRequest]);
 
   const show = (next: ChangeRequest | undefined) => {
     setUnread(undefined);

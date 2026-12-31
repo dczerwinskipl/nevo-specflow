@@ -5,6 +5,7 @@ import { remoteScenarios } from '../remote/remote.stories-support';
 import { closings } from '../next-action/closing.stories-support';
 import { changeRequestScenarios } from './changeRequests.stories-support';
 import { ChangeRequestPage } from './ChangeRequestPage.stories-support';
+import { pushedWhileOpen } from './merge/pushedWhileOpen.stories-support';
 
 const meta = {
   title: 'SpecFlow/Screens/CI CD',
@@ -66,6 +67,14 @@ export const CheckGoneAfterPush: Story = { args: { check: 'CI/no longer here' } 
 export const ManyChecks: Story = { ...visual, args: { scenario: 'many-checks' } };
 export const ManyChecksOnPhone: Story = { ...ManyChecks, globals: phone };
 
+/** Somebody else pushed since: nothing the host says is about the newest commit. */
+const theirs = pushedWhileOpen();
+export const PushedByOthers: Story = {
+  args: { scenario: 'passed', remote: 'in-sync', hold: theirs.hold },
+  beforeEach: () => {
+    theirs.push();
+  },
+};
 export const Passed: Story = { ...visual, args: { scenario: 'passed' } };
 export const OptionalFailed: Story = { args: { scenario: 'optional-failed' } };
 export const OptionalRunning: Story = { args: { scenario: 'optional-running' } };

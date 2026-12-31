@@ -7,12 +7,12 @@ import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
 import { closingAction } from '../../next-action/closing';
 import { changeRequestKeys, useAwaitedRead, useCheckoutGitState } from '../../read-model';
-import type { LeftOut } from '../../remote/leftOut';
 import type { PullFacts } from '../../repository/reads/usePullFacts';
 import { Note, Section } from '../../repository/sections/Section';
 import { endedText } from '../changeRequestView';
 import { ClosingLine } from '../ClosingLine';
 import { ExternalLink } from '../ExternalLink';
+import type { OutsideList } from '../LeftOutList';
 import { ChangeRequestIcon } from '../stateIcons';
 import { isOffered } from './mergeRequest';
 import { mergeSection, type MergeRow } from './mergeRows';
@@ -34,6 +34,8 @@ export interface MergeLinks {
   readonly onOpenChanges: (number: number) => void;
   /** Update branch, where the Branch page has it. */
   readonly onUpdateBranch: () => void;
+  /** The whole list of what stays out, from the dialog. */
+  readonly onOpenList: (list: OutsideList) => void;
 }
 
 /** Update branch or Mark as ready, with why it waits beside it. */
@@ -118,7 +120,10 @@ function Row({
           tone === 'ended' ? { icon: <ChangeRequestIcon changeRequest={pull} size="sm" /> } : tone
         }
         title={say(title)}
-        detail={refusal ?? (detail && say(detail))}
+        detail={
+          refusal ??
+          (detail && [detail].flat().map((part) => <div key={part.key}>{say(part)}</div>))
+        }
         link={linkOf()}
         isQuiet={id !== 'state'}
         step={
@@ -151,7 +156,6 @@ function Row({
 export function PullRequestMerge({
   integration,
   facts,
-  leftOut,
   links,
   asked,
   next,
@@ -163,8 +167,6 @@ export function PullRequestMerge({
   readonly integration: string | undefined;
   readonly can: { readonly push: boolean; readonly merge: boolean };
   readonly facts: PullFacts;
-  /** For the dialog, which counts the commits alone. */
-  readonly leftOut: LeftOut;
   readonly links: MergeLinks;
   readonly asked?: AskedMerge | undefined;
   /** What to do after the merge. */
@@ -275,7 +277,7 @@ export function PullRequestMerge({
           .filter(
             ({ id }) => !lead || (!isOver && (id === 'contents' || (id === 'outside' && !closing))),
           )
-          .map((row, index) => (
+          .map((row) => (
             <Row
               key={`${row.id}/${row.title.key}`}
               row={row}
@@ -283,7 +285,8 @@ export function PullRequestMerge({
               update={facts.update}
               ready={{ ...ready, isHeld: waiting }}
               refusal={
-                index === 0 && refusal && !refusal.isSaidByState
+                // The line of the run says it itself.
+                !lead && row.id === 'state' && refusal && !refusal.isSaidByState
                   ? [refusal.title, ...refusal.details].map((part) => say(part)).join('. ')
                   : undefined
               }
@@ -301,7 +304,7 @@ export function PullRequestMerge({
       </div>
       <MergeRunDialog
         merge={merge}
-        leftOut={leftOut}
+        staysOut={{ facts, onOpenList: links.onOpenList }}
         onCloseAutoFocus={(event) => merge.returnFocus(event, heading)}
       />
     </Section>

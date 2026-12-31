@@ -116,13 +116,20 @@ function factsOf(
 describe('the facts of a pull request on CI/CD', () => {
   it('are what it leaves out, and that an agent can add to it', async () => {
     const { result, settled } = factsOf(pullOf({ headCommit: BASE }), {
-      git: { ...gitOf({ files: filesOf('a', 'b', 'c') }), holder: 'agent' },
+      git: { ...gitOf({ files: filesOf('b', 'c', 'a') }), holder: 'agent' },
       remote: remoteOf({ unpushed: chain(2, { base: BASE }) }),
     });
     expect(result.current.leftOut).toBeUndefined();
     await settled();
 
-    expect(result.current).toMatchObject({ leftOut: { icon: 'attention' }, isAgentWorking: true });
+    expect(result.current).toMatchObject({
+      leftOut: {
+        icon: 'attention',
+        commits: { total: 2, first: [{}, {}] },
+        files: { total: 3, paths: ['a', 'b', 'c'] },
+      },
+      isAgentWorking: true,
+    });
     expect(say(leftOutOf(result.current))).toBe('PR nie obejmuje 2 commitów i 3 plików.');
     expect(say(result.current.readiness?.first)).toBe('Wersja na GitHubie jest gotowa do merge');
   });
@@ -131,7 +138,7 @@ describe('the facts of a pull request on CI/CD', () => {
     const { result, settled } = factsOf(pullOf(), { git: gitOf(), remote: remoteOf() });
     await settled();
 
-    expect(result.current.leftOut).toBeUndefined();
+    expect(result.current).toMatchObject({ isReading: false, leftOut: undefined });
     expect(result.current.readiness?.icon).toBe('ready');
   });
 

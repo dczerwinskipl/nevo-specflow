@@ -8,7 +8,13 @@ import type {
 import { message, type Message, type MessageKey } from '../../../../i18n/message';
 import { conflictThereText, type PullIcon, type PullSummary } from '../../repository/model/pulls';
 import type { PullFacts } from '../../repository/reads/usePullFacts';
-import { accountCannotText, cannotMergeText, contentsText, mergeUnknownText } from '../pageTexts';
+import {
+  AGENT_ADDS,
+  accountCannotText,
+  cannotMergeText,
+  contentsText,
+  mergeUnknownText,
+} from '../pageTexts';
 import { isOffered } from './mergeRequest';
 import { allowedWithout, reasonOf } from './mergeTexts';
 import { toneOf, type StatusTone } from './StatusLine';
@@ -19,7 +25,7 @@ export interface MergeRow {
   /** `ended`: the icon of the pull request. */
   readonly tone: StatusTone | 'none' | 'ended';
   readonly title: Message;
-  readonly detail?: Message | undefined;
+  readonly detail?: Message | readonly Message[] | undefined;
   /** `branch`: the Branch page, which has what to do about it. */
   readonly link?: 'branch' | 'changes' | { readonly onHost: MessageKey } | undefined;
   readonly step?: 'update' | 'ready' | undefined;
@@ -69,6 +75,7 @@ function contentsOf({ pull, provider, facts }: MergeSubject): readonly MergeRow[
 /** What a merge does not take. Amber only where a merge can be started: else nothing is asked yet. */
 function outsideOf({ pull, facts }: MergeSubject, canStart: boolean): readonly MergeRow[] {
   const { leftOut, isAgentWorking } = facts;
+  const detail = isAgentWorking ? AGENT_ADDS : undefined;
   if (leftOut === undefined || (leftOut === 'unknown' && pull.state !== 'open')) {
     return [];
   }
@@ -79,12 +86,13 @@ function outsideOf({ pull, facts }: MergeSubject, canStart: boolean): readonly M
           id: 'outside',
           tone: 'info',
           title: message('git.changeRequests.mergeDialog.leftOutUnknown', { base: pull.base }),
+          detail,
         }
       : {
           id: 'outside',
           tone: canStart && leftOut.icon === 'attention' ? 'attention' : 'info',
           title: leftOut.first,
-          detail: isAgentWorking ? message('git.page.cause.agent-alone') : undefined,
+          detail,
           link: 'branch',
         },
   ];
@@ -252,6 +260,9 @@ export function mergeSection(subject: MergeSubject): MergeSection {
   }
 
   if (merge && isOffered(pull) && can.merge) {
+    const leavesOut = outsideOf(subject, true);
+    const ready = readyRow(subject, merge);
+
     return facts.isReading
       ? {
           rows: [
@@ -265,7 +276,14 @@ export function mergeSection(subject: MergeSubject): MergeSection {
           start: 'held',
         }
       : {
-          rows: [...outsideOf(subject, true), readyRow(subject, merge), ...contents],
+          rows: [
+            ...leavesOut,
+            // Also when it has everything, there can be more.
+            leavesOut.length === 0 && facts.isAgentWorking
+              ? { ...ready, detail: ready.detail ? [ready.detail, AGENT_ADDS].flat() : AGENT_ADDS }
+              : ready,
+            ...contents,
+          ],
           start: 'ready',
         };
   }

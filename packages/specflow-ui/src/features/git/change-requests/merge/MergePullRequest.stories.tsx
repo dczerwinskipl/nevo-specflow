@@ -1,3 +1,4 @@
+import { focusManager } from '@tanstack/react-query';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, waitFor, within } from 'storybook/test';
 import { remoteScenarios } from '../../remote/remote.stories-support';
@@ -11,6 +12,7 @@ import {
 } from '../changeRequests.stories-support';
 import { ChangeRequestPage } from '../ChangeRequestPage.stories-support';
 import { forgetMerge } from './mergeRun';
+import { pushedWhileOpen } from './pushedWhileOpen.stories-support';
 
 /** Marking a draft as ready, and the merge of a pull request with everything it can come to. */
 const meta = {
@@ -65,6 +67,67 @@ const answered = (answer: ChangeRequestAnswer): Story => ({ args: { answer }, pl
 export const Ready: Story = { ...visual, ...asked('passed') };
 export const ReadyOnPhone: Story = { ...Ready, globals: phone };
 export const CommitsStayOut: Story = asked('passed', { remote: 'to-push' });
+
+const openLeftOut: Play = async (context) => {
+  await openMerge(context);
+  const dialog = within(within(context.canvasElement.ownerDocument.body).getByRole('dialog'));
+  const [leftOut] = await dialog.findAllByRole('button', { name: /^(Pokaż|Show)$/ });
+  await context.userEvent.click(leftOut!);
+  await expect(dialog.getByRole('button', { name: /^(Ukryj|Hide)$/ })).toBeVisible();
+};
+
+const openWholeLists: Play = async (context) => {
+  await openLeftOut(context);
+  const dialog = within(within(context.canvasElement.ownerDocument.body).getByRole('dialog'));
+  for (const more of dialog.getAllByRole('button', { name: /^(Pokaż jeszcze|Show) \d+/ })) {
+    await context.userEvent.click(more);
+  }
+};
+
+export const WorkStaysOut: Story = {
+  ...visual,
+  ...asked('passed', { remote: 'to-push', uncommitted: true }),
+};
+export const WorkStaysOutOpen: Story = { ...WorkStaysOut, play: openLeftOut };
+export const WorkStaysOutOnPhone: Story = { ...WorkStaysOutOpen, globals: phone };
+export const LongListsStayOut: Story = {
+  ...asked('passed', { remote: 'many-to-push', uncommitted: 34 }),
+  play: openLeftOut,
+};
+export const LongListsStayOutOpen: Story = { ...LongListsStayOut, play: openWholeLists };
+export const OnlyRecordsStayOut: Story = asked('passed', { remote: 'records-to-push' });
+export const WorkStaysOutWithoutCi: Story = asked('none-required', {
+  remote: 'to-push',
+  uncommitted: true,
+});
+export const AgentWorking: Story = { ...visual, ...asked('passed', { agent: true }) };
+export const AgentWorkingOnPhone: Story = { ...AgentWorking, globals: phone };
+export const WorkStaysOutAgentWorking: Story = {
+  ...asked('passed', { remote: 'to-push', uncommitted: true, agent: true }),
+  play: openLeftOut,
+};
+/** Of another commit than the dialog shows, as the read that comes with the focus says. */
+const theirs = pushedWhileOpen();
+export const PushedWhileOpen: Story = {
+  ...asked('passed', { hold: theirs.hold }),
+  beforeEach: () => {
+    const { now } = Date;
+
+    return () => {
+      Date.now = now;
+      theirs.push(false);
+    };
+  },
+  play: async (context) => {
+    await openMerge(context);
+    theirs.push();
+    const later = Date.now() + 60_000;
+    Date.now = () => later;
+    focusManager.onFocus();
+    const dialog = within(within(context.canvasElement.ownerDocument.body).getByRole('dialog'));
+    await expect(await dialog.findByText(/^Stan PR dotyczy innego commita/)).toBeVisible();
+  },
+};
 export const SeveralMethods: Story = asked('methods');
 export const MergeCommit: Story = asked('merge-commit');
 export const TitleOnly: Story = asked('passed', { answer: 'text-none' });
@@ -119,7 +182,8 @@ export const OptionalFailed: Story = asked('optional-failed');
 export const OptionalRunning: Story = asked('optional-running');
 export const CheckWaiting: Story = asked('check-waiting');
 
-export const Merging: Story = answered('merging');
+export const Merging: Story = { ...visual, ...answered('merging') };
+export const MergingOnPhone: Story = { ...Merging, globals: phone };
 export const NewCommits: Story = answered('merge-new-commits');
 export const Changed: Story = answered('merge-changed');
 export const CiChanged: Story = answered('merge-ci-changed');

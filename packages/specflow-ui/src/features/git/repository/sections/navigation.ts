@@ -16,6 +16,10 @@ export interface PageNavigation {
   readonly canOpen: (to: Selection) => boolean;
 }
 
+/** What opens a list in full from a dialog; `undefined`: this person may not see it. */
+export const openerOf = ({ canOpen, onShow }: PageNavigation) =>
+  canOpen({}) ? (list: ListName) => onShow({ list }) : undefined;
+
 export const entryOf = (
   { selected, onShow, canOpen }: PageNavigation,
   to: Selection,

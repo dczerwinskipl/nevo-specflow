@@ -33,6 +33,7 @@ export function Row({
   quiet = false,
   attention = false,
   show,
+  hide = show,
   action,
   link,
   outcome,
@@ -45,6 +46,8 @@ export function Row({
   readonly attention?: boolean;
   /** What the disclosure of `children` is called when it is all the row offers. */
   readonly show?: string;
+  /** The same while it is open; `show` unless given. */
+  readonly hide?: string | undefined;
   readonly action?: RowAction | undefined;
   /** Where the row leads, in place of an action. */
   readonly link?: ReactNode;
@@ -105,7 +108,7 @@ export function Row({
             expanded={open}
             onClick={toggle}
           >
-            {show}
+            {open ? hide : show}
           </DisclosureToggle>
         ) : link ? (
           // As tall as a disclosure, so the rows stand at the same distance.

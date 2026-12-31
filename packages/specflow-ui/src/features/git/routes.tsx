@@ -33,7 +33,6 @@ import {
   useProjectRepositoryState,
   type ShownRepository,
 } from './project';
-import { useRemoteState } from './remote/queries';
 import {
   DetailBody,
   DetailHeader,
@@ -292,7 +291,6 @@ function CiPage({ specId }: { readonly specId: string }) {
   const { collection, number, check } = ciRoute.useSearch();
   const navigate = ciRoute.useNavigate();
   const { content, facts, read, refresh, refreshing } = useCiPage(specId, number);
-  const branch = useRemoteState(specId)?.branch;
   // In the entry's state, as the operations of the Branch page (`useAskedOperation`).
   const isMergeAsked = useRouterState({
     select: ({ location: { state } }) => state.specflowMergeChangeRequest === true,
@@ -361,7 +359,6 @@ function CiPage({ specId }: { readonly specId: string }) {
           content={content}
           facts={facts}
           read={read}
-          branch={branch}
           onSelect={(next) =>
             void navigate({ search: { collection, number: next }, replace: true })
           }
@@ -371,6 +368,7 @@ function CiPage({ specId }: { readonly specId: string }) {
             onOpenBranch: () => openBranch(),
             onOpenChanges: (of) => openBranch(selectionSearch({ show: 'pull', item: String(of) })),
             onUpdateBranch: () => openBranch({}, { specflowUpdateBranch: true }),
+            onOpenList: (list) => openBranch({ list }),
           }}
           onCreate={() => openBranch({}, { specflowCreateChangeRequest: true })}
           checkChoice={choice}

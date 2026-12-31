@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import type { RepositoryBranchWorktree } from '@nevo/specflow-contracts/specs';
 import {
   useBranchCommits,
@@ -30,7 +29,6 @@ import type {
   RepositoryReads,
 } from '../model/model';
 import type { SelectionReads, Unread } from '../model/selection';
-import { inTreeOrder } from './sourceFiles';
 import { useCheckoutFiles } from './useCheckoutFiles';
 
 /**
@@ -170,8 +168,6 @@ function useReads(ref: BranchRef, git: CheckoutRead): PageReads<BranchReads> {
   );
   const checkout = git.state;
   const worktree = useCheckoutFiles(ref, git);
-  const listed = worktree.list ?? checkout?.files;
-  const files = useMemo(() => listed && inTreeOrder(listed), [listed]);
 
   const afterUpdate = useAwaitedRead(ref, branchUpdateKeys.status(ref));
   const afterRemote = useAwaitedRead(ref, branchUpdateKeys.remote(ref));
@@ -245,12 +241,12 @@ function useReads(ref: BranchRef, git: CheckoutRead): PageReads<BranchReads> {
   const reads: BranchReads = {
     ref,
     // The list is what is there; the number is of the read before it.
-    git: checkout && worktree.list ? { ...checkout, unnamedFiles: undefined } : checkout,
+    git: checkout && worktree.isOfList ? { ...checkout, unnamedFiles: undefined } : checkout,
     noFolder: git.noFolder,
     listed: git.listed,
     areFilesRead: !worktree.isFailed,
     // Without the whole list the page has the first ones, as the checkout's state names them.
-    worktree: checkout?.incompleteCause && !worktree.list ? undefined : files,
+    worktree: checkout?.incompleteCause && !worktree.isOfList ? undefined : worktree.files,
     status: status.data,
     remote: remote.data,
     isRemoteRead: !isRemoteUnread,

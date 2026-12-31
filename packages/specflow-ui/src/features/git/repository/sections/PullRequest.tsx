@@ -17,18 +17,20 @@ import {
 } from '../../change-requests/merge/usePullRequestMerge';
 import { ChangeRequestIcon, CiStateIcon } from '../../change-requests/stateIcons';
 import { usePullRequestRead } from '../../change-requests/usePullRequestRead';
+import { isAgentWorking } from '../../read-model';
 import { GitNotice } from '../../remote/GitNotice';
 import { currentPullOf, openPullOf, type PullRequestList } from '../model/model';
 import {
   endedSummary,
   isIntegrated,
+  mergeFacts,
   openPullState,
   type OpenPullState,
   type PullContext,
   type PullSummary,
 } from '../model/pulls';
 import type { BranchPageState } from '../page/branchPageState';
-import { entryOf, type PageNavigation } from './navigation';
+import { entryOf, openerOf, type PageNavigation } from './navigation';
 import { allInText, knownLeftOut, NextStepLink, stepOf } from './NextStep';
 import { Row } from './Row';
 import { LINKS, Note, Section } from './Section';
@@ -213,12 +215,14 @@ function OwnPull({
   pull: listed,
   ...part
 }: OpenPullProps & Pick<PullRequestProps, 'onCloseAutoFocus'>) {
-  const { page, list } = part;
+  const { page, list, navigation } = part;
   const { ref } = page.model;
   // The list is enough to show it. A merge that was asked for is followed closer.
   const { read, shown } = usePullRequestRead(ref, listed, { onlyForMerge: true });
   const pull = shown ?? listed;
-  const { isStale } = useOpenPullState({ page, list, pull });
+  const { isStale, context } = useOpenPullState({ page, list, pull });
+  // After an operation the counts are of before it, until the branch is read again.
+  const isAwaited = knownLeftOut(page, pull) === undefined;
   const merge = usePullRequestMerge({
     of: ref,
     provider: list.provider,
@@ -234,7 +238,19 @@ function OwnPull({
       <OpenPull {...part} pull={pull} merge={merge} />
       <MergeRunDialog
         merge={merge}
-        leftOut={knownLeftOut(page, pull)}
+        staysOut={{
+          facts: {
+            ofMerge: (now) =>
+              mergeFacts(
+                isAwaited ? { ...page.model, isRemoteKnown: false, isPushed: false } : page.model,
+                { shown: now, pull },
+                context,
+                page.isReading ? 'reading' : 'unknown',
+              ),
+            isAgentWorking: isAgentWorking(page.reads.git),
+          },
+          onOpenList: openerOf(navigation),
+        }}
         onCloseAutoFocus={onCloseAutoFocus}
       />
     </>

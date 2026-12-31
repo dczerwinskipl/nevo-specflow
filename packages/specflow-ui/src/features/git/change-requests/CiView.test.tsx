@@ -17,7 +17,6 @@ import type { ChangeRequestsApi } from '../read-model';
 import {
   REMOTE_HEAD,
   fakeBranchRemoteApi,
-  remoteBranchOf,
   remoteScenarios,
   type RemoteScenario,
 } from '../remote/remote.stories-support';
@@ -30,6 +29,7 @@ import { useCiPage } from './useCiPage';
 
 const onOpenBranch = vi.fn();
 const onOpenChanges = vi.fn();
+const onOpenList = vi.fn();
 const onUpdateBranch = vi.fn();
 const onCreate = vi.fn();
 
@@ -44,6 +44,7 @@ afterEach(() => {
   focusManager.setFocused(undefined);
   onOpenBranch.mockClear();
   onOpenChanges.mockClear();
+  onOpenList.mockClear();
   onUpdateBranch.mockClear();
   onCreate.mockClear();
 });
@@ -60,11 +61,10 @@ function Page() {
       content={content}
       facts={facts}
       read={read}
-      branch={remoteBranchOf('in-sync')}
       onSelect={setNumber}
       onRefresh={refresh}
       refreshing={refreshing}
-      links={{ onOpenBranch, onOpenChanges, onUpdateBranch }}
+      links={{ onOpenBranch, onOpenChanges, onUpdateBranch, onOpenList }}
       checkChoice={{ selected, onPress: setSelected }}
       onCreate={onCreate}
     />

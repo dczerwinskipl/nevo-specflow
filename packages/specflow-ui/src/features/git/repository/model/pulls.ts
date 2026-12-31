@@ -6,6 +6,7 @@ import {
   endedText,
   headlineText,
 } from '../../change-requests/changeRequestView';
+import type { BranchCommit } from '../../branch-update/api';
 import { leftOutOf } from '../../remote/leftOut';
 import type { BranchModel, PullRequestList } from './model';
 
@@ -37,6 +38,7 @@ export type PullModel = Pick<
   | 'areFilesKnown'
   | 'arePullsRead'
   | 'fileCount'
+  | 'files'
   | 'head'
   | 'held'
   | 'isPushed'
@@ -58,6 +60,13 @@ export interface PullSummary {
   readonly icon: PullIcon;
   readonly first: Message;
   readonly second?: Message | undefined;
+}
+
+/** {@link leftOutside} with what it counts, for a dialog that lists it. */
+export interface LeftOutside extends PullSummary {
+  /** `first`: as many as the read of the remote names. */
+  readonly commits: { readonly total: number; readonly first: readonly BranchCommit[] };
+  readonly files: { readonly total: number; readonly paths: readonly string[] };
 }
 
 /** An open pull request at a glance. */
@@ -93,7 +102,7 @@ export function leftOutside(
     list,
     pushed,
   }: Pick<PullContext, 'pushed'> & { readonly list: Pick<PullRequestList, 'provider'> },
-): PullSummary | undefined {
+): LeftOutside | undefined {
   const { areFilesKnown, isRemoteKnown } = model;
   // One half alone would read as all of it, and until a push is read again it is of before.
   if (pushed || !areFilesKnown || !isRemoteKnown) {
@@ -101,8 +110,9 @@ export function leftOutside(
   }
 
   // Of an open update they are the merge itself; one that SpecFlow lost sight of only left them there.
-  const files = model.operation === 'lost' ? model.held.length : model.fileCount;
-  const { total: count, code } = leftOutOf(model.remoteBranch, pull);
+  const [paths, files] =
+    model.operation === 'lost' ? [model.held, model.held.length] : [model.files, model.fileCount];
+  const { total: count, code, commits: first } = leftOutOf(model.remoteBranch, pull);
   const commits = message('git.page.pulls.outsideCommits', { count });
   const isOnlyRecords = files === 0 && code === 0;
   const parts = [
@@ -126,6 +136,8 @@ export function leftOutside(
           pull.state === 'open'
             ? message(`git.page.pulls.leavesOut.${list.provider.term}`, { parts })
             : message('git.page.pulls.leftOutside', { parts }),
+        commits: { total: count, first },
+        files: { total: files, paths: paths.map(({ path }) => path) },
       };
 }
 
@@ -298,6 +310,41 @@ export function outdatedOf(
           { remote },
         ),
       };
+}
+
+/** What the confirmation of a merge says beside the merge itself, with the rules of the page. */
+export interface MergeFacts {
+  /** `reading`, `unknown`: nobody can say now whether there is anything. */
+  readonly leftOut: LeftOutside | 'reading' | 'unknown' | undefined;
+  /** The host spoke of another commit: this stands in place of whether it can be merged. */
+  readonly outdated: PullSummary | undefined;
+  readonly readiness: PullSummary | undefined;
+}
+
+/** The facts for a dialog, which keeps the pull request as it was when the dialog opened (`shown`). */
+export interface MergeJudge {
+  readonly ofMerge: (shown: ChangeRequest) => MergeFacts;
+  /** What stays out can still grow. */
+  readonly isAgentWorking: boolean;
+}
+
+/** `pull`: as the page has it now. `notKnown`: why nobody can say what stays out, when nobody can. */
+export function mergeFacts(
+  model: PullModel,
+  { shown, pull }: Readonly<Record<'shown' | 'pull', ChangeRequest>>,
+  context: Omit<VersionContext, 'list'> & MergeContext,
+  notKnown: 'reading' | 'unknown',
+): MergeFacts {
+  const isKnown = !context.pushed && model.areFilesKnown && model.isRemoteKnown;
+  // A dialog has no fetch to offer.
+  const version = { ...context, fetch: context.fetch === 'running' ? context.fetch : undefined };
+
+  return {
+    leftOut: isKnown ? leftOutside(model, shown, context) : notKnown,
+    // Before a fetch knows of a push by somebody else, only the host has the newer commit.
+    outdated: outdatedOf(model, shown, version) ?? outdatedOf(model, pull, version),
+    readiness: readyToMerge(model, shown, context),
+  };
 }
 
 /** CI of a commit that the host does not know, or whose checks it did not start yet. */

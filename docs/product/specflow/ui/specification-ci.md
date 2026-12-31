@@ -98,6 +98,12 @@ The order of the lines:
 **View changes** opens the changes of the pull request on the Branch page, and **Branch** leads there from
 what stays out. While the branch is still read the button waits, not in blue. When the checkout or the
 remote could not be read, a neutral line says that it is not known whether all changes will go in.
+While an agent works in the checkout, "The agent is working and may add more changes." stands under what
+stays out, or under the state when everything is in.
+
+After somebody else pushed, the remote has a newer commit than the host speaks of. The line then says "The
+PR status is for another commit than the one on `origin`.", without **Merge**, and the CI section names the
+commit that its result is about, without green.
 
 "GitHub allows the merge" takes the place of the green line when CI is not all there: with "CI is not
 required." where no check is, "Some optional checks failed.", "Optional checks are still running.", or "Not
@@ -137,17 +143,34 @@ failed. **Mark as ready** asks nothing. When it did not work, the reason stands 
 
 ## Merging
 
-**Merge** opens one confirmation. Its status says "Ready to merge", or what CI lacks: "CI has not
+**Merge** opens one confirmation. Its status says "PR ready to merge", or what CI lacks: "CI has not
 finished", "CI failed" and "The CI result cannot be read" are separate, each with a button of its own
 ("Merge without waiting", "Merge anyway", "Merge without a CI result"). The Runtime gets the one the user
 accepted and refuses the merge when CI is in another state by then. Under it stand the base branch and how
 the commits land there, then the title of the pull request; a squash commit gets it with the number. "Into
 `main` through the queue." has no title, because the queue chooses the text itself. A row to change the
-method shows only where the host allows several. Another row says how many commits with code stay out
-because they were not pushed. While a rebase of the checkout is unfinished, a row says "A local rebase is
+method shows only where the host allows several. While a rebase of the checkout is unfinished, a row says "A local rebase is
 in progress. The merge takes the commits on GitHub, not the local changes."; other Git operations do not
 replace commits and say nothing here. Where the base branch has a merge queue, the same dialog adds to it.
 SpecFlow never merges what the host blocks, and does not turn on auto-merge.
+
+The dialog has one icon, and its texts and lists start on one edge beside it. It is green, with "PR ready
+to merge", by the rule of the Branch page: only when the merge takes everything there is. The dialog keeps
+the pull request as it was when it opened, so when somebody pushes meanwhile it says "The PR status is for another commit
+than the one on `origin`" instead, and **Merge** is not blue any more. Work that stays out is said with the words of the Branch page, commits and files together:
+"The PR leaves out 5 commits and 2 files." It then stands first, with the amber icon, over "The version on
+GitHub is ready to merge". It has no icon of its own under a state that already has one, such as "CI has not
+finished", and when the commits have only files of SpecFlow. While the branch and
+its files are read for the first time, the row says "Checking whether all changes will go into `main`…". When they
+could not be read, it says "Can't tell whether all changes will go into `main`", and the merge can still go
+on. While an agent works in the checkout, a quiet line says "The agent is working and may add more
+changes."; it blocks nothing.
+
+**Show** opens the unpushed commits and the uncommitted files, and **Hide** closes them. A list of eight
+or more shows its first five rows, then up to twenty on request. After the twentieth it says how many
+more there are, with a link to all of them on the Branch page. Commits that could not be listed are counted,
+with the same link. The files are in the order of the Branch page. The dialog that [creates a pull
+request](specification-repository.md#creating-a-pull-request) has the same lists.
 
 Under the title of a squash commit one row, "Commit description" with **Show**, has the rest of the
 commit: the whole body as plain text with its line breaks, at most twelve lines high with a scroll of its
@@ -163,7 +186,8 @@ differ after that, it says "Pull request has new commits" with **Check again**. 
 the dialog says "The commit description could not be read" with the reason and **Check again**. Another
 method, where the host allows one, needs no text and can be chosen then.
 
-A merge can take two minutes. The dialog can be closed meanwhile: the line on the page then says that
+A merge can take two minutes. "Merging…" with a spinner takes the place of the state that was ready, over
+the text of the commit, and only **Close window** is left. The dialog can be closed meanwhile: the line on the page then says that
 it runs, and the browser remembers it for 15 minutes, also through a reload (`merge/mergeRun.ts`).
 
 Once the Runtime answers that it is merged, the dialog closes and nothing offers a merge any more. The
@@ -194,7 +218,8 @@ A lost answer is never told as a merge that failed. **Check again** opens the co
 request is now, so the user decides again; when it cannot be read, the dialog says why. **Retry** on
 the page needs the right to merge. After its dialog is closed a refusal stands in the place of
 "PR ready to merge", until the pull request changes (its newest commit, whether it can be merged, or the
-result of CI) or another merge is asked for, and always has one of the two buttons: **Check again** where the table has none. When
+result of CI) or another merge is asked for. When the host was still checking the pull request at the refusal, its first
+answer after that is no change. The line always has one of the two buttons: **Check again** where the table has none. When
 something else is against a merge by then, that is the line, with the refusal under it. When another commit was merged than the confirmed one, a plain line
 under the result names it.
 

@@ -20,22 +20,23 @@ import {
   hasConflict,
   isConflictSolvedHere,
   leftOutside,
+  mergeFacts,
   outdatedOf,
   readyToMerge,
   type AwaitedCi,
+  type LeftOutside,
+  type MergeJudge,
   type PullSummary,
 } from '../model/pulls';
 import { useAfterPush } from './afterPush';
 import { useCheckoutFiles } from './useCheckoutFiles';
 
 /** What CI/CD says of a pull request beside what the host does, with the rules of the Branch page. */
-export interface PullFacts {
+export interface PullFacts extends MergeJudge {
   /** Something of it is still read: what is not outside, or not ready, can be by the next answer. */
   readonly isReading: boolean;
   /** The commits and the files that it leaves out; `unknown`: nobody can say whether there are any. */
-  readonly leftOut: PullSummary | 'unknown' | undefined;
-  /** What it leaves out can still grow. */
-  readonly isAgentWorking: boolean;
+  readonly leftOut: LeftOutside | 'unknown' | undefined;
   /** The host speaks of another commit: this stands in place of whether it can be merged. */
   readonly outdated: PullSummary | undefined;
   /** This stands in place of the result of CI. */
@@ -104,7 +105,7 @@ export function usePullFacts(
     ref: specId,
     git: checkout,
     areFilesRead: checkout !== undefined && !files.isUnread && !files.isFailed && !git.isAwaited,
-    worktree: files.list ?? checkout?.files,
+    worktree: files.files,
     remote: remote.data,
     isRemoteRead: !remote.isError && afterRemote?.holds !== true,
     status: isUpdateRead ? status.data : undefined,
@@ -138,12 +139,25 @@ export function usePullFacts(
   const isUnknown =
     !isReading && (!model.areFilesKnown || !model.isRemoteKnown || afterPush.pushed === 'failed');
 
+  const merging = {
+    list: { provider, can, failure: undefined },
+    isClosing: (closing ?? closedAt) !== undefined,
+  };
+
   return {
     isReading,
+    ofMerge: (shown) =>
+      mergeFacts(
+        model,
+        { shown, pull },
+        { ...version, ...merging },
+        isReading ? 'reading' : 'unknown',
+      ),
     leftOut: !saysOutside ? undefined : isUnknown ? 'unknown' : leftOutside(model, pull, version),
     isAgentWorking: isAgentWorking(checkout),
     outdated: isOpen ? outdatedOf(model, pull, version) : undefined,
     awaitedCi: isOpen ? awaitedCi(model, pull, version) : undefined,
+    readiness: isOpen ? readyToMerge(model, pull, merging) : undefined,
     conflictHere: !conflicts
       ? undefined
       : isMerging || (isUpdateRead && status.data?.kind === 'operation')
@@ -158,11 +172,5 @@ export function usePullFacts(
         : updateState(model, reads),
     branch: checkout?.branch,
     canViewChanges: checkout?.canViewWorktree === true,
-    readiness: isOpen
-      ? readyToMerge(model, pull, {
-          list: { provider, can, failure: undefined },
-          isClosing: (closing ?? closedAt) !== undefined,
-        })
-      : undefined,
   };
 }

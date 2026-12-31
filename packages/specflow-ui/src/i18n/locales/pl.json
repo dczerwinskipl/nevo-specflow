@@ -5687,7 +5687,6 @@
         "newWork": "Na branchu są nowe zmiany"
       },
       "mergeDialog": {
-        "title": "Zmerguj {{reference}}",
         "queueTitle": "Dodaj {{reference}} do kolejki",
         "merge": "Zmerguj",
         "queue": "Dodaj do kolejki",
@@ -5754,11 +5753,8 @@
           "github": "Trwa lokalny rebase. Merge obejmie commity z GitHuba, bez lokalnych zmian.",
           "gitlab": "Trwa lokalny rebase. Merge obejmie commity z GitLaba, bez lokalnych zmian."
         },
-        "leftOut_one": "{{count}} commit z kodem nie wejdzie do {{base}}",
-        "leftOut_few": "{{count}} commity z kodem nie wejdą do {{base}}",
-        "leftOut_many": "{{count}} commitów z kodem nie wejdzie do {{base}}",
-        "leftOut_other": "{{count}} commitów z kodem nie wejdzie do {{base}}",
-        "leftOutUnknown": "Nie wiadomo, czy wszystkie commity wejdą do {{base}}",
+        "leftOutReading": "Sprawdzanie, czy wszystkie zmiany wejdą do {{base}}…",
+        "leftOutUnknown": "Nie wiadomo, czy wszystkie zmiany wejdą do {{base}}",
         "titleInto": "Zmerguj {{reference}} do {{base}}"
       },
       "mergeRun": {

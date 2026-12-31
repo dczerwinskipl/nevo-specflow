@@ -319,6 +319,16 @@ export {
   type RepositoryRemoteState,
 } from './specs/branch-remote';
 export {
+  readProjectRepository,
+  type BranchSpecification,
+  type CommitCount,
+  type DetachedWork,
+  type ProjectBranch,
+  type ProjectIntegrationBranch,
+  type ProjectRepository,
+  type RepositoryWorktree,
+} from './specs/project-repository';
+export {
   changesOnlyRecords,
   namesRecords,
   listChangeRequestBranches,

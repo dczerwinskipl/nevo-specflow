@@ -162,8 +162,8 @@ export interface NamedBranchWrites extends BranchWrites<NamedBranch> {
    */
   assertWritable(ref: NamedBranch): Promise<void>;
   /**
-   * For what only the host does, a merge and the end of a draft: rejects with `BRANCH_BLOCKED` when a
-   * Specification that SpecFlow has here works on the branch, as its own page does that.
+   * For what only the host does, a merge and the end of a draft: rejects with `BRANCH_BLOCKED` when the
+   * page of a Specification can do that, or while a Close of one has still something to do.
    */
   assertNoSpecificationHere(ref: NamedBranch): Promise<void>;
 }

@@ -92,7 +92,8 @@ checks what the Specification needs. It belongs to one when SpecFlow has the Spe
 to its checkout, or when the branch itself added or changed a folder in `specs/active` that is neither
 archived on the integration branch nor on another branch. The integration branch, a protected branch and
 a name SpecFlow does not take are refused as well. A merge and the end of a draft happen at the host only,
-so they are refused only for the branch of a Specification that SpecFlow has here.
+so they are refused only where the page of an active Specification can do them, or while a Close has still
+something to do.
 
 An operation neither takes nor leaves a kept answer: it proves the checkout with Git and asks everything
 itself, each time. A changed preview is refused whatever a read saw.

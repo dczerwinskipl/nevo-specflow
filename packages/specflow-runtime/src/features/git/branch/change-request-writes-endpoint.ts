@@ -38,7 +38,7 @@ const NEEDS_PUSH =
   ' Needs `spec.push-branch` and `repository.view` at the project scope `{projectId}`.';
 /** Only the host acts, by its own rules: SpecFlow is not stricter. */
 const OF_SPECIFICATION =
-  ' A branch that a Specification of this computer works on, or whose Close has still something to do, is 409 `BRANCH_BLOCKED` with the blocker `specification-branch`: its own page does that. Nothing else is refused before the host is asked, also for the integration branch, a protected one or a name SpecFlow does not write to.';
+  ' A branch of an active Specification of this computer whose files can be read, in a folder that is there, is 409 `BRANCH_BLOCKED` with the blocker `specification-branch`, because its own page does that; so is one whose Close has still something to do. Nothing else is refused before the host is asked, also for the integration branch, a protected one or a name SpecFlow does not write to.';
 
 /** What SpecFlow writes to the Git host for a branch by its name (ADR 0048). */
 export const branchChangeRequestWritesEndpoint: FastifyPluginCallback<BranchWriteOptions> = (

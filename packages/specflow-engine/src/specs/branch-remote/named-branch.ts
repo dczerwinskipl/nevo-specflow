@@ -131,10 +131,11 @@ export async function assertBranchWritable(engine: SpecFlowEngine, ref: BranchRe
 }
 
 /**
- * Refuses (`BRANCH_BLOCKED`) to merge a change request of the branch, or to end its draft, when a
- * Specification that SpecFlow has here works on it: its own page does that, and knows of a running Close.
- * Nothing is sent from here, so for every other branch the host alone decides. The change requests of the
- * integration branch and of a protected one belong to no Specification.
+ * Refuses (`BRANCH_BLOCKED`) to merge a change request of the branch, or to end its draft, when the page of
+ * a Specification does that: an active one that can be read, with the folder of the branch there. Also
+ * while a Close of one has still something to do. Nothing is sent from here, so in every other case the
+ * host alone decides, or nothing in SpecFlow could merge what the host allows. The change requests of
+ * the integration branch and of a protected one belong to no Specification.
  */
 export async function assertNoSpecificationHere(
   engine: SpecFlowEngine,
@@ -145,8 +146,20 @@ export async function assertNoSpecificationHere(
     return;
   }
 
-  const { isOwned } = await runReadRequest(() => readOwnersHere(engine, target));
-  assertNoBlockers(isOwned ? [OF_SPECIFICATION] : []);
+  const { registry, named } = target;
+  const isThere = named.checkout !== undefined && !named.checkout.worktree.missing;
+  const isSettledThere = await runReadRequest(async () => {
+    const found = await readSpecificationsHere(engine, target);
+
+    return hasOneOn(
+      found,
+      named.name,
+      async (one) =>
+        (isThere && one.record !== undefined && isActive(found, one)) ||
+        (await hasUnfinishedClose(engine, registry, found, one)),
+    );
+  });
+  assertNoBlockers(isSettledThere ? [OF_SPECIFICATION] : []);
 }
 
 export function assertNoBlockers(blockers: readonly BranchUpdateBlocker[]): void {
@@ -211,8 +224,14 @@ type Ownership = 'here' | 'in-commits' | 'unknown' | 'none';
 /** Checkouts are verified from disk, as for every read: nothing is written by it. */
 const ownershipOf = (engine: SpecFlowEngine, target: NamedBranchTarget): Promise<Ownership> =>
   runReadRequest(async () => {
-    const { policy, named } = target;
-    const { found, isOwned } = await readOwnersHere(engine, target);
+    const { registry, policy, named } = target;
+    const found = await readSpecificationsHere(engine, target);
+    const isOwned = await hasOneOn(
+      found,
+      named.name,
+      async (one) =>
+        isActive(found, one) || (await hasUnfinishedClose(engine, registry, found, one)),
+    );
     if (isOwned) {
       return 'here';
     }
@@ -235,39 +254,49 @@ const ownershipOf = (engine: SpecFlowEngine, target: NamedBranchTarget): Promise
       : 'none';
   });
 
-/** The Specifications SpecFlow has here, and whether one of them works on the branch. */
-async function readOwnersHere(
+/** The Specifications SpecFlow has here, with the ones of the branch under its name. */
+async function readSpecificationsHere(
   engine: SpecFlowEngine,
   { registry, root, policy, named: { name, head } }: NamedBranchTarget,
-): Promise<{ readonly found: RepositorySpecifications; readonly isOwned: boolean }> {
+): Promise<RepositorySpecifications> {
   const { unusable } = await verifyWorkspacesForRead(engine, registry);
   const listed = await readRepositoryWorktrees(engine, registry, unusable);
   const own = await findWorktreeOf(root, listed, name);
-  const found = await readRepositorySpecifications(engine, registry, {
+
+  return readRepositorySpecifications(engine, registry, {
     unusable,
     worktrees: listed.map((entry) => (entry.root === own?.root ? own : entry)),
     branches: [{ name, head }],
     integrationBranch: policy.integrationTargetBranch,
   });
-  for (const specification of found.onBranch.get(name) ?? []) {
-    if (await isInWork(engine, registry, found, specification)) {
-      return { found, isOwned: true };
+}
+
+async function hasOneOn(
+  { onBranch }: RepositorySpecifications,
+  branch: string,
+  isMeant: (specification: BranchSpecification) => Promise<boolean>,
+): Promise<boolean> {
+  for (const specification of onBranch.get(branch) ?? []) {
+    if (await isMeant(specification)) {
+      return true;
     }
   }
 
-  return { found, isOwned: false };
+  return false;
 }
 
-async function isInWork(
+/** Also one whose files cannot be read, unless a Close is done with it. */
+const isActive = (
+  { closed }: RepositorySpecifications,
+  { specId, record }: BranchSpecification,
+): boolean => record?.location !== 'archive' && !closed.has(specId);
+
+async function hasUnfinishedClose(
   engine: SpecFlowEngine,
   registry: WorkspaceRegistry,
-  { closed, incomplete }: RepositorySpecifications,
-  { specId, record }: BranchSpecification,
+  { incomplete }: RepositorySpecifications,
+  { specId }: BranchSpecification,
 ): Promise<boolean> {
-  if (record?.location !== 'archive' && !closed.has(specId)) {
-    return true;
-  }
-
   try {
     return (
       (await findPendingClose(engine, specId)) !== undefined ||

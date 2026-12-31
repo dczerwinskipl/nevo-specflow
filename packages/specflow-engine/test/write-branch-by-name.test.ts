@@ -27,6 +27,7 @@ import {
 import {
   bootstrapProjectHome,
   closeJournalPath,
+  createSpecificationForTesting,
   createSpecificationScaffold,
   seedCatalogueForTesting,
 } from '../src/testing';
@@ -441,4 +442,30 @@ describe('a new change request', () => {
       'worktree-missing',
     ]);
   });
+});
+
+it('leaves a merge to the host when the folder of a Specification is gone or on no branch', async () => {
+  // It installs the definitions with a commit, which main does not take.
+  git(work, 'checkout', '-q', '-b', 'with-definitions');
+  const { workspaceRoot } = await createSpecificationForTesting(engine, {
+    ...{ operationId: randomUUID(), title: 'Folder removed', created: '2026-12-31' },
+    archetype: { id: 'minimal', version: 1 },
+    target: { kind: 'new-worktree', baseRef: 'HEAD' },
+  }).finally(() => git(work, 'checkout', '-q', 'main'));
+  const branch = git(workspaceRoot, 'symbolic-ref', '--short', 'HEAD');
+  const refusal = ['BRANCH_BLOCKED', 'specification-branch'];
+  expect(await settle(branch)).toEqual(refusal);
+
+  git(workspaceRoot, 'checkout', '-q', '--detach');
+  expect(await settle(branch)).toEqual(['done']);
+  git(workspaceRoot, 'checkout', '-q', branch);
+  expect(await settle(branch)).toEqual(refusal);
+
+  await rm(workspaceRoot, { recursive: true, maxRetries: 6, retryDelay: 100 });
+  expect(await settle(branch)).toEqual(['done']);
+  // What sends or moves commits still leaves the branch to its Specification.
+  expect(await refused(assertBranchWritable(engine, { branch }))).toEqual(refusal);
+  expect(await push(branch)).toEqual(['PUSH_BLOCKED', 'specification-branch', 'worktree-missing']);
+  expect(await refused(pull(branch))).toEqual(refusal);
+  expect(await readNewChangeRequest(engine, { branch }, [])).toBeUndefined();
 });

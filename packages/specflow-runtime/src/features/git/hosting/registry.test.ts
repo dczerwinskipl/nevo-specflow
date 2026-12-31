@@ -151,6 +151,7 @@ const gitLab: GitHostingProvider = {
       value: {
         changes: [{ ...change, author: 'ann', fork: false, merge: 'refused' }],
         more: false,
+        fork: false,
         // The newest pipeline of the branch.
         integration: { headCommit: 'c'.repeat(40), ...(change.ci ? { ci: change.ci } : {}) },
       },

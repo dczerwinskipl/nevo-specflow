@@ -216,6 +216,7 @@ export const ProjectAnswerSchema = Type.Object({
   repository: Type.Union([
     Type.Null(),
     Type.Object({
+      isFork: Flag,
       workflows: Maybe(Type.Object({})),
       integration: BranchSchema,
       pullRequests: Type.Object({
@@ -248,7 +249,7 @@ export const MergedAnswerSchema = Type.Object({
     Type.Null(),
     Type.Record(
       Type.String(),
-      Maybe(Type.Object({ nodes: Type.Array(Type.Union([MergedPullRequestSchema, Type.Null()])) })),
+      Type.Object({ nodes: Type.Array(Type.Union([MergedPullRequestSchema, Type.Null()])) }),
     ),
   ]),
 });

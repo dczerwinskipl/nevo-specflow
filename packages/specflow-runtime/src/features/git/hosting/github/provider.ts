@@ -16,7 +16,7 @@ import {
   type ChecksPage,
   type PullRequest,
 } from './answers';
-import { askGitHub, withoutPullRequest } from './client';
+import { askGitHub, withoutPullRequest, withoutRepository } from './client';
 import { closePullRequest } from './closing';
 import { changeRequestOf, checksOf } from './mapping';
 import { hasNoChecks, mergeFactsOf, requiresNoChecks } from './merge';
@@ -85,7 +85,7 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
 
       const { data, errors } = answer.value;
       if (data.repository === null) {
-        return failure('not-found');
+        return withoutRepository(errors);
       }
 
       const pull = data.repository.pullRequest;
@@ -240,7 +240,7 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
 
         const { data, errors } = answer.value;
         if (data.repository === null) {
-          return failure('not-found');
+          return withoutRepository(errors);
         }
 
         fork = data.about?.isFork === true;

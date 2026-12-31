@@ -16,7 +16,7 @@ import {
   type OpenPullRequest,
   type ProjectAnswer,
 } from './answers';
-import { askGitHub } from './client';
+import { askGitHub, withoutRepository } from './client';
 import { checksOf, mergedChangeOf, openChangeOf, reportedChecks } from './mapping';
 import { checksPageOf, concerns, pageOf, type CommitChecks } from './page';
 import { BRANCH_CHECKS_QUERY, mergedQuery, OPEN_PAGE, PAGE, projectQuery } from './queries';
@@ -29,8 +29,6 @@ const INTEGRATION = ['repository', 'integration'];
 
 type Repository = Readonly<Record<'owner' | 'name', string>>;
 type FirstPage = NonNullable<ProjectAnswer['repository']>;
-
-const notFound = { ok: false, failure: { kind: 'not-found' } } as const;
 
 interface OpenPull {
   readonly pull: OpenPullRequest;
@@ -70,7 +68,7 @@ export async function readProject(
 
     const { data, errors } = answer.value;
     if (data.repository === null) {
-      return notFound;
+      return withoutRepository(errors);
     }
 
     first ??= { found: data.repository, errors };
@@ -109,6 +107,7 @@ export async function readProject(
         openChangeOf(pull, request.repository, checks, now(), none),
       ),
       more,
+      fork: found.isFork === true,
       ...(headCommit !== undefined
         ? {
             integration: {
@@ -209,13 +208,13 @@ export async function readMergedOf(
       return answer;
     }
 
-    const found = answer.value.data.repository;
-    if (found === null) {
-      return notFound;
+    const { data, errors } = answer.value;
+    if (data.repository === null) {
+      return withoutRepository(errors);
     }
 
     for (const [index, branch] of asked.entries()) {
-      const nodes = found[`b${String(index)}`]?.nodes;
+      const nodes = data.repository[`b${String(index)}`]?.nodes;
       if (!nodes || nodes.includes(null)) {
         continue;
       }

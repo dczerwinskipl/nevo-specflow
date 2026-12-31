@@ -42,7 +42,7 @@ function setUp(options: HostingReadsOptions = {}) {
   );
   const squashMessage = vi.fn<GitHostingProvider['squashMessage']>();
   const project = vi.fn<GitHostingProvider['project']>(() =>
-    Promise.resolve({ ok: true, value: { changes: [], more: false } }),
+    Promise.resolve({ ok: true, value: { changes: [], more: false, fork: false } }),
   );
   const merged = vi.fn<GitHostingProvider['merged']>((_, branches) =>
     Promise.resolve({ ok: true, value: new Map(branches.map((name) => [name, []])) }),
@@ -199,7 +199,7 @@ describe('the reads of a project', () => {
     await all();
 
     expect(open).toEqual({
-      value: { changes: [], more: false },
+      value: { changes: [], more: false, fork: false },
       readAt: '2026-12-26T12:00:00.000Z',
     });
     expect([...of.value!.keys()]).toEqual(['a', 'b']);
@@ -247,6 +247,44 @@ describe('the reads of a project', () => {
     expect(await reads.merged(target, ['a'])).toEqual({ failure });
     expect(await reads.ofBranch(target, 'a')).toEqual({ failure });
     expect(merged).not.toHaveBeenCalled();
+  });
+
+  it('keep what is merged when a branch is new and the host is not reached', async () => {
+    let token: string | undefined = 'token';
+    const { reads, target, merged, pass } = setUp({
+      credential: () =>
+        Promise.resolve({ kind: 'program', ...(token === undefined ? {} : { token }) }),
+    });
+    const fact = { ...change('a'), base: 'main' };
+    merged.mockResolvedValueOnce({
+      ok: true,
+      value: new Map([
+        ['a', [fact]],
+        ['old', []],
+      ]),
+    });
+    await reads.merged(target, ['a', 'old']);
+    pass(20);
+    const failure = { kind: 'unreachable' } as const;
+    merged.mockResolvedValue(failing(failure));
+
+    // Of `new` nothing is known, and `old` was not asked about.
+    const answer = await reads.merged(target, ['a', 'new']);
+    expect(answer).toEqual({
+      value: new Map([['a', [fact]]]),
+      readAt: '2026-12-26T12:00:00.000Z',
+      failure,
+    });
+
+    const other = { ...target, repository: { host: 'github.com', path: 'team/b' } };
+    expect(await reads.merged(other, ['a', 'new'])).toEqual({ failure });
+
+    token = 'of somebody else';
+    expect(await reads.merged(target, ['a', 'new'])).toEqual({ failure });
+    token = undefined;
+    expect(await reads.merged(target, ['a', 'newer'])).toEqual({
+      failure: expect.objectContaining({ kind: 'no-credentials' }) as unknown,
+    });
   });
 });
 

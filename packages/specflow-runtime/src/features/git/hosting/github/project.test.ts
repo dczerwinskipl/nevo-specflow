@@ -57,7 +57,11 @@ const page = (nodes: readonly (object | null)[], more: object = {}, next?: strin
   },
 });
 
-const known = { workflows: { __typename: 'Tree' }, integration: main([run('build')]) };
+const known = {
+  isFork: false,
+  workflows: { __typename: 'Tree' },
+  integration: main([run('build')]),
+};
 const numbered = (from: number, count: number) =>
   Array.from({ length: count }, (_, index) => pull([], { number: from - index }));
 
@@ -103,6 +107,7 @@ describe('the open pull requests of a project', () => {
         },
       ],
       more: false,
+      fork: false,
       integration: {
         headCommit: MAIN,
         ci: { result: 'passed', required: false, passed: 1, total: 1, seconds: 300 },
@@ -113,16 +118,18 @@ describe('the open pull requests of a project', () => {
       owner: 'team',
       name: 'app',
       integration: 'refs/heads/main',
-      count: 50,
+      count: 25,
       after: null,
     });
     // What only the read of one needs.
     expect(sent(0).query).not.toMatch(/annotations|reviewThreads|latestOpinionatedReviews/u);
   });
 
-  it('are read page by page, 120 of them in three requests', async () => {
-    answers(page(numbered(200, 50), known, 'one'));
-    answers(page(numbered(150, 50), {}, 'two'));
+  it('are read page by page, 120 of them in five requests', async () => {
+    answers(page(numbered(200, 25), known, 'one'));
+    answers(page(numbered(175, 25), {}, 'two'));
+    answers(page(numbered(150, 25), {}, 'three'));
+    answers(page(numbered(125, 25), {}, 'four'));
     answers(page(numbered(100, 20)));
     const { changes, more, integration } = await read();
 
@@ -131,25 +138,24 @@ describe('the open pull requests of a project', () => {
     );
     expect(more).toBe(false);
     expect(integration).toMatchObject({ ci: { result: 'passed' } });
-    expect(fetched).toHaveBeenCalledTimes(3);
-    expect([1, 2].map((index) => sent(index).variables)).toMatchObject([
-      { after: 'one', count: 50 },
-      { after: 'two', count: 50 },
-    ]);
+    expect(fetched).toHaveBeenCalledTimes(5);
+    expect([1, 2, 3, 4].map((index) => sent(index).variables)).toMatchObject(
+      ['one', 'two', 'three', 'four'].map((after) => ({ after, count: 25 })),
+    );
     expect(sent(1).query).not.toContain('integration');
   });
 
   it('end at the limit and say that there are more', async () => {
-    answers(page(numbered(200, 50), known, 'one'));
-    answers(page(numbered(150, 10), {}, 'two'));
-    const { changes, more } = await read(60);
+    answers(page(numbered(200, 25), known, 'one'));
+    answers(page(numbered(175, 10), {}, 'two'));
+    const { changes, more } = await read(35);
 
-    expect([changes.length, more]).toEqual([60, true]);
+    expect([changes.length, more]).toEqual([35, true]);
     expect(sent(1).variables).toMatchObject({ count: 10 });
     expect(fetched).toHaveBeenCalledTimes(2);
 
-    answers(page(numbered(200, 50), known));
-    expect(await read(50)).toMatchObject({ more: false });
+    answers(page(numbered(200, 25), known));
+    expect(await read(25)).toMatchObject({ more: false });
   });
 
   it('are none in a project without any', async () => {
@@ -160,12 +166,68 @@ describe('the open pull requests of a project', () => {
   });
 
   it('say of one from a fork that its branch is not the one of this repository', async () => {
-    const fork = { number: 7, isCrossRepository: true, headRefName: 'main\u202e', author: null };
+    const fork = { number: 7, isCrossRepository: true, headRefName: 'main', author: null };
     answers(page([pull([], fork)], known));
     const [change] = (await read()).changes;
 
     expect(change).toMatchObject({ number: 7, fork: true, branch: 'main' });
     expect(change).not.toHaveProperty('author');
+  });
+
+  it('say when the repository is a fork itself: the ones of its branches are elsewhere', async () => {
+    answers(page([], { ...known, isFork: true }));
+
+    expect(await read()).toMatchObject({ changes: [], fork: true });
+  });
+
+  it('name their branches as the host has them, so that none is taken for another', async () => {
+    const names = { headRefName: 'feature/a\u200e', baseRefName: 'main\u200e' };
+    answers(page([pull([], names)], known));
+
+    expect((await read()).changes).toMatchObject([
+      { branch: 'feature/a\u200e', base: 'main\u200e' },
+    ]);
+  });
+
+  it('say beside passed required checks that another one failed or has not ended', async () => {
+    const required = { baseRef: base.ruleset('build') };
+    const running = { status: 'IN_PROGRESS', conclusion: null, completedAt: null };
+    answers(
+      page(
+        [
+          pull([run('build'), failedRun('e2e')], { ...required, mergeStateStatus: 'UNSTABLE' }),
+          pull([run('build'), run('e2e', running)], required),
+          pull([run('build'), run('e2e')], required),
+          pull([failedRun('build'), failedRun('e2e')], required),
+        ],
+        known,
+      ),
+    );
+    const { changes } = await read();
+
+    expect(changes.map(({ ci, othersCi }) => [ci?.result, othersCi])).toEqual([
+      ['passed', 'failed'],
+      ['passed', 'unfinished'],
+      ['passed', undefined],
+      ['failed', undefined],
+    ]);
+    expect(changes[0]).toMatchObject({ merge: 'allowed' });
+  });
+
+  it.each([
+    ['NOT_FOUND', 'not-found'],
+    ['INTERNAL', 'other'],
+    ['FORBIDDEN', 'forbidden'],
+  ])('fail without the repository by the error GitHub gives (%s)', async (type, kind) => {
+    const errors = [{ type, path: ['repository', 'pullRequests'] }];
+    answers({ repository: null }, errors);
+    expect(await provider.project(request, { integration: 'main', limit: 200 })).toEqual({
+      ok: false,
+      failure: { kind },
+    });
+
+    answers({ repository: null }, errors);
+    expect(await provider.merged(request, ['a'], 5)).toEqual({ ok: false, failure: { kind } });
   });
 
   it.each([
@@ -207,7 +269,7 @@ describe('the open pull requests of a project', () => {
   });
 
   it('fail whole when a later page does', async () => {
-    answers(page(numbered(200, 50), known, 'one'));
+    answers(page(numbered(200, 25), known, 'one'));
     fetched.mockResolvedValueOnce(Response.json({}, { status: 502 }));
 
     expect(await provider.project(request, { integration: 'main', limit: 200 })).toEqual({
@@ -368,11 +430,16 @@ describe('the merged pull requests of branches', () => {
   });
 
   it('leave out a branch the host could not read', async () => {
-    answers({ repository: { b0: null, b1: { nodes: [null] }, b2: { nodes: [] } } }, [
-      { type: 'INTERNAL', path: ['repository', 'b0'] },
-    ]);
+    answers({ repository: { b0: { nodes: [null] }, b1: { nodes: [] } } });
 
-    expect([...(await readMerged(['a', 'b', 'c']))!.keys()]).toEqual(['c']);
+    expect([...(await readMerged(['a', 'b']))!.keys()]).toEqual(['b']);
+  });
+
+  it('name the branch they were merged into as the host has it', async () => {
+    const into = merged('a', 1, { baseRefName: 'main\u200e' });
+    answers({ repository: { b0: { nodes: [into] } } });
+
+    expect((await readMerged(['a']))!.get('a')).toMatchObject([{ base: 'main\u200e' }]);
   });
 });
 

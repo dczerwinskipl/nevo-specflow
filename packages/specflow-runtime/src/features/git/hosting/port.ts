@@ -88,7 +88,8 @@ export interface HostedList {
 
 /**
  * One of all open change requests of the repository, with what a line about it says. The checks, the
- * rules and the reasons are for the read of one.
+ * rules and the reasons are for the read of one. `branch` and `base` are the names as the host has
+ * them, to compare with others: whoever shows one cleans it (`plainLine`).
  */
 export interface HostedOpenChange extends ChangeRequestReference {
   readonly draft: boolean;
@@ -103,6 +104,8 @@ export interface HostedOpenChange extends ChangeRequestReference {
   readonly openedAt: string;
   /** Absent: its checks, or which of them are required, could not be read whole. */
   readonly ci?: CiSummary;
+  /** With a `ci` that is passed by the required checks: another one failed or has not ended. */
+  readonly othersCi?: 'failed' | 'unfinished';
   /** The host's own answer to "can it be merged now?"; `unknown`: it still works it out. */
   readonly merge: 'allowed' | 'conflict' | 'refused' | 'unknown';
 }
@@ -113,6 +116,8 @@ export interface HostedProject {
   readonly changes: readonly HostedOpenChange[];
   /** There are others: past the limit, or one that the host could not read. */
   readonly more: boolean;
+  /** See `HostedList`: the change requests of its branches are in the original repository. */
+  readonly fork: boolean;
   /** Absent: the host has or shows no such branch. */
   readonly integration?: {
     readonly headCommit: string;
@@ -126,7 +131,8 @@ export interface HostedProject {
 
 /**
  * A change request that was merged. That says nothing about commits made after it: the work of a branch
- * is merged only when `headCommit` contains the commit the branch is at, and then into `base`.
+ * is merged only when `headCommit` contains the commit the branch is at, and then into `base`, which is
+ * the name as the host has it: whoever shows it cleans it (`plainLine`).
  */
 export type HostedMergedChange = ChangeRequestReference &
   Pick<HostedChangeRequest, 'base' | 'headCommit' | 'headRef' | 'mergeCommit'>;

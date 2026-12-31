@@ -7,6 +7,7 @@ import type {
 } from '@nevo/specflow-contracts/specs';
 
 import { summarizeChecks } from '../ci-summary';
+import { missingCi } from '../merge-rule';
 import type {
   HostedChangeRequest,
   HostedCheck,
@@ -26,8 +27,6 @@ import type {
 import { mergeAnswerOf } from './merge';
 
 const NAME_MAX = 200;
-/** GitHub's longest name of a branch. */
-const BRANCH_MAX = 255;
 const TITLE_MAX = 300;
 const PATH_MAX = 500;
 const MESSAGE_MAX = 2000;
@@ -87,18 +86,21 @@ export function openChangeOf(
   now: number,
   none: boolean,
 ): HostedOpenChange {
-  const { author, headRefName, isCrossRepository } = pull;
+  const { author } = pull;
+  const ci = checks && summarizeChecks(checks, now, none);
+  const others = ci?.result === 'passed' ? missingCi(ci, checks)?.ci : undefined;
 
   return {
     ...referenceOf(pull.number, pull.title, repository),
     draft: pull.isDraft,
-    branch: plainLine(headRefName, BRANCH_MAX),
-    fork: isCrossRepository,
-    base: plainLine(pull.baseRefName, BRANCH_MAX),
+    branch: pull.headRefName,
+    fork: pull.isCrossRepository,
+    base: pull.baseRefName,
     headCommit: pull.headRefOid,
     ...(author ? { author: plainLine(author.login, NAME_MAX) } : {}),
     openedAt: timeOf(pull.createdAt) ?? new Date(0).toISOString(),
-    ...(checks ? { ci: summarizeChecks(checks, now, none) } : {}),
+    ...(ci ? { ci } : {}),
+    ...(others ? { othersCi: others } : {}),
     merge: mergeAnswerOf(pull),
   };
 }
@@ -108,7 +110,7 @@ export const mergedChangeOf = (
   repository: HostedRepository,
 ): HostedMergedChange => ({
   ...referenceOf(pull.number, pull.title, repository),
-  base: plainLine(pull.baseRefName, BRANCH_MAX),
+  base: pull.baseRefName,
   headCommit: pull.headRefOid,
   headRef: headRefOf(pull.number),
   ...(pull.mergeCommit ? { mergeCommit: pull.mergeCommit.oid } : {}),

@@ -107,7 +107,7 @@ export async function askGitHub<T extends TSchema>(
     return { ok: true, value: { data, errors } };
   }
 
-  return failed({ kind: errors.some(({ type }) => type === 'FORBIDDEN') ? 'forbidden' : 'other' });
+  return failed({ kind: kindOf(errors) });
 }
 
 /**
@@ -118,12 +118,22 @@ export function withoutPullRequest(errors: AnswerErrors): HostingResult<undefine
   const others = errors.filter(
     ({ type, path }) => type !== 'NOT_FOUND' && (path?.includes('pullRequest') ?? true),
   );
-  if (others.length === 0) {
-    return { ok: true, value: undefined };
-  }
 
-  return failed({ kind: others.some(({ type }) => type === 'FORBIDDEN') ? 'forbidden' : 'other' });
+  return others.length === 0 ? { ok: true, value: undefined } : failed({ kind: kindOf(others) });
 }
+
+/**
+ * What an answer without the repository means: there is none, or GitHub could not give a part of it.
+ * An error in a list of pull requests, which is never `null`, takes the whole repository away.
+ */
+export function withoutRepository(errors: AnswerErrors) {
+  const others = errors.filter(({ type }) => type !== 'NOT_FOUND');
+
+  return failed({ kind: others.length === 0 ? 'not-found' : kindOf(others) });
+}
+
+const kindOf = (errors: AnswerErrors) =>
+  errors.some(({ type }) => type === 'FORBIDDEN') ? 'forbidden' : 'other';
 
 /** What GitHub answered over REST: its status and the parsed body. */
 export interface GitHubReply {

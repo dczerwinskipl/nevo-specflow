@@ -158,8 +158,11 @@ export const detailsQuery = (
 ${changeFragment(stacks)}
 ${CHECK}`;
 
-/** Open pull requests of one page. A hundred with twenty checks each take GitHub about ten seconds. */
-export const OPEN_PAGE = 50;
+/**
+ * Open pull requests of one page. GitHub needs about 5 ms for each check: 50 with 40 checks each would
+ * take the ten seconds after which it, and SpecFlow, give up.
+ */
+export const OPEN_PAGE = 25;
 
 const contexts = (after = '') => `contexts(first: ${String(PAGE)}${after}) {
   pageInfo { hasNextPage endCursor }
@@ -169,7 +172,7 @@ const contexts = (after = '') => `contexts(first: ${String(PAGE)}${after}) {
 /**
  * A page of all open pull requests, each with what a line about it says. Of the rules of its base
  * branch only the required checks: the result of CI is wrong without them. `integration`: also the
- * branch `$integration` with its checks, and what says whether the repository has checks at all.
+ * branch `$integration` with its checks, and what is said of the repository itself.
  */
 export const projectQuery = (
   integration: boolean,
@@ -177,6 +180,7 @@ export const projectQuery = (
   repository(owner: $owner, name: $name) {${
     integration
       ? `
+    isFork
     workflows: object(expression: "HEAD:.github/workflows") { __typename }
     integration: ref(qualifiedName: $integration) { target { ... on Commit {
       oid

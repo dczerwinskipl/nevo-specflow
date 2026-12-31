@@ -116,6 +116,7 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
             merge: change.ci?.result === 'passed' ? ('allowed' as const) : ('refused' as const),
           })),
         more: false,
+        fork: false,
       })),
     merged: (branches) =>
       answered(

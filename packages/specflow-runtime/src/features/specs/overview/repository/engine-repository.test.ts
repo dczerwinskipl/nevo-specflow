@@ -115,7 +115,8 @@ it('has a Specification in the archive once its archive is in the integration br
     [{ id: 'spec', closing: closed, archivedAt: closed.closedAt }],
   ]);
 
-  // The time stays when the Close is over.
+  // The time stays when the Close is over, and so does the pull request.
+  const changeRequest = { number: 83, url: 'https://example.test/pull/83' };
   vi.mocked(readCanonicalSpecSources).mockResolvedValueOnce([
     {
       status: 'available',
@@ -126,16 +127,17 @@ it('has a Specification in the archive once its archive is in the integration br
   ]);
   const over = repositoryWith(
     new Map(),
-    new Map([['spec', { specId: 'spec', closedAt: '2026-12-30T08:10:00Z' }]]),
+    new Map([['spec', { specId: 'spec', closedAt: '2026-12-30T08:10:00Z', changeRequest }]]),
   );
   expect((await over.readArchive()).items).toMatchObject([
-    { id: 'spec', archivedAt: '2026-12-30T08:10:00Z' },
+    { id: 'spec', archivedAt: '2026-12-30T08:10:00Z', pullRequests: [changeRequest] },
   ]);
 
-  // Opened again: active, and without the time of its earlier Close.
+  // Opened again: active, and without the time and the pull request of its earlier Close.
   const [reopened] = (await over.readCurrent()).items;
   expect(reopened).toMatchObject({ id: 'spec' });
   expect(reopened).not.toHaveProperty('archivedAt');
+  expect(reopened).not.toHaveProperty('pullRequests');
 
   // The list stays, and says that a closing may be missing in it.
   const readable = await repositoryWith(new Map()).readCurrent();
@@ -143,4 +145,42 @@ it('has a Specification in the archive once its archive is in the integration br
   expect(readable).not.toHaveProperty('closingsUnreadable');
   expect(unreadable).toMatchObject({ items: [{ id: 'spec' }], closingsUnreadable: true });
   expect(unreadable.revision).not.toBe(readable.revision);
+});
+
+it('names the pull request of an archived Specification only when this clone closed it through one', async () => {
+  const archived = (specId: string, status: 'available' | 'workspace_unavailable') => {
+    const specification = { title: specId, location: 'archive' };
+
+    return {
+      status,
+      specId,
+      ...(status === 'available' ? { specification } : { committed: { specification } }),
+    } as unknown as CanonicalSpecSource;
+  };
+
+  vi.mocked(readCanonicalSpecSources).mockResolvedValueOnce([
+    archived('through-a-request', 'available'),
+    archived('its-worktree-is-gone', 'workspace_unavailable'),
+    archived('host-without-an-api', 'available'),
+    archived('nothing-known', 'available'),
+  ]);
+  const closedAt = '2026-12-30T08:10:00Z';
+  const changeRequest = { number: 83, url: 'https://example.test/pull/83' };
+  const closed = new Map<string, ClosedSpecification>(
+    [
+      { specId: 'through-a-request', closedAt, changeRequest },
+      { specId: 'its-worktree-is-gone', closedAt, changeRequest },
+      { specId: 'host-without-an-api', closedAt },
+    ].map((one) => [one.specId, one]),
+  );
+  const { items } = await createEngineSpecsOverviewRepository({} as SpecFlowEngine, undefined, () =>
+    Promise.resolve({ closings: new Map(), closed }),
+  ).readArchive();
+
+  expect(items.map(({ id, pullRequests }) => [id, pullRequests])).toEqual([
+    ['through-a-request', [changeRequest]],
+    ['its-worktree-is-gone', [changeRequest]],
+    ['host-without-an-api', undefined],
+    ['nothing-known', undefined],
+  ]);
 });

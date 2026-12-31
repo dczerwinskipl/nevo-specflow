@@ -242,6 +242,10 @@ date. When something of a Close is left that needs a person, such as the worktre
 branch, a line with the warning icon says it under the date. The UI never takes that date from another
 field. Archive has no sections and no disclosure.
 
+A Specification that was closed through a pull request links the one that brought its archive, as the
+Details of its Overview do. Like there, it needs `repository.view`. The place stays empty for one that was
+closed without a pull request or in another clone. The list never asks the Git host for it.
+
 ## Search, counts and disclosure
 
 - A search field appears once the Current collection has at least 12 rows, in Archive as soon as it

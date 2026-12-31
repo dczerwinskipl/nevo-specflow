@@ -18,6 +18,7 @@ import {
 
 import { requireCapabilityInAnyScope } from '../../auth';
 import type { Closings } from '../closing/closings';
+import { seesRepository } from '../closing/shown';
 import type { ProjectIdSource } from '../scope';
 import type { SpecsOverviewRepository } from './repository/read-repository';
 import { isSpecsSourceError, SpecsReadError } from '../read/error';
@@ -82,6 +83,7 @@ export const specsOverviewEndpoint: FastifyPluginCallback<SpecsOverviewEndpointO
               authorization: request.authz,
               repository: options.repository,
               projectId: options.projectId?.(),
+              seesRepository: seesRepository(request.authz, options.projectId?.()),
               ...shown,
             })
           : getCurrentOverview({

@@ -94396,7 +94396,8 @@
                                       "type": "string"
                                     }
                                   }
-                                }
+                                },
+                                "description": "Of an archived Specification: the pull request that brought its archive, only for a person with repository.view. Absent when it was closed without one or in another clone. A current one never has it: its pull requests are in GET /api/change-requests."
                               },
                               "tags": {
                                 "type": "array",
@@ -96478,7 +96479,8 @@
                                       "type": "string"
                                     }
                                   }
-                                }
+                                },
+                                "description": "Of an archived Specification: the pull request that brought its archive, only for a person with repository.view. Absent when it was closed without one or in another clone. A current one never has it: its pull requests are in GET /api/change-requests."
                               },
                               "tags": {
                                 "type": "array",

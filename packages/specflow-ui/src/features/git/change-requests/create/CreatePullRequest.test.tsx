@@ -130,6 +130,22 @@ describe('the form of a new pull request', () => {
     expect(inDialog().getByRole('button', { name: 'Push and create PR' })).toBeTruthy();
   });
 
+  it('lists the first of many files that stay out, then twenty, then leads to all of them', async () => {
+    await openForm('form-push', { uncommitted: 34 });
+    const line = await inDialog().findByText('The PR leaves out 34 uncommitted files');
+    const row = within(line.closest<HTMLElement>('[data-dialog-row]')!);
+    fireEvent.click(row.getByRole('button', { name: 'Show' }));
+    expect(row.getByRole('button', { name: 'Hide' })).toBeTruthy();
+    const files = () => document.querySelectorAll('[role="dialog"] [data-full-path]');
+    expect(files()).toHaveLength(5);
+    fireEvent.click(row.getByRole('button', { name: 'Show 15 more' }));
+    expect(files()).toHaveLength(20);
+    expect(row.getByText('and 14 more')).toBeTruthy();
+    // The page needs a layout to open the list: the story `AllFiles` goes on.
+    fireEvent.click(row.getByRole('button', { name: 'Show all on the Branch page' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('asks for a title', async () => {
     await openForm('form-push');
     await inDialog().findByRole('textbox', { name: 'Title' });

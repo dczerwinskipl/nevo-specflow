@@ -8,10 +8,10 @@ import type {
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../i18n/message';
 import { useNow } from '../../../shared/operations/panel/relativeTime';
-import type { LeftOut } from '../remote/leftOut';
 import { ciResult, duration, endedText, openText } from './changeRequestView';
 import { resultParts } from './checkRows';
 import { ExternalLink } from './ExternalLink';
+import type { StaysOut } from './merge/MergeDialog';
 import { PullRequestMerge, type AskedMerge } from './merge/PullRequestMerge';
 import type { PullRequestRead } from './merge/usePullRequestMerge';
 import { NextAfterMerge } from './NextAfterMerge';
@@ -38,7 +38,7 @@ export function CiResult({
   mergeNote,
   read,
   can,
-  leftOut,
+  staysOut,
   next,
   onUpdateBranch,
   onCreate,
@@ -58,7 +58,7 @@ export function CiResult({
   readonly mergeNote: string | undefined;
   readonly read: PullRequestRead;
   readonly can: { readonly push: boolean; readonly merge: boolean };
-  readonly leftOut: LeftOut;
+  readonly staysOut: StaysOut;
   readonly next: AfterMerge | undefined;
   readonly onUpdateBranch: () => void;
   /** Create the next one, where the Repository page does it. */
@@ -134,7 +134,7 @@ export function CiResult({
         read={read}
         can={can}
         stale={stale}
-        leftOut={leftOut}
+        staysOut={staysOut}
         note={mergeNote}
         onUpdateBranch={changeRequest.base === integration ? onUpdateBranch : undefined}
         asked={asked}

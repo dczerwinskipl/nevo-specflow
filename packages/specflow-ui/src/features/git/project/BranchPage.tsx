@@ -205,8 +205,12 @@ function ShownBranch({
           head: about,
           details: <Details page={page} registered={{}} folder={folderOf(page.checkout)} />,
         }}
-        dialogs={(onCloseAutoFocus) => (
-          <NamedBranchDialogs page={page} onCloseAutoFocus={onCloseAutoFocus} />
+        dialogs={(onCloseAutoFocus, navigation) => (
+          <NamedBranchDialogs
+            page={page}
+            navigation={navigation}
+            onCloseAutoFocus={onCloseAutoFocus}
+          />
         )}
       />
     </ProjectRepositoryFrame>

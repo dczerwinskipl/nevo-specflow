@@ -6,6 +6,7 @@ import {
   endedText,
   headlineText,
 } from '../../change-requests/changeRequestView';
+import type { BranchCommit } from '../../branch-update/api';
 import { leftOutOf } from '../../remote/leftOut';
 import type { BranchModel, PullRequestList } from './model';
 
@@ -36,6 +37,7 @@ export type PullModel = Pick<
   | 'areFilesKnown'
   | 'arePullsRead'
   | 'fileCount'
+  | 'files'
   | 'head'
   | 'held'
   | 'isPushed'
@@ -57,6 +59,13 @@ export interface PullSummary {
   readonly icon: PullIcon;
   readonly first: Message;
   readonly second?: Message | undefined;
+}
+
+/** {@link leftOutside} with what it counts, for a dialog that lists it. */
+export interface LeftOutside extends PullSummary {
+  /** `first`: as many as the read of the remote names. */
+  readonly commits: { readonly total: number; readonly first: readonly BranchCommit[] };
+  readonly files: { readonly total: number; readonly paths: readonly string[] };
 }
 
 /** An open pull request at a glance. */
@@ -82,6 +91,15 @@ const beside = (first: Message, second: Message) =>
   message('git.page.pulls.beside', { first, second });
 
 /**
+ * Whether {@link leftOutside} can tell. One half alone would read as all of it, and until a push is
+ * read again the counts are of before.
+ */
+export const isLeftOutKnown = (
+  { areFilesKnown, isRemoteKnown }: Pick<PullModel, 'areFilesKnown' | 'isRemoteKnown'>,
+  { pushed }: Pick<PullContext, 'pushed'>,
+): boolean => !pushed && areFilesKnown && isRemoteKnown;
+
+/**
  * The commits and the files that are here and not in the pull request, the same on every page that
  * says it. Nothing is asked of anybody for the commits that only record the work in SpecFlow.
  */
@@ -92,16 +110,15 @@ export function leftOutside(
     list,
     pushed,
   }: Pick<PullContext, 'pushed'> & { readonly list: Pick<PullRequestList, 'provider'> },
-): PullSummary | undefined {
-  const { areFilesKnown, isRemoteKnown } = model;
-  // One half alone would read as all of it, and until a push is read again it is of before.
-  if (pushed || !areFilesKnown || !isRemoteKnown) {
+): LeftOutside | undefined {
+  if (!isLeftOutKnown(model, { pushed })) {
     return undefined;
   }
 
   // Of an open update they are the merge itself; one that SpecFlow lost sight of only left them there.
-  const files = model.operation === 'lost' ? model.held.length : model.fileCount;
-  const { total: count, code } = leftOutOf(model.remoteBranch, pull);
+  const [paths, files] =
+    model.operation === 'lost' ? [model.held, model.held.length] : [model.files, model.fileCount];
+  const { total: count, code, commits: first } = leftOutOf(model.remoteBranch, pull);
   const commits = message('git.page.pulls.outsideCommits', { count });
   const isOnlyRecords = files === 0 && code === 0;
   const parts = [
@@ -125,6 +142,8 @@ export function leftOutside(
           pull.state === 'open'
             ? message(`git.page.pulls.leavesOut.${list.provider.term}`, { parts })
             : message('git.page.pulls.leftOutside', { parts }),
+        commits: { total: count, first },
+        files: { total: files, paths: paths.map(({ path }) => path) },
       };
 }
 

@@ -21,13 +21,15 @@ import { currentPullOf, openPullOf, type PullRequestList } from '../model/model'
 import {
   endedSummary,
   isIntegrated,
+  isLeftOutKnown,
+  leftOutside,
   openPullState,
   type OpenPullState,
   type PullContext,
   type PullSummary,
 } from '../model/pulls';
 import type { BranchPageState } from '../page/branchPageState';
-import { entryOf, type PageNavigation } from './navigation';
+import { entryOf, openerOf, type PageNavigation } from './navigation';
 import { allInText, knownLeftOut, NextStepLink, stepOf } from './NextStep';
 import { Row } from './Row';
 import { LINKS, Note, Section } from './Section';
@@ -226,12 +228,12 @@ function OwnPull({
   pull: listed,
   ...part
 }: OpenPullProps & Pick<PullRequestProps, 'onCloseAutoFocus'>) {
-  const { page, list } = part;
+  const { page, list, navigation } = part;
   const { ref } = page.model;
   // The list is enough to show it. A merge that was asked for is followed closer.
   const { read, shown } = usePullRequestRead(ref, listed, { onlyForMerge: true });
   const pull = shown ?? listed;
-  const { isStale } = useOpenPullState({ page, list, pull });
+  const { isStale, context } = useOpenPullState({ page, list, pull });
   const merge = usePullRequestMerge({
     of: ref,
     provider: list.provider,
@@ -247,7 +249,11 @@ function OwnPull({
       <OpenPull {...part} pull={pull} merge={merge} />
       <MergeRunDialog
         merge={merge}
-        leftOut={knownLeftOut(page, pull)}
+        staysOut={{
+          isKnown: knownLeftOut(page, pull) !== undefined && isLeftOutKnown(page.model, context),
+          leftOut: leftOutside(page.model, pull, context),
+          onOpenList: openerOf(navigation),
+        }}
         onCloseAutoFocus={onCloseAutoFocus}
       />
     </>

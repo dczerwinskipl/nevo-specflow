@@ -15,10 +15,12 @@ import { useRemoteRead } from '../../remote/queries';
 import { modelOf } from '../model/model';
 import {
   awaitedCi,
+  isLeftOutKnown,
   leftOutside,
   outdatedOf,
   readyToMerge,
   type AwaitedCi,
+  type LeftOutside,
   type PullModel,
   type PullSummary,
 } from '../model/pulls';
@@ -30,7 +32,9 @@ export interface PullFacts {
   /** Something of it is still read: what is not outside, or not ready, can be by the next answer. */
   readonly isReading: boolean;
   /** The commits and the files that it leaves out; absent also where nobody knows. */
-  readonly leftOut: PullSummary | undefined;
+  readonly leftOut: LeftOutside | undefined;
+  /** Without it `leftOut` says nothing: a read failed, or is of before a push. */
+  readonly isLeftOutKnown: boolean;
   /** What it leaves out can still grow. */
   readonly isAgentWorking: boolean;
   /** The host speaks of another commit: this stands in place of whether it can be merged. */
@@ -103,6 +107,7 @@ export function usePullFacts(
       [git.isAwaited, afterRemote?.holds].includes(true) ||
       version.pushed === 'reading',
     leftOut: leftOutside(model, pull, version),
+    isLeftOutKnown: isLeftOutKnown(model, version),
     isAgentWorking: isAgentWorking(checkout),
     outdated: isOpen ? outdatedOf(model, pull, version) : undefined,
     awaitedCi: isOpen ? awaitedCi(model, pull, version) : undefined,

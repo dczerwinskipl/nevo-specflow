@@ -5,9 +5,9 @@ import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
 import { closingAction } from '../../next-action/closing';
 import { changeRequestKeys, useAwaitedRead, useCheckoutGitState } from '../../read-model';
-import type { LeftOut } from '../../remote/leftOut';
 import { ClosingLine } from '../ClosingLine';
 import { MergeLine } from './MergeLine';
+import type { StaysOut } from './MergeDialog';
 import { isOffered } from './mergeRequest';
 import { MergeRunDialog, MergeRunLine } from './RequestedMerge';
 import { useMarkReady } from './useMarkReady';
@@ -22,7 +22,7 @@ export interface AskedMerge {
 /** The merge of the chosen pull request on the CI/CD page: its line in the band, and the dialog. */
 export function PullRequestMerge({
   integration,
-  leftOut,
+  staysOut,
   note,
   onUpdateBranch,
   asked,
@@ -33,7 +33,7 @@ export function PullRequestMerge({
   /** The branch that the Specification goes into. */
   readonly integration: string | undefined;
   readonly can: { readonly push: boolean; readonly merge: boolean };
-  readonly leftOut: LeftOut;
+  readonly staysOut: StaysOut;
   readonly note: string | undefined;
   readonly onUpdateBranch: (() => void) | undefined;
   readonly asked?: AskedMerge | undefined;
@@ -127,7 +127,7 @@ export function PullRequestMerge({
       ) : null}
       <MergeRunDialog
         merge={merge}
-        leftOut={leftOut}
+        staysOut={staysOut}
         onCloseAutoFocus={(event) => merge.returnFocus(event, resultRef)}
       />
     </>

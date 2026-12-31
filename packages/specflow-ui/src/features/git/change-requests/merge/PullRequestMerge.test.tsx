@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { focusManager } from '@tanstack/react-query';
+import { createMemoryHistory } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SquashMessage } from '@nevo/specflow-contracts/specs';
@@ -16,8 +17,12 @@ import {
   type ChangeRequestWrites,
 } from '../changeRequests.stories-support';
 import type { ChangeRequestsApi } from '../../read-model';
+import type { RemoteScenario } from '../../remote/remote.stories-support';
 import { createReadHold } from '../../readHold.stories-support';
-import { ChangeRequestPage } from '../ChangeRequestPage.stories-support';
+import {
+  ChangeRequestPage,
+  type ChangeRequestPageProps,
+} from '../ChangeRequestPage.stories-support';
 import { forgetMerge } from './mergeRun';
 
 beforeEach(() => {
@@ -45,8 +50,8 @@ const showText = async () => {
 async function openMerge(
   scenario: ChangeRequestScenario,
   answer?: ChangeRequestAnswer,
-  remote: 'in-sync' | 'to-push' = 'in-sync',
-  { rebasing = false } = {},
+  remote: RemoteScenario = 'in-sync',
+  { rebasing = false, uncommitted = 0, ...more }: Partial<ChangeRequestPageProps> = {},
 ) {
   const view = render(
     <ChangeRequestPage
@@ -54,6 +59,8 @@ async function openMerge(
       scenario={scenario}
       remote={remote}
       rebasing={rebasing}
+      uncommitted={uncommitted}
+      {...more}
       {...(answer ? { answer } : {})}
     />,
   );
@@ -102,8 +109,55 @@ describe('the confirmation of a merge', () => {
 
   it('says what stays out', async () => {
     await openMerge('passed', undefined, 'to-push');
-    expect(inDialog().getByText('3 commits with code will not go into main')).toBeTruthy();
+    expect(await inDialog().findByText('The PR leaves out 5 commits.')).toBeTruthy();
+    // Not of the pull request, which has less than the branch.
+    expect(inDialog().getByText('The version on GitHub is ready to merge')).toBeTruthy();
     expect(inDialog().queryByText(/A local rebase is in progress/)).toBeNull();
+  });
+
+  const listed = (list: string) =>
+    [...inDialog().getByText(list).parentElement!.querySelectorAll('li')].map(
+      (line) => line.textContent,
+    );
+
+  it('lists what stays out: five rows, up to twenty, then the way to all of them', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/specs/nevo-6/ci'] });
+    await openMerge('passed', undefined, 'many-to-push', { uncommitted: 34, history });
+    expect(await inDialog().findByText('The PR leaves out 24 commits and 34 files.')).toBeTruthy();
+    fireEvent.click(inDialog().getAllByRole('button', { name: 'Show' })[0]!);
+    expect(inDialog().getByRole('button', { name: 'Hide' })).toBeTruthy();
+    expect(listed('Unpushed commits')).toHaveLength(5);
+    expect(listed('Uncommitted files')).toHaveLength(5);
+    expect(inDialog().queryByText('and 14 more')).toBeNull();
+
+    for (const more of inDialog().getAllByRole('button', { name: 'Show 15 more' })) {
+      fireEvent.click(more);
+    }
+
+    expect(listed('Uncommitted files')).toHaveLength(20);
+    expect(inDialog().getByText('and 4 more')).toBeTruthy();
+    expect(inDialog().getByText('and 14 more')).toBeTruthy();
+    fireEvent.click(
+      inDialog().getAllByRole('button', { name: 'Show all on the Branch page' }).at(-1)!,
+    );
+    await waitFor(() => expect(history.location.pathname).toBe('/specs/nevo-6/repository'));
+    expect(history.location.search).toContain('list=uncommitted');
+  });
+
+  it('says that nobody knows what stays out when the branch could not be read', async () => {
+    const hold = {
+      ...createReadHold(),
+      over: <T extends object>(of: string, api: T): T =>
+        of === 'remote' ? { ...api, state: () => Promise.reject(new Error('No answer')) } : api,
+    };
+    await openMerge('passed', undefined, 'to-push', { hold });
+    expect(
+      await inDialog().findByText("Can't tell whether all changes will go into main"),
+    ).toBeTruthy();
+    expect(inDialog().queryByText('PR ready to merge')).toBeNull();
+    expect(inDialog().getByRole<HTMLButtonElement>('button', { name: 'Merge' }).disabled).toBe(
+      false,
+    );
   });
 
   it('says what it takes while the commits are rebased here', async () => {
@@ -293,7 +347,7 @@ describe('the text of a squash commit', () => {
     await waitFor(() => expect(confirm().disabled).toBe(false));
     expect(note()).toBe(INCOMPLETE);
     // Without opening anything, also for who hears it.
-    expect(said()).toBe(`Ready to mergeInto main as one commit: ${INCOMPLETE}`);
+    expect(said()).toBe(`PR ready to mergeInto main as one commit: ${INCOMPLETE}`);
     await showText();
     expect(note()).toBe(INCOMPLETE);
     expect(shownText().commitBody).not.toContain(INCOMPLETE);
@@ -315,7 +369,7 @@ describe('the text of a squash commit', () => {
     await openMerge('passed');
     await waitFor(() => expect(confirm().disabled).toBe(false));
     expect(note()).toBeUndefined();
-    expect(said()).toBe('Ready to mergeInto main as one commit:');
+    expect(said()).toBe('PR ready to mergeInto main as one commit:');
   });
 
   it('keeps the focus in the dialog, and a second click away from Merge, on "Check again"', async () => {
@@ -491,6 +545,13 @@ describe('what came of a merge', () => {
     vi.spyOn(changeRequestAnswers.merging, 'merge').mockReturnValue(answer.promise);
     const { unmount } = await openMerge('passed', 'merging');
     pressInDialog('Merge');
+    // In the place of the state that was ready; the button gave the focus to the dialog.
+    await waitFor(() =>
+      expect(inDialog().getByRole('status').textContent).toBe('Merging…Into main as one commit:'),
+    );
+    expect(inDialog().queryByText('PR ready to merge')).toBeNull();
+    expect(inDialog().queryByRole('button', { name: /Merg/ })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('dialog'));
     fireEvent.click(await button('Close window'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(document.querySelector('[data-merge-state="sending"]')?.textContent).toMatch(/Merging/);
@@ -539,7 +600,7 @@ describe('what came of a merge', () => {
     if (next === 'Check again') {
       await press(next);
       expect(await screen.findByRole('dialog')).toBeTruthy();
-      expect(inDialog().getByText('Ready to merge')).toBeTruthy();
+      expect(inDialog().getByText('PR ready to merge')).toBeTruthy();
     }
   });
 

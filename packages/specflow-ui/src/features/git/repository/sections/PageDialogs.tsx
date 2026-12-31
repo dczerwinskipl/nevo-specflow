@@ -14,6 +14,7 @@ import { FirstPushDialog } from '../../remote/FirstPushDialog';
 import type { BranchPageState } from '../page/branchPageState';
 import type { NamedBranchPageState } from '../page/useNamedBranchPage';
 import type { RepositoryPageState } from '../page/useRepositoryPage';
+import { openerOf, type PageNavigation } from './navigation';
 
 /** `asked`: the section whose action the dialog is, when another page can ask for it. */
 type OnCloseAutoFocus = (event: Event, asked?: string) => void;
@@ -21,9 +22,11 @@ type OnCloseAutoFocus = (event: Event, asked?: string) => void;
 /** What a first push and a new pull request ask, of every branch. */
 export function BranchDialogs({
   page: { model, remote, reads, creation },
+  navigation,
   onCloseAutoFocus,
 }: {
   readonly page: BranchPageState;
+  readonly navigation: PageNavigation;
   readonly onCloseAutoFocus: OnCloseAutoFocus;
 }) {
   return (
@@ -47,6 +50,7 @@ export function BranchDialogs({
             complete: !reads.git.incompleteCause || reads.worktree !== undefined,
           }
         }
+        onOpenList={openerOf(navigation)}
         onCloseAutoFocus={(event) => onCloseAutoFocus(event, 'pulls')}
       />
     </>
@@ -97,9 +101,11 @@ function willConflictOf({
 /** What the actions on a branch by its name ask before they start. */
 export function NamedBranchDialogs({
   page,
+  navigation,
   onCloseAutoFocus,
 }: {
   readonly page: NamedBranchPageState;
+  readonly navigation: PageNavigation;
   readonly onCloseAutoFocus: OnCloseAutoFocus;
 }) {
   const { t } = useTranslation();
@@ -112,7 +118,7 @@ export function NamedBranchDialogs({
 
   return (
     <>
-      <BranchDialogs page={page} onCloseAutoFocus={onCloseAutoFocus} />
+      <BranchDialogs page={page} navigation={navigation} onCloseAutoFocus={onCloseAutoFocus} />
       {preview ? (
         <BranchUpdatePreviewDialog
           open={dialog.isOpen}
@@ -170,9 +176,11 @@ export function NamedBranchDialogs({
 export function PageDialogs({
   page,
   title,
+  navigation,
   onCloseAutoFocus,
 }: {
   readonly page: RepositoryPageState;
+  readonly navigation: PageNavigation;
   /** Of the Specification: the commit's prepared message names it. */
   readonly title: string;
   readonly onCloseAutoFocus: OnCloseAutoFocus;
@@ -192,7 +200,7 @@ export function PageDialogs({
         defaultMessage={(count) => t('git.commit.defaultMessage', { title, count })}
         onCloseAutoFocus={onCloseAutoFocus}
       />
-      <BranchDialogs page={page} onCloseAutoFocus={onCloseAutoFocus} />
+      <BranchDialogs page={page} navigation={navigation} onCloseAutoFocus={onCloseAutoFocus} />
       {upstream.preview ? (
         <BranchUpdatePreviewDialog
           open={upstream.isOpen}

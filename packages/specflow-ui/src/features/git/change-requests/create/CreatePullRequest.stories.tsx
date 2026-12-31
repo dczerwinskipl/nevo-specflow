@@ -19,7 +19,7 @@ const meta = {
     scenario: { control: 'select', options: Object.keys(changeRequestScenarios) },
     answer: { control: 'select', options: Object.keys(changeRequestAnswers) },
     remote: { control: 'select', options: Object.keys(remoteScenarios) },
-    uncommitted: { control: 'boolean' },
+    uncommitted: { control: 'number' },
     locale: { control: 'inline-radio', options: ['pl', 'en'] },
   },
   // The scenario is chosen when the application starts.
@@ -86,6 +86,37 @@ export const NewBranchOnPhone: Story = { ...NewBranch, globals: phone };
 export const Commits: Story = form('form-push');
 export const EverythingPushed: Story = form(undefined, { remote: 'in-sync' });
 export const UncommittedFiles: Story = form('form-push', { uncommitted: true });
+export const ManyFiles: Story = form('form-push', { uncommitted: 34 });
+
+const openFiles: Play = async (context) => {
+  await openForm(context);
+  const dialog = inDialog(context);
+  const row = (
+    await dialog.findByText(/niezacommitowanych plików|uncommitted files/)
+  ).closest<HTMLElement>('[data-dialog-row]');
+  await context.userEvent.click(within(row!).getByRole('button', { name: /^(Pokaż|Show)$/ }));
+  await context.userEvent.click(
+    within(row!).getByRole('button', { name: /^(Pokaż jeszcze|Show) \d+/ }),
+  );
+};
+
+export const ManyFilesOpen: Story = { ...visual, ...ManyFiles, play: openFiles };
+export const ManyFilesOpenOnPhone: Story = { ...ManyFilesOpen, globals: phone };
+/** The dialog closes, and the files open with their changes. */
+export const AllFiles: Story = {
+  ...ManyFiles,
+  play: async (context) => {
+    await openFiles(context);
+    await context.userEvent.click(
+      inDialog(context).getByRole('button', { name: /^(Pokaż wszystkie na|Show all on)/ }),
+    );
+    const { ownerDocument } = context.canvasElement;
+    await waitFor(() => expect(ownerDocument.querySelector('[data-changes-viewer]')).toBeVisible());
+    await waitFor(() => expect(ownerDocument.querySelector('[data-create-dialog]')).toBeNull());
+    await expect(ownerDocument.body).not.toHaveFocus();
+  },
+};
+export const AllFilesOnPhone: Story = { ...AllFiles, globals: phone };
 export const Loading: Story = form('form-loading');
 export const FormNotRead: Story = form('form-unread');
 export const GitLab: Story = form(undefined, { scenario: 'gitlab-available' });

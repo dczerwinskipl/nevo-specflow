@@ -1,3 +1,4 @@
+import { useSecondaryNavigation } from '@nevo/ui';
 import { useLayoutEffect, useRef, type MouseEvent, type RefObject } from 'react';
 
 /** What was pressed last: a new button can take the place of one that a dialog came from. */
@@ -33,6 +34,7 @@ function actionOf(root: HTMLElement, section: string): HTMLElement | null {
 export function usePageFocus(root: RefObject<HTMLDivElement | null>, isMerging: boolean) {
   const opener = useRef<Opener | undefined>(undefined);
   const holder = useRef<HTMLElement | undefined>(undefined);
+  const { isOpen: isCovered } = useSecondaryNavigation();
 
   // A dialog closes after the render that ended it: what it knew of the page is older.
   const merging = useRef(false);
@@ -91,6 +93,11 @@ export function usePageFocus(root: RefObject<HTMLDivElement | null>, isMerging: 
     /** `asked`: the section whose action the dialog is, for one that another page asked for. */
     onCloseAutoFocus: (event: Event, asked?: string) => {
       event.preventDefault();
+      // The dialog led to a screen over the page, which has the focus.
+      if (isCovered) {
+        return;
+      }
+
       const { button, section } = opener.current ?? { section: asked };
       const back =
         button && canTake(button)

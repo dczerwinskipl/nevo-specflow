@@ -42,12 +42,13 @@ afterEach(() => {
 /** The page without the application around it: the address is the state here. */
 function Page({ unpushedCode }: { readonly unpushedCode: number }) {
   const [number, setNumber] = useState<number>();
-  const { content, read, refresh, refreshing } = useCiPage('nevo-6', number);
+  const { content, facts, read, refresh, refreshing } = useCiPage('nevo-6', number);
 
   return (
     <CiView
       specId="nevo-6"
       content={content}
+      facts={facts}
       read={read}
       branch={remoteBranchOf('to-push', {
         outgoing: { code: 0, records: 0, commits: [] },
@@ -57,6 +58,7 @@ function Page({ unpushedCode }: { readonly unpushedCode: number }) {
       onRefresh={refresh}
       refreshing={refreshing}
       onOpenRepository={onOpenRepository}
+      onOpenList={onOpenRepository}
       onUpdateBranch={onUpdateBranch}
       onCreate={onCreate}
     />

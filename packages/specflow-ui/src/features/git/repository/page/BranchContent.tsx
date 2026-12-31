@@ -4,6 +4,7 @@ import { FullList } from '../list/FullList';
 import { areOutsideNext } from '../model/merge';
 import { rowOf } from '../model/rows';
 import { nothingOf } from '../model/selection';
+import type { PageNavigation } from '../sections/navigation';
 import { RepositorySections, type SectionParts } from '../sections/RepositorySections';
 import type { BranchPageState } from './branchPageState';
 import type { OpenList, RepositorySelection } from './repositorySelection';
@@ -43,6 +44,7 @@ export function BranchContent({
   /** What the actions of the page ask before they start. */
   readonly dialogs?: (
     onCloseAutoFocus: ReturnType<typeof usePageFocus>['onCloseAutoFocus'],
+    navigation: PageNavigation,
   ) => ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -96,7 +98,7 @@ export function BranchContent({
           onCloseAutoFocus={onCloseAutoFocus}
         />
       )}
-      {dialogs?.(onCloseAutoFocus)}
+      {dialogs?.(onCloseAutoFocus, navigation)}
     </div>
   );
 }

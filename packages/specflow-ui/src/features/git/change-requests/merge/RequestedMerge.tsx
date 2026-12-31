@@ -1,9 +1,9 @@
 import { Button } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../i18n/message';
-import type { LeftOut } from '../../remote/leftOut';
 import { ExternalLink } from '../ExternalLink';
-import { MergeDialog } from './MergeDialog';
+import { useListFromDialog } from '../useListFromDialog';
+import { MergeDialog, type StaysOut } from './MergeDialog';
 import { nextAfter } from './mergeTexts';
 import { StatusLine } from './StatusLine';
 import type { PullRequestMerge } from './usePullRequestMerge';
@@ -119,13 +119,18 @@ export const MergeRunLine = ({ merge }: Props) =>
 
 export function MergeRunDialog({
   merge,
-  leftOut,
+  staysOut,
   onCloseAutoFocus,
 }: Props & {
-  readonly leftOut: LeftOut | undefined;
+  readonly staysOut: StaysOut;
   readonly onCloseAutoFocus: (event: Event) => void;
 }) {
   const { dialog } = merge;
+  const leaving = useListFromDialog({
+    onOpenList: staysOut.onOpenList,
+    close: merge.close,
+    onCloseAutoFocus,
+  });
 
   return (
     <MergeDialog
@@ -135,7 +140,7 @@ export function MergeRunDialog({
       provider={merge.provider}
       shown={dialog.shown}
       progress={merge.progress}
-      leftOut={leftOut}
+      staysOut={{ ...staysOut, onOpenList: leaving.openList }}
       rebasing={merge.rebasing}
       reading={merge.reading}
       unread={merge.unread}
@@ -145,7 +150,7 @@ export function MergeRunDialog({
       onCheck={merge.check}
       onAnew={() => void merge.decideAnew()}
       onClose={merge.close}
-      onCloseAutoFocus={onCloseAutoFocus}
+      onCloseAutoFocus={leaving.onCloseAutoFocus}
     />
   );
 }

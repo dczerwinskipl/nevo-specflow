@@ -77,7 +77,15 @@ describe('the facts of a pull request on CI/CD', () => {
     expect(result.current.leftOut).toBeUndefined();
     await settled();
 
-    expect(result.current).toMatchObject({ leftOut: { icon: 'attention' }, isAgentWorking: true });
+    expect(result.current).toMatchObject({
+      isLeftOutKnown: true,
+      leftOut: {
+        icon: 'attention',
+        commits: { total: 2, first: [{}, {}] },
+        files: { total: 3, paths: ['a', 'b', 'c'] },
+      },
+      isAgentWorking: true,
+    });
     expect(say(result.current.leftOut?.first)).toBe('PR nie obejmuje 2 commitów i 3 plików.');
     expect(say(result.current.readiness?.first)).toBe('Wersja na GitHubie jest gotowa do merge');
   });
@@ -86,7 +94,7 @@ describe('the facts of a pull request on CI/CD', () => {
     const { result, settled } = factsOf(pullOf(), { git: gitOf(), remote: remoteOf() });
     await settled();
 
-    expect(result.current.leftOut).toBeUndefined();
+    expect(result.current).toMatchObject({ isLeftOutKnown: true, leftOut: undefined });
     expect(result.current.readiness?.icon).toBe('ready');
   });
 
@@ -129,7 +137,7 @@ describe('the facts of a pull request on CI/CD', () => {
     });
     await settled();
 
-    expect(result.current.leftOut).toBeUndefined();
+    expect(result.current).toMatchObject({ isLeftOutKnown: false, leftOut: undefined });
     expect(result.current.readiness?.icon).toBe('passed');
   });
 });

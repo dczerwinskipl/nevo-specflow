@@ -14,11 +14,15 @@ import type { AskedMerge } from './merge/PullRequestMerge';
 import type { PullRequestRead } from './merge/usePullRequestMerge';
 import { PullRequestsHeading } from './PullRequestsHeading';
 import { SkipHint } from './SkipHint';
+import type { PullFacts } from '../repository/reads/usePullFacts';
+import type { OutsideList } from './LeftOutList';
 import type { CiPageContent } from './useCiPage';
 
 export interface CiViewProps {
   readonly specId: string;
   readonly content: CiPageContent;
+  /** What the branch here adds to what the host says of the chosen pull request. */
+  readonly facts: PullFacts | undefined;
   readonly read: PullRequestRead;
   /** The branch against the remote: CI has not seen what the pull request leaves out. */
   readonly branch: RemoteState['branch'];
@@ -26,6 +30,7 @@ export interface CiViewProps {
   readonly onRefresh: () => void;
   readonly refreshing: boolean;
   readonly onOpenRepository: () => void;
+  readonly onOpenList: (list: OutsideList) => void;
   /** Update branch, where the Repository page has it. */
   readonly onUpdateBranch: () => void;
   /** Create a pull request, where the Repository page does it. */
@@ -37,12 +42,14 @@ export interface CiViewProps {
 export function CiView({
   specId,
   content,
+  facts,
   read,
   branch,
   onSelect,
   onRefresh,
   refreshing,
   onOpenRepository,
+  onOpenList,
   onUpdateBranch,
   onCreate,
   asked,
@@ -149,7 +156,11 @@ export function CiView({
               mergeNote={withMerge ? unpushed : undefined}
               read={read}
               can={content.can}
-              leftOut={leftOut}
+              staysOut={{
+                isKnown: facts?.isLeftOutKnown === true,
+                leftOut: facts?.leftOut,
+                onOpenList,
+              }}
               next={content.next}
               onUpdateBranch={onUpdateBranch}
               onCreate={onCreate}

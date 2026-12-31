@@ -8,6 +8,7 @@ import { appRoute } from '../../app/router/root';
 import { parseSpecificationCollection } from '../../app/router/search';
 
 import { CommitHistoryLinksProvider } from './branch-update/CommitHistoryPanel';
+import type { OutsideList } from './change-requests/LeftOutList';
 import { CiView } from './change-requests/CiView';
 import { useCiPage } from './change-requests/useCiPage';
 import {
@@ -270,7 +271,7 @@ function CiRouteScreen() {
 function CiScreen({ specId }: { readonly specId: string }) {
   const { collection, number } = ciRoute.useSearch();
   const navigate = ciRoute.useNavigate();
-  const { content, read, refresh, refreshing } = useCiPage(specId, number);
+  const { content, facts, read, refresh, refreshing } = useCiPage(specId, number);
   const branch = useRemoteState(specId)?.branch;
   // In the entry's state, as the operations of the Branch page (`useAskedOperation`).
   const isMergeAsked = useRouterState({
@@ -278,11 +279,12 @@ function CiScreen({ specId }: { readonly specId: string }) {
   });
   const openRepository = (
     state: { specflowUpdateBranch?: true; specflowCreateChangeRequest?: true } = {},
+    list?: OutsideList,
   ) =>
     void navigate({
       to: '/specs/$specId/repository',
       params: { specId },
-      search: { collection },
+      search: { collection, ...(list ? { list } : {}) },
       state,
     });
 
@@ -290,12 +292,14 @@ function CiScreen({ specId }: { readonly specId: string }) {
     <CiView
       specId={specId}
       content={content}
+      facts={facts}
       read={read}
       branch={branch}
       onSelect={(next) => void navigate({ search: { collection, number: next }, replace: true })}
       onRefresh={refresh}
       refreshing={refreshing}
       onOpenRepository={() => openRepository()}
+      onOpenList={(list) => openRepository({}, list)}
       onUpdateBranch={() => openRepository({ specflowUpdateBranch: true })}
       onCreate={() => openRepository({ specflowCreateChangeRequest: true })}
       asked={{

@@ -13,9 +13,9 @@ import { Row, StatusFact, type DialogStatus } from '../../../../shared/dialog-st
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { OperationProgress } from '../../../../shared/operations/progress/OperationProgress';
 import { LongDialog } from '../../branch-update/BranchUpdateDialogs';
-import { PathList } from '../../branch-update/paths';
-import { CommitLines } from '../../branch-update/CommitLines';
 import { FormRows } from '../FormRows';
+import { LeftOutList, type OutsideList } from '../LeftOutList';
+import { LEFT_OUT } from '../pageTexts';
 import { SignInCommand } from '../SignInCommand';
 import { unavailableReason, type CreateNote } from './createOutcome';
 import { creationSteps, progressLabel, unknownStep } from './creationProgress';
@@ -60,19 +60,20 @@ function SentAndLeftOut({
   commits,
   uncommitted,
   term,
+  onOpenList,
 }: {
   readonly push: FormValues['push'];
   readonly commits: ReturnType<CreatePullRequest['commitsOf']>;
   readonly uncommitted: UncommittedFiles | undefined;
   readonly term: HostingProvider['term'];
+  readonly onOpenList: ((list: OutsideList) => void) | undefined;
 }) {
   const { t } = useTranslation();
+  const say = useMessage();
   const { paths: files = [], count = 0, complete = true } = uncommitted ?? {};
   if (!push && count === 0) {
     return null;
   }
-
-  const more = (push?.commits ?? 0) - commits.length;
 
   return (
     <FormRows>
@@ -85,11 +86,10 @@ function SentAndLeftOut({
               : t(`git.changeRequests.create.sendsNone.${push.kind}`)
           }
           show={t('git.changeRequests.show')}
+          hide={say(LEFT_OUT.hide)}
         >
           {commits.length > 0 ? (
-            <CommitLines commits={commits} data-create-commits="">
-              {more > 0 ? <li>{t('git.remote.moreCommits', { count: more })}</li> : null}
-            </CommitLines>
+            <LeftOutList commits={{ total: push.commits, first: commits }} onOpen={onOpenList} />
           ) : null}
         </Row>
       ) : null}
@@ -102,8 +102,11 @@ function SentAndLeftOut({
               : t(`git.changeRequests.create.uncommittedMany.${term}`)
           }
           show={t('git.changeRequests.show')}
+          hide={say(LEFT_OUT.hide)}
         >
-          {files.length > 0 ? <PathList paths={files} /> : null}
+          {files.length > 0 ? (
+            <LeftOutList files={{ total: count, paths: files }} onOpen={onOpenList} />
+          ) : null}
         </Row>
       ) : null}
     </FormRows>
@@ -121,6 +124,7 @@ export function CreatePullRequestDialog({
   open: opened,
   remote,
   uncommitted,
+  onOpenList,
   onCloseAutoFocus,
 }: {
   readonly creation: CreatePullRequest;
@@ -130,6 +134,8 @@ export function CreatePullRequestDialog({
   /** `origin`. */
   readonly remote: string;
   readonly uncommitted: UncommittedFiles | undefined;
+  /** To the whole list on the page; absent where it cannot be opened. */
+  readonly onOpenList: ((list: OutsideList) => void) | undefined;
   readonly onCloseAutoFocus: (event: Event) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -443,6 +449,7 @@ export function CreatePullRequestDialog({
             commits={creation.commitsOf(form)}
             uncommitted={uncommitted}
             term={term}
+            onOpenList={onOpenList}
           />
         ) : null}
         {region}

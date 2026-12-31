@@ -447,7 +447,9 @@ as draft**. The description is Markdown: a field with highlighting, and one butt
 preview (**Show preview**) and back (**Edit the description**). The title grows with its lines: Enter
 sends the form, and pasted line breaks become spaces. A line says what the push sends ("The push sends
 5 commits" or "… a new branch, 5 commits"), with the commits on request. Files without a commit are a
-warning in one line, "The PR leaves out 2 uncommitted files", with the files on request. The button says
+warning in one line, "The PR leaves out 2 uncommitted files", with the files on request. Both open
+[the lists of the merge dialog](specification-ci.md#merging): five rows, then up to twenty, then a link to
+all of them on this page. What was typed stays when the link closes the dialog. The button says
 what it does: **Push and create PR**, or **Create PR** when nothing is left to push, also after a
 refusal.
 

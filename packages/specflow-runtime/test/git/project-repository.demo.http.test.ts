@@ -1,6 +1,8 @@
 import {
+  CommitsMovePreviewSchema,
   ProjectChangeRequestsSchema,
   ProjectRepositorySchema,
+  type CommitsMovePreview,
   type ProjectChangeRequests,
   type ProjectRepository,
 } from '@nevo/specflow-contracts/specs';
@@ -16,7 +18,7 @@ it('shows every state of the Repository in the demo', async () => {
     {
       ...base,
       authentication: { ...base.authentication, mode: 'none', localUserId: 'demo-user' },
-      authorization: { assignments: [{ userId: 'demo-user', role: 'developer', scope: {} }] },
+      authorization: { assignments: [{ userId: 'demo-user', role: 'admin', scope: {} }] },
     },
     { dataMode: 'demo' },
   );
@@ -53,6 +55,18 @@ it('shows every state of the Repository in the demo', async () => {
       detached: [{ worktree: { name: 'spike' } }],
       can: { fetch: true },
     });
+
+    const move = (
+      await app.inject('/api/repository/integration-branch/commits-move')
+    ).json<CommitsMovePreview>();
+    expect(Value.Errors(CommitsMovePreviewSchema, move)).toEqual([]);
+    expect(move).toMatchObject({
+      head: repository.integration?.head,
+      target: repository.integration?.remote,
+      ahead: 2,
+      commits: repository.integration?.comparison?.commits.map(({ sha }) => ({ sha })),
+    });
+    expect(entries.map(({ name }) => name)).not.toContain(move.name);
 
     // The host speaks of the same branches at the same commits.
     const { merges, changeRequests, integration } = hosted;

@@ -81,6 +81,7 @@ const reads: ProjectRepositoryReads = {
         { name: 'main', head: MAIN },
       ],
     }),
+  commitsMove: () => Promise.reject(new Error('not asked for')),
   contain: (questions) => Promise.resolve(questions.map(() => 'contained')),
 };
 

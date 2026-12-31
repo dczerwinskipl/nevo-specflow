@@ -1,10 +1,9 @@
 import type { SpecFlowEngine } from '../../application';
 import { GitCapabilityError } from '../../git/errors';
-import { executeGitMutation } from '../../git/mutation';
 import { withProjectControlLock } from '../../project/control-lock';
 import { FilesInTheWayError } from '../../version-control/git/checked-out-branch';
 import { publishGitFastForward } from '../../version-control/git/integration';
-import { isGitLockFileHeld, retryOnGitLockContention } from '../../version-control/git/ref-locks';
+import { isGitLockFileHeld } from '../../version-control/git/ref-locks';
 import { remoteBranchRef } from '../../version-control/git/refs';
 import {
   aheadBehind,
@@ -18,6 +17,7 @@ import {
 } from '../branch-update';
 import { disabledIntegrationHooksDirectory } from '../lifecycle/git/scratch-directories';
 import { checkoutOf, gitWorkIn, isHeld, refResource, type Checkout } from './checkout';
+import { moveBranchRef } from './checkout-move';
 import { BranchRemoteError } from './errors';
 import { enabledGitPolicy, fetchProjectRemote, type RepositoryRemoteState } from './fetch';
 import { readTargetRemoteState, type BranchRemoteState } from './state';
@@ -233,12 +233,10 @@ async function isDirty(root: string): Promise<boolean> {
 }
 
 async function moveRef(home: string, branch: string, from: string, to: string): Promise<void> {
-  const args = ['update-ref', '-m', 'pull: Fast-forward', 'refs/heads/' + branch, to, from];
-  const { exitCode, stderr } = await retryOnGitLockContention(
-    () => executeGitMutation(home, args),
-    {
-      isContention: isGitLockFileHeld,
-    },
+  const { exitCode, stderr } = await moveBranchRef(
+    home,
+    { branch, from, to },
+    'pull: Fast-forward',
   );
   if (exitCode !== 0) {
     throw new GitCapabilityError('GIT_OPERATION_FAILED', refMoveFailure(branch, stderr));

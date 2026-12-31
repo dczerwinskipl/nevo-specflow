@@ -60,6 +60,20 @@ it.each([
     undefined,
     { status: 'available', integration: { branch: 'develop' } },
   ],
+  [
+    'the commits to move to a new branch',
+    'GET',
+    '/api/repository/integration-branch/commits-move',
+    undefined,
+    { branch: 'develop', ahead: 2 },
+  ],
+  [
+    'a move of these commits',
+    'POST',
+    '/api/repository/integration-branch/commits-move',
+    { branch: 'develop', head: COMMIT, target: COMMIT, name: 'fix/a' },
+    { code: 'ENGINE_UNAVAILABLE' },
+  ],
   ['the end of a draft', 'POST', `${ROUTE}/7/ready`, undefined, { code: 'ENGINE_UNAVAILABLE' }],
   [
     'a merge',

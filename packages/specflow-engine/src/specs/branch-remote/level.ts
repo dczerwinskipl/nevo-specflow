@@ -1,15 +1,13 @@
 import type { SpecFlowEngine } from '../../application';
-import { GitCapabilityError } from '../../git/errors';
 import { withProjectControlLock } from '../../project/control-lock';
 import {
   checkoutMatches,
-  FilesInTheWayError,
   finishBranchMove,
   isDetachedAt,
   moveCheckedOutBranch,
 } from '../../version-control/git/checked-out-branch';
-import { CHECKOUT_CHANGED, publishGitFastForward } from '../../version-control/git/integration';
-import { awaitGitRefLocks, REF_LOCK_CONTENDED } from '../../version-control/git/ref-locks';
+import { publishGitFastForward } from '../../version-control/git/integration';
+import { awaitGitRefLocks } from '../../version-control/git/ref-locks';
 import { remoteBranchRef } from '../../version-control/git/refs';
 import type { RemoteFailure } from '../../version-control/remote/port';
 import {
@@ -19,12 +17,12 @@ import {
   hasHead,
   keepCommit,
   resolveCommit,
-  statusEntries,
   type MergedFacts,
 } from '../branch-update';
 import type { ClaimSelf } from '../durable';
 import { disabledIntegrationHooksDirectory } from '../lifecycle/git/scratch-directories';
-import { checkoutOf, gitWorkIn, isHeld, resourcesOf, samePath } from './checkout';
+import { checkoutOf, resourcesOf, samePath } from './checkout';
+import { obstacleTo, uncommittedIn, useOf, type CheckoutObstacle } from './checkout-move';
 import { fetchProjectRemote } from './fetch';
 import { fetchHeads } from './merged-heads';
 import { branchesWithOwnCommits, changesIn, countUnprovenCommits } from './own-commits';
@@ -63,23 +61,11 @@ export type LevelObstacle =
   | { readonly reason: 'not-on-remote' }
   /** The main folder is on another branch or on none, so it does not show what was merged. */
   | { readonly reason: 'main-folder-elsewhere' }
-  /** An agent, another SpecFlow operation or another Git process uses the main folder or the branch. */
-  | { readonly reason: 'busy' }
-  /** A merge, a rebase or the like is not finished there. */
-  | { readonly reason: 'unfinished-operation' }
-  | { readonly reason: 'dirty'; readonly paths: readonly string[] }
   /** The branch has own commits, and the host did not say which change requests were merged. */
   | { readonly reason: 'host-silent' }
   /** `count` commits of the branch are not proved to be on the remote's. */
   | { readonly reason: 'own-commits'; readonly count: number }
-  /** See `FastForward`. */
-  | {
-      readonly reason: 'ignored-file-in-the-way';
-      readonly paths: readonly string[];
-      readonly count: number;
-    }
-  /** The branch or the main folder changed during this call. */
-  | { readonly reason: 'changed-meanwhile' };
+  | CheckoutObstacle;
 
 export type LevelResult =
   { readonly level: true; readonly commit: string } | ({ readonly level: false } & LevelObstacle);
@@ -200,14 +186,14 @@ async function levelTo(
     return { level: true, commit: to };
   }
 
-  const use = await useOf(engine, checkout.resources, self);
+  const use = await useOf(engine, checkout, self);
   if (use !== undefined) {
     return stop(use);
   }
 
-  const changed = await statusEntries(home);
-  if (changed.length > 0) {
-    return stop({ reason: 'dirty', paths: changed.map(({ path }) => path) });
+  const uncommitted = await uncommittedIn(home);
+  if (uncommitted !== undefined) {
+    return stop(uncommitted);
   }
 
   if (now !== from) {
@@ -259,24 +245,6 @@ async function isCheckedOutAt(root: string, branch: string, commit: string): Pro
   );
 }
 
-/** Who or what works in the main folder; `undefined`: nobody and nothing. */
-async function useOf(
-  engine: SpecFlowEngine,
-  resources: readonly string[],
-  self: ClaimSelf,
-): Promise<LevelObstacle | undefined> {
-  if (await isHeld(engine, resources, self)) {
-    return { reason: 'busy' };
-  }
-
-  const { isUnfinished, isIndexLocked } = await gitWorkIn(engine.context.project.homeRoot);
-  if (isUnfinished) {
-    return { reason: 'unfinished-operation' };
-  }
-
-  return isIndexLocked ? { reason: 'busy' } : undefined;
-}
-
 /** The end of a move that stopped with HEAD detached; `undefined`: the main folder is on its branch. */
 async function finishInterrupted(
   engine: SpecFlowEngine,
@@ -290,7 +258,8 @@ async function finishInterrupted(
     return samePath(checkout.root, root) ? undefined : stop({ reason: 'main-folder-elsewhere' });
   }
 
-  const use = await useOf(engine, await resourcesOf(engine, branch, root), self);
+  const resources = await resourcesOf(engine, branch, root);
+  const use = await useOf(engine, { root, resources }, self);
   if (use !== undefined) {
     return stop(use);
   }
@@ -301,26 +270,9 @@ async function finishInterrupted(
   return result.level ? undefined : result;
 }
 
-/** What `move` came to: `true` is level at `to`, and a refusal of Git that changed nothing an obstacle. */
+/** What `move` came to: level at `to`, or what stopped it. */
 async function moving(to: string, move: () => Promise<boolean>): Promise<LevelResult> {
-  try {
-    return (await move()) ? { level: true, commit: to } : stop({ reason: 'changed-meanwhile' });
-  } catch (error) {
-    if (error instanceof FilesInTheWayError) {
-      const { paths, count } = error;
+  const obstacle = await obstacleTo(move);
 
-      return stop({ reason: 'ignored-file-in-the-way', paths, count });
-    }
-
-    const reason = error instanceof GitCapabilityError ? error.reason : undefined;
-    if (reason === REF_LOCK_CONTENDED) {
-      return stop({ reason: 'busy' });
-    }
-
-    if (reason === CHECKOUT_CHANGED) {
-      return stop({ reason: 'changed-meanwhile' });
-    }
-
-    throw error;
-  }
+  return obstacle === undefined ? { level: true, commit: to } : stop(obstacle);
 }

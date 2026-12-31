@@ -1,0 +1,489 @@
+// The commits of local main moved to a new branch in real repositories: what stops it, and what is left
+// and finished when it stops in the middle.
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { admitWorkspaceExecution } from '../../src/execution';
+import {
+  moveCommitsToBranch,
+  previewCommitsMove,
+  resumeCommitsMove,
+  type CommitsMoveRequest,
+} from '../../src/specs/branch-remote';
+import { bootstrapProjectHome } from '../../src/testing';
+
+type Step = 'keepCommit' | 'moveCheckedOutBranch';
+
+/** What happens right before a step in the repository of this path: a throw is a stop of SpecFlow. */
+const before = vi.hoisted(() => new Map<string, () => unknown>());
+const stepIn = vi.hoisted(() => (step: string, root: string) => {
+  const action = before.get(`${step} ${root}`);
+  before.delete(`${step} ${root}`);
+
+  return action?.();
+});
+
+vi.mock('../../src/version-control/git/checked-out-branch', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('../../src/version-control/git/checked-out-branch')>();
+
+  return {
+    ...original,
+    moveCheckedOutBranch: async (move: Parameters<typeof original.moveCheckedOutBranch>[0]) => {
+      await stepIn('moveCheckedOutBranch', move.root);
+
+      return original.moveCheckedOutBranch(move);
+    },
+  };
+});
+vi.mock('../../src/specs/branch-update', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/specs/branch-update')>();
+
+  return {
+    ...original,
+    keepCommit: async (...args: Parameters<typeof original.keepCommit>) => {
+      await stepIn('keepCommit', args[0]);
+
+      return original.keepCommit(...args);
+    },
+  };
+});
+
+let directory: string;
+/** The remote of a project, copied for every test. */
+let remote: string;
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
+
+async function commit(root: string, path: string, content = `${path}\n`): Promise<string> {
+  await mkdir(dirname(join(root, path)), { recursive: true });
+  await writeFile(join(root, path), content);
+  git(root, 'add', '--force', '--', path);
+  git(root, 'commit', '-q', '-m', `docs(readme): change ${path}`);
+
+  return git(root, 'rev-parse', 'HEAD');
+}
+
+function clone(bare: string, root: string): string {
+  const settings = ['core.autocrlf=false', 'user.name=Test', 'user.email=test@example.org'];
+  git(directory, 'clone', '-q', ...settings.flatMap((setting) => ['-c', setting]), bare, root);
+
+  return root;
+}
+
+beforeAll(async () => {
+  directory = await realpath(await mkdtemp(join(tmpdir(), 'nevo-commits-move-')));
+  remote = join(directory, 'origin.git');
+  git(directory, 'init', '-q', '--bare', '-b', 'main', remote);
+  const first = clone(remote, join(directory, 'first'));
+  git(first, 'checkout', '-q', '-B', 'main');
+  await commit(first, '.gitignore', '.nevo/local/\nlocal.env\n');
+  await commit(
+    first,
+    '.nevo/config.yaml',
+    'runtime: {}\ngit:\n  enabled: true\n  integrationTargetBranch: main\n',
+  );
+  git(first, 'push', '-q', 'origin', 'main');
+}, 60_000);
+
+afterAll(() => rm(directory, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 }));
+
+/** A project whose local main has two commits of its own, and whose remote has one that it has not. */
+async function open() {
+  const sandbox = await mkdtemp(join(directory, 'case-'));
+  const bare = join(sandbox, 'origin.git');
+  await cp(remote, bare, { recursive: true });
+  const work = clone(bare, join(sandbox, 'work'));
+  const colleague = clone(bare, join(sandbox, 'colleague'));
+  const engine = await bootstrapProjectHome(work);
+  await commit(work, 'one.txt');
+  const from = await commit(work, 'two.txt');
+  const publish = async (path: string, content?: string) => {
+    const head = await commit(colleague, path, content);
+    git(colleague, 'push', '-q', 'origin', 'main');
+    git(work, 'fetch', '-q', 'origin');
+
+    return head;
+  };
+
+  const to = await publish('theirs.txt');
+  const seen: CommitsMoveRequest = { branch: 'main', head: from, target: to, name: 'docs/mine' };
+
+  return {
+    engine,
+    bare,
+    work,
+    colleague,
+    linked: join(sandbox, 'linked'),
+    from,
+    to,
+    publish,
+    move: (request: Partial<CommitsMoveRequest> = {}) =>
+      moveCommitsToBranch(engine, { ...seen, ...request }),
+    preview: () => previewCommitsMove(engine),
+    resume: () => resumeCommitsMove(engine),
+    heads: () => git(work, 'for-each-ref', '--format=%(refname:short) %(objectname)', 'refs/heads'),
+    kept: () => git(work, 'for-each-ref', '--format=%(objectname)', 'refs/nevo/main-before'),
+  };
+}
+
+type Project = Awaited<ReturnType<typeof open>>;
+
+const stop = () => Promise.reject(new Error('SpecFlow was stopped'));
+const at = (step: Step, root: string, action: () => unknown) =>
+  before.set(`${step} ${root}`, action);
+/** The branch, the commit and the uncommitted files of a checkout. */
+const stateOf = (root: string) => [
+  git(root, 'rev-parse', '--abbrev-ref', 'HEAD'),
+  git(root, 'rev-parse', 'HEAD'),
+  git(root, 'status', '--porcelain'),
+];
+
+describe.concurrent('the commits of local main', { timeout: 60_000 }, () => {
+  it('go to a new branch, and main to the commit of the remote', async () => {
+    const { work, from, to, move, preview, heads, kept } = await open();
+    await writeFile(join(work, 'local.env'), 'mine\n');
+
+    const shown = await preview();
+    expect(shown).toMatchObject({
+      branch: 'main',
+      head: from,
+      target: { ref: 'origin/main', head: to },
+      ahead: 2,
+      behind: 1,
+      name: 'docs/change-two-txt',
+    });
+    expect(shown.commits.map(({ subject }) => subject)).toEqual([
+      'docs(readme): change two.txt',
+      'docs(readme): change one.txt',
+    ]);
+    expect(shown).not.toHaveProperty('obstacle');
+    expect(shown).not.toHaveProperty('interrupted');
+
+    const moved = { moved: true, branch: 'main', name: 'docs/mine', from, to };
+    expect(await move()).toEqual(moved);
+    expect(stateOf(work)).toEqual(['main', to, '']);
+    expect(heads()).toBe(`docs/mine ${from}\nmain ${to}`);
+    expect(kept()).toBe(from);
+    expect(await readFile(join(work, 'local.env'), 'utf8')).toBe('mine\n');
+
+    // The answer was lost, and the person asks again.
+    expect(await move()).toEqual(moved);
+    expect(await preview()).toMatchObject({ ahead: 0, obstacle: { reason: 'nothing-to-move' } });
+    expect(await move({ head: to, name: 'docs/none' })).toEqual({
+      moved: false,
+      obstacle: { reason: 'nothing-to-move' },
+    });
+  });
+
+  it('go when main is in a worktree SpecFlow does not know, and when it is in none', async () => {
+    const { work, linked, from, to, move, heads } = await open();
+    git(work, 'checkout', '-q', '-b', 'feature');
+    const main = stateOf(work);
+    git(work, 'worktree', 'add', '-q', linked, 'main');
+
+    expect(await move()).toMatchObject({ moved: true });
+    expect(stateOf(linked)).toEqual(['main', to, '']);
+    expect(stateOf(work)).toEqual(main);
+
+    git(work, 'worktree', 'remove', linked);
+    git(work, 'branch', '-f', 'main', from);
+    expect(await move({ name: 'docs/again' })).toMatchObject({ moved: true });
+    expect(heads()).toBe(`docs/again ${from}\ndocs/mine ${from}\nfeature ${from}\nmain ${to}`);
+    expect(stateOf(work)).toEqual(main);
+  });
+});
+
+/** Main and `conflicting` change the same file, and a rebase of main in `root` stops there. */
+async function stopRebase(root: string): Promise<void> {
+  git(root, 'checkout', '-q', '-b', 'conflicting', 'main~1');
+  await commit(root, 'two.txt', 'theirs\n');
+  git(root, 'checkout', '-q', 'main');
+  expect(() => git(root, 'rebase', '-q', 'conflicting')).toThrow();
+}
+
+const elsewhere = ({ work, linked }: Project) => {
+  git(work, 'checkout', '-q', '-b', 'feature');
+  git(work, 'worktree', 'add', '-q', linked, 'main');
+};
+
+describe.concurrent('a refusal changes nothing', { timeout: 60_000 }, () => {
+  it.each<[string, object, (project: Project) => unknown, { inPreview?: boolean; name?: string }?]>(
+    [
+      [
+        'files are not committed',
+        { reason: 'dirty', paths: ['one.txt', 'new.txt'] },
+        async ({ work }) => {
+          await writeFile(join(work, 'one.txt'), 'changed\n');
+          await writeFile(join(work, 'new.txt'), 'mine\n');
+        },
+      ],
+      [
+        'an ignored file is in the way',
+        { reason: 'ignored-file-in-the-way', paths: ['local.env'], count: 1 },
+        ({ work }) => writeFile(join(work, 'local.env'), 'mine\n'),
+        { inPreview: false },
+      ],
+      [
+        'a rebase of main is not finished',
+        { reason: 'unfinished-operation' },
+        ({ work }) => stopRebase(work),
+      ],
+      [
+        'a rebase of main in another worktree is not finished',
+        { reason: 'unfinished-operation' },
+        async (project) => {
+          elsewhere(project);
+          await stopRebase(project.linked);
+        },
+      ],
+      [
+        'a bisect is not finished',
+        { reason: 'unfinished-operation' },
+        ({ work }) => git(work, 'bisect', 'start', 'main', 'main~2'),
+      ],
+      [
+        'the worktree of main is locked',
+        { reason: 'checkout-unavailable', cause: 'locked' },
+        (project) => {
+          elsewhere(project);
+          git(project.work, 'worktree', 'lock', project.linked);
+        },
+      ],
+      [
+        'the folder of the worktree of main is gone',
+        { reason: 'checkout-unavailable', cause: 'missing' },
+        async (project) => {
+          elsewhere(project);
+          await rm(project.linked, { recursive: true });
+        },
+      ],
+      [
+        'an agent works in the main folder',
+        { reason: 'busy' },
+        async ({ engine }) => {
+          const { workspaces } = await engine.readRegistry();
+          const { workspaceId } = workspaces.find(({ kind }) => kind === 'primary')!;
+          await admitWorkspaceExecution(
+            engine,
+            { operationId: randomUUID(), ownerId: 'session-1', binding: 'b'.repeat(64) },
+            { workspaceId },
+          );
+        },
+      ],
+      [
+        'the name is taken here',
+        { reason: 'name-taken', where: 'local' },
+        ({ work }) => git(work, 'branch', 'Docs/Mine', 'main~1'),
+        { inPreview: false },
+      ],
+      [
+        'the name is taken on the remote',
+        { reason: 'name-taken', where: 'remote' },
+        // Only a fetch can bring it.
+        ({ colleague }) => git(colleague, 'push', '-q', 'origin', 'main:docs/mine/other'),
+        { inPreview: false },
+      ],
+      [
+        'the name is not one of a branch',
+        { reason: 'name-refused' },
+        () => undefined,
+        { inPreview: false, name: 'docs/mine.lock' },
+      ],
+      [
+        'main got a commit since it was shown',
+        { reason: 'changed-meanwhile' },
+        ({ work }) => commit(work, 'three.txt'),
+        { inPreview: false },
+      ],
+      [
+        'the remote has another commit than the one shown',
+        { reason: 'changed-meanwhile' },
+        async ({ colleague }) => {
+          await commit(colleague, 'later.txt');
+          git(colleague, 'push', '-q', 'origin', 'main');
+        },
+        { inPreview: false },
+      ],
+      [
+        'there is no remote',
+        { reason: 'not-on-remote' },
+        ({ work }) => git(work, 'remote', 'remove', 'origin'),
+      ],
+    ],
+  )('when %s', async (_name, obstacle, prepare, { inPreview = true, name } = {}) => {
+    const project = await open();
+    const { work, move, preview, resume, heads, publish } = project;
+    const { target } =
+      _name === 'an ignored file is in the way'
+        ? { target: await publish('local.env', 'theirs\n') }
+        : { target: project.to };
+    await prepare(project);
+    const was = [heads(), ...stateOf(work)];
+
+    if (inPreview) {
+      expect((await preview()).obstacle).toEqual(obstacle);
+    } else {
+      expect(await preview()).not.toHaveProperty('obstacle');
+    }
+
+    expect(await move({ target, ...(name !== undefined ? { name } : {}) })).toEqual({
+      moved: false,
+      obstacle,
+    });
+    expect([heads(), ...stateOf(work)]).toEqual(was);
+    expect(await resume()).toBeUndefined();
+  });
+
+  it('when the main folder would lose what SpecFlow works with', async () => {
+    const { bare, work, colleague, move, preview } = await open();
+    const head = await commit(work, 'specs/active/a-page/overview.md');
+    const obstacle = { reason: 'active-specifications', count: 1 };
+    expect((await preview()).obstacle).toEqual(obstacle);
+    expect(await move({ head })).toEqual({ moved: false, obstacle });
+
+    git(colleague, 'rm', '-q', '.nevo/config.yaml');
+    git(colleague, 'commit', '-q', '-m', 'without SpecFlow');
+    git(colleague, 'push', '-q', bare, 'main');
+    git(work, 'fetch', '-q', 'origin');
+    expect((await preview()).obstacle).toEqual({ reason: 'no-configuration-there' });
+  });
+});
+
+describe.concurrent('a move that stops in the middle', { timeout: 60_000 }, () => {
+  /** Leaves the files on the commit of the remote, on no branch. */
+  const moveFiles = ({ work, to }: Project) => git(work, 'checkout', '-q', '--detach', to);
+
+  it.each<[string, Step, (project: Project) => unknown, string[]]>([
+    ['after the new branch', 'keepCommit', stop, ['main', 'from', '']],
+    ['after the kept ref', 'moveCheckedOutBranch', stop, ['main', 'from', '']],
+    [
+      'after the files',
+      'moveCheckedOutBranch',
+      (project) => {
+        moveFiles(project);
+
+        return stop();
+      },
+      ['HEAD', 'to', ''],
+    ],
+    [
+      'after main',
+      'moveCheckedOutBranch',
+      (project) => {
+        moveFiles(project);
+        git(project.work, 'update-ref', 'refs/heads/main', project.to);
+
+        return stop();
+      },
+      ['HEAD', 'to', ''],
+    ],
+    [
+      'after HEAD',
+      'moveCheckedOutBranch',
+      (project) => {
+        moveFiles(project);
+        git(project.work, 'update-ref', 'refs/heads/main', project.to);
+        git(project.work, 'checkout', '-q', 'main');
+
+        return stop();
+      },
+      ['main', 'to', ''],
+    ],
+  ])('%s has every commit on a branch, and is finished', async (_name, step, action, left) => {
+    const project = await open();
+    const { work, from, to, move, preview, resume, heads } = project;
+    const stopped = async () => {
+      at(step, work, () => action(project));
+      await expect(move()).rejects.toThrow('SpecFlow was stopped');
+      const [branch, head, files] = left;
+      expect(stateOf(work)).toEqual([branch, head === 'from' ? from : to, files]);
+      expect(git(work, 'rev-parse', 'docs/mine')).toBe(from);
+      expect(await preview()).toMatchObject({
+        interrupted: true,
+        name: 'docs/mine',
+        head: from,
+        target: { head: to },
+        ahead: 2,
+      });
+    };
+
+    await stopped();
+    expect(await resume()).toEqual({ moved: true, branch: 'main', name: 'docs/mine', from, to });
+    expect(stateOf(work)).toEqual(['main', to, '']);
+    expect(heads()).toBe(`docs/mine ${from}\nmain ${to}`);
+    expect(await resume()).toBeUndefined();
+
+    // The same request does it as well.
+    git(work, 'branch', '-D', 'docs/mine');
+    git(work, 'reset', '-q', '--hard', from);
+    await stopped();
+    expect(await move()).toMatchObject({ moved: true });
+    expect(stateOf(work)).toEqual(['main', to, '']);
+    expect(await preview()).not.toHaveProperty('interrupted');
+  });
+
+  it('is finished when only its record was made', async () => {
+    const { work, from, to, move, resume, heads } = await open();
+    at('keepCommit', work, () => {
+      git(work, 'branch', '-D', 'docs/mine');
+
+      return stop();
+    });
+    await expect(move()).rejects.toThrow('SpecFlow was stopped');
+    expect(heads()).toBe(`main ${from}`);
+
+    expect(await resume()).toMatchObject({ moved: true });
+    expect(heads()).toBe(`docs/mine ${from}\nmain ${to}`);
+  });
+
+  it('is named while something is in its way, and gives way to another name', async () => {
+    const { work, from, to, move, preview, resume, heads } = await open();
+    at('keepCommit', work, stop);
+    await expect(move()).rejects.toThrow();
+    await writeFile(join(work, 'new.txt'), 'mine\n');
+
+    const dirty = { reason: 'dirty', paths: ['new.txt'] };
+    expect(await resume()).toEqual({ moved: false, obstacle: dirty });
+    expect(await preview()).toMatchObject({ interrupted: true, obstacle: dirty });
+
+    await rm(join(work, 'new.txt'));
+    expect(await move({ name: 'docs/better' })).toMatchObject({ moved: true });
+    expect(heads()).toBe(`docs/better ${from}\nmain ${to}`);
+  });
+
+  it('keeps the commits of the new branch and of main that came meanwhile', async () => {
+    const { work, from, move, preview, resume } = await open();
+    at('moveCheckedOutBranch', work, stop);
+    await expect(move()).rejects.toThrow();
+    git(work, 'checkout', '-q', 'docs/mine');
+    const later = await commit(work, 'later.txt');
+    git(work, 'checkout', '-q', 'main');
+    const own = await commit(work, 'own.txt');
+
+    expect(await resume()).toEqual({ moved: false, obstacle: { reason: 'changed-meanwhile' } });
+    expect(stateOf(work)).toEqual(['main', own, '']);
+    expect(git(work, 'rev-parse', 'docs/mine')).toBe(later);
+    expect(git(work, 'merge-base', later, own)).toBe(from);
+    expect(await preview()).toMatchObject({ ahead: 3, head: own });
+    expect(await preview()).not.toHaveProperty('interrupted');
+  });
+
+  it('keeps a commit made between the check and the move', async () => {
+    const { work, move, heads } = await open();
+    let own = '';
+    at('moveCheckedOutBranch', work, async () => {
+      own = await commit(work, 'own.txt');
+    });
+
+    expect(await move()).toEqual({ moved: false, obstacle: { reason: 'changed-meanwhile' } });
+    expect(stateOf(work)).toEqual(['main', own, '']);
+    expect(heads()).toBe(`main ${own}`);
+  });
+});

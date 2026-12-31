@@ -108,6 +108,13 @@ credentials the Engine does not have, and its result is on another machine.
    A push or a pull names the branch and the commit the user saw, and a pull of the integration branch
    names that branch. Both are checked under the control lock, and another one now is refused as stale.
    The commit alone is not enough, because two branches can be at the same one.
+   **Commits that only the local integration branch has** are moved to a new branch on request, in the
+   main folder, in any other worktree or without one. The new branch is made first, at the commit of the
+   integration branch; the integration branch then goes to the remote's commit in the same way as in
+   ADR 0050, and what it was on stays under `refs/nevo/main-before/<commit>`. `commits-move.json` in the
+   local state names a move that has not ended; it is finished at the next start or by the same request.
+   Commits with files of an active Specification stay while the integration branch is in a checkout
+   SpecFlow works in, because the files would leave it. The new branch is not pushed.
 9. **No journal for the network.** A remote ref changes atomically and the remote is the truth. After
    a crash or a timeout the next fetch shows whether a push arrived, and repeating it is harmless.
 10. **Access.** Reading the state needs `spec.view`, its commit lists also `repository.view`. Fetch

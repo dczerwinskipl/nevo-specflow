@@ -4,6 +4,15 @@ export {
   type BranchRemoteErrorCode,
   type BranchRemoteErrorDetails,
 } from './errors';
+export {
+  moveCommitsToBranch,
+  previewCommitsMove,
+  resumeCommitsMove,
+  type CommitsMoveObstacle,
+  type CommitsMovePreview,
+  type CommitsMoveRequest,
+  type CommitsMoveResult,
+} from './commits-move';
 export { fetchProjectRemote, type RemoteFetchView, type RepositoryRemoteState } from './fetch';
 export {
   levelMain,

@@ -73,7 +73,7 @@ export async function inspectWorktree(
     : tracked.repository || (await exists(join(gitDir, 'modules')))
       ? ('nested-repository' as const)
       : undefined;
-  const scratch = await inspectScratch(root, options.isBuildOutput);
+  const scratch = await inspectScratch(root, options.matchBuildOutput);
   const facts: WorktreeFacts = {
     status: await Promise.all(
       parseStatus(status).map(async (entry) => {
@@ -101,31 +101,38 @@ export async function inspectWorktree(
   };
 }
 
+const IN_GIT_FOLDER = /(?:^|\/)\.git\//u;
+
 /**
- * Finds the build output in the scratch folder. It stops once the other files are over the limit of
+ * Finds the build output in the scratch folder. A branch `dist` of a clone in it is a file below `.git/`,
+ * not build output. The search stops once the other files are over the limit of
  * the copies: the worktree stays then, and what was not found counts as a file to copy.
  */
 export async function inspectScratch(
   root: string,
-  isBuildOutput: ClassifyOptions['isBuildOutput'],
+  matchBuildOutput: ClassifyOptions['matchBuildOutput'],
   limit = COPY_LIMIT.files,
 ): Promise<ScratchContents | undefined> {
-  const folder = join(root, SCRATCH_FOLDER);
-  if (!(await isRealFolder(join(root, LOCAL_FOLDER))) || !(await isRealFolder(folder))) {
+  // Without the slash at the end, which makes `lstat` follow a link on Linux and macOS.
+  const folder = join(root, SCRATCH_FOLDER.slice(0, -1));
+  if (!(await isRealFolder(dirname(folder))) || !(await isRealFolder(folder))) {
     return undefined;
   }
 
-  const buildOutput: string[] = [];
+  const buildOutput: [path: string, pattern: string][] = [];
   const files = await countFiles(folder, limit + 1, (path) => {
-    const found = isBuildOutput(lastSegment(path));
-    if (found) {
-      buildOutput.push(SCRATCH_FOLDER + path);
+    const pattern = IN_GIT_FOLDER.test(path) ? undefined : matchBuildOutput(lastSegment(path));
+    if (pattern !== undefined) {
+      buildOutput.push([SCRATCH_FOLDER + path, pattern]);
     }
 
-    return found;
+    return pattern !== undefined;
   });
 
-  return { buildOutput: buildOutput.sort(), rest: files > 0 };
+  return {
+    buildOutput: new Map(buildOutput.sort(([a], [b]) => (a < b ? -1 : 1))),
+    rest: files > 0,
+  };
 }
 
 /** Which part of the limit `copy` is over; `too-many-files` when it is over both. */

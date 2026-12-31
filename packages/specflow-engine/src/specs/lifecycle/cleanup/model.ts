@@ -28,8 +28,11 @@ export interface MeasuredSize extends FolderSize {
 export interface RemovedPath {
   /** Relative to the worktree; a folder ends with `/`. */
   readonly path: string;
-  /** Only so many files and folders of build output below `path` are deleted; the rest is copied. */
-  readonly buildOutput?: number;
+  /**
+   * Only this build output below `path` is deleted, `count` files and folders; the rest is copied.
+   * `names` are the patterns of `git.worktrees.buildOutput` they match.
+   */
+  readonly buildOutput?: { readonly names: readonly string[]; readonly count: number };
 }
 
 /** The files of a worktree a Close removes, as a person decides about them. No absolute path. */

@@ -55,8 +55,17 @@ export const scratchWorktree: WorktreeFiles = {
   ...quiet,
   remove: {
     entries: [
-      { path: '.nevo/local/scratch/portal-prototype/', buildOutput: 34 },
-      { path: '.nevo/local/scratch/token-refresh/', buildOutput: 6 },
+      {
+        path: '.nevo/local/scratch/portal-prototype/',
+        buildOutput: {
+          names: ['*.tsbuildinfo', '.turbo', 'coverage', 'dist', 'node_modules'],
+          count: 34,
+        },
+      },
+      {
+        path: '.nevo/local/scratch/token-refresh/',
+        buildOutput: { names: ['bin', 'dist', 'obj'], count: 13 },
+      },
       { path: '.nevo/local/scratch/import-check/node_modules/' },
       ...quiet.remove.entries,
     ],

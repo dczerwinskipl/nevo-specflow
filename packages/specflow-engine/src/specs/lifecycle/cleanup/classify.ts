@@ -40,8 +40,11 @@ export interface StatusPath {
 }
 
 export interface ScratchContents {
-  /** Build output by its name alone, because Git ignores all of the folder. */
-  readonly buildOutput: readonly string[];
+  /**
+   * Build output by its name alone, because Git ignores all of the folder: each path with the pattern
+   * of `git.worktrees.buildOutput` it matched.
+   */
+  readonly buildOutput: ReadonlyMap<string, string>;
   /** Whether it has any other file. */
   readonly rest: boolean;
 }
@@ -60,8 +63,8 @@ export interface WorktreeFacts {
 }
 
 export interface ClassifyOptions {
-  /** Whether a name, the last segment of a path, is build output (`git.worktrees.buildOutput`). */
-  readonly isBuildOutput: (name: string) => boolean;
+  /** The pattern of `git.worktrees.buildOutput` that a name, the last segment of a path, matches. */
+  readonly matchBuildOutput: (name: string) => string | undefined;
   /** The folders of the Specifications the Close is for, each ending with `/`. */
   readonly specificationFolders: readonly string[];
 }
@@ -71,6 +74,8 @@ export interface ClassifiedFiles {
   /** Changed tracked files and untracked files of the closing Specifications: nothing is removed. */
   readonly changed: readonly string[];
   readonly remove: readonly string[];
+  /** The paths of `remove` in {@link SCRATCH_FOLDER}, each with the pattern it matched. */
+  readonly scratchBuildOutput?: ScratchContents['buildOutput'];
   /** Below {@link LOCAL_FOLDER}; without what `remove` names inside of them ({@link removedIn}). */
   readonly copy: readonly string[];
   readonly ask: readonly AskedFile[];
@@ -89,7 +94,7 @@ export interface WorktreeContents extends ClassifiedFiles {
 export function classifyWorktree(facts: WorktreeFacts, options: ClassifyOptions): ClassifiedFiles {
   const changed = new Set<string>();
   // First, because only the name says that it is build output: a person should see it.
-  const remove = new Set(facts.scratch?.buildOutput);
+  const remove = new Set(facts.scratch?.buildOutput.keys());
   const copy = new Set<string>();
   const ask = new Map<string, AskedFileKind>();
 
@@ -101,7 +106,7 @@ export function classifyWorktree(facts: WorktreeFacts, options: ClassifyOptions)
       // Listed from the folder itself, below.
     } else if (!ignored && options.specificationFolders.some((folder) => path.startsWith(folder))) {
       changed.add(path);
-    } else if (ignored && options.isBuildOutput(lastSegment(path))) {
+    } else if (ignored && options.matchBuildOutput(lastSegment(path)) !== undefined) {
       remove.add(path);
     } else {
       ask.set(path, link ? 'link' : ignored ? 'ignored' : 'untracked');
@@ -137,6 +142,7 @@ export function classifyWorktree(facts: WorktreeFacts, options: ClassifyOptions)
   return {
     changed: [...changed],
     remove: [...remove],
+    ...(facts.scratch ? { scratchBuildOutput: facts.scratch.buildOutput } : {}),
     copy: [...copy],
     ask: asked,
     ...(keepOnly ? { keepOnly } : {}),

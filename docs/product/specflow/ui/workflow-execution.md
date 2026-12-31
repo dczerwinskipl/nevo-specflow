@@ -723,7 +723,7 @@ The worktree has its own row: "The worktree will be removed", with **Show files*
 is copied and the folder that keeps the agents' notes. In **Remove the worktree** the files are behind the
 status instead. The contract gives no size for what is deleted, so the row has none. Build output in
 `.nevo/local/scratch/` comes first in the list. When there is much of it, a line names a folder of the scratch
-folder and says "build output in 34 places"; the rest of that folder is copied.
+folder and says "bin, dist, obj in 13 places"; the rest of that folder is copied.
 
 When the worktree has files that are not in Git and that SpecFlow does not know, **Files not in Git**
 asks what to do with them:

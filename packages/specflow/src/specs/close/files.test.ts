@@ -4,17 +4,21 @@ import {
   type PendingCleanup,
   type WorktreeFiles,
 } from '@nevo/specflow-engine';
+import { Command } from 'commander';
 import { describe, expect, it, vi } from 'vitest';
 
 import { quotedPath } from './command-line';
-import { closeWithFiles, fileDecisionLines, worktreeFilesLines } from './files';
+import { closeWithFiles, fileDecisionLines, withFileOptions, worktreeFilesLines } from './files';
 import { closeRefusalLines } from './refusal';
 import { closeResultLines } from './result';
 
 const seen = 'a'.repeat(64);
 const files: WorktreeFiles = {
   remove: {
-    entries: [{ path: '.nevo/local/scratch/app/', buildOutput: 12 }, { path: 'node_modules/' }],
+    entries: [
+      { path: '.nevo/local/scratch/app/', buildOutput: { names: ['bin', 'obj'], count: 12 } },
+      { path: 'node_modules/' },
+    ],
     count: 2,
   },
   copy: {
@@ -102,10 +106,13 @@ describe('What the CLI prints about a worktree', () => {
     '  data/  at least 10000 files, 3.0 GB  ignored by Git',
     '  and 1 more',
   ];
+  const deleted =
+    'Deleted with the worktree: .nevo/local/scratch/app/ (bin, obj in 12 places), node_modules/';
 
   it('lists the files with the commands that decide', () => {
     expect(fileDecisionLines(files, again)).toEqual([
       ...list,
+      deleted,
       `Copy them to .nevo/local/closed/sso and remove the worktree: ${again} --copy-files`,
       `Delete some and copy the others: ${again} --delete-file <path> --seen ${seen}`,
       `Keep the worktree: ${again} --keep-worktree`,
@@ -117,11 +124,31 @@ describe('What the CLI prints about a worktree', () => {
 
   it('says what the preview of a Close found', () => {
     expect(worktreeFilesLines(files)).toEqual([
-      'Deleted with the worktree: .nevo/local/scratch/app/ (build output in 12 places), node_modules/',
+      deleted,
       'Copied to .nevo/local/closed/sso: .nevo/local/notes/ (2 files, 2.0 KB)',
       'Files not in Git:',
       ...list,
     ]);
+  });
+
+  it('names everything it deletes of the scratch folder, and five of the rest', () => {
+    const paths = (folder: string) =>
+      Array.from({ length: 7 }, (_, index) => `${folder}${String(index)}/dist/`);
+    const scratch = paths('.nevo/local/scratch/');
+    const rest = paths('packages/');
+    const entries = [...scratch, ...rest].map((path) => ({ path }));
+    const many = { ...files, remove: { entries, count: 14 } };
+    const line = `Deleted with the worktree: ${[...scratch, ...rest.slice(0, 5)].join(', ')} and 2 more`;
+
+    expect(worktreeFilesLines(many)).toContain(line);
+    expect(fileDecisionLines(many, again)).toContain(line);
+  });
+
+  it('says that --copy-files is about the listed files', () => {
+    const { options } = withFileOptions(new Command());
+    expect(options.find(({ long }) => long === '--copy-files')?.description).toBe(
+      'Copy the listed files to .nevo/local/closed, then remove the worktree',
+    );
   });
 
   it('says that a Close is done when only its worktree is left', () => {

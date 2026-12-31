@@ -11192,8 +11192,27 @@
                           "maxLength": 4096
                         },
                         "buildOutput": {
-                          "type": "integer",
-                          "minimum": 2
+                          "type": "object",
+                          "required": [
+                            "names",
+                            "count"
+                          ],
+                          "properties": {
+                            "names": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              "minItems": 1,
+                              "maxItems": 50
+                            },
+                            "count": {
+                              "type": "integer",
+                              "minimum": 2
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       },
                       "additionalProperties": false
@@ -12157,8 +12176,27 @@
                           "maxLength": 4096
                         },
                         "buildOutput": {
-                          "type": "integer",
-                          "minimum": 2
+                          "type": "object",
+                          "required": [
+                            "names",
+                            "count"
+                          ],
+                          "properties": {
+                            "names": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              "minItems": 1,
+                              "maxItems": 50
+                            },
+                            "count": {
+                              "type": "integer",
+                              "minimum": 2
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       },
                       "additionalProperties": false
@@ -12564,8 +12602,27 @@
                               "maxLength": 4096
                             },
                             "buildOutput": {
-                              "type": "integer",
-                              "minimum": 2
+                              "type": "object",
+                              "required": [
+                                "names",
+                                "count"
+                              ],
+                              "properties": {
+                                "names": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "maxLength": 100
+                                  },
+                                  "minItems": 1,
+                                  "maxItems": 50
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "minimum": 2
+                                }
+                              },
+                              "additionalProperties": false
                             }
                           },
                           "additionalProperties": false
@@ -14163,8 +14220,27 @@
                               "maxLength": 4096
                             },
                             "buildOutput": {
-                              "type": "integer",
-                              "minimum": 2
+                              "type": "object",
+                              "required": [
+                                "names",
+                                "count"
+                              ],
+                              "properties": {
+                                "names": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "maxLength": 100
+                                  },
+                                  "minItems": 1,
+                                  "maxItems": 50
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "minimum": 2
+                                }
+                              },
+                              "additionalProperties": false
                             }
                           },
                           "additionalProperties": false
@@ -98452,8 +98528,27 @@
                                                 "maxLength": 4096
                                               },
                                               "buildOutput": {
-                                                "type": "integer",
-                                                "minimum": 2
+                                                "type": "object",
+                                                "required": [
+                                                  "names",
+                                                  "count"
+                                                ],
+                                                "properties": {
+                                                  "names": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "string",
+                                                      "maxLength": 100
+                                                    },
+                                                    "minItems": 1,
+                                                    "maxItems": 50
+                                                  },
+                                                  "count": {
+                                                    "type": "integer",
+                                                    "minimum": 2
+                                                  }
+                                                },
+                                                "additionalProperties": false
                                               }
                                             },
                                             "additionalProperties": false
@@ -100051,8 +100146,27 @@
                                                 "maxLength": 4096
                                               },
                                               "buildOutput": {
-                                                "type": "integer",
-                                                "minimum": 2
+                                                "type": "object",
+                                                "required": [
+                                                  "names",
+                                                  "count"
+                                                ],
+                                                "properties": {
+                                                  "names": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "string",
+                                                      "maxLength": 100
+                                                    },
+                                                    "minItems": 1,
+                                                    "maxItems": 50
+                                                  },
+                                                  "count": {
+                                                    "type": "integer",
+                                                    "minimum": 2
+                                                  }
+                                                },
+                                                "additionalProperties": false
                                               }
                                             },
                                             "additionalProperties": false
@@ -182064,8 +182178,27 @@
                                     "maxLength": 4096
                                   },
                                   "buildOutput": {
-                                    "type": "integer",
-                                    "minimum": 2
+                                    "type": "object",
+                                    "required": [
+                                      "names",
+                                      "count"
+                                    ],
+                                    "properties": {
+                                      "names": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "maxLength": 100
+                                        },
+                                        "minItems": 1,
+                                        "maxItems": 50
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 2
+                                      }
+                                    },
+                                    "additionalProperties": false
                                   }
                                 },
                                 "additionalProperties": false

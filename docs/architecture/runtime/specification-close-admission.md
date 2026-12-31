@@ -231,9 +231,10 @@ the preview, and with `409 CLOSE_FILES_NEED_DECISION`):
 
 - Git ignores all of `.nevo/local/scratch/`, so build output in it is recognised by its name alone, at any
   depth: a folder `dist` that somebody made by hand is deleted too. It is not copied and does not count
-  towards the limits below. A link with such a name is not build output: it is noted like every link. The
+  towards the limits below. A link with such a name is not build output: it is noted like every link. Nor is anything
+  below a `.git/` folder, such as a branch `dist` of a clone. The
   list has these paths first. More than 10 are listed by the folder at the top of the scratch folder, with
-  their number in `buildOutput`; the rest of that folder is copied.
+  their number and the names they match in `buildOutput`; the rest of that folder is copied.
 - Build output that appears after the list was shown is deleted without another question, in the scratch
   folder as elsewhere. Only `ask` is compared with what was shown.
 - `files` of the Close request holds the decision: `{worktree:"remove", delete, seen}` or

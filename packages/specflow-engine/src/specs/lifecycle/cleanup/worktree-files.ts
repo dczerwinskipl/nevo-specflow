@@ -27,7 +27,7 @@ export async function describeWorktreeFiles(
 ): Promise<WorktreeFiles> {
   const mostFilesIn =
     contents.keepOnly === 'too-many-files' ? await fullestFolder(root, contents) : undefined;
-  const removed = describeRemoved(contents.remove);
+  const removed = describeRemoved(contents);
 
   return {
     remove: { entries: removed.slice(0, ENTRIES_MAX), count: removed.length },
@@ -50,29 +50,32 @@ export async function describeWorktreeFiles(
   };
 }
 
-function describeRemoved(remove: readonly string[]): readonly RemovedPath[] {
-  const inScratch = remove.filter((path) => path.startsWith(SCRATCH_FOLDER));
-  if (inScratch.length <= SCRATCH_PATHS_MAX) {
+function describeRemoved({
+  remove,
+  scratchBuildOutput = new Map(),
+}: WorktreeContents): readonly RemovedPath[] {
+  if (scratchBuildOutput.size <= SCRATCH_PATHS_MAX) {
     return remove.map((path) => ({ path }));
   }
 
   const folders = new Map<string, string[]>();
-  for (const path of inScratch) {
+  for (const path of scratchBuildOutput.keys()) {
     const end = path.indexOf('/', SCRATCH_FOLDER.length);
     const folder = end < 0 ? path : path.slice(0, end + 1);
-    const below = folders.get(folder);
-    if (below) {
-      below.push(path);
-    } else {
-      folders.set(folder, [path]);
-    }
+    const paths = folders.get(folder) ?? [];
+    paths.push(path);
+    folders.set(folder, paths);
   }
 
   return [
-    ...[...folders].map(([folder, [path, ...more]]) =>
-      more.length > 0 ? { path: folder, buildOutput: more.length + 1 } : { path: path ?? folder },
-    ),
-    ...remove.filter((path) => !path.startsWith(SCRATCH_FOLDER)).map((path) => ({ path })),
+    ...[...folders].map(([folder, paths]) => {
+      const names = new Set(paths.map((path) => scratchBuildOutput.get(path)!));
+
+      return paths.length > 1
+        ? { path: folder, buildOutput: { names: [...names].sort(), count: paths.length } }
+        : { path: paths[0]! };
+    }),
+    ...remove.filter((path) => !scratchBuildOutput.has(path)).map((path) => ({ path })),
   ];
 }
 

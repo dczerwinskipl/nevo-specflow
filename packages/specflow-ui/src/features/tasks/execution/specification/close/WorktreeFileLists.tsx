@@ -94,7 +94,10 @@ export function WorktreeFileLists({ files }: { readonly files: WorktreeFiles }) 
           ...(buildOutput === undefined
             ? {}
             : {
-                only: t('workflowExecution.close.worktree.buildOutputIn', { total: buildOutput }),
+                only: t('workflowExecution.close.worktree.buildOutputIn', {
+                  names: buildOutput.names.join(', '),
+                  total: buildOutput.count,
+                }),
               }),
         }))}
         count={files.remove.count}

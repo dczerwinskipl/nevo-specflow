@@ -31,20 +31,22 @@ export function isBuildOutputPattern(value: unknown): value is string {
   );
 }
 
-/** Whether `name`, one path segment, is build output. */
-export function buildOutputMatcher(patterns: readonly string[]): (name: string) => boolean {
-  const matchers = patterns.map(
-    (pattern) =>
-      new RegExp(
-        '^' +
-          pattern
-            .replace(/[.+^${}()|[\]\\]/gu, '\\$&')
-            .replaceAll('*', '.*')
-            .replaceAll('?', '.') +
-          '$',
-        'su',
-      ),
-  );
+/** The first of `patterns` that `name`, one path segment, matches; none when it is not build output. */
+export function buildOutputMatcher(
+  patterns: readonly string[],
+): (name: string) => string | undefined {
+  const matchers = patterns.map((pattern) => ({
+    pattern,
+    expression: new RegExp(
+      '^' +
+        pattern
+          .replace(/[.+^${}()|[\]\\]/gu, '\\$&')
+          .replaceAll('*', '.*')
+          .replaceAll('?', '.') +
+        '$',
+      'su',
+    ),
+  }));
 
-  return (name) => matchers.some((matcher) => matcher.test(name));
+  return (name) => matchers.find(({ expression }) => expression.test(name))?.pattern;
 }

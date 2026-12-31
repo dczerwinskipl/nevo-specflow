@@ -439,7 +439,7 @@ export const ScratchBuildOutput: Story = {
     const row = await openRow(dialog, 'The worktree will be removed');
     const deleted = within(row.getByRole('list', { name: 'To be deleted' }));
     await expect(deleted.getByText('.nevo/local/scratch/portal-prototype/')).toBeVisible();
-    await expect(deleted.getByText('build output in 34 places')).toBeVisible();
+    await expect(deleted.getByText('bin, dist, obj in 13 places')).toBeVisible();
     await expect(
       within(row.getByRole('list', { name: 'To be copied' })).getByText('.nevo/local/scratch'),
     ).toBeVisible();

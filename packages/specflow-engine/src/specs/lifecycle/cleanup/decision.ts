@@ -22,7 +22,7 @@ export async function classifyOptions(
   plan: GitClosePlan,
 ): Promise<ClassifyOptions> {
   return {
-    isBuildOutput: buildOutputMatcher(
+    matchBuildOutput: buildOutputMatcher(
       (await readProjectGitPolicy(engine.context)).policy.buildOutput,
     ),
     specificationFolders: specificationFolders(plan),

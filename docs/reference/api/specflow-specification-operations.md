@@ -87,7 +87,7 @@ rules of the repository, merges it, brings the merge into the local integration 
 worktree. The preview says so with `via: "pull-request"`.
 
 - `worktree.remove` of the preview lists what is deleted with the worktree. An entry with `buildOutput` is a
-  folder in `.nevo/local/scratch/` of which only that many files and folders of build output are deleted
+  folder in `.nevo/local/scratch/` of which only build output is deleted: `count` files and folders that match `names`
   ([files of the worktree](../../architecture/runtime/specification-close-admission.md#files-of-the-worktree)).
 - The Close answers 202 while it waits, and the Runtime that has the project goes on with it: it looks
   about once a minute, also after a restart, and never before `standing.retryAt`. While the pull request has

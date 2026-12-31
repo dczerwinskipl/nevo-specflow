@@ -1,3 +1,4 @@
+import { AGENT_SCRATCH_DIRECTORY } from '@nevo/specflow-contracts/documents';
 import {
   CloseOperationError,
   type CloseFilesChoice,
@@ -16,10 +17,7 @@ export interface CliFileOptions {
 
 export function withFileOptions(command: Command): Command {
   return command
-    .option(
-      '--copy-files',
-      'Copy every file that is not in Git to .nevo/local/closed, then remove the worktree',
-    )
+    .option('--copy-files', 'Copy the listed files to .nevo/local/closed, then remove the worktree')
     .option(
       '--delete-file <path>',
       'Delete this file with the worktree and copy the others (repeat for each)',
@@ -34,6 +32,7 @@ export function withFileOptions(command: Command): Command {
     );
 }
 
+const NAMED_MAX = 5;
 /** The digest of no list, for a list that was not read yet. */
 const UNSEEN = '0'.repeat(64);
 
@@ -118,6 +117,7 @@ export function fileDecisionLines(files: WorktreeFiles, again: string): string[]
 
   return [
     ...askedLines(files),
+    ...removedLines(files),
     `Copy them to ${files.copy.destination} and remove the worktree: ${again} --copy-files`,
     `Delete some and copy the others: ${again} --delete-file <path> --seen ${files.ask.seen}`,
     keep,
@@ -126,18 +126,16 @@ export function fileDecisionLines(files: WorktreeFiles, again: string): string[]
 
 /** What a Close does with the files of the worktree, for a preview. */
 export function worktreeFilesLines(files: WorktreeFiles): string[] {
-  const { remove, copy, ask } = files;
+  const { copy, ask } = files;
 
   return [
-    ...(remove.count > 0
-      ? ['Deleted with the worktree: ' + listed(remove.entries.map(removedText), remove)]
-      : []),
+    ...removedLines(files),
     ...(copy.count > 0
       ? [
           `Copied to ${copy.destination}: ` +
             listed(
-              copy.entries.map((entry) => `${entry.path} (${sizeText(entry)})`),
-              copy,
+              copy.entries.slice(0, NAMED_MAX).map((entry) => `${entry.path} (${sizeText(entry)})`),
+              copy.count,
             ),
         ]
       : []),
@@ -146,7 +144,19 @@ export function worktreeFilesLines(files: WorktreeFiles): string[] {
 }
 
 function removedText({ path, buildOutput }: WorktreeFiles['remove']['entries'][number]): string {
-  return buildOutput === undefined ? path : `${path} (build output in ${buildOutput} places)`;
+  return buildOutput
+    ? `${path} (${buildOutput.names.join(', ')} in ${buildOutput.count} places)`
+    : path;
+}
+
+/** Names all of the scratch folder: there only a name says that it is build output. */
+function removedLines({ remove: { entries, count } }: WorktreeFiles): string[] {
+  const inScratch = entries.filter(({ path }) => path.startsWith(AGENT_SCRATCH_DIRECTORY + '/'));
+  const others = entries.filter((entry) => !inScratch.includes(entry)).slice(0, NAMED_MAX);
+
+  return count > 0
+    ? ['Deleted with the worktree: ' + listed([...inScratch, ...others].map(removedText), count)]
+    : [];
 }
 
 function askedLines({ ask }: WorktreeFiles): string[] {
@@ -160,9 +170,7 @@ function askedLines({ ask }: WorktreeFiles): string[] {
   ];
 }
 
-function listed(entries: readonly string[], { count }: { readonly count: number }): string {
-  const named = entries.slice(0, 5);
-
+function listed(named: readonly string[], count: number): string {
   return named.join(', ') + (count > named.length ? ` and ${count - named.length} more` : '');
 }
 

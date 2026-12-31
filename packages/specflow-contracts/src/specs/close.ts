@@ -91,10 +91,22 @@ export const WorktreeFilesSchema = Type.Object(
             {
               path: WorktreePathSchema,
               /**
-               * So many files and folders of build output below `path`, a folder in
-               * `.nevo/local/scratch/`, are deleted, and nothing else of it. Absent: all of `path` is.
+               * Only build output below `path`, a folder in `.nevo/local/scratch/`, is deleted: `count`
+               * files and folders that match `names`, patterns of `git.worktrees.buildOutput`. Absent:
+               * all of `path` is.
                */
-              buildOutput: Type.Optional(Type.Integer({ minimum: 2 })),
+              buildOutput: Type.Optional(
+                Type.Object(
+                  {
+                    names: Type.Array(Type.String({ maxLength: 100 }), {
+                      minItems: 1,
+                      maxItems: 50,
+                    }),
+                    count: Type.Integer({ minimum: 2 }),
+                  },
+                  { additionalProperties: false },
+                ),
+              ),
             },
             { additionalProperties: false },
           ),

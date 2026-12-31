@@ -75,21 +75,47 @@ async function writeScratch(...paths: string[]) {
   }
 }
 
+const matchBuildOutput = buildOutputMatcher(DEFAULT_BUILD_OUTPUT);
+const found = async (limit?: number) => {
+  const scratch = await inspectScratch(root, matchBuildOutput, limit);
+
+  return scratch && { ...scratch, buildOutput: [...scratch.buildOutput] };
+};
+
 it('finds build output by its name in the scratch folder, and never behind a link', async () => {
-  const isBuildOutput = buildOutputMatcher(DEFAULT_BUILD_OUTPUT);
-  expect(await inspectScratch(root, isBuildOutput)).toBeUndefined();
+  expect(await found()).toBeUndefined();
 
   await writeScratch('app/bin/node_modules/a.js', 'app/deep/obj/a.o', 'app/tsconfig.tsbuildinfo');
-  expect(await inspectScratch(root, isBuildOutput)).toEqual({
-    buildOutput: ['app/bin/', 'app/deep/obj/', 'app/tsconfig.tsbuildinfo'].map(
-      (path) => SCRATCH + path,
-    ),
-    rest: false,
-  });
+  const buildOutput = [
+    [SCRATCH + 'app/bin/', 'bin'],
+    [SCRATCH + 'app/deep/obj/', 'obj'],
+    [SCRATCH + 'app/tsconfig.tsbuildinfo', '*.tsbuildinfo'],
+  ];
+  expect(await found()).toEqual({ buildOutput, rest: false });
 
-  await symlink(join(root, SCRATCH, 'app'), join(root, SCRATCH, 'dist'), 'junction');
-  const linked = await inspectScratch(root, (name) => name === 'dist' || name === 'obj');
-  expect(linked).toEqual({ buildOutput: [SCRATCH + 'app/deep/obj/'], rest: true });
+  await symlink(join(root, SCRATCH, 'app/deep'), join(root, SCRATCH, 'dist'), 'junction');
+  expect(await found()).toEqual({ buildOutput, rest: true });
+});
+
+it('does not look into a scratch folder that is a link itself', async () => {
+  await mkdir(join(root, 'elsewhere/bin'), { recursive: true });
+  await mkdir(join(root, '.nevo/local'), { recursive: true });
+  await symlink(join(root, 'elsewhere'), join(root, '.nevo/local/scratch'), 'junction');
+
+  expect(await found()).toBeUndefined();
+});
+
+it('leaves the branches of a clone in the scratch folder alone', async () => {
+  await writeScratch('clone/.git/refs/heads/dist', 'clone/.git/refs/heads/bin/a', 'clone/dist/a');
+
+  expect(await found()).toEqual({ buildOutput: [[SCRATCH + 'clone/dist/', 'dist']], rest: true });
+});
+
+it('stops the search once the other files are over the limit', async () => {
+  await writeScratch('a.md', 'b.md', 'app/bin/a');
+
+  expect(await found(1)).toEqual({ buildOutput: [], rest: true });
+  expect(await found(2)).toEqual({ buildOutput: [[SCRATCH + 'app/bin/', 'bin']], rest: true });
 });
 
 it('counts build output of the scratch folder neither towards the limit nor as copied', async () => {
@@ -109,28 +135,38 @@ it('counts build output of the scratch folder neither towards the limit nor as c
 });
 
 it('names much build output by the folder at the top of the scratch folder', async () => {
-  const many = Array.from(
-    { length: 10 },
-    (_, index) => `${SCRATCH}app/module-${String(index)}/bin/`,
-  );
-  const remove = [...many, SCRATCH + 'one/deep/dist/', SCRATCH + 'bin/', 'src/bin/'];
-  const describe = async (paths: readonly string[]) =>
-    (
-      await describeWorktreeFiles(
-        root,
-        withSizes({ changed: [], remove: paths, copy: [], ask: [] }, []),
-        'one',
-      )
-    ).remove;
+  const many = Array.from({ length: 10 }, (_, index): [string, string] => [
+    `${SCRATCH}app/module-${String(index)}/${index < 9 ? 'obj/' : 'a.tsbuildinfo'}`,
+    index < 9 ? 'obj' : '*.tsbuildinfo',
+  ]);
+  const describe = async (scratch: readonly [string, string][]) => {
+    const scratchBuildOutput = new Map(scratch);
+    const remove = [...scratchBuildOutput.keys(), 'src/bin/'];
+    const contents = { changed: [], remove, scratchBuildOutput, copy: [], ask: [] };
 
-  expect(await describe(remove)).toEqual({
+    return (await describeWorktreeFiles(root, withSizes(contents, []), 'one')).remove;
+  };
+
+  expect(
+    await describe([
+      ...many,
+      [SCRATCH + 'app/bin/', 'bin'],
+      [SCRATCH + 'one/deep/dist/', 'dist'],
+      [SCRATCH + 'bin/', 'bin'],
+    ]),
+  ).toEqual({
     entries: [
-      { path: SCRATCH + 'app/', buildOutput: 10 },
+      {
+        path: SCRATCH + 'app/',
+        buildOutput: { names: ['*.tsbuildinfo', 'bin', 'obj'], count: 11 },
+      },
       { path: SCRATCH + 'one/deep/dist/' },
       { path: SCRATCH + 'bin/' },
       { path: 'src/bin/' },
     ],
     count: 4,
   });
-  expect((await describe(many)).entries).toEqual(many.map((path) => ({ path })));
+  expect((await describe(many)).entries).toEqual(
+    [...many.map(([path]) => path), 'src/bin/'].map((path) => ({ path })),
+  );
 });

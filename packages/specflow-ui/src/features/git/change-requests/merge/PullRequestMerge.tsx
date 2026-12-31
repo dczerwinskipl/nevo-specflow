@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, type ReactNode } from 'react';
 import { Button } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../i18n/message';
@@ -18,7 +18,7 @@ import { ChangeRequestIcon } from '../stateIcons';
 import { isOffered } from './mergeRequest';
 import { mergeSection, type MergeRow } from './mergeRows';
 import { MergeRunDialog, MergeRunLine } from './RequestedMerge';
-import { StatusLine } from './StatusLine';
+import { StatusLine, StatusTitleId } from './StatusLine';
 import { useMarkReady, type ReadyAction } from './useMarkReady';
 import { usePullRequestMerge, type MergedPullRequest } from './usePullRequestMerge';
 
@@ -178,6 +178,7 @@ export function PullRequestMerge({
   const now = useNow();
   const say = useMessage();
   const heading = useRef<HTMLHeadingElement>(null);
+  const stateId = useId();
   const { specId, provider, changeRequest, stale } = pullRequest;
   // Nothing is merged then, also by a list that was read before.
   const closing = useSpecificationWorkspace(specId).data?.closing;
@@ -250,11 +251,17 @@ export function PullRequestMerge({
     merge.line === 'run' &&
     (merge.progress?.kind === 'merged' || merge.progress?.kind === 'queued');
 
+  const shown = rows.filter(
+    ({ id }) => !lead || (!isOver && (id === 'contents' || (id === 'outside' && !closing))),
+  );
+  const stateRow = lead ? undefined : shown.find(({ id }) => id === 'state');
+
   return (
     <Section
       marker="merge"
       title={t('git.changeRequests.page.mergeTitle')}
       headingRef={heading}
+      describedBy={lead || stateRow ? stateId : undefined}
       className={className}
       action={
         start && !lead
@@ -275,14 +282,13 @@ export function PullRequestMerge({
         className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 pb-1 pointer-coarse:gap-6"
         data-merge-state={merge.progress?.kind ?? hostState?.state ?? state}
       >
-        {lead}
-        {rows
-          .filter(
-            ({ id }) => !lead || (!isOver && (id === 'contents' || (id === 'outside' && !closing))),
-          )
-          .map((row) => (
+        <StatusTitleId value={stateId}>{lead}</StatusTitleId>
+        {shown.map((row) => (
+          <StatusTitleId
+            key={`${row.id}/${row.title.key}`}
+            value={row === stateRow ? stateId : undefined}
+          >
             <Row
-              key={`${row.id}/${row.title.key}`}
               row={row}
               pull={changeRequest}
               update={facts.update}
@@ -295,7 +301,8 @@ export function PullRequestMerge({
               }
               links={links}
             />
-          ))}
+          </StatusTitleId>
+        ))}
         {state === 'merged' && mergedCommit !== undefined ? (
           <div className="pl-5.5" data-merged-commit="">
             <Note>

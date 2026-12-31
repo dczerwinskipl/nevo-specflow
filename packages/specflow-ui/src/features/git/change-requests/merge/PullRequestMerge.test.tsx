@@ -571,8 +571,19 @@ describe('what came of a merge', () => {
     expect(await screen.findByText(/^Merged today at /)).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Merge' })),
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { name: 'Merge', description: /^Merged today at [^.]+$/ }),
+      ),
     );
+  });
+
+  it('is said with the heading by the title of the run alone', async () => {
+    await openMerge('passed', 'merged-other-commit-unread');
+    pressInDialog('Merge');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    const heading = screen.getByRole('heading', { name: 'Merge', description: '#82 is merged' });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
   });
 
   it('names another commit than the confirmed one', async () => {

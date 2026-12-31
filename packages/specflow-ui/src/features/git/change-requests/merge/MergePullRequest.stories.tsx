@@ -234,7 +234,9 @@ export const Merged: Story = {
       expect(within(canvasElement.ownerDocument.body).queryByRole('dialog')).toBeNull(),
     );
     await expect(await canvas.findByText(/^Merged today at /)).toBeVisible();
-    await expect(canvas.getByRole('heading', { name: 'Merge' })).toHaveFocus();
+    const heading = canvas.getByRole('heading', { name: 'Merge' });
+    await expect(heading).toHaveFocus();
+    await expect(heading).toHaveAccessibleDescription(/^Merged today at /);
   },
 };
 

@@ -152,6 +152,7 @@ export function Section({
   icon,
   title,
   headingRef,
+  describedBy,
   count,
   action,
   link,
@@ -165,6 +166,8 @@ export function Section({
   readonly title: string;
   /** For a title that takes the focus when what held it is gone. */
   readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
+  /** The id of the line that says how it stands, read out with a title that took the focus. */
+  readonly describedBy?: string | undefined;
   /** How many there are, when not all of them are listed below. */
   readonly count?: string | undefined;
   readonly action?: SectionAction | undefined;
@@ -210,6 +213,7 @@ export function Section({
             <h2
               ref={headingRef}
               id={headingId}
+              aria-describedby={describedBy}
               className={cn(
                 headingClassName,
                 headingRef && 'outline-none',

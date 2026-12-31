@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { Icon, Spinner, type IconGlyph } from '@nevo/ui';
 import { GitPullRequestDraft } from 'lucide-react';
 import { productIcons } from '../../../../shared/product-icons';
@@ -21,6 +21,9 @@ export type StatusTone = keyof typeof TONES | 'busy';
 /** What the rules of a pull request found, as a line shows it; `state` has the icon of its pull request. */
 export const toneOf = (icon: Exclude<PullIcon, 'state'>): StatusTone =>
   icon === 'reading' ? 'busy' : icon === 'ready' ? 'success' : icon;
+
+/** The id for the title of the one line inside, for a heading that is described by it. */
+export const StatusTitleId = createContext<string | undefined>(undefined);
 
 /**
  * One thing that a page of Git says of a pull request: its icon, a line with at most one more under
@@ -48,6 +51,8 @@ export function StatusLine({
   /** It is there with the page, so a change of it is not read out. */
   readonly isQuiet?: boolean;
 }) {
+  const titleId = useContext(StatusTitleId);
+
   return (
     <div className="grid min-w-0 gap-2 text-body-sm pointer-coarse:text-body-md">
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-1">
@@ -66,7 +71,9 @@ export function StatusLine({
             data-status-text=""
             {...(isQuiet ? {} : { role: 'status' })}
           >
-            <div className="text-content-primary [overflow-wrap:anywhere]">{title}</div>
+            <div id={titleId} className="text-content-primary [overflow-wrap:anywhere]">
+              {title}
+            </div>
             {detail ? <div className="text-content-secondary">{detail}</div> : null}
           </div>
         </div>

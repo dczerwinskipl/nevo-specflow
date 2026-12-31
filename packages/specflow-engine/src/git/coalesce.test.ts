@@ -106,4 +106,31 @@ describe('in-flight Git read coalescing (#615)', () => {
 
     expect(spawns.length).toBeGreaterThanOrEqual(1);
   });
+
+  it('What: post-mutation read isolation; When: executeGitMutation finishes after a pre-mutation read started; Expected: post-mutation read spawns a fresh process and observes the staged file', async () => {
+    const dir = createRepo();
+    const pre = executeGit(dir, ['status', '--porcelain=v1', '-z']);
+    writeFileSync(join(dir, 'c.txt'), 'new\n', 'utf8');
+    await executeGitMutation(dir, ['add', 'c.txt']);
+
+    const { result: post, spawns } = await countGit(() =>
+      executeGit(dir, ['status', '--porcelain=v1', '-z']),
+    );
+    await pre;
+
+    expect(spawns).toHaveLength(1);
+    expect(post.stdout).toContain('A  c.txt');
+  });
+
+  it('What: non-coalesced object-writing reads; When: two concurrent executeGit calls pass makesObjects: true; Expected: each spawns its own process without sharing', async () => {
+    const dir = createRepo();
+    const { spawns } = await countGit(() =>
+      Promise.all([
+        executeGit(dir, ['rev-parse', '--verify', 'HEAD'], { makesObjects: true }),
+        executeGit(dir, ['rev-parse', '--verify', 'HEAD'], { makesObjects: true }),
+      ]),
+    );
+
+    expect(spawns).toHaveLength(2);
+  });
 });

@@ -162,9 +162,12 @@ export async function executeGit(
 
   if (env === undefined && stdin === undefined && hooks === undefined) {
     const key = JSON.stringify([cwd, args, timeoutMs, maxOutputBytes, madeIn]);
+    const canCoalesce = makesObjects !== true && currentScratchObjects() === undefined;
 
     return answerOnce(key, () =>
-      coalesceInFlightRead(key, (onAbort) => runWithObjects(cwd, args, options, onAbort)),
+      canCoalesce
+        ? coalesceInFlightRead(key, (onAbort) => runWithObjects(cwd, args, options, onAbort))
+        : runWithObjects(cwd, args, options),
     );
   }
 

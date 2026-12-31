@@ -186,7 +186,7 @@ export async function createSpecificationWithIntent(
   // can involve Git (new worktree, Git enabled, unreadable policy) keeps full verification.
   return intent.target.kind === 'existing' && (await isGitDisabled(engine))
     ? runGitFreeMutation(run)
-    : run();
+    : runVerifiedMutation(run);
 }
 
 async function isGitDisabled(engine: SpecFlowEngine): Promise<boolean> {

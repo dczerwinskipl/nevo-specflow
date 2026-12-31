@@ -5,6 +5,10 @@ import { parse as parseYaml } from 'yaml';
 import { GitCapabilityError } from '../../git/errors';
 import { executeGitMutation } from '../../git/mutation';
 import { executeGit } from '../../git/process';
+import {
+  HOME_VERIFICATION_KEY,
+  memoizeVerification,
+} from '../../project/request-verification-memo';
 import { normalizeBaseRef, validateBranchName } from './refs';
 
 export type BaseProjectConfig =
@@ -55,19 +59,24 @@ export function createLocalGitClient(home: string): LocalGitClient {
 
   return {
     async inspectRepository() {
-      const result = await read(['rev-parse', '--git-common-dir']);
-      if (result.exitCode !== 0 || !result.stdout.trim()) {
-        throw new GitCapabilityError('NOT_GIT_REPOSITORY', 'Project Home is not a Git repository.');
-      }
+      return memoizeVerification(HOME_VERIFICATION_KEY + 'git-common-dir:' + home, async () => {
+        const result = await read(['rev-parse', '--git-common-dir']);
+        if (result.exitCode !== 0 || !result.stdout.trim()) {
+          throw new GitCapabilityError(
+            'NOT_GIT_REPOSITORY',
+            'Project Home is not a Git repository.',
+          );
+        }
 
-      try {
-        return await realpath(resolve(home, result.stdout.trim()));
-      } catch {
-        throw new GitCapabilityError(
-          'NOT_GIT_REPOSITORY',
-          'Git repository metadata is unavailable.',
-        );
-      }
+        try {
+          return await realpath(resolve(home, result.stdout.trim()));
+        } catch {
+          throw new GitCapabilityError(
+            'NOT_GIT_REPOSITORY',
+            'Git repository metadata is unavailable.',
+          );
+        }
+      });
     },
     async listWorktrees() {
       const raw = await requireSuccess(

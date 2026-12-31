@@ -247,6 +247,59 @@ describe.skipIf(!installed && !process.env.CI)(
       expect(fields?.reason).toContain('2 times');
     });
 
+    it('waits for a page that is slow to answer a step', async () => {
+      // The time of the call is not what is tested here.
+      const unhurried = service({}, 55_000);
+      const slow = html(
+        `<script>const busy = () => { const until = performance.now() + 2300; while (performance.now() < until); };
+           const log = (text) => document.body.insertAdjacentHTML('afterbegin', '<p>did ' + text + '</p>');
+           addEventListener('scroll', busy, { once: true });</script>
+         <label>Guests <input oninput="busy();log('fill')"></label><button onmouseover="busy()" onclick="log('answer')">Answers late</button>
+         <div style="height:2000px"></div><button onclick="log('scroll')">Comes late</button>
+         <button onclick="this.textContent = [...document.querySelectorAll('p')].map((p) => p.textContent).join()">Which</button>`,
+      );
+      const { failedStep } = await unhurried.take(
+        request(slow, {
+          steps: [
+            { click: 'Comes late' },
+            { click: 'Answers late' },
+            { fill: 'Guests', value: '4' },
+            { click: 'Which' },
+            // Each of them once.
+            { click: 'did fill,did answer,did scroll' },
+          ],
+        }),
+        running,
+      );
+      await unhurried.close();
+      expect(failedStep).toBeUndefined();
+    });
+
+    it('refuses a control that takes no step', async () => {
+      const refusalOf = async (content: string, step: PictureRequest['steps'][number]) =>
+        (await pictures.take(request(html(content), { steps: [step] }), running)).failedStep
+          ?.reason;
+      const outcomes = await Promise.all([
+        refusalOf('<button>Pay</button><div style="position:fixed;inset:0">Wait</div>', {
+          click: 'Pay',
+        }),
+        refusalOf('<button disabled>Pay</button>', { click: 'Pay' }),
+        refusalOf(
+          '<button id="pay" style="position:absolute">Pay</button><script>let x = 0;const go = () => { x = (x + 7) % 700; pay.style.left = x + "px"; requestAnimationFrame(go); };go()</script>',
+          { click: 'Pay' },
+        ),
+        refusalOf('<label>Guests <input disabled></label>', { fill: 'Guests', value: '4' }),
+      ]);
+      const refused =
+        '"Pay" is there, but it cannot be clicked: it is disabled, moves, or something covers it.';
+      expect(outcomes).toEqual([
+        refused,
+        refused,
+        refused,
+        'The field "Guests" is there, but it does not take "4".',
+      ]);
+    });
+
     it('reports what a picture does not tell', async () => {
       const broken = html(
         `<div id="table" class="wide" style="width:3000px">Prices</div><img alt="Hotel" src="data:image/png;base64,AAAA">

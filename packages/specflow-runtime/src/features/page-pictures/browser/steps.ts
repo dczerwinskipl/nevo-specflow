@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import type { ElementHandle, Frame, Locator } from 'playwright-core';
 
 import type { PageStep } from '../port';
@@ -12,7 +13,56 @@ import {
 } from './page-scripts';
 
 const STEP_LIMIT_MS = 2_000;
-const limit = { timeout: STEP_LIMIT_MS };
+const LOOK_PAUSE_MS = 100;
+
+/**
+ * Tells after each look into the page whether to go on. A look has its answer when the page has time for
+ * it, so a slow page gets more than `limitMs`: at least half of the looks that a fast one has in it.
+ */
+function patience(limitMs: number): () => Promise<boolean> {
+  const until = performance.now() + limitMs;
+  let looks = 0;
+
+  return async () => {
+    looks += 1;
+    await delay(LOOK_PAUSE_MS);
+
+    return performance.now() < until || looks < limitMs / LOOK_PAUSE_MS / 2;
+  };
+}
+
+/**
+ * Ends `act` when the page answers and still does not let it happen. An act that a busy page only takes
+ * late is never given up: the click may be on its way already, and would then count as one that failed.
+ * The limit of the whole call ends the look at a page that never answers.
+ */
+async function whilePatient(
+  content: Content,
+  limitMs: number,
+  act: (options: { readonly timeout: 0; readonly signal: AbortSignal }) => Promise<unknown>,
+): Promise<void> {
+  const stop = new AbortController();
+  const goesOn = patience(limitMs);
+  let ended = false;
+  const watch = async () => {
+    do {
+      try {
+        await content.frame().evaluate('new Promise(requestAnimationFrame)');
+      } catch {
+        // The page went somewhere else, which is an answer too.
+      }
+    } while (!ended && (await goesOn()));
+
+    stop.abort();
+  };
+
+  void watch();
+  try {
+    await act({ timeout: 0, signal: stop.signal });
+  } finally {
+    ended = true;
+  }
+}
 
 interface Failure {
   readonly reason: string;
@@ -148,7 +198,7 @@ async function find(
   nth: number | undefined,
   groupsOf: (frame: Frame) => readonly Group[],
 ): Promise<Found | Failure | undefined> {
-  const until = performance.now() + STEP_LIMIT_MS;
+  const goesOn = patience(STEP_LIMIT_MS);
   let tooFew: Failure | undefined;
   do {
     const { candidates, part } = await content.look(async (frame) => {
@@ -182,8 +232,7 @@ async function find(
       candidates.length > 0
         ? { reason: `"${name}" is there only ${count} times, so nth is too high.`, found: [] }
         : undefined;
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  } while (performance.now() < until);
+  } while (await goesOn());
 
   return tooFew;
 }
@@ -192,7 +241,7 @@ async function find(
  * Clicks as a person does. A checkbox or a radio with a look of its own keeps its real input under it or
  * out of sight, and what a person clicks is the label.
  */
-async function press(target: Locator): Promise<void> {
+async function press(content: Content, target: Locator): Promise<void> {
   const label = (
     await target.evaluateHandle((element) => {
       const { type, labels } = element as unknown as PageElement;
@@ -202,7 +251,7 @@ async function press(target: Locator): Promise<void> {
   ).asElement() as ElementHandle | null;
   if (label) {
     try {
-      await target.click({ trial: true, timeout: 300 });
+      await whilePatient(content, 300, (options) => target.click({ ...options, trial: true }));
     } catch {
       // At its start, where the look of the box is, when a link in its text could take the click.
       const position = await label.evaluate((element) => {
@@ -219,13 +268,15 @@ async function press(target: Locator): Promise<void> {
           }
         );
       });
-      await label.click({ ...limit, ...(position ? { position } : {}) });
+      await whilePatient(content, STEP_LIMIT_MS, (options) =>
+        label.click({ ...options, ...(position ? { position } : {}) }),
+      );
 
       return;
     }
   }
 
-  await target.click(limit);
+  await whilePatient(content, STEP_LIMIT_MS, (options) => target.click(options));
 }
 
 const offered = (content: Content, script: string) =>
@@ -261,7 +312,7 @@ export async function click(
   }
 
   try {
-    await press(target.locator);
+    await press(content, target.locator);
   } catch {
     return {
       reason: `"${name}" is there, but it cannot be clicked: it is disabled, moves, or something covers it.`,
@@ -297,11 +348,11 @@ export async function fill(
 
   try {
     const field = target.locator;
-    if ((await field.evaluate(({ localName }: { localName: string }) => localName)) === 'select') {
-      await field.selectOption(value, limit);
-    } else {
-      await field.fill(value, limit);
-    }
+    const isSelect =
+      (await field.evaluate(({ localName }: { localName: string }) => localName)) === 'select';
+    await whilePatient(content, STEP_LIMIT_MS, (options) =>
+      isSelect ? field.selectOption(value, options) : field.fill(value, options),
+    );
   } catch {
     return {
       reason: `The field "${label}" is there, but it does not take "${value.slice(0, 60)}".`,

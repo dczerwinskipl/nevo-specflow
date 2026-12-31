@@ -111,6 +111,11 @@ what was clicked by a part. A checkbox or radio under a look of its own is click
 that is nothing of this, such as a heading, is a failed step. `fill` looks for a field by its label, then by its
 placeholder.
 
+A step waits 2 s for its control, and as long for it to take the step. A page that is slow to answer gets
+longer, up to the limit of the call, so the time runs out only for a page that answers. The refusal can then
+say that the control is disabled, moves or is covered, and a click that a busy page takes late is not reported
+as one that failed.
+
 Several with the same name are a failed step too. The report numbers them with the text around each, and
 `nth` says which one is meant.
 

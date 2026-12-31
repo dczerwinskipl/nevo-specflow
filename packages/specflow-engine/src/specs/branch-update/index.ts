@@ -33,6 +33,7 @@ export {
   keepCommit,
   mergeBase,
   resolveCommit,
+  stageExactly,
   statusEntries,
 } from './git';
 export {

@@ -90,6 +90,9 @@ export const moveBranchRef = (
   reflog: string,
 ): Promise<GitCommandResult> =>
   retryOnGitLockContention(
-    () => executeGitMutation(home, ['update-ref', '-m', reflog, 'refs/heads/' + branch, to, from]),
+    () =>
+      executeGitMutation(home, ['update-ref', '-m', reflog, 'refs/heads/' + branch, to, from], {
+        outlivesSpecFlow: true,
+      }),
     { isContention: isGitLockFileHeld },
   );

@@ -2,13 +2,12 @@ import type { SpecFlowEngine } from '../../../application';
 import { runReadRequest } from '../../../project/request-verification-memo';
 import { remoteBranchRef } from '../../../version-control/git/refs';
 import { aheadBehind, listCommits, resolveCommit, type BranchCommit } from '../../branch-update';
-import { useOf } from '../checkout-move';
 import { enabledGitPolicy, projectRemote } from '../fetch';
 import { readProjectIntegrationBranch } from '../pull';
 import { REMOTE_COMMITS_MAX } from '../state';
 import { hasMovedFiles, isIntegrationBranch, isUntouched, type CommitsMoveObstacle } from './move';
 import { proposeName, readBranchNames } from './name';
-import { checkoutAt, placeOf } from './place';
+import { checkoutAt, placeOf, useHere } from './place';
 import { readCommitsMoveRecord, type CommitsMove } from './record';
 
 /** What a move of the commits would do now, as of the last fetch. */
@@ -32,7 +31,8 @@ export interface CommitsMovePreview {
   readonly interrupted?: true;
   /**
    * How many Specifications these commits archive. In the checkout of the branch they are active again
-   * until the new branch is merged and pulled. Absent: none, or not known because of `obstacle`.
+   * until the new branch is merged and pulled. Absent: none, or not known because of `obstacle` or of
+   * files that an interrupted move has moved already.
    */
   readonly activeAgain?: number;
   /**
@@ -118,10 +118,10 @@ async function stateNow(
 
   // Only the rest is to do there: the branch and HEAD.
   if (record?.root !== undefined && (await hasMovedFiles(record.root, move.to))) {
-    const obstacle = await useOf(engine, await checkoutAt(engine, move, record.root));
+    const obstacle = await useHere(engine, move, await checkoutAt(engine, move, record.root));
 
     return obstacle ? { obstacle } : {};
   }
 
-  return placeOf(engine, move);
+  return placeOf(engine, move, { isInterrupted: record !== undefined });
 }

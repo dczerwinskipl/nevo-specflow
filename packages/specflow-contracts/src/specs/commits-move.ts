@@ -58,6 +58,18 @@ export const CommitsMoveObstacleSchema = Type.Union([
   ),
   Type.Object(
     {
+      /**
+       * A lock file of Git has been there for a while, as after a loss of power, and the move waits for
+       * it. SpecFlow never deletes one: a person does, when no Git command runs in the repository.
+       */
+      reason: Type.Literal('git-lock'),
+      /** Relative to the Git folder: `index.lock`, `packed-refs.lock`, `worktrees/a/index.lock`. */
+      file: Type.String(),
+    },
+    closed,
+  ),
+  Type.Object(
+    {
       /** SpecFlow does not touch the worktree that has the branch. */
       reason: Type.Literal('checkout-unavailable'),
       /**
@@ -71,7 +83,9 @@ export const CommitsMoveObstacleSchema = Type.Union([
   Type.Object(
     {
       /**
-       * `dirty`: files of the checkout are not committed. `ignored-file-in-the-way`: the remote's commit
+       * `dirty`: files of the checkout are not committed. In a preview with `interrupted` they can be
+       * among files that the move has half moved, which are not in `paths`: a commit would take those
+       * along. `ignored-file-in-the-way`: the remote's commit
        * has files whose place ignored ones take.
        */
       reason: closedUnion(['dirty', 'ignored-file-in-the-way'] as const),
@@ -129,7 +143,7 @@ export const CommitsMovePreviewSchema = Type.Object(
     /**
      * How many Specifications these commits archive that the remote's commit still has as active: in
      * the checkout they are active again until the new branch is merged and pulled. Absent: none, or
-     * not known because of `obstacle`.
+     * not known because of `obstacle`, or because an interrupted move has moved some files.
      */
     activeAgain: Type.Optional(Type.Integer({ minimum: 1 })),
     /** What stops the move now; the name and ignored files in the way are checked with the request. */

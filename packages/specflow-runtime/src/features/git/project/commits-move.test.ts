@@ -87,6 +87,7 @@ const paths = Array.from({ length: 60 }, (_, index) => `file-${index}.txt`);
 
 it.each<[CommitsMoveObstacle, object?]>([
   [{ reason: 'busy' }],
+  [{ reason: 'git-lock', file: 'index.lock' }],
   [{ reason: 'no-configuration-there' }],
   [{ reason: 'name-taken', where: 'remote' }],
   [{ reason: 'checkout-unavailable', cause: 'locked' }],

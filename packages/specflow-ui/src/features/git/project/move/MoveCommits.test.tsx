@@ -2,21 +2,23 @@
 import type { CommitsMoveRequest } from '@nevo/specflow-contracts/specs';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
 import { installWorkspaceWidth } from '../../../../test-support/workspaceWidth.test-support';
 import {
   ProjectRepositoryStory,
   type ProjectRepositoryStoryProps,
 } from '../ProjectRepository.stories-support';
-import { projectState } from '../projectReads.stories-support';
 import { moveStateNames, type MoveStateName } from './moves.stories-support';
 
 beforeEach(() => {
   stubLayoutApis();
   installWorkspaceWidth(1400);
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const textOf = (element: Element | null) => (element?.textContent ?? '').replaceAll('\u00a0', ' ');
 const open = (props: Partial<ProjectRepositoryStoryProps> = {}) =>
@@ -70,27 +72,16 @@ describe('moving the unpushed commits of main', () => {
   });
 
   it('is offered only to who may move the integration branch', async () => {
-    const state = projectState('main-ahead');
-    const { repository } = state;
-    open({
-      answers: {
-        current: {
-          ...state,
-          repository:
-            typeof repository === 'object'
-              ? { ...repository, can: { ...repository.can, pullIntegration: false } }
-              : repository!,
-        },
-      },
-    });
+    open({ state: 'main-ahead-viewer' });
     await screen.findByText('Unpushed commits in main');
 
     expect(screen.queryByRole('button', { name: 'Move…' })).toBeNull();
+    screen.getByText('You do not have permission to move these commits.');
   });
 
   it('says that closed Specifications are active again, before and after', async () => {
     const said =
-      'Until the new branch is in main, 2 closed specifications will be active again: do not edit or close them.';
+      '2 closed specifications will be active again until you merge the new branch and pull main. Do not edit or close them.';
     open({ move: 'active-again' });
     const dialog = await start();
     await nameOf(dialog);
@@ -142,7 +133,7 @@ describe('moving the unpushed commits of main', () => {
     const moved: CommitsMoveRequest[] = [];
     open({ move: 'interrupted', moved });
     const dialog = await start();
-    await within(dialog).findByText('The move was not finished');
+    await within(dialog).findByText('The move has not finished yet');
     expect(within(dialog).queryByRole('textbox')).toBeNull();
     press(dialog, 'Finish');
 
@@ -157,13 +148,10 @@ describe('moving the unpushed commits of main', () => {
     ['no-local-branch', 'There is no local main branch'],
     ['busy', 'The main branch is in use'],
     ['unfinished-operation', 'has an unfinished Git operation'],
-    ['no-configuration-there', 'origin/main has no SpecFlow configuration'],
     ['checkout-missing', 'Run git worktree prune and check again.'],
     ['checkout-locked', 'and the worktree is locked'],
     ['checkout-several', 'main is checked out in more than one worktree'],
     ['dirty', '53 files in the folder with the main branch are not committed'],
-    ['active-specifications', 'The commits have files of 1 active specification'],
-    ['archived-specifications', '3 closed specifications are only in these commits'],
   ])('says what is in the way, and looks again: %s', async (name, said) => {
     const move = { name };
     const requests: string[] = [];
@@ -187,13 +175,58 @@ describe('moving the unpushed commits of main', () => {
     const move = { name };
     open({ move });
     const dialog = await start();
-    await waitFor(() => expect(textOf(dialog)).toMatch(/goes? back to origin\/main/));
+    await waitFor(() => expect(textOf(dialog)).toMatch(/back (to|at) origin\/main/));
     press(dialog, name === 'interrupted-name-taken' ? 'Finish' : 'Move 2 commits');
     await waitFor(() => expect(textOf(dialog)).toContain(said));
 
     move.name = 'usual';
     press(dialog, 'Check again');
     await nameOf(dialog);
+  });
+
+  it.each<[MoveStateName, string]>([
+    ['no-configuration-there', 'origin/main has no SpecFlow configuration'],
+    ['active-specifications', 'The commits have files of 1 active specification'],
+    ['archived-specifications', '3 closed specifications are only in these commits'],
+  ])('leaves only the commands, which another look would take away: %s', async (move, said) => {
+    open({ move });
+    const dialog = await start();
+    await waitFor(() => expect(textOf(dialog)).toContain(said));
+
+    expect(within(dialog).queryByRole('button', { name: 'Check again' })).toBeNull();
+    within(dialog).getByRole('button', { name: 'Show commands' });
+    within(dialog).getByRole('button', { name: 'Close window' });
+  });
+
+  it('copies all the steps with what each one is for', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }));
+    open({ move: 'archived-specifications' });
+    const dialog = await start();
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Show commands' }));
+    expect(textOf(dialog)).toContain('after step 2 this window cannot show them again');
+    press(dialog, 'Copy all steps');
+    await within(dialog).findByText('Copied');
+
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(
+      [
+        '1. In the folder with the main branch, create a new branch.',
+        '   git switch -c fix/booking-example-readme',
+        '',
+        '2. Set main back.',
+        '   git branch -f main origin/main',
+        '',
+        '3. Push the new branch and merge it into main.',
+        '   git push -u origin fix/booking-example-readme',
+        '',
+        '4. Pull on the Repository page.',
+        '',
+        '5. Switch back to main only after the pull. Before that, SpecFlow cannot find the files it needs here.',
+        '   git switch main',
+        '',
+        'Until then, do not add commits in this folder. If you do, push and merge them too.',
+      ].join('\n'),
+    );
   });
 
   it('gives the commands in the order that keeps the files the folder needs', async () => {
@@ -273,6 +306,18 @@ describe('moving the unpushed commits of main', () => {
     await within(section).findByText('The move did not finish.');
 
     within(await start()).getByText('main or origin/main has just changed');
+  });
+
+  it('does not say on the page that nothing moved when nobody knows', async () => {
+    open({ move: 'unknown', latency: 40 });
+    const dialog = await start();
+    await nameOf(dialog);
+    press(dialog, 'Move 2 commits');
+    await within(dialog).findByRole('button', { name: 'Moving…' });
+    press(dialog, 'Close window');
+
+    await screen.findByText('It is not known whether the commits were moved.');
+    expect(screen.queryByText('The move did not finish.')).toBeNull();
   });
 
   it('gives the focus back to the button, or to the page once the section is gone', async () => {

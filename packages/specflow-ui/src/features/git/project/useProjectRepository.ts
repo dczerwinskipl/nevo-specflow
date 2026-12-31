@@ -12,6 +12,7 @@ import {
   readAnew,
   useRemoteFetch,
 } from '../read-model';
+import { specsOverviewKeys } from '../../specs/read-model';
 import { integrationCi } from './model/integration';
 import { pullErrorNotice, pullNotice, type RemoteNotice } from '../remote/outcomes';
 
@@ -109,6 +110,8 @@ export function useProjectRepository() {
   function onIntegrationMoved(): Promise<void> {
     // The Branch pages compare with the local integration branch; none of them is open.
     void queryClient.invalidateQueries({ queryKey: ['git', 'branch-update'], refetchType: 'none' });
+    // With other files in the main folder other Specifications are active.
+    void queryClient.invalidateQueries({ queryKey: specsOverviewKeys.all });
 
     return readAgain();
   }

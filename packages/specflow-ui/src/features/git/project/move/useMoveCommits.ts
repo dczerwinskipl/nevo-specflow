@@ -6,6 +6,7 @@ import type {
 } from '@nevo/specflow-contracts/specs';
 import { useState } from 'react';
 import { useAppServices } from '../../../../app/useAppServices';
+import { isApiError } from '../../../../api';
 import { projectRepositoryKeys } from '../../read-model';
 
 /** What is wrong with the name of the new branch; it is said at its field. */
@@ -13,6 +14,10 @@ export type NameProblem = Extract<CommitsMoveObstacle, { reason: 'name-refused' 
 
 const isOfName = (obstacle: CommitsMoveObstacle): obstacle is NameProblem =>
   obstacle.reason === 'name-refused' || obstacle.reason === 'name-taken';
+
+/** Nothing was moved; after any other error nobody knows. */
+export const isRefused = (error: unknown): boolean =>
+  isApiError(error) && error.outcome === 'not-applied';
 
 export type MoveView =
   | { readonly kind: 'reading' }
@@ -113,13 +118,15 @@ export function useMoveCommits({ onMoved }: { readonly onMoved: () => Promise<vo
     name,
     rename: setTyped,
     isReading: read.isFetching,
-    /** The request goes on, or ended without moving them, and nobody has seen it. */
+    /** The request goes on, or did not move them, or may have: nobody has seen its answer. */
     left: isLeft
       ? move.isPending
         ? 'sending'
         : move.data?.moved
           ? undefined
-          : 'stopped'
+          : move.error && !isRefused(move.error)
+            ? 'unknown'
+            : 'stopped'
       : undefined,
     open: () => {
       setOpen(true);

@@ -7012,16 +7012,17 @@
         "title": "Przenieś na nowy branch",
         "moving": "Przenoszenie…",
         "notMoved": "Przenoszenie nie zostało zakończone.",
+        "noRight": "Nie masz uprawnień do przeniesienia tych commitów.",
         "unread": "Nie udało się sprawdzić, co można przenieść",
         "goesBack": "Lokalny {{branch}} wróci do {{target}}",
         "showCommits_one": "Pokaż {{count}} commit",
         "showCommits_few": "Pokaż {{count}} commity",
         "showCommits_many": "Pokaż {{count}} commitów",
         "showCommits_other": "Pokaż {{count}} commita",
-        "activeAgain_one": "Dopóki nowy branch nie trafi do {{branch}}, {{count}} zamknięta specyfikacja znów będzie aktywna: nie edytuj jej i nie zamykaj.",
-        "activeAgain_few": "Dopóki nowy branch nie trafi do {{branch}}, {{count}} zamknięte specyfikacje znów będą aktywne: nie edytuj ich i nie zamykaj.",
-        "activeAgain_many": "Dopóki nowy branch nie trafi do {{branch}}, {{count}} zamkniętych specyfikacji znów będzie aktywnych: nie edytuj ich i nie zamykaj.",
-        "activeAgain_other": "Dopóki nowy branch nie trafi do {{branch}}, {{count}} zamkniętej specyfikacji znów będzie aktywne: nie edytuj ich i nie zamykaj.",
+        "activeAgain_one": "{{count}} zamknięta specyfikacja będzie znów aktywna, dopóki nie zmergujesz nowego brancha i nie zrobisz pull {{branch}}. Nie edytuj jej i nie zamykaj.",
+        "activeAgain_few": "{{count}} zamknięte specyfikacje będą znów aktywne, dopóki nie zmergujesz nowego brancha i nie zrobisz pull {{branch}}. Nie edytuj ich i nie zamykaj.",
+        "activeAgain_many": "{{count}} zamkniętych specyfikacji będzie znów aktywnych, dopóki nie zmergujesz nowego brancha i nie zrobisz pull {{branch}}. Nie edytuj ich i nie zamykaj.",
+        "activeAgain_other": "{{count}} zamkniętej specyfikacji będzie znów aktywne, dopóki nie zmergujesz nowego brancha i nie zrobisz pull {{branch}}. Nie edytuj ich i nie zamykaj.",
         "name": "Nazwa brancha",
         "nameMissing": "Wpisz nazwę brancha.",
         "nameRefused": "Ta nazwa jest niedozwolona. Użyj liter bez polskich znaków, cyfr i znaków . _ - /",
@@ -7035,9 +7036,9 @@
         "confirm_other": "Przenieś {{count}} commita",
         "finish": "Dokończ",
         "interrupted": {
-          "title": "Przenoszenie nie zostało dokończone",
-          "text": "Commity trafią na {{name}}, a lokalny {{branch}} wróci do {{target}}.",
-          "row": "Przenoszenie na {{name}} czeka na dokończenie."
+          "title": "Przenoszenie jeszcze się nie zakończyło",
+          "text": "Po dokończeniu commity będą na {{name}}, a lokalny {{branch}} wróci do {{target}}.",
+          "row": "Przenoszenie na {{name}} jeszcze się nie zakończyło."
         },
         "failed": "Nie udało się przenieść commitów",
         "unknown": {
@@ -7142,11 +7143,13 @@
           }
         },
         "byHand": {
+          "before": "Skopiuj kroki, zanim zaczniesz: po kroku 2 to okno już ich nie pokaże.",
+          "copyAll": "Kopiuj wszystkie kroki",
           "create": "W folderze z branchem {{branch}} utwórz nowy branch.",
           "back": "Cofnij {{branch}}.",
           "push": "Wypchnij nowy branch i zmerguj go do {{branch}}.",
           "pull": "Zrób pull na stronie Repozytorium.",
-          "return": "Wróć na {{branch}}.",
+          "return": "Dopiero po pull wróć na {{branch}}. Wcześniej SpecFlow nie znajdzie tu potrzebnych plików.",
           "meanwhile": "Do tego czasu nie dodawaj commitów w tym folderze, a jeśli jakieś dodasz, też je wypchnij i zmerguj.",
           "anyName": "nowy-branch",
           "copy": "Kopiuj polecenie: {{command}}"

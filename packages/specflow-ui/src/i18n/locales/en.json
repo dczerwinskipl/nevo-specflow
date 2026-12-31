@@ -7012,16 +7012,17 @@
         "title": "Move to a new branch",
         "moving": "Moving…",
         "notMoved": "The move did not finish.",
+        "noRight": "You do not have permission to move these commits.",
         "unread": "Could not check what can be moved",
         "goesBack": "The local {{branch}} goes back to {{target}}",
         "showCommits_one": "Show {{count}} commit",
         "showCommits_few": "Show {{count}} commits",
         "showCommits_many": "Show {{count}} commits",
         "showCommits_other": "Show {{count}} commits",
-        "activeAgain_one": "Until the new branch is in {{branch}}, {{count}} closed specification will be active again: do not edit or close it.",
-        "activeAgain_few": "Until the new branch is in {{branch}}, {{count}} closed specifications will be active again: do not edit or close them.",
-        "activeAgain_many": "Until the new branch is in {{branch}}, {{count}} closed specifications will be active again: do not edit or close them.",
-        "activeAgain_other": "Until the new branch is in {{branch}}, {{count}} closed specifications will be active again: do not edit or close them.",
+        "activeAgain_one": "{{count}} closed specification will be active again until you merge the new branch and pull {{branch}}. Do not edit or close it.",
+        "activeAgain_few": "{{count}} closed specifications will be active again until you merge the new branch and pull {{branch}}. Do not edit or close them.",
+        "activeAgain_many": "{{count}} closed specifications will be active again until you merge the new branch and pull {{branch}}. Do not edit or close them.",
+        "activeAgain_other": "{{count}} closed specifications will be active again until you merge the new branch and pull {{branch}}. Do not edit or close them.",
         "name": "Branch name",
         "nameMissing": "Enter a branch name.",
         "nameRefused": "This name is not allowed. Use unaccented letters, digits and . _ - /",
@@ -7035,9 +7036,9 @@
         "confirm_other": "Move {{count}} commits",
         "finish": "Finish",
         "interrupted": {
-          "title": "The move was not finished",
-          "text": "The commits go to {{name}}, and the local {{branch}} goes back to {{target}}.",
-          "row": "The move to {{name}} still has to be finished."
+          "title": "The move has not finished yet",
+          "text": "Once it finishes, the commits will be on {{name}}, and the local {{branch}} will be back at {{target}}.",
+          "row": "The move to {{name}} has not finished yet."
         },
         "failed": "Could not move the commits",
         "unknown": {
@@ -7142,11 +7143,13 @@
           }
         },
         "byHand": {
+          "before": "Copy the steps before you start: after step 2 this window cannot show them again.",
+          "copyAll": "Copy all steps",
           "create": "In the folder with the {{branch}} branch, create a new branch.",
           "back": "Set {{branch}} back.",
           "push": "Push the new branch and merge it into {{branch}}.",
           "pull": "Pull on the Repository page.",
-          "return": "Switch back to {{branch}}.",
+          "return": "Switch back to {{branch}} only after the pull. Before that, SpecFlow cannot find the files it needs here.",
           "meanwhile": "Until then, do not add commits in this folder. If you do, push and merge them too.",
           "anyName": "new-branch",
           "copy": "Copy command: {{command}}"

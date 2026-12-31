@@ -14,7 +14,7 @@ import { pageOfName } from '../sections/branchPages';
 import { useReturnState } from '../visits';
 import { MoveByHand } from './MoveByHand';
 import { nameForCommands, obstacleText, stepsByHand } from './obstacles';
-import type { MoveCommits } from './useMoveCommits';
+import { isRefused, type MoveCommits } from './useMoveCommits';
 
 /** The limit of the request (the contract's `CommitsMoveRequest`). */
 const NAME_MAX = 1024;
@@ -208,7 +208,7 @@ export function MoveCommitsDialog({
       }
 
       case 'failed':
-        return isApiError(view.error) && view.error.outcome === 'not-applied'
+        return isApiError(view.error) && isRefused(view.error)
           ? {
               tone: 'danger',
               title: t('git.project.move.failed'),
@@ -265,9 +265,11 @@ export function MoveCommitsDialog({
         );
       case 'stopped':
       case 'unread':
-        return obstacle?.isOver ? null : (
+        // Between the steps by hand another look finds nothing to move, and takes the steps away.
+        return obstacle?.isOver || obstacle?.isByHand ? null : (
           <Button
             key="again"
+            variant={move.isReading ? 'secondary' : 'primary'}
             disabled={move.isReading}
             aria-busy={move.isReading}
             onClick={move.checkAgain}

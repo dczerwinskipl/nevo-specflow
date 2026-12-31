@@ -404,6 +404,11 @@ const make = {
       ...withMain({ behind: 5, ahead: 0 }),
       can: { fetch: false, pullIntegration: false },
     }),
+  'main-ahead-viewer': () =>
+    state({
+      ...withMain({ behind: 0, ahead: 1 }, ['docs(readme): fix the link to the booking example']),
+      can: { fetch: false, pullIntegration: false },
+    }),
   'git-old': () => ({ ...state(usual), isUnreadAfterFetch: true }),
   failed: () => ({ repository: 'failed' as const, host: 'failed' as const }),
   forbidden: () => ({ repository: 'forbidden' as const, host: 'failed' as const }),

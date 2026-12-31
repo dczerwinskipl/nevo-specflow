@@ -40,7 +40,15 @@ export function OwnCommits({
             }
           : undefined
       }
-      lead={move.left === 'stopped' ? <Note>{t('git.project.move.notMoved')}</Note> : undefined}
+      lead={
+        !can.pullIntegration ? (
+          <Note>{t('git.project.move.noRight')}</Note>
+        ) : move.left === 'stopped' ? (
+          <Note>{t('git.project.move.notMoved')}</Note>
+        ) : move.left === 'unknown' ? (
+          <Note>{t('git.page.sentence', { text: t('git.project.move.unknown.title') })}</Note>
+        ) : undefined
+      }
     >
       <ul className="grid min-w-0 gap-2">
         {commits.map(({ sha, subject, author, authoredAt }) => (

@@ -190,7 +190,7 @@ export async function publishGitFastForward(input: {
         KEEP_IGNORED_FILES,
         sourceCommit,
       ],
-      { timeoutMs: CHECKOUT_TIMEOUT_MS },
+      { timeoutMs: CHECKOUT_TIMEOUT_MS, outlivesSpecFlow: true },
     ).catch((error: unknown) => {
       if (error instanceof GitCapabilityError) {
         throw error;

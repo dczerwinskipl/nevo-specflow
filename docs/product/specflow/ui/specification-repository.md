@@ -43,6 +43,7 @@ related:
   - adr.0046-pull-requests-of-the-git-host
   - adr.0048-what-the-git-host-merges
   - product.specflow.ui.specification-ci
+  - product.specflow.ui.project-repository
   - adr.0038-specification-branch-update
   - reference.cli.specflow-specification-commands
   - product.specflow.ui.specification-overview
@@ -63,8 +64,10 @@ themselves open beside the page. The rules of the operations are in
 [ADR 0048](../../../architecture/decisions/0048-what-the-git-host-merges.md) (what the host merged);
 this page describes what the screen shows and offers.
 
-The name **Repository** is kept for the repository of the project. The address of this page and its code still
-say `repository`.
+The name **Repository** belongs to the [repository of the project](project-repository.md). The address of this
+page and its code still say `repository`. A branch without a Specification has a page with the same parts,
+[opened by its name](project-repository.md#page-of-a-branch). Only the page of a Specification has Commit, Update
+branch, conflicts, Close and the CI/CD page.
 
 The page is reached from the Specification's navigation (**Branch**) and from the Overview's
 Branch block (**Open branch**; the Task page's block has it only while a Git operation is
@@ -155,7 +158,9 @@ host, the target branch, what the branch is compared with, and the Specification
 on another one. Three things are only here:
 
 - the state of the local integration branch, which other tools read, with **Pull** for a user who may
-  integrate. With commits of its own it cannot be pulled, and the row says that;
+  integrate. With commits of its own it cannot be pulled, and the row says that. They can be
+  [moved to a new branch](project-repository.md#moving-unpushed-commits-to-a-new-branch) on the Repository of the
+  project;
 - how many merged files `main` changed later;
 - **Update from the start point…** ([below](#update-from-start-point)).
 
@@ -175,13 +180,13 @@ changes have the rest. On a phone, and wherever the workspace does not split, a 
 screen over the page, and Back returns to the page.
 
 **What is open first**, in this order: a merge that waits (its first file to resolve, to choose, then to
-review), the files that a lost update left, the open pull
-request, the first uncommitted file, new commits on `origin`, unpushed commits, a conflict that the update
-would meet, the changes of the branch, the last pull request, the history. Until it is known whether there
-is an open pull request, the pane loads and opens nothing else; one that could not be read, or whose commits
-are not in this repository, does not hold up the rest. New commits in `main` open only when asked for,
-because they are not in the branch. Data that is read later does not
-replace what somebody already reads. When that is gone, the next one in this order takes its place.
+review), the files that a lost update left, the open pull request, the uncommitted files from the first one
+in the order of the file tree, new commits on `origin`, unpushed commits, a conflict that the update would
+meet, the changes of the branch, the last pull request, the history. Until it is known whether there is an
+open pull request, the pane loads and opens nothing else; one that could not be read, or whose commits are
+not in this repository, does not hold up the rest. New commits in `main` open only when asked for, because
+they are not in the branch. Data that is read later does not replace what somebody already reads. When that
+is gone, the next one in this order takes its place.
 
 **Show all.** A list of eight or more rows shows the first five and **Show all (120)**; the files of a
 merge have [limits of their own](#files-of-a-merge). For files it opens all changes of the set. For commits

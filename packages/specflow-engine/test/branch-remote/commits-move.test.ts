@@ -2,7 +2,7 @@
 // and finished when it stops in the middle.
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -170,6 +170,16 @@ type Project = Awaited<ReturnType<typeof open>>;
 const stop = () => Promise.reject(new Error('SpecFlow was stopped'));
 const at = (step: Step, root: string, action: () => unknown) =>
   before.set(`${step} ${root}`, action);
+/** A lock that a Git command left when it was stopped a minute ago. */
+async function leaveLock(root: string, file: string): Promise<string> {
+  const lock = join(root, '.git', file);
+  const at = new Date(Date.now() - 60_000);
+  await writeFile(lock, '');
+  await utimes(lock, at, at);
+
+  return lock;
+}
+
 /** The branch, the commit and the uncommitted files of a checkout. */
 const stateOf = (root: string) => [
   git(root, 'rev-parse', '--abbrev-ref', 'HEAD'),
@@ -298,6 +308,30 @@ describe.concurrent('a refusal changes nothing', { timeout: 60_000 }, () => {
           elsewhere(project);
           await rm(project.linked, { recursive: true });
         },
+      ],
+      [
+        'another Git command works in the main folder',
+        { reason: 'busy' },
+        ({ work }) => writeFile(join(work, '.git/index.lock'), ''),
+      ],
+      [
+        'Git left the lock of the index',
+        { reason: 'git-lock', file: 'index.lock' },
+        ({ work }) => leaveLock(work, 'index.lock'),
+      ],
+      [
+        'Git left the lock of the index of another worktree',
+        { reason: 'git-lock', file: 'worktrees/linked/index.lock' },
+        (project) => {
+          elsewhere(project);
+
+          return leaveLock(project.work, 'worktrees/linked/index.lock');
+        },
+      ],
+      [
+        'Git left the lock of the refs',
+        { reason: 'git-lock', file: 'packed-refs.lock' },
+        ({ work }) => leaveLock(work, 'packed-refs.lock'),
       ],
       [
         'an agent works in the main folder',
@@ -746,6 +780,131 @@ describe.concurrent('a move that stops in the middle', { timeout: 60_000 }, () =
     const request = { branch: 'develop', head, target, name: 'docs/ours' };
     expect(await move(request)).toMatchObject({ moved: true });
     expect(heads()).toBe(`develop ${target}\ndocs/ours ${head}\nmain ${from}`);
+  });
+
+  describe('while Git moved the files', () => {
+    const ours = 'ours\n';
+    const theirs = 'theirs\n';
+
+    /** Both sides have changed files, and Git is stopped after some of them, before its index. */
+    async function stopped() {
+      const project = await open();
+      const { work, publish, move, resume, preview } = project;
+      const both = ['a.txt', 'b.txt', 'c.txt'];
+      for (const path of both) {
+        await publish(path, theirs);
+      }
+
+      const to = await publish('folder/new.txt', theirs);
+      for (const path of both) {
+        await commit(work, path, ours);
+      }
+
+      const request = { head: git(work, 'rev-parse', 'HEAD'), target: to };
+      at('moveCheckedOutBranch', work, async () => {
+        await rm(join(work, 'one.txt'));
+        await writeFile(join(work, 'a.txt'), theirs);
+        // Git deletes a file before it writes the new one.
+        await rm(join(work, 'b.txt'));
+        await mkdir(join(work, 'folder'));
+        await writeFile(join(work, 'folder/new.txt'), theirs);
+
+        return stop();
+      });
+      await expect(move(request)).rejects.toThrow('SpecFlow was stopped');
+
+      return {
+        ...project,
+        to,
+        from: request.head,
+        finish: { start: resume, request: () => move(request) },
+        other: () => move({ ...request, name: 'docs/other' }),
+        shown: preview,
+      };
+    }
+
+    it.each(['start', 'request'] as const)('is finished by the next %s', async (by) => {
+      const { work, from, to, finish, shown, heads } = await stopped();
+      expect(await shown()).toMatchObject({ interrupted: true, name: 'docs/mine' });
+      expect(await shown()).not.toHaveProperty('obstacle');
+
+      expect(await finish[by]()).toMatchObject({ moved: true });
+      expect(stateOf(work)).toEqual(['main', to, '']);
+      expect(heads()).toBe(`docs/mine ${from}\nmain ${to}`);
+      expect(await finish.start()).toBeUndefined();
+    });
+
+    it('names only the files of the person, and leaves all of them', async () => {
+      const { work, from, to, finish, other, shown, heads } = await stopped();
+      await writeFile(join(work, 'a.txt'), 'mine\n');
+      await writeFile(join(work, 'mine.txt'), 'mine\n');
+      const before = stateOf(work);
+      const obstacle = { reason: 'dirty', paths: ['a.txt', 'mine.txt'] };
+
+      expect(await shown()).toMatchObject({ interrupted: true, obstacle });
+      expect(await finish.start()).toEqual({ moved: false, obstacle });
+      expect(await finish.request()).toEqual({ moved: false, obstacle });
+      expect(await other()).toEqual({ moved: false, obstacle: { reason: 'changed-meanwhile' } });
+      expect(stateOf(work)).toEqual(before);
+      expect(await readFile(join(work, 'a.txt'), 'utf8')).toBe('mine\n');
+      expect(heads()).toBe(`docs/mine ${from}\nmain ${from}`);
+
+      await rm(join(work, 'mine.txt'));
+      await writeFile(join(work, 'a.txt'), ours);
+      expect(await finish.request()).toMatchObject({ moved: true });
+      expect(stateOf(work)).toEqual(['main', to, '']);
+    });
+
+    it('takes a staged change for the work of a person', async () => {
+      const { work, finish } = await stopped();
+      await writeFile(join(work, 'a.txt'), 'mine\n');
+      git(work, 'add', 'a.txt');
+      await writeFile(join(work, 'a.txt'), theirs);
+
+      const obstacle = { reason: 'dirty', paths: ['a.txt'] };
+      expect(await finish.request()).toEqual({ moved: false, obstacle });
+      expect(git(work, 'show', ':a.txt')).toBe('mine');
+    });
+
+    it('waits for its lock to be deleted, and goes on', async () => {
+      const { work, to, finish, shown } = await stopped();
+      const lock = await leaveLock(work, 'index.lock');
+      const obstacle = { reason: 'git-lock', file: 'index.lock' };
+
+      expect(await shown()).toMatchObject({ interrupted: true, obstacle });
+      expect(await finish.request()).toEqual({ moved: false, obstacle });
+      expect(await shown()).toMatchObject({ interrupted: true, obstacle });
+
+      await rm(lock);
+      expect(await finish.request()).toMatchObject({ moved: true });
+      expect(stateOf(work)).toEqual(['main', to, '']);
+    });
+  });
+
+  it('stays on record while Git cannot delete the new branch', async () => {
+    const { work, from, move, preview, heads } = await open();
+    let lock = '';
+    let own = '';
+    at('moveCheckedOutBranch', work, async () => {
+      own = await commit(work, 'own.txt');
+      lock = await leaveLock(work, 'packed-refs.lock');
+    });
+    const changed = { moved: false, obstacle: { reason: 'changed-meanwhile' } };
+    expect(await move()).toEqual(changed);
+    expect(heads()).toBe(`docs/mine ${from}\nmain ${own}`);
+    expect(await preview()).toMatchObject({
+      interrupted: true,
+      obstacle: { reason: 'git-lock', file: 'packed-refs.lock' },
+    });
+    expect(await move({ name: 'docs/other' })).toEqual({
+      moved: false,
+      obstacle: { reason: 'git-lock', file: 'packed-refs.lock' },
+    });
+
+    await rm(lock);
+    expect(await move()).toEqual(changed);
+    expect(heads()).toBe(`main ${own}`);
+    expect(await preview()).not.toHaveProperty('interrupted');
   });
 
   it('has the commits on a branch when the new one is deleted during the move', async () => {

@@ -6,6 +6,7 @@ import { GitCapabilityError } from '../../../git/errors';
 import { executeGitMutation } from '../../../git/mutation';
 import { withProjectControlLock } from '../../../project/control-lock';
 import {
+  CHECKOUT_TIMEOUT_MS,
   finishBranchMove,
   isDetachedAt,
   moveCheckedOutBranch,
@@ -17,14 +18,22 @@ import {
   retryOnGitLockContention,
 } from '../../../version-control/git/ref-locks';
 import { isAcceptedBranchName, remoteBranchRef } from '../../../version-control/git/refs';
-import { aheadBehind, containsCommit, keepCommit, resolveCommit } from '../../branch-update';
+import {
+  aheadBehind,
+  containsCommit,
+  keepCommit,
+  resolveCommit,
+  stageExactly,
+} from '../../branch-update';
 import { checkoutOf, type Checkout } from '../checkout';
-import { moveBranchRef, obstacleTo, useOf } from '../checkout-move';
+import { moveBranchRef, obstacleTo } from '../checkout-move';
 import { enabledGitPolicy, fetchProjectRemote, projectRemote } from '../fetch';
 import { keptMainRef } from '../level';
 import { readProjectIntegrationBranch } from '../pull';
+import { filesLeftBy } from './files-left';
+import { leftLockIn } from './left-lock';
 import { nameObstacle, readBranchNames, type NameObstacle } from './name';
-import { checkoutAt, placeOf, type PlaceObstacle } from './place';
+import { checkoutAt, placeOf, useHere, type PlaceObstacle } from './place';
 import {
   readCommitsMoveRecord,
   removeCommitsMoveRecord,
@@ -74,7 +83,7 @@ const refuse = (obstacle: CommitsMoveObstacle): CommitsMoveResult => ({ moved: f
  *
  * Every step is a compare-and-swap, and {@link whileOnBranch} is the only way to the last two. A refusal
  * takes the new branch away again. A move that did not end is finished by {@link resumeCommitsMove}, or
- * by the same request. Nothing is pushed.
+ * by the same request, also when Git was stopped while it moved the files. Nothing is pushed.
  */
 export async function moveCommitsToBranch(
   engine: SpecFlowEngine,
@@ -95,7 +104,9 @@ export async function moveCommitsToBranch(
         return refuse({ reason: 'changed-meanwhile' });
       }
 
-      await takeBack(engine, record);
+      if (!(await takeBack(engine, record))) {
+        return refuse(await lockOr(engine, record));
+      }
     } else if (record !== undefined) {
       const isThisOne = isSameMove(record, move);
       const end = await finishFiles(engine, record);
@@ -107,8 +118,13 @@ export async function moveCommitsToBranch(
         return end === 'done' ? { moved: true, ...move } : attempt(engine, move, true);
       }
 
-      if (end === 'not-begun') {
-        await takeBack(engine, record);
+      // The files are between this move and no other one, so it has to end first.
+      if (end === 'not-begun' && !(await isUntouched(engine, record))) {
+        return refuse({ reason: 'changed-meanwhile' });
+      }
+
+      if (end === 'not-begun' && !(await takeBack(engine, record))) {
+        return refuse(await lockOr(engine, record));
       }
     }
 
@@ -129,9 +145,15 @@ export async function moveCommitsToBranch(
 export async function resumeCommitsMove(
   engine: SpecFlowEngine,
 ): Promise<CommitsMoveResult | undefined> {
-  if ((await readCommitsMoveRecord(engine.context)) === undefined) {
+  const left = await readCommitsMoveRecord(engine.context);
+  if (left === undefined) {
     return undefined;
   }
+
+  // The Git command of before the stop can still be at work. A lock that stays is named below.
+  await awaitGitRefLocks(left.root ?? engine.context.project.homeRoot, left.branch).catch(
+    () => undefined,
+  );
 
   return withProjectControlLock(engine.context, async () => {
     const record = await readCommitsMoveRecord(engine.context);
@@ -150,7 +172,11 @@ export async function resumeCommitsMove(
         : end === 'done'
           ? undefined
           : await proceed(engine, record, true);
-    if (obstacle?.reason === 'changed-meanwhile' && end === 'not-begun') {
+    if (
+      obstacle?.reason === 'changed-meanwhile' &&
+      end === 'not-begun' &&
+      (await isUntouched(engine, record))
+    ) {
       // The branch has other commits by now: this move can never go on.
       await takeBack(engine, record);
     }
@@ -237,7 +263,7 @@ async function proceed(
     return { reason: 'changed-meanwhile' };
   }
 
-  const place = await placeOf(engine, move);
+  const place = await placeOf(engine, move, { isInterrupted: isResumed });
   if (place.obstacle !== undefined) {
     return place.obstacle;
   }
@@ -247,7 +273,7 @@ async function proceed(
     return taken;
   }
 
-  const { checkout } = place;
+  const { checkout, toStage = [] } = place;
   await writeCommitsMoveRecord(engine.context, {
     branch,
     name,
@@ -264,7 +290,17 @@ async function proceed(
 
   return whileOnBranch(engine, move, () =>
     obstacleTo(async () => {
-      await awaitGitRefLocks(home, branch);
+      await awaitGitRefLocks(checkout?.root ?? home, branch);
+      if (checkout && toStage.length > 0) {
+        // Git goes on from what it had moved, and still refuses to replace what changes from now on.
+        await stageExactly(checkout.root, toStage, (args, stdin) =>
+          executeGitMutation(checkout.root, args, {
+            timeoutMs: CHECKOUT_TIMEOUT_MS,
+            outlivesSpecFlow: true,
+            ...(stdin !== undefined ? { stdin } : {}),
+          }),
+        );
+      }
 
       return moveBranch(home, move, checkout);
     }),
@@ -288,7 +324,17 @@ async function whileOnBranch(
     await removeCommitsMoveRecord(engine.context);
   }
 
-  return obstacle;
+  return obstacle?.reason === 'busy' ? lockOr(engine, move) : obstacle;
+}
+
+/** What holds a Git command that waited for it: a lock that nobody takes away, or somebody's work. */
+async function lockOr(
+  engine: SpecFlowEngine,
+  { branch }: CommitsMove,
+): Promise<CommitsMoveObstacle> {
+  const root = (await checkoutOf(engine, branch))?.root ?? engine.context.project.homeRoot;
+
+  return (await leftLockIn(root, branch)) ?? { reason: 'busy' };
 }
 
 async function putOnBranch(
@@ -352,9 +398,10 @@ async function nameTaken(engine: SpecFlowEngine, name: string): Promise<NameObst
 /** Only when there is no branch of this name: Git compares with the id of no commit. */
 async function createBranch(home: string, name: string, commit: string): Promise<boolean> {
   const args = ['update-ref', '-m', REFLOG, HEADS + name, commit, '0'.repeat(commit.length)];
-  const { exitCode } = await retryOnGitLockContention(() => executeGitMutation(home, args), {
-    isContention: isGitLockFileHeld,
-  });
+  const { exitCode } = await retryOnGitLockContention(
+    () => executeGitMutation(home, args, { outlivesSpecFlow: true }),
+    { isContention: isGitLockFileHeld },
+  );
 
   return exitCode === 0;
 }
@@ -362,11 +409,18 @@ async function createBranch(home: string, name: string, commit: string): Promise
 /** Whether the move has touched neither the integration branch nor the files, so it can be forgotten. */
 export async function isUntouched(
   engine: SpecFlowEngine,
-  { branch, to, root }: CommitsMoveRecord,
+  record: CommitsMoveRecord,
 ): Promise<boolean> {
-  const main = await resolveCommit(engine.context.project.homeRoot, HEADS + branch);
+  const { branch, to, root } = record;
+  if ((await resolveCommit(engine.context.project.homeRoot, HEADS + branch)) === to) {
+    return false;
+  }
 
-  return main !== to && (root === undefined || !(await hasMovedFiles(root, to)));
+  return (
+    root === undefined ||
+    !existsSync(join(root, '.git')) ||
+    (!(await hasMovedFiles(root, to)) && (await filesLeftBy(root, record)).moved.length === 0)
+  );
 }
 
 /** Whether the checkout at `root` is where a move leaves it before its last steps. */
@@ -390,7 +444,7 @@ async function finishFiles(
     (await checkoutOf(engine, branch)) === undefined
   ) {
     const obstacle =
-      (await useOf(engine, await checkoutAt(engine, record, root))) ??
+      (await useHere(engine, record, await checkoutAt(engine, record, root))) ??
       (await whileOnBranch(engine, record, () =>
         obstacleTo(() => finishBranchMove({ root, branch, from, to })),
       ));
@@ -412,12 +466,13 @@ async function finishFiles(
 
 /**
  * Forgets a move that did not touch the integration branch. The new branch goes only while it is as it
- * was made, nobody has it checked out, and the integration branch has its commits.
+ * was made, nobody has it checked out, and the integration branch has its commits. `false`: Git did not
+ * delete it, for example because of a lock, and the move stays on record.
  */
 async function takeBack(
   engine: SpecFlowEngine,
   { branch, name, from }: CommitsMoveRecord,
-): Promise<void> {
+): Promise<boolean> {
   const home = engine.context.project.homeRoot;
   const [main, made] = await Promise.all([
     resolveCommit(home, HEADS + branch),
@@ -430,10 +485,18 @@ async function takeBack(
     (await checkoutOf(engine, name)) === undefined
   ) {
     await retryOnGitLockContention(
-      () => executeGitMutation(home, ['update-ref', '-d', HEADS + name, from]),
+      () =>
+        executeGitMutation(home, ['update-ref', '-d', HEADS + name, from], {
+          outlivesSpecFlow: true,
+        }),
       { isContention: isGitLockFileHeld },
     );
+    if ((await resolveCommit(home, HEADS + name)) === from) {
+      return false;
+    }
   }
 
   await removeCommitsMoveRecord(engine.context);
+
+  return true;
 }

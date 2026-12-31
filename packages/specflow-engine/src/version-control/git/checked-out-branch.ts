@@ -120,7 +120,10 @@ export async function finishBranchMove(move: CheckedOutBranchMove): Promise<bool
   }
 
   await retryOnGitLockContention(
-    () => executeGitMutation(root, ['update-ref', '-m', REFLOG, ref, to, from]),
+    () =>
+      executeGitMutation(root, ['update-ref', '-m', REFLOG, ref, to, from], {
+        outlivesSpecFlow: true,
+      }),
     { isContention: isGitLockFileHeld },
   );
   // What the branch is now decides, also when it was moved before the stop.
@@ -140,7 +143,9 @@ export async function finishBranchMove(move: CheckedOutBranchMove): Promise<bool
   }
 
   const attached = await retryOnGitLockContention(() =>
-    executeGitMutation(root, ['symbolic-ref', '-m', REFLOG, 'HEAD', ref]),
+    executeGitMutation(root, ['symbolic-ref', '-m', REFLOG, 'HEAD', ref], {
+      outlivesSpecFlow: true,
+    }),
   );
   if (attached.exitCode !== 0) {
     throw new GitCapabilityError(
@@ -165,6 +170,6 @@ const switchTo = (root: string, target: readonly string[]): Promise<GitCommandRe
     executeGitMutation(
       root,
       ['checkout', '--quiet', '--no-guess', KEEP_IGNORED_FILES, ...target, '--'],
-      { timeoutMs: CHECKOUT_TIMEOUT_MS },
+      { timeoutMs: CHECKOUT_TIMEOUT_MS, outlivesSpecFlow: true },
     ),
   );

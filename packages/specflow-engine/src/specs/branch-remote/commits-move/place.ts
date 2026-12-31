@@ -5,14 +5,17 @@ import { createLocalGitClient } from '../../../version-control/git/client';
 import { projectGitPolicyWith } from '../../../version-control/worktrees/config';
 import { gitRead } from '../../branch-update';
 import { discoverSpecifications } from '../../discovery';
-import { isHeld, refResource, resourcesOf, type Checkout } from '../checkout';
-import { uncommittedIn, useOf, type CheckoutObstacle } from '../checkout-move';
+import { gitWorkIn, isHeld, refResource, resourcesOf, type Checkout } from '../checkout';
+import { uncommittedIn, type CheckoutObstacle } from '../checkout-move';
 import { ACTIVE_FOLDER, ARCHIVE_FOLDER, slugsAt, slugsIn } from '../specification-folders';
+import { filesLeftBy } from './files-left';
+import { leftLockIn, type LeftLock } from './left-lock';
 import type { CommitsMove } from './record';
 
 /** What stands in the way in the checkout that has the integration branch. */
 export type PlaceObstacle =
   | CheckoutObstacle
+  | LeftLock
   /**
    * SpecFlow does not touch the worktree that has the branch: its folder is not there (`locked`: and Git
    * keeps it, `git worktree lock`), or there are several of them.
@@ -43,15 +46,32 @@ export type Place =
       readonly checkout?: Checkout;
       /** How many Specifications these commits archive: in the checkout they are active again. */
       readonly activeAgain?: number;
+      /**
+       * Files that this move had put in their new state when it was stopped, and Git does not know of it.
+       * With them `activeAgain` is not known.
+       */
+      readonly toStage?: readonly string[];
     };
 
-/** Where `branch` is checked out, and whether it can be moved there without losing anything. */
-export async function placeOf(engine: SpecFlowEngine, move: CommitsMove): Promise<Place> {
+/**
+ * Where `branch` is checked out, and whether it can be moved there without losing anything.
+ * `isInterrupted`: this move is on record, so files can be half moved. What is uncommitted are then only
+ * the other ones.
+ */
+export async function placeOf(
+  engine: SpecFlowEngine,
+  move: CommitsMove,
+  { isInterrupted }: { readonly isInterrupted: boolean },
+): Promise<Place> {
   const home = engine.context.project.homeRoot;
   const { branch } = move;
   const holders = (await readCheckouts(home)).filter((entry) => entry.branch === branch);
   if (holders.length === 0) {
-    return (await isHeld(engine, resourcesFor(move))) ? { obstacle: { reason: 'busy' } } : {};
+    const obstacle = (await isHeld(engine, resourcesFor(move)))
+      ? ({ reason: 'busy' } as const)
+      : await leftLockIn(home, branch);
+
+    return obstacle ? { obstacle } : {};
   }
 
   const present = holders.filter(({ missing }) => !missing);
@@ -68,9 +88,22 @@ export async function placeOf(engine: SpecFlowEngine, move: CommitsMove): Promis
 
   const { root } = present[0]!;
   const checkout = await checkoutAt(engine, move, root);
-  const obstacle = (await useOf(engine, checkout)) ?? (await uncommittedIn(root));
-  if (obstacle !== undefined) {
-    return { obstacle };
+  const use = (await useHere(engine, move, checkout)) ?? (await leftLockIn(root, branch));
+  if (use !== undefined) {
+    return { obstacle: use };
+  }
+
+  const left = isInterrupted ? await filesLeftBy(root, move) : undefined;
+  if (left !== undefined && left.moved.length > 0) {
+    // What SpecFlow needs here was looked at before the first file moved.
+    return left.others.length > 0
+      ? { obstacle: { reason: 'dirty', paths: left.others } }
+      : { checkout, toStage: left.toStage };
+  }
+
+  const uncommitted = await uncommittedIn(root);
+  if (uncommitted !== undefined) {
+    return { obstacle: uncommitted };
   }
 
   const needed = await neededHere(engine, move, root);
@@ -89,6 +122,24 @@ export const checkoutAt = async (
     ...new Set([...resourcesFor(move), ...(await resourcesOf(engine, move.branch, root))]),
   ],
 });
+
+/** Who or what works in the checkout, or a lock that nobody took away there; see `useOf`. */
+export async function useHere(
+  engine: SpecFlowEngine,
+  { branch }: CommitsMove,
+  { root, resources }: Checkout,
+): Promise<CheckoutObstacle | LeftLock | undefined> {
+  if (await isHeld(engine, resources)) {
+    return { reason: 'busy' };
+  }
+
+  const { isUnfinished, isIndexLocked } = await gitWorkIn(root);
+  if (isUnfinished) {
+    return { reason: 'unfinished-operation' };
+  }
+
+  return isIndexLocked ? ((await leftLockIn(root, branch)) ?? { reason: 'busy' }) : undefined;
+}
 
 const resourcesFor = ({ branch, name }: CommitsMove): readonly string[] => [
   refResource(branch),

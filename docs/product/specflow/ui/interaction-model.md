@@ -250,6 +250,8 @@ screen opened from a deep link, a reload or another tab (`app/navigation/backPar
 | A Task opened from the Overview       | the Overview it came from (that visit's router state)                              |
 | Any other Task page                   | the Tasks page (the navigation's Tasks), a deep link included                      |
 | A refused new Session (Sessions off)  | the Overview (not the turned-off Sessions area)                                    |
+| All branches of the project           | the Repository                                                                     |
+| A branch opened by its name           | the Repository or the list of branches, whichever it was opened from               |
 | A deeper Secondary screen             | its parent in the same stack                                                       |
 
 Back keeps the context the existing contracts provide: the selected Specification and its

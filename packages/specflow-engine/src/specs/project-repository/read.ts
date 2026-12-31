@@ -245,7 +245,11 @@ async function detachedWork(
   { branches, published }: RepositoryRefs,
   worktrees: readonly CheckedOut[],
 ): Promise<readonly Omit<DetachedWork, 'specifications'>[]> {
-  const detached = worktrees.filter((entry) => entry.detached);
+  // One that rebases or bisects a branch is in use for it, and shown there.
+  const names = new Set(branches.map(({ name }) => name));
+  const detached = worktrees.filter(
+    (entry) => entry.detached && !(entry.branch !== undefined && names.has(entry.branch)),
+  );
   const graph = await readCommitGraph(
     root,
     detached.map(({ head }) => head),

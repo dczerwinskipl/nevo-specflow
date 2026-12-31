@@ -309,7 +309,9 @@ dashboard configuration). The Overview renders what the reads deliver.
     the line is amber and the bar stays as it was. Where something went wrong (failed CI, a refused push or
     merge, a conflict, an error) the icon and the part it is at are red. The button is **Open PR #83** for what is settled at
     the host, **Cancel closing** when the files of the Specification changed, **Resume closing** when the person
-    who started it no longer has permission, else **Check again**.
+    who started it no longer has permission, **Open Repository** when the local integration branch has
+    [unpushed commits](project-repository.md#moving-unpushed-commits-to-a-new-branch) and the user may open it, else
+    **Check again**.
   - The ⋯ menu has **Cancel closing** in place of Close specification until the merge of the archive begins.
   - A refused button or cancel says why under the line, until the Specification is closed.
 

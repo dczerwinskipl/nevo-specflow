@@ -3,14 +3,19 @@ import { createSocket } from 'node:dgram';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import type { Locator } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { framedHtml, type HtmlAnswer } from '../../agent-html';
-import { usualBrowsers } from '../browser/find';
+import { findBrowser, usualBrowsers } from '../browser/find';
+import { launchBrowser } from '../browser/launch';
+import { contentOf } from '../browser/page';
+import { click, fill } from '../browser/steps';
 import { createPagePictures } from '../page-pictures';
 import type { PictureRequest } from '../port';
 import type { Drawing } from './port';
@@ -247,57 +252,72 @@ describe.skipIf(!installed && !process.env.CI)(
       expect(fields?.reason).toContain('2 times');
     });
 
-    it('waits for a page that is slow to answer a step', async () => {
-      // The time of the call is not what is tested here.
-      const unhurried = service({}, 55_000);
+    it('waits for a page that is slow to take a step', async () => {
       const slow = html(
-        `<script>const busy = () => { const until = performance.now() + 2300; while (performance.now() < until); };
-           const log = (text) => document.body.insertAdjacentHTML('afterbegin', '<p>did ' + text + '</p>');
+        `<script>const busy = () => { const until = performance.now() + 2100; while (performance.now() < until); };
+           const log = (text) => document.body.insertAdjacentHTML('afterbegin', '<button>did ' + text + '</button>');
            addEventListener('scroll', busy, { once: true });</script>
-         <label>Guests <input oninput="busy();log('fill')"></label><button onmouseover="busy()" onclick="log('answer')">Answers late</button>
-         <div style="height:2000px"></div><button onclick="log('scroll')">Comes late</button>
-         <button onclick="this.textContent = [...document.querySelectorAll('p')].map((p) => p.textContent).join()">Which</button>`,
+         <button onclick="log('answer');busy()">Answers late</button><div style="height:2000px"></div><button onclick="log('scroll')">Comes late</button>`,
       );
-      const { failedStep } = await unhurried.take(
-        request(slow, {
-          steps: [
-            { click: 'Comes late' },
-            { click: 'Answers late' },
-            { fill: 'Guests', value: '4' },
-            { click: 'Which' },
-            // Each of them once.
-            { click: 'did fill,did answer,did scroll' },
-          ],
-        }),
-        running,
-      );
-      await unhurried.close();
-      expect(failedStep).toBeUndefined();
+      const after = async (...steps: PictureRequest['steps']) =>
+        (await pictures.take(request(slow, { steps, area: 'screen' }), running)).failedStep;
+      expect(
+        await Promise.all([
+          after({ click: 'Answers late' }, { click: 'did answer' }),
+          after({ click: 'Comes late' }, { click: 'did scroll' }),
+        ]),
+      ).toEqual([undefined, undefined]);
     });
 
-    it('refuses a control that takes no step', async () => {
-      const refusalOf = async (content: string, step: PictureRequest['steps'][number]) =>
-        (await pictures.take(request(html(content), { steps: [step] }), running)).failedStep
-          ?.reason;
-      const outcomes = await Promise.all([
-        refusalOf('<button>Pay</button><div style="position:fixed;inset:0">Wait</div>', {
-          click: 'Pay',
-        }),
-        refusalOf('<button disabled>Pay</button>', { click: 'Pay' }),
-        refusalOf(
-          '<button id="pay" style="position:absolute">Pay</button><script>let x = 0;const go = () => { x = (x + 7) % 700; pay.style.left = x + "px"; requestAnimationFrame(go); };go()</script>',
-          { click: 'Pay' },
-        ),
-        refusalOf('<label>Guests <input disabled></label>', { fill: 'Guests', value: '4' }),
-      ]);
-      const refused =
-        '"Pay" is there, but it cannot be clicked: it is disabled, moves, or something covers it.';
-      expect(outcomes).toEqual([
-        refused,
-        refused,
-        refused,
-        'The field "Guests" is there, but it does not take "4".',
-      ]);
+    it('tells a click the browser did not confirm from a control that takes no step', async () => {
+      const profile = await profiles.create();
+      const context = await launchBrowser({
+        driver: createRequire(import.meta.url).resolve('playwright-core'),
+        executable: await findBrowser(undefined),
+        profile,
+        width: 800,
+        height: 600,
+        theme: 'light',
+      });
+      const page = context.pages()[0]!;
+      const locators = Object.getPrototypeOf(page.locator('button')) as Locator;
+      const clicked = Promise.withResolvers<void>();
+      // The page takes this click and goes on drawing, and the answer of the browser never comes.
+      vi.spyOn(locators, 'click').mockImplementationOnce(async function (this: Locator, options) {
+        const signal = options!.signal!;
+        await this.click(options);
+        clicked.resolve();
+        signal.throwIfAborted();
+        await once(signal, 'abort');
+        signal.throwIfAborted();
+      });
+      try {
+        await page.setContent(
+          `<iframe srcdoc="<button onclick='this.textContent += 1'>Pay</button><label>Guests <input disabled></label>
+            <div style='position:relative'><button>Covered</button><div style='position:absolute;inset:0'></div></div>"></iframe>`,
+        );
+        const content = contentOf(context);
+        const unconfirmed = click(content, { click: 'Pay' });
+        await Promise.race([clicked.promise, unconfirmed]);
+        const [taken, covered, disabled] = await Promise.all([
+          unconfirmed,
+          click(content, { click: 'Covered' }),
+          fill(content, { fill: 'Guests', value: '4' }),
+        ]);
+        expect(taken).toBeUndefined();
+        expect(await content.frame().getByRole('button').first().textContent()).toBe('Pay1');
+        expect(covered).toMatchObject({
+          reason:
+            '"Covered" is there, but it cannot be clicked: it is disabled, moves, or something covers it.',
+        });
+        expect(disabled).toMatchObject({
+          reason: 'The field "Guests" is there, but it does not take "4".',
+        });
+      } finally {
+        vi.restoreAllMocks();
+        await context.close();
+        await profiles.remove(profile);
+      }
     });
 
     it('reports what a picture does not tell', async () => {

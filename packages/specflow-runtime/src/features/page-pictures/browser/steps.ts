@@ -14,12 +14,14 @@ import {
 
 const STEP_LIMIT_MS = 2_000;
 const LOOK_PAUSE_MS = 100;
+/** One look may have come before what the page was still busy with. */
+const LEAST_LOOKS_TO_FIND = 2;
 
 /**
- * Tells after each look into the page whether to go on. A look has its answer when the page has time for
- * it, so a slow page gets more than `limitMs`: at least half of the looks that a fast one has in it.
+ * Tells after each look into the page whether to go on: for `limitMs`, and until there were `leastLooks`.
+ * A look has its answer when the page has time for it, so a slow page gets longer.
  */
-function patience(limitMs: number): () => Promise<boolean> {
+function patience(limitMs: number, leastLooks: number): () => Promise<boolean> {
   const until = performance.now() + limitMs;
   let looks = 0;
 
@@ -27,14 +29,14 @@ function patience(limitMs: number): () => Promise<boolean> {
     looks += 1;
     await delay(LOOK_PAUSE_MS);
 
-    return performance.now() < until || looks < limitMs / LOOK_PAUSE_MS / 2;
+    return performance.now() < until || looks < leastLooks;
   };
 }
 
 /**
- * Ends `act` when the page answers and still does not let it happen. An act that a busy page only takes
- * late is never given up: the click may be on its way already, and would then count as one that failed.
- * The limit of the whole call ends the look at a page that never answers.
+ * Gives `act` up after `limitMs`, but not before the page drew half of the frames that a fast one is asked
+ * for in that time: a busy page needs them until it takes the act. It says nothing about a click that was
+ * sent and not confirmed; {@link clickOn} does. A page that draws no frame has the limit of the whole call.
  */
 async function whilePatient(
   content: Content,
@@ -42,7 +44,7 @@ async function whilePatient(
   act: (options: { readonly timeout: 0; readonly signal: AbortSignal }) => Promise<unknown>,
 ): Promise<void> {
   const stop = new AbortController();
-  const goesOn = patience(limitMs);
+  const goesOn = patience(limitMs, limitMs / LOOK_PAUSE_MS / 2);
   let ended = false;
   const watch = async () => {
     do {
@@ -128,7 +130,11 @@ interface PageElement {
   readonly innerText?: string;
   readonly parentElement: PageElement | null;
   readonly ownerDocument: {
-    readonly defaultView: { getComputedStyle(element: PageElement): { cursor: string } };
+    readonly defaultView: {
+      getComputedStyle(element: PageElement): { cursor: string };
+      addEventListener(type: 'click', listener: (event: PageEvent) => void, capture: true): void;
+      removeEventListener(type: 'click', listener: (event: PageEvent) => void, capture: true): void;
+    };
   };
   getBoundingClientRect(): Box;
   getClientRects(): ArrayLike<Box>;
@@ -136,6 +142,11 @@ interface PageElement {
   contains(other: PageElement): boolean;
   closest(selector: string): PageElement | null;
   getAttribute(name: string): string | null;
+}
+
+interface PageEvent {
+  readonly isTrusted: boolean;
+  composedPath(): readonly unknown[];
 }
 
 interface Candidate {
@@ -198,7 +209,7 @@ async function find(
   nth: number | undefined,
   groupsOf: (frame: Frame) => readonly Group[],
 ): Promise<Found | Failure | undefined> {
-  const goesOn = patience(STEP_LIMIT_MS);
+  const goesOn = patience(STEP_LIMIT_MS, LEAST_LOOKS_TO_FIND);
   let tooFew: Failure | undefined;
   do {
     const { candidates, part } = await content.look(async (frame) => {
@@ -238,10 +249,57 @@ async function find(
 }
 
 /**
+ * Whether the page took a click on `element`. The confirmation of the browser can come too late, so the
+ * page itself is asked then. `undefined` when it is gone, and with it the answer.
+ */
+async function clickOn(
+  content: Content,
+  element: Locator | ElementHandle,
+  options: { readonly position?: { readonly x: number; readonly y: number } } = {},
+): Promise<boolean | undefined> {
+  const arrival = await (element as Locator).evaluateHandle((target) => {
+    const { defaultView: view } = (target as unknown as PageElement).ownerDocument;
+    let landed = false;
+    const listener = (event: PageEvent) => {
+      landed ||= event.isTrusted && event.composedPath().includes(target);
+    };
+
+    view.addEventListener('click', listener, true);
+
+    return {
+      end: () => {
+        view.removeEventListener('click', listener, true);
+
+        return landed;
+      },
+    };
+  });
+  const end = () =>
+    arrival
+      .evaluate(({ end }) => end())
+      .then(
+        (landed) => landed === true,
+        () => undefined,
+      );
+
+  try {
+    await whilePatient(content, STEP_LIMIT_MS, (limits) =>
+      element.click({ ...options, ...limits }),
+    );
+  } catch {
+    return end();
+  }
+
+  await end();
+
+  return true;
+}
+
+/**
  * Clicks as a person does. A checkbox or a radio with a look of its own keeps its real input under it or
  * out of sight, and what a person clicks is the label.
  */
-async function press(content: Content, target: Locator): Promise<void> {
+async function press(content: Content, target: Locator): Promise<boolean | undefined> {
   const label = (
     await target.evaluateHandle((element) => {
       const { type, labels } = element as unknown as PageElement;
@@ -268,15 +326,12 @@ async function press(content: Content, target: Locator): Promise<void> {
           }
         );
       });
-      await whilePatient(content, STEP_LIMIT_MS, (options) =>
-        label.click({ ...options, ...(position ? { position } : {}) }),
-      );
 
-      return;
+      return clickOn(content, label, position ? { position } : {});
     }
   }
 
-  await whilePatient(content, STEP_LIMIT_MS, (options) => target.click(options));
+  return clickOn(content, target);
 }
 
 const offered = (content: Content, script: string) =>
@@ -311,11 +366,14 @@ export async function click(
     };
   }
 
-  try {
-    await press(content, target.locator);
-  } catch {
+  // It may be gone before the click.
+  const taken = await press(content, target.locator).catch(() => false);
+  if (!taken) {
     return {
-      reason: `"${name}" is there, but it cannot be clicked: it is disabled, moves, or something covers it.`,
+      reason:
+        taken === undefined
+          ? `The page went somewhere else during the click on "${name}", so it is not certain that it took it.`
+          : `"${name}" is there, but it cannot be clicked: it is disabled, moves, or something covers it.`,
       found: await offered(content, CLICKABLE),
     };
   }

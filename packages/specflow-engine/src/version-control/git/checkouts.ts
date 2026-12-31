@@ -24,6 +24,10 @@ export interface GitCheckout {
 
 const LOCAL = 'refs/heads/';
 
+/** Whether two roots, each as Git or the registry has it, are the same folder. */
+export const samePath = (left: string, right: string): boolean =>
+  process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
+
 /**
  * Every worktree of the repository of `root`. Git names no branch for one in the middle of a rebase or
  * a bisect, so that is read from its files: such a branch is in use, and moving it breaks the work.

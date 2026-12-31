@@ -1,5 +1,5 @@
 import type { SpecFlowEngine } from '../../application';
-import { bisectIn, readCheckouts } from '../../version-control/git/checkouts';
+import { bisectIn, readCheckouts, samePath } from '../../version-control/git/checkouts';
 import { gitOperationState } from '../branch-update';
 import { assertSharedResourcesAvailable, SharedResourceError } from '../coordination/resources';
 import type { ClaimSelf } from '../durable';
@@ -62,9 +62,6 @@ export async function gitWorkIn(
     isIndexLocked: operation.indexLocked,
   };
 }
-
-export const samePath = (left: string, right: string): boolean =>
-  process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
 
 export const refResource = (branch: string): string => 'ref:refs/heads/' + branch.toLowerCase();
 

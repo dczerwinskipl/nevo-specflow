@@ -14,7 +14,7 @@ import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import type { HidingRules } from '../../workflow/checkout-git/commit-changes/hidden';
 import type { GitWorktreePolicy } from '../../version-control/worktrees/policy';
 import { readLocalBranch } from '../../version-control/git/local-branch';
-import { samePath } from '../branch-remote/checkout';
+import { samePath } from '../../version-control/git/checkouts';
 import { resolveSpecification } from '../discovery';
 import { DocumentError } from '../document-rules/errors';
 import type { CloseRepositoryBlocker } from '../lifecycle/model';

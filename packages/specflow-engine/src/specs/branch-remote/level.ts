@@ -21,7 +21,8 @@ import {
 } from '../branch-update';
 import type { ClaimSelf } from '../durable';
 import { disabledIntegrationHooksDirectory } from '../lifecycle/git/scratch-directories';
-import { checkoutOf, resourcesOf, samePath } from './checkout';
+import { samePath } from '../../version-control/git/checkouts';
+import { checkoutOf, resourcesOf } from './checkout';
 import { obstacleTo, uncommittedIn, useOf, type CheckoutObstacle } from './checkout-move';
 import { fetchProjectRemote } from './fetch';
 import { fetchHeads } from './merged-heads';

@@ -3,9 +3,8 @@ import { basename } from 'node:path';
 import type { SpecFlowEngine } from '../../application';
 import type { WorkspaceRegistry } from '../../project/workspace/registry/types';
 import { executeGit } from '../../git/process';
-import { readCheckouts } from '../../version-control/git/checkouts';
+import { readCheckouts, samePath } from '../../version-control/git/checkouts';
 import { readLocalBranch } from '../../version-control/git/local-branch';
-import { samePath } from '../branch-remote/checkout';
 import { integrationScratchRoot } from '../lifecycle/git/scratch-directories';
 
 /** A checkout of the repository. Its path is never a part of it. */

@@ -1,11 +1,11 @@
 import type { SpecFlowEngine } from '../../../application';
 import { GitCapabilityError } from '../../../git/errors';
-import { readCheckouts } from '../../../version-control/git/checkouts';
+import { readCheckouts, samePath } from '../../../version-control/git/checkouts';
 import { createLocalGitClient } from '../../../version-control/git/client';
 import { projectGitPolicyWith } from '../../../version-control/worktrees/config';
 import { gitRead } from '../../branch-update';
 import { discoverSpecifications } from '../../discovery';
-import { isHeld, refResource, resourcesOf, samePath, type Checkout } from '../checkout';
+import { isHeld, refResource, resourcesOf, type Checkout } from '../checkout';
 import { uncommittedIn, useOf, type CheckoutObstacle } from '../checkout-move';
 import { ACTIVE_FOLDER, ARCHIVE_FOLDER, slugsAt, slugsIn } from '../specification-folders';
 import type { CommitsMove } from './record';

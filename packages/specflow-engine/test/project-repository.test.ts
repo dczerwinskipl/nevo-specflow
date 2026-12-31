@@ -2,19 +2,22 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
-import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { SpecFlowEngine } from '../src/application';
+import type { CreateSpecificationTarget } from '../src/specs/create/input';
 import { integrationScratchRoot } from '../src/specs/lifecycle/git/scratch-directories';
+import { closeJournalPath } from '../src/specs/lifecycle/journal/store';
 import { readProjectRepository, REPOSITORY_BRANCHES_MAX } from '../src/specs/project-repository';
 import { countFrom, readCommitGraph } from '../src/specs/project-repository/commit-graph';
 import {
   bootstrapProjectHome,
   closeSpecification,
+  closeWorkspace,
   createSpecificationForTesting,
 } from '../src/testing';
 
@@ -122,7 +125,7 @@ describe('the branches of a project', () => {
     const state = await read();
     const facts = state.branches.entries.map(({ name, notOnRemote, upstream, remoteHead }) => [
       name,
-      notOnRemote?.count,
+      notOnRemote && 'count' in notOnRemote ? notOnRemote.count : undefined,
       upstream,
       remoteHead !== undefined,
     ]);
@@ -153,11 +156,36 @@ describe('the branches of a project', () => {
     expect(JSON.stringify(state)).not.toContain(basename(sandbox));
   });
 
+  it('counts a merge with both its sides, whatever another remote has, and lists no symbolic branch', async () => {
+    const { work, commits, read } = await open();
+    const [left, right] = [commits('main', 'left'), commits('main', 'right')];
+    const merge = ['commit-tree', `${left}^{tree}`, '-p', left, '-p', right, '-m', 'both'];
+    git(work, 'branch', 'merged', git(work, ...merge));
+    git(work, 'remote', 'add', 'fork', 'https://example.org/fork.git');
+    git(work, 'update-ref', 'refs/remotes/fork/merged', 'merged');
+    git(work, 'symbolic-ref', 'refs/heads/master', 'refs/heads/main');
+    git(work, 'branch', '--track=direct', 'on-master', 'main');
+    git(work, 'config', 'branch.on-master.merge', 'refs/heads/master');
+
+    const { total, entries } = (await read()).branches;
+    expect(total).toBe(3);
+    expect(entries.map(({ name }) => name).sort()).toEqual(['main', 'merged', 'on-master']);
+    expect(entries.find(({ name }) => name === 'merged')?.notOnRemote).toEqual({ count: 3 });
+    // Git itself says what the symbolic one stands for.
+    expect(entries.find(({ name }) => name === 'on-master')?.upstream).toEqual({ ref: 'main' });
+  });
+
   it('names the worktree of a branch, also one SpecFlow does not know or whose folder is gone', async () => {
     const { work, sandbox, branch } = await open();
     git(work, 'worktree', 'add', '-q', '-b', 'by-hand', join(sandbox, 'hand'));
     git(work, 'worktree', 'add', '-q', '-b', 'folder-gone', join(sandbox, 'gone'));
     await rm(join(sandbox, 'gone'), { recursive: true });
+    git(work, 'worktree', 'add', '-q', '-b', 'locked', join(sandbox, 'locked'));
+    git(work, 'worktree', 'lock', join(sandbox, 'locked'));
+    await rm(join(sandbox, 'locked'), { recursive: true });
+    git(work, 'worktree', 'add', '-q', '-b', 'twice', join(sandbox, 'first-gone'));
+    git(work, 'worktree', 'add', '-q', '--force', join(sandbox, 'second'), 'twice');
+    await rm(join(sandbox, 'first-gone'), { recursive: true });
 
     expect((await branch('by-hand'))?.worktree).toEqual({
       name: 'hand',
@@ -165,6 +193,12 @@ describe('the branches of a project', () => {
       managed: false,
     });
     expect((await branch('folder-gone'))?.worktree).toMatchObject({ name: 'gone', missing: true });
+    expect((await branch('locked'))?.worktree).toMatchObject({ name: 'locked', missing: true });
+    expect((await branch('twice'))?.worktree).toEqual({
+      name: 'second',
+      kind: 'linked',
+      managed: false,
+    });
     expect((await branch('main'))?.worktree).toMatchObject({
       name: 'work',
       kind: 'home',
@@ -272,23 +306,29 @@ describe('the integration branch', () => {
   });
 });
 
+async function create(
+  engine: SpecFlowEngine,
+  title: string,
+  target: CreateSpecificationTarget = { kind: 'new-worktree', baseRef: 'HEAD' },
+) {
+  const { specId, slug, workspaceId, workspaceRoot } = await createSpecificationForTesting(engine, {
+    operationId: randomUUID(),
+    title,
+    created: '2026-10-18',
+    archetype: { id: 'minimal', version: 1 },
+    target,
+  });
+  const name = git(workspaceRoot, 'branch', '--show-current');
+
+  return { specId, slug, workspaceId, workspaceRoot, name };
+}
+
 describe('the Specification of a branch', () => {
   it('is known while it is active, without its checkout, and after its Close', async () => {
-    const { engine, work, branch, read } = await open();
-    const create = async (title: string) => {
-      const { specId, slug, workspaceRoot } = await createSpecificationForTesting(engine, {
-        operationId: randomUUID(),
-        title,
-        created: '2026-10-18',
-        archetype: { id: 'minimal', version: 1 },
-        target: { kind: 'new-worktree', baseRef: 'HEAD' },
-      });
-
-      return { specId, slug, workspaceRoot, name: git(workspaceRoot, 'branch', '--show-current') };
-    };
-
-    const closed = await create('Closed later');
-    const lost = await create('Folder removed');
+    const { engine, work, commits, branch, read } = await open();
+    git(work, 'branch', 'before-the-archive', 'main');
+    const closed = await create(engine, 'Closed later');
+    const lost = await create(engine, 'Folder removed');
     const { specId, slug } = closed;
 
     const active = await branch(closed.name);
@@ -298,12 +338,41 @@ describe('the Specification of a branch', () => {
     expect(active?.worktree).toMatchObject({ kind: 'linked', managed: true });
     expect((await branch('main'))?.specifications).toEqual([]);
 
-    await closeSpecification(engine, { operationId: randomUUID(), specId });
+    // Two in one worktree: each is archived on the branch, and then the worktree is closed.
+    const earlier = await create(engine, 'Closed first', {
+      kind: 'existing',
+      workspaceId: closed.workspaceId,
+    });
+    for (const each of [earlier.specId, specId]) {
+      await closeSpecification(engine, {
+        operationId: randomUUID(),
+        specId: each,
+        integrateToTargetBranch: false,
+      });
+    }
+
+    await closeWorkspace(engine, { operationId: randomUUID(), workspaceId: closed.workspaceId });
     const archived = await branch(closed.name);
-    expect(archived?.specifications).toEqual([
-      { specId, record: { slug, title: 'Closed later', location: 'archive' } },
-    ]);
+    expect(archived?.specifications).toHaveLength(2);
+    expect(archived?.specifications).toEqual(
+      expect.arrayContaining([
+        { specId, record: { slug, title: 'Closed later', location: 'archive' } },
+        {
+          specId: earlier.specId,
+          record: { slug: earlier.slug, title: 'Closed first', location: 'archive' },
+        },
+      ]),
+    );
     expect(archived).not.toHaveProperty('worktree');
+
+    git(work, 'checkout', '-q', 'before-the-archive');
+    expect((await branch(closed.name))?.specifications).toEqual(
+      expect.arrayContaining([{ specId }, { specId: earlier.specId }]),
+    );
+    expect((await branch('before-the-archive'))?.specifications).toEqual([]);
+    git(work, 'checkout', '-q', 'main');
+    git(work, 'branch', '-f', closed.name, commits('main', 'another branch of this name'));
+    expect((await branch(closed.name))?.specifications).toEqual([]);
 
     const { head } = (await branch(lost.name))!;
     await rm(lost.workspaceRoot, { recursive: true, maxRetries: 6, retryDelay: 100 });
@@ -312,7 +381,71 @@ describe('the Specification of a branch', () => {
       head,
       specifications: [{ specId: lost.specId }],
     });
-    expect((await read()).branches.total).toBe(3);
+    const state = await read();
+    expect(state.branches.total).toBe(4);
+    expect(state).not.toHaveProperty('specificationsUnknown');
+  }, 120_000);
+
+  it('stays with its branch whatever its worktree is in the middle of', async () => {
+    const { engine, work, sandbox, branch, read } = await open();
+    const first = await create(engine, 'First of two');
+    const { name, workspaceRoot: root, workspaceId } = first;
+    const second = await create(engine, 'Second of two', { kind: 'existing', workspaceId });
+    const ids = [first.specId, second.specId].sort();
+    const specIds = async (of = name) =>
+      (await branch(of))?.specifications.map(({ specId }) => specId).sort();
+    expect(await specIds()).toEqual(ids);
+
+    const commit = async (cwd: string, text: string) => {
+      await writeFile(join(cwd, 'file.txt'), text);
+      git(cwd, 'add', 'file.txt');
+      git(cwd, 'commit', '-q', '-m', text);
+    };
+
+    await commit(root, 'ours');
+    await commit(work, 'theirs');
+    const head = git(root, 'rev-parse', 'HEAD');
+    expect(() => git(root, 'rebase', '-q', 'main')).toThrow();
+    const rebased = await branch(name);
+    expect(rebased).toMatchObject({ head, worktree: { managed: true, rebasing: true } });
+    expect(await specIds()).toEqual(ids);
+    git(root, 'rebase', '--abort');
+    expect((await branch(name))?.worktree).not.toHaveProperty('rebasing');
+
+    git(root, 'checkout', '-q', '--detach');
+    expect(await branch(name)).not.toHaveProperty('worktree');
+    expect(await specIds()).toEqual(ids);
+    git(root, 'checkout', '-q', name);
+
+    // One that cannot be read hides neither the branches nor that something is missing.
+    const manifest = join(root, 'specs/active', first.slug, 'specification.yaml');
+    const text = await readFile(manifest, 'utf8');
+    await writeFile(manifest, 'specId: [');
+    const broken = await read();
+    expect(broken.specificationsUnknown).toBe(true);
+    expect(broken.branches.total).toBe(2);
+    expect(await specIds()).toEqual(ids);
+    expect(JSON.stringify(broken)).not.toContain(basename(sandbox));
+    await writeFile(manifest, text);
+    expect(await read()).not.toHaveProperty('specificationsUnknown');
+
+    const journal = closeJournalPath(engine.context, randomUUID());
+    await mkdir(dirname(journal), { recursive: true });
+    await writeFile(journal, '{');
+    expect((await read()).specificationsUnknown).toBe(true);
+    expect((await branch(name))?.specifications[0]).toHaveProperty('record');
+    await rm(journal);
+
+    // Another worktree in the same folder is not the one SpecFlow made.
+    git(work, 'worktree', 'remove', '--force', root);
+    git(work, 'worktree', 'add', '-q', '-b', 'by-hand', root);
+    expect((await branch('by-hand'))?.worktree).toEqual({
+      name: basename(root),
+      kind: 'linked',
+      managed: false,
+    });
+    expect(await specIds('by-hand')).toEqual([]);
+    expect(await specIds()).toEqual(ids);
   }, 120_000);
 });
 
@@ -348,13 +481,13 @@ describe('a large repository', () => {
 
   it('says "at least" when it does not read every commit', async () => {
     const { work, commits } = await open();
+    const older = commits('main', 'older');
     const tip = commits('main', 'one', 'two', 'three');
     const base = git(work, 'rev-parse', 'main');
 
     expect(countFrom(await readCommitGraph(work, [tip], [base], 3), tip)).toEqual({ count: 3 });
-    expect(countFrom(await readCommitGraph(work, [tip], [base], 2), tip)).toEqual({
-      count: 2,
-      partial: true,
-    });
+    const partial = await readCommitGraph(work, [tip, older], [base], 2);
+    expect(countFrom(partial, tip)).toEqual({ count: 2, partial: true });
+    expect(countFrom(partial, older)).toEqual({ unknown: true });
   });
 });

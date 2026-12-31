@@ -119,12 +119,8 @@ async function verifyForRead(
   }
 }
 
-/**
- * The Specifications of every registered checkout that can be read. One bad checkout never fails the
- * list: Specifications bound to a checkout that failed its verification are left out, because discovery
- * would rethrow a mismatch.
- */
-export async function discoverInUsableWorkspaces(
+/** Which registered checkouts still are the registered ones; one that is not never fails the list. */
+export async function verifyWorkspacesForRead(
   engine: SpecFlowEngine,
   registry: WorkspaceRegistry,
 ): Promise<{
@@ -132,7 +128,6 @@ export async function discoverInUsableWorkspaces(
   readonly verified: readonly Awaited<ReturnType<typeof verifyForRead>>[];
   /** The ids of the checkouts that failed. */
   readonly unusable: ReadonlySet<string>;
-  readonly discovered: readonly DiscoveredSpecification[];
 }> {
   const verified = await mapBounded(registry.workspaces, READ_GIT_CONCURRENCY, (workspace) =>
     verifyForRead(engine, registry, workspace.workspaceId),
@@ -142,16 +137,28 @@ export async function discoverInUsableWorkspaces(
       .filter((_, index) => verified[index]!.status !== 'available')
       .map((workspace) => workspace.workspaceId),
   );
+
+  return { verified, unusable };
+}
+
+/**
+ * The Specifications of every registered checkout that can be read. Those bound to an `unusable` one
+ * are left out, because discovery would rethrow its mismatch.
+ */
+export function discoverInUsableWorkspaces(
+  engine: SpecFlowEngine,
+  registry: WorkspaceRegistry,
+  unusable: ReadonlySet<string>,
+): Promise<readonly DiscoveredSpecification[]> {
   const boundTo = new Map(
     registry.specBindings.map((binding) => [binding.specId, binding.workspaceId]),
   );
-  const discovered = await discoverSpecifications(engine, (specId) => {
+
+  return discoverSpecifications(engine, (specId) => {
     const workspaceId = boundTo.get(specId);
 
     return workspaceId === undefined || !unusable.has(workspaceId);
   });
-
-  return { verified, unusable, discovered };
 }
 
 /** Shared by Create options so both reads answer from one model of the checkout list. */
@@ -168,7 +175,10 @@ export async function inspectRegistryWorkspaces(
           (reason: unknown) => ({ reason }),
         )
       : Promise.resolve({ value: [] }),
-    discoverInUsableWorkspaces(engine, registry),
+    verifyWorkspacesForRead(engine, registry).then(async (checked) => ({
+      ...checked,
+      discovered: await discoverInUsableWorkspaces(engine, registry, checked.unusable),
+    })),
   ]);
   if ('reason' in worktreesResult && !isGitUnavailable(worktreesResult.reason)) {
     throw worktreesResult.reason;

@@ -2,13 +2,15 @@ import type { SpecFlowEngine } from '../../application';
 import type { WorkspaceRegistry } from '../../project/workspace/registry/types';
 import type { DiscoveredSpecification } from '../discovery';
 import { listCloseJournals } from '../lifecycle/journal/store';
+import { isCloseEffective, type CloseJournal } from '../lifecycle/model';
 import { discoverInUsableWorkspaces } from '../workspaces/inspection';
+import type { LocalBranch } from './refs';
 import type { CheckedOut } from './worktrees';
 
 /** A Specification whose work is on a branch. */
 export interface BranchSpecification {
   readonly specId: string;
-  /** Absent: its checkout cannot be read. */
+  /** Absent: its files are not there to read, or could not be read. */
   readonly record?: {
     readonly slug: string;
     readonly title: string;
@@ -21,79 +23,127 @@ export interface RepositorySpecifications {
   readonly inWorkspace: ReadonlyMap<string, readonly BranchSpecification[]>;
   /** By the name of the branch. */
   readonly onBranch: ReadonlyMap<string, readonly BranchSpecification[]>;
+  /** Something could not be read, so a branch may have Specifications that are not here. */
+  readonly incomplete: boolean;
 }
 
 /**
  * Which Specifications belong to which branch, without a Git process:
  *
- * - those of a checkout belong to the branch it is on now. Of the main folder only the active ones do,
- *   because it has every archived one as well;
- * - of a checkout that is gone, to the branch Create made for it;
+ * - those of a checkout belong to the branch it is on or rebases now. Of the main folder only the
+ *   active ones do, because it has every archived one as well;
+ * - of a checkout that is gone or on no branch, to the branch Create made for it;
  * - a closed one, to the branch its Close started from. Its worktree is gone by then, and the journal
  *   of the Close is the only record of the branch.
  */
 export async function readRepositorySpecifications(
   engine: SpecFlowEngine,
   registry: WorkspaceRegistry,
-  worktrees: readonly CheckedOut[],
-  integrationBranch: string | undefined,
+  {
+    unusable,
+    worktrees,
+    branches,
+    integrationBranch,
+  }: {
+    /** The ids of the registered checkouts that failed their verification. */
+    readonly unusable: ReadonlySet<string>;
+    readonly worktrees: readonly CheckedOut[];
+    readonly branches: readonly LocalBranch[];
+    readonly integrationBranch: string | undefined;
+  },
 ): Promise<RepositorySpecifications> {
-  const [{ discovered, unusable }, journals] = await Promise.all([
-    discoverInUsableWorkspaces(engine, registry),
-    // A broken journal hides only which closed Specification a branch belonged to.
-    listCloseJournals(engine.context).catch(() => []),
+  // One broken manifest or journal fails its whole list, and must not take the branches away.
+  const [discovered, journals] = await Promise.all([
+    discoverInUsableWorkspaces(engine, registry, unusable).catch(() => undefined),
+    listCloseJournals(engine.context).catch(() => undefined),
   ]);
+  const isPrimary = (workspaceId: string) => workspaceId === registry.primaryWorkspaceId;
   const inWorkspace = new Map<string, BranchSpecification[]>();
   const onBranch = new Map<string, BranchSpecification[]>();
-  for (const found of discovered) {
-    if (found.workspaceId !== registry.primaryWorkspaceId || !isArchived(found)) {
+  for (const found of discovered ?? []) {
+    if (!isPrimary(found.workspaceId) || isIn(found, 'active')) {
       add(inWorkspace, found.workspaceId, describe(found));
     }
   }
 
   for (const { specId, workspaceId } of registry.specBindings) {
-    if (unusable.has(workspaceId)) {
+    if (!isPrimary(workspaceId) && (discovered === undefined || unusable.has(workspaceId))) {
       add(inWorkspace, workspaceId, { specId });
     }
   }
 
   const branchNow = new Map(
-    worktrees.flatMap(({ worktree, branch }) =>
-      worktree.workspaceId === undefined ? [] : [[worktree.workspaceId, branch] as const],
-    ),
+    worktrees.map(({ worktree, branch }) => [worktree.workspaceId, branch] as const),
   );
   for (const workspace of registry.workspaces) {
     const { workspaceId } = workspace;
-    const branch = branchNow.has(workspaceId)
-      ? branchNow.get(workspaceId)
-      : workspace.kind === 'linked'
-        ? workspace.branch
-        : undefined;
+    const branch =
+      branchNow.get(workspaceId) ?? (workspace.kind === 'linked' ? workspace.branch : undefined);
     for (const specification of inWorkspace.get(workspaceId) ?? []) {
       add(onBranch, branch, specification);
     }
   }
 
-  const archived = new Map(discovered.filter(isArchived).map((found) => [found.specId, found]));
-  for (const { plan } of journals) {
-    if (plan.gitOff || plan.source.branch === integrationBranch) {
+  const known = new Map(discovered?.map((found) => [found.specId, found]));
+  for (const { branch, specIds, isEffective } of closesOf(branches, journals ?? [])) {
+    if (branch === integrationBranch) {
       continue;
     }
 
-    const closed = [plan.specId, ...(plan.occupants ?? []).map(({ specId }) => specId)];
-    for (const specId of closed) {
-      const found = archived.get(specId);
-      if (found) {
-        add(onBranch, plan.source.branch, describe(found));
+    for (const specId of specIds) {
+      const found = known.get(specId);
+      // The main folder may be on a branch older than the archive.
+      const isNotThere =
+        isEffective && found?.status === 'manifest_missing' && isPrimary(found.workspaceId);
+      if (found && (isIn(found, 'archive') || isNotThere)) {
+        add(onBranch, branch, describe(found));
       }
     }
   }
 
-  return { inWorkspace, onBranch };
+  return {
+    inWorkspace,
+    onBranch,
+    incomplete: discovered === undefined || journals === undefined,
+  };
 }
 
-const isArchived = (found: DiscoveredSpecification): boolean =>
-  found.status === 'available' && found.specification.location === 'archive';
+/**
+ * The Closes that left a branch where it is now. A branch made later under the name of a deleted one
+ * has another head, and nothing to do with its Close. A worktree with several Specifications is closed
+ * as a whole, and that Close names them all.
+ */
+function closesOf(
+  branches: readonly LocalBranch[],
+  journals: readonly CloseJournal[],
+): readonly BranchClose[] {
+  const heads = new Map(branches.map(({ name, head }) => [name, head]));
+
+  return journals.flatMap(({ plan, stage, archive }) => {
+    if (plan.gitOff) {
+      return [];
+    }
+
+    const { branch, head } = plan.source;
+    const now = heads.get(branch);
+    if (now === undefined || (now !== head && now !== archive?.committedHead)) {
+      return [];
+    }
+
+    const specIds = [plan.specId, ...(plan.occupants ?? []).map(({ specId }) => specId)];
+
+    return [{ branch, specIds, isEffective: isCloseEffective(stage) }];
+  });
+}
+
+interface BranchClose {
+  readonly branch: string;
+  readonly specIds: readonly string[];
+  readonly isEffective: boolean;
+}
+
+const isIn = (found: DiscoveredSpecification, location: 'active' | 'archive'): boolean =>
+  found.status === 'available' && found.specification.location === location;
 
 function describe(found: DiscoveredSpecification): BranchSpecification {
   if (found.status !== 'available') {

@@ -10,6 +10,7 @@ import {
 import { REMOTE_COMMITS_MAX } from '../branch-remote/state';
 import { readRemoteFetchRecord } from '../branch-remote/store';
 import { aheadBehind, listCommits, type BranchCommit } from '../branch-update';
+import { verifyWorkspacesForRead } from '../workspaces/inspection';
 import { countFrom, readCommitGraph, type CommitCount, type CommitGraph } from './commit-graph';
 import { isUpstreamGone, readRepositoryRefs, shortRef, type RepositoryRefs } from './refs';
 import { readRepositorySpecifications, type BranchSpecification } from './specifications';
@@ -54,11 +55,14 @@ export interface ProjectBranch {
   /** What Git is set to pull from, `origin/feature`. `gone`: it was there and is not any more. */
   readonly upstream?: { readonly ref: string; readonly gone?: true };
   readonly worktree?: RepositoryWorktree;
-  /** Several when they share a checkout. */
+  /** Several when they share a checkout. See `specificationsUnknown` before relying on none. */
   readonly specifications: readonly BranchSpecification[];
 }
 
-/** A worktree on no branch whose commits are on no branch either, here or on a remote. */
+/**
+ * A worktree on no branch, also one in the middle of a rebase, whose commits are on no branch
+ * either, here or on a remote.
+ */
 export interface DetachedWork {
   readonly worktree: RepositoryWorktree;
   readonly head: string;
@@ -74,6 +78,11 @@ export type ProjectRepository = RepositoryRemoteState & {
   /** Every local branch, the integration branch too, the newest commit first. */
   readonly branches: { readonly total: number; readonly entries: readonly ProjectBranch[] };
   readonly detached: readonly DetachedWork[];
+  /**
+   * A Specification or the record of a Close cannot be read, so a branch may have Specifications that
+   * are not listed. A write that depends on a branch having none must be refused while this is set.
+   */
+  readonly specificationsUnknown?: true;
 };
 
 /**
@@ -86,15 +95,21 @@ export function readProjectRepository(engine: SpecFlowEngine): Promise<ProjectRe
     const root = engine.context.project.homeRoot;
     const policy = await enabledGitPolicy(engine);
     const registry = await engine.readRegistry();
+    const { unusable } = await verifyWorkspacesForRead(engine, registry);
     const [remote, refs, worktrees] = await Promise.all([
       projectRemote(engine, policy),
       readRepositoryRefs(root),
-      readRepositoryWorktrees(engine, registry),
+      readRepositoryWorktrees(engine, registry, unusable),
     ]);
     const integrationBranch = policy.integrationTargetBranch;
     const [record, specifications, integration, notOnRemote, detached] = await Promise.all([
       remote && readRemoteFetchRecord(engine.context, remote.name),
-      readRepositorySpecifications(engine, registry, worktrees, integrationBranch),
+      readRepositorySpecifications(engine, registry, {
+        unusable,
+        worktrees,
+        branches: refs.branches,
+        integrationBranch,
+      }),
       integrationBranch === undefined
         ? undefined
         : integrationFacts(root, {
@@ -142,14 +157,20 @@ export function readProjectRepository(engine: SpecFlowEngine): Promise<ProjectRe
         ...work,
         specifications: specifications.inWorkspace.get(work.worktree.workspaceId ?? '') ?? [],
       })),
+      ...(specifications.incomplete ? { specificationsUnknown: true } : {}),
     };
   });
 }
 
-const worktreeOf = (
+/** `git worktree add --force` gives a branch several: one whose folder is there says more. */
+function worktreeOf(
   worktrees: readonly CheckedOut[],
   branch: string,
-): RepositoryWorktree | undefined => worktrees.find((entry) => entry.branch === branch)?.worktree;
+): RepositoryWorktree | undefined {
+  const found = worktrees.filter((entry) => entry.branch === branch);
+
+  return (found.find(({ worktree }) => !worktree.missing) ?? found[0])?.worktree;
+}
 
 async function integrationFacts(
   root: string,
@@ -221,7 +242,7 @@ async function detachedWork(
   { branches, published }: RepositoryRefs,
   worktrees: readonly CheckedOut[],
 ): Promise<readonly Omit<DetachedWork, 'specifications'>[]> {
-  const detached = worktrees.filter(({ branch }) => branch === undefined);
+  const detached = worktrees.filter((entry) => entry.detached);
   const graph = await readCommitGraph(
     root,
     detached.map(({ head }) => head),

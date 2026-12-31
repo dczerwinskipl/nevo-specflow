@@ -4,11 +4,14 @@ import { gitRead } from '../branch-update';
 export const COUNTED_COMMITS_MAX = 20_000;
 const GRAPH_MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
-export interface CommitCount {
-  readonly count: number;
-  /** Not every commit was read, so there may be more. */
-  readonly partial?: true;
-}
+export type CommitCount =
+  | {
+      readonly count: number;
+      /** Not every commit was read, so there may be more. */
+      readonly partial?: true;
+    }
+  /** Not every commit was read, and none of this branch: it may have any number, or none. */
+  | { readonly unknown: true };
 
 interface GraphCommit {
   readonly parents: readonly string[];
@@ -72,6 +75,10 @@ export function countFrom({ commits, partial }: CommitGraph, tip: string): Commi
       seen.add(commit);
       next.push(...found.parents);
     }
+  }
+
+  if (partial && seen.size === 0) {
+    return { unknown: true };
   }
 
   return { count: seen.size, ...(partial ? { partial } : {}) };

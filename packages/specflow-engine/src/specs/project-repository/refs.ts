@@ -23,6 +23,10 @@ export interface RepositoryRefs {
   readonly published: ReadonlyMap<string, string>;
 }
 
+/**
+ * A symbolic ref (`refs/heads/master` that stands for `main`) is not among the branches: it has no
+ * commits of its own, and a write to it would move the branch it stands for.
+ */
 export async function readRepositoryRefs(root: string): Promise<RepositoryRefs> {
   const [local, remote] = await Promise.all([
     listRefs(root, LOCAL, [
@@ -30,19 +34,27 @@ export async function readRepositoryRefs(root: string): Promise<RepositoryRefs> 
       '%(objectname)',
       '%(committerdate:iso-strict)',
       '%(upstream)',
+      '%(symref)',
       '%(contents:subject)',
     ]),
     listRefs(root, REMOTES, ['%(refname)', '%(objectname)']),
   ]);
 
   return {
-    branches: local.map(([ref = '', head = '', committedAt = '', upstream = '', subject = '']) => ({
-      name: ref.slice(LOCAL.length),
-      head,
-      committedAt,
-      subject,
-      ...(upstream !== '' ? { upstream } : {}),
-    })),
+    branches: local.flatMap(
+      ([ref = '', head = '', committedAt = '', upstream = '', symref = '', subject = '']) =>
+        symref !== ''
+          ? []
+          : [
+              {
+                name: ref.slice(LOCAL.length),
+                head,
+                committedAt,
+                subject,
+                ...(upstream !== '' ? { upstream } : {}),
+              },
+            ],
+    ),
     published: new Map(remote.map(([ref = '', head = '']) => [ref, head])),
   };
 }

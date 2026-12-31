@@ -574,6 +574,19 @@ describe('what the page of a branch by its name can change', () => {
     expect(namedOf(only(true, [])).cause).toMatch(/^Możesz tylko przeglądać/);
   });
 
+  it('says that the right to create one is missing only when it is', () => {
+    const shown = (withheld?: 'closing') =>
+      decided({
+        requests: requestsOf([], {
+          can: { push: false, merge: false, ...(withheld ? { withheld } : {}) },
+        }),
+      });
+
+    expect(shown().create).toMatch(/^Nie masz uprawnienia do tworzenia PR/);
+    // A Close was started elsewhere, and this page has not read of it yet.
+    expect(shown('closing')).toEqual({ cause: undefined });
+  });
+
   it('tells a reader so only where something could start', () => {
     const none = {
       status: statusOf(previewOf(), false),

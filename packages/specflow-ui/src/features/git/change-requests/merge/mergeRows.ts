@@ -6,6 +6,7 @@ import type {
   MergeState,
 } from '@nevo/specflow-contracts/specs';
 import { message, type Message, type MessageKey } from '../../../../i18n/message';
+import type { PullRequestList } from '../../repository/model/model';
 import { conflictThereText, type PullIcon, type PullSummary } from '../../repository/model/pulls';
 import type { PullFacts } from '../../repository/reads/usePullFacts';
 import {
@@ -14,6 +15,7 @@ import {
   cannotMergeText,
   contentsText,
   mergeUnknownText,
+  withheldText,
 } from '../pageTexts';
 import { isOffered } from './mergeRequest';
 import { allowedWithout, reasonOf } from './mergeTexts';
@@ -41,7 +43,7 @@ export interface MergeSubject {
   readonly pull: ChangeRequest;
   readonly provider: HostingProvider;
   readonly facts: PullFacts;
-  readonly can: { readonly push: boolean; readonly merge: boolean };
+  readonly can: PullRequestList['can'];
   /** What the host says is of before, because of a read that failed. */
   readonly isOld: boolean;
   /** Update branch merges `base`: it helps only with that one. */
@@ -137,7 +139,9 @@ function reasonsOf(
       tone: isFirst ? tone : 'none',
       title: isFirst ? cannotMergeText(blocker.kind, { base: pull.base, provider }) : title,
       detail:
-        remedy === 'ready' && !can.push ? message('git.changeRequests.ready.noPermission') : detail,
+        remedy !== 'ready' || can.push
+          ? detail
+          : (withheldText(can.withheld) ?? message('git.changeRequests.ready.noPermission')),
       link: typeof remedy === 'object' ? remedy : undefined,
       step: isUpdate ? 'update' : remedy === 'ready' && can.push ? 'ready' : undefined,
     };
@@ -299,7 +303,9 @@ export function mergeSection(subject: MergeSubject): MergeSection {
           {
             id: 'state',
             tone: 'info',
-            title: cannotMergeText('no-permission', { base: pull.base, provider }),
+            title:
+              withheldText(can.withheld) ??
+              cannotMergeText('no-permission', { base: pull.base, provider }),
           },
         ]
       : merge.state === 'blocked'

@@ -309,7 +309,8 @@ dashboard configuration). The Overview renders what the reads deliver.
     is offered: New task, New session, automation and the actions of a Task are gone, and the Task's Now reads
     "Closing the specification". They are back once the Close is cancelled: every visible page of the
     Specification reads it again every 10 s until the last step is done or held up, and at once on a return to
-    the page. When it ends, the lists of Specifications and worktrees are read again. The workflow, the Tasks
+    the page. A page that knows of no Close reads the Specification again on a return to it once what it has is
+    30 s old, so one that was started elsewhere shows. When it ends, the lists of Specifications and worktrees are read again. The workflow, the Tasks
     and the documents can be read.
   - SpecFlow goes on by itself, and nobody has to keep the page open. There is a button only when somebody has
     to act. Where only that is missing (a review, CI results, a merge by hand, a sign-in, a permission) the icon of

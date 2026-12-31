@@ -249,7 +249,8 @@ const isCreateShown = (model: BranchModel, requests: SpecChangeRequests | undefi
   // Nothing to propose is said by the branch's own section: no action waits for it.
   (requests.status === 'available'
     ? (requests.create !== undefined && requests.create !== 'nothing-new') ||
-      (!requests.can.push && model.ahead > 0)
+      // Only a right that is missing: during a Close nobody can.
+      (!requests.can.push && requests.can.withheld === undefined && model.ahead > 0)
     : model.ahead > 0 && CREATE_UNAVAILABLE[requests.reason] !== undefined);
 
 const CREATE_UNAVAILABLE: Partial<

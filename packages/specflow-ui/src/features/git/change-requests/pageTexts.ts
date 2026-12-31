@@ -1,5 +1,6 @@
 import type { CiSummary, HostingProvider, MergeBlocker } from '@nevo/specflow-contracts/specs';
 import { message, type Message } from '../../../i18n/message';
+import type { PullRequestList } from '../repository/model/model';
 
 /** The texts of the CI/CD page and of its dialogs, by what they say. */
 
@@ -49,6 +50,14 @@ export function cannotMergeText(
     ? message('git.page.pulls.conflict', { base })
     : message(`git.changeRequests.page.cannotMerge.${reason}`, { base, provider: provider.name });
 }
+
+/** Why SpecFlow offers nothing to anybody; `undefined`: it is about the rights of this person. */
+export const withheldText = (reason: PullRequestList['can']['withheld']): Message | undefined =>
+  reason === 'closing'
+    ? message('git.page.cause.closing')
+    : reason === 'closed'
+      ? message('workflowExecution.close.closedLine')
+      : undefined;
 
 /** The account that SpecFlow asks the host with has no right to merge there. */
 export const accountCannotText = (account: string | undefined, { id }: HostingProvider): Message =>

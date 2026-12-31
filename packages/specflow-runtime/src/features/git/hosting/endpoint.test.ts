@@ -141,7 +141,7 @@ describe('the pull requests of a Specification', () => {
     for (const shown of [withWorktree, await read()]) {
       expect(shown).toMatchObject({
         integration: 'main',
-        can: { push: false, merge: false },
+        can: { push: false, merge: false, withheld: 'closed' },
         changeRequests: [{ number: 540 }],
       });
       expect(shown).not.toHaveProperty('create');
@@ -161,7 +161,7 @@ describe('the pull requests of a Specification', () => {
     const shown = (await appFor(may).inject(LIST)).json<object>();
 
     expect(shown).toMatchObject({
-      can: { push: false, merge: false },
+      can: { push: false, merge: false, withheld: 'closing' },
       changeRequests: [{ number: 540 }],
     });
     expect(shown).not.toHaveProperty('create');

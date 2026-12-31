@@ -7,6 +7,7 @@ import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
 import { closingAction } from '../../next-action/closing';
 import { changeRequestKeys, useAwaitedRead, useCheckoutGitState } from '../../read-model';
+import type { PullRequestList } from '../../repository/model/model';
 import type { PullFacts } from '../../repository/reads/usePullFacts';
 import { Note, Section } from '../../repository/sections/Section';
 import { endedText } from '../changeRequestView';
@@ -165,7 +166,7 @@ export function PullRequestMerge({
   readonly specId: string;
   /** The branch that the Specification goes into. */
   readonly integration: string | undefined;
-  readonly can: { readonly push: boolean; readonly merge: boolean };
+  readonly can: PullRequestList['can'];
   readonly facts: PullFacts;
   readonly links: MergeLinks;
   readonly asked?: AskedMerge | undefined;
@@ -180,7 +181,9 @@ export function PullRequestMerge({
   const { specId, provider, changeRequest, stale } = pullRequest;
   // Nothing is merged then, also by a list that was read before.
   const closing = useSpecificationWorkspace(specId).data?.closing;
-  const can = closing ? { push: false, merge: false } : pullRequest.can;
+  const can: PullRequestList['can'] = closing
+    ? { push: false, merge: false, withheld: 'closing' }
+    : pullRequest.can;
   const { number, state, merge: hostState } = changeRequest;
   const waiting = useAwaitedRead(specId, changeRequestKeys.details(specId, number))?.holds === true;
   const ready = useMarkReady(specId, provider, changeRequest);

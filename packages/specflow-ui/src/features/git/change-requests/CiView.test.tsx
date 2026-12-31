@@ -441,6 +441,27 @@ describe('CI/CD page', () => {
     expect(mergeButton()).toBeNull();
   });
 
+  it.each<ChangeRequestScenario>(['no-merge-right', 'draft-no-push-right'])(
+    'does not name a missing right when the Specification is being closed (%s)',
+    async (scenario) => {
+      const api = fakeChangeRequestsApi(scenario);
+      show({
+        ...api,
+        list: async (...args) => {
+          const list = await api.list(...args);
+
+          return list.status === 'available'
+            ? { ...list, can: { push: false, merge: false, withheld: 'closing' } }
+            : list;
+        },
+      });
+      await screen.findByText(/The specification is being closed/);
+
+      expect(document.body.textContent).not.toMatch(/permission/);
+      expect(mergeButton()).toBeNull();
+    },
+  );
+
   it('starts with the conflict of several reasons, and offers one update', async () => {
     await open({ scenario: 'all-reasons' }, /^Can't merge/);
     // How the update stands is read for the conflict.

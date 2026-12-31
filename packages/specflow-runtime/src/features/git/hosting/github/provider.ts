@@ -21,6 +21,8 @@ import { closePullRequest } from './closing';
 import { changeRequestOf, checksOf } from './mapping';
 import { hasNoChecks, mergeFactsOf, requiresNoChecks } from './merge';
 import { mergeNow, readMergeResult, requestMerge } from './merging';
+import { pageOf } from './page';
+import { readMergedOf, readProject } from './project';
 import { readSquashMessage } from './squash';
 import { createPullRequest, markPullRequestReady, readTemplate } from './writes';
 import { detailsQuery, listQuery, PAGE } from './queries';
@@ -28,8 +30,6 @@ import { detailsQuery, listQuery, PAGE } from './queries';
 const REPOSITORY = /^[\w.-]+\/[\w.-]+$/u;
 /** A thousand checks; a commit with more is an error, not a guess. */
 const PAGES_MAX = 10;
-
-type ErrorPath = readonly (string | number)[];
 
 const failure = (kind: 'not-found' | 'other') => ({ ok: false, failure: { kind } }) as const;
 
@@ -193,6 +193,20 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
         ? closePullRequest(request, repository, number, headCommit, now)
         : Promise.resolve(failure('not-found'));
     },
+    project: (request, input) => {
+      const repository = repositoryVariables(request);
+
+      return repository
+        ? readProject(request, repository, input, now)
+        : Promise.resolve(failure('not-found'));
+    },
+    merged: (request, branches, limit) => {
+      const repository = repositoryVariables(request);
+
+      return repository
+        ? readMergedOf(request, repository, branches, limit, now)
+        : Promise.resolve(failure('not-found'));
+    },
     async list(request, branches, limit) {
       const repository = repositoryVariables(request);
       if (repository === undefined) {
@@ -281,22 +295,6 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
   };
 }
 
-/** Whether `path` leads to the part of the answer at `place`, into it or to something around it. */
-const concerns = (path: ErrorPath, place: ErrorPath): boolean =>
-  place.every((part, index) => index >= path.length || path[index] === part);
-
-/**
- * Whether an error at `path` left out checks or the rules that require them. An error at
- * `branchProtectionRule` does not count: only administrators may read it, and `refUpdateRule` says the
- * same to the others.
- */
-function hidesChecks(path: ErrorPath): boolean {
-  return (
-    path.at(-1) === 'baseRef' ||
-    ['commits', 'rules', 'refUpdateRule'].some((part) => path.includes(part))
-  );
-}
-
 /** Only these have stacks of pull requests and merge in the background. */
 const isOnGitHubServers = ({ repository: { host } }: HostingRequest) =>
   host === 'github.com' || host.endsWith('.ghe.com');
@@ -306,42 +304,4 @@ function repositoryVariables({ repository: { path } }: HostingRequest) {
   const [owner, name] = path.split('/');
 
   return REPOSITORY.test(path) ? { owner: owner!, name: name! } : undefined;
-}
-
-/**
- * The checks an answer has for the newest commit of the pull request at `place`. `unreadable` when GitHub left out any of them, or
- * which of them are required: a result without that could be a false "passed".
- */
-function pageOf(
-  pull: PullRequest,
-  errors: AnswerErrors,
-  place: ErrorPath,
-):
-  | 'unreadable'
-  | {
-      readonly commit: string | undefined;
-      readonly nodes: ChecksPage['nodes'];
-      readonly next?: string;
-    } {
-  const newest = pull.commits.nodes?.[0];
-  const commit = newest?.commit;
-  const contexts = commit?.statusCheckRollup?.contexts;
-  if (
-    newest === null ||
-    errors.some(({ path }) => concerns(path ?? [], place) && hidesChecks(path ?? [])) ||
-    contexts?.nodes.includes(null)
-  ) {
-    return 'unreadable';
-  }
-
-  const { hasNextPage = false, endCursor } = contexts?.pageInfo ?? {};
-  if (hasNextPage && !endCursor) {
-    return 'unreadable';
-  }
-
-  return {
-    commit: commit?.oid,
-    nodes: contexts?.nodes ?? [],
-    ...(hasNextPage && endCursor ? { next: endCursor } : {}),
-  };
 }

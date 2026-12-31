@@ -12,6 +12,8 @@ import type {
   GitHostingProvider,
   HostedChangeRequest,
   HostedDetails,
+  HostedMerges,
+  HostedProject,
   HostedRepository,
   HostedSquashMessage,
   HostingRequest,
@@ -24,13 +26,18 @@ const MIN_AGE_MS = 15_000;
 const FAILED_MIN_AGE_MS = 3_000;
 /** What the user or the time ends, so the next read tries at once. */
 const RETRIED_AT_ONCE: readonly unknown[] = ['no-credentials', 'rate-limited'];
-/** The list of Specifications asks about every branch at once and says only one thing of each. */
+/** A read about every branch or change request at once says only a little of each. */
 const OVERVIEW_MIN_AGE_MS = 60_000;
 const ENTRIES_MAX = 200;
 /** Change requests of one branch that a Specification shows; a query of this size costs one point. */
 const BRANCH_LIMIT = 20;
 /** Of each branch in the overview, to find the one it is about: a fork's may stand before it. */
 const OVERVIEW_LIMIT = 3;
+
+/** All open ones of a project; the Repository page says when there are more. */
+const OPEN_LIMIT = 200;
+/** Of each branch, for a name that was used again, and because a fork's may stand before it. */
+const MERGED_LIMIT = 5;
 
 /** Which repository is read and how. */
 export interface HostingTarget {
@@ -90,6 +97,10 @@ export interface HostingReads {
     target: HostingTarget,
     branches: readonly string[],
   ): Promise<HostingRead<ReadonlyMap<string, HostedChangeRequest>>>;
+  /** What the whole project has at the host, with CI of its integration branch. */
+  project(target: HostingTarget, integration: string): Promise<HostingRead<HostedProject>>;
+  /** What was merged from each of `branches`. */
+  merged(target: HostingTarget, branches: readonly string[]): Promise<HostingRead<HostedMerges>>;
   /** Not given again: a later commit can have another author. `readAt` as with `details`. */
   squashMessage(
     target: HostingTarget,
@@ -346,6 +357,17 @@ export function createHostingReads({
             }
           : result;
       });
+    },
+    project: (target, integration) =>
+      read(target, ['project', integration], OVERVIEW_MIN_AGE_MS, (request) =>
+        target.provider.project(request, { integration, limit: OPEN_LIMIT }),
+      ),
+    merged: (target, branches) => {
+      const asked = [...new Set(branches)].sort();
+
+      return read(target, ['merged', ...asked], OVERVIEW_MIN_AGE_MS, (request) =>
+        target.provider.merged(request, asked, MERGED_LIMIT),
+      );
     },
     // Nobody else gets the text, but a time to wait and a new commit are for everybody.
     squashMessage: (target, number, branch) =>

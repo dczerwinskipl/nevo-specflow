@@ -6,11 +6,28 @@ import type {
   FailureNote,
 } from '@nevo/specflow-contracts/specs';
 
-import type { HostedChangeRequest, HostedCheck, HostedRepository } from '../port';
+import { summarizeChecks } from '../ci-summary';
+import type {
+  HostedChangeRequest,
+  HostedCheck,
+  HostedMergedChange,
+  HostedOpenChange,
+  HostedRepository,
+} from '../port';
 import { httpsLink, plainLine, plainText } from '../untrusted';
-import type { CheckRun, ChecksPage, PullRequest, StatusContext } from './answers';
+import type {
+  CheckRun,
+  ChecksPage,
+  MergedPullRequest,
+  OpenPullRequest,
+  PullRequest,
+  StatusContext,
+} from './answers';
+import { mergeAnswerOf } from './merge';
 
 const NAME_MAX = 200;
+/** GitHub's longest name of a branch. */
+const BRANCH_MAX = 255;
 const TITLE_MAX = 300;
 const PATH_MAX = 500;
 const MESSAGE_MAX = 2000;
@@ -56,11 +73,49 @@ export function changeRequestOf(
     ...(endedAt !== undefined ? { endedAt } : {}),
     branch: pull.headRefName,
     headCommit: pull.headRefOid,
-    headRef: `refs/pull/${String(pull.number)}/head`,
+    headRef: headRefOf(pull.number),
     baseCommit: pull.baseRefOid,
     ...(pull.state === 'MERGED' && pull.mergeCommit ? { mergeCommit: pull.mergeCommit.oid } : {}),
   };
 }
+
+/** One of all open ones. `none`: the repository surely has no checks. */
+export function openChangeOf(
+  pull: OpenPullRequest,
+  repository: HostedRepository,
+  checks: readonly HostedCheck[] | undefined,
+  now: number,
+  none: boolean,
+): HostedOpenChange {
+  const { author, headRefName, isCrossRepository } = pull;
+
+  return {
+    ...referenceOf(pull.number, pull.title, repository),
+    draft: pull.isDraft,
+    branch: plainLine(headRefName, BRANCH_MAX),
+    fork: isCrossRepository,
+    base: plainLine(pull.baseRefName, BRANCH_MAX),
+    headCommit: pull.headRefOid,
+    ...(author ? { author: plainLine(author.login, NAME_MAX) } : {}),
+    openedAt: timeOf(pull.createdAt) ?? new Date(0).toISOString(),
+    ...(checks ? { ci: summarizeChecks(checks, now, none) } : {}),
+    merge: mergeAnswerOf(pull),
+  };
+}
+
+export const mergedChangeOf = (
+  pull: MergedPullRequest,
+  repository: HostedRepository,
+): HostedMergedChange => ({
+  ...referenceOf(pull.number, pull.title, repository),
+  base: plainLine(pull.baseRefName, BRANCH_MAX),
+  headCommit: pull.headRefOid,
+  headRef: headRefOf(pull.number),
+  ...(pull.mergeCommit ? { mergeCommit: pull.mergeCommit.oid } : {}),
+});
+
+/** GitHub keeps it also after the branch was deleted. */
+const headRefOf = (number: number) => `refs/pull/${String(number)}/head`;
 
 /** The names of the checks the base branch requires, from every place that can say so. */
 export function requiredChecks({ baseRef }: PullRequest): ReadonlySet<string> {
@@ -81,8 +136,17 @@ export function requiredChecks({ baseRef }: PullRequest): ReadonlySet<string> {
  * without a report is `expected`, but only while the pull request is open: the rules may have
  * changed since an older one ended.
  */
-export function checksOf(pull: PullRequest, contexts: ChecksPage['nodes']): readonly HostedCheck[] {
-  const required = requiredChecks(pull);
+export const checksOf = (
+  pull: PullRequest,
+  contexts: ChecksPage['nodes'],
+): readonly HostedCheck[] => reportedChecks(contexts, requiredChecks(pull), pull.state === 'OPEN');
+
+/** The checks among `contexts`; with `expects` also each required one that has not reported. */
+export function reportedChecks(
+  contexts: ChecksPage['nodes'],
+  required: ReadonlySet<string>,
+  expects: boolean,
+): readonly HostedCheck[] {
   const newest = new Map<string, CheckRun | StatusContext>();
   for (const context of contexts) {
     if (context === null) {
@@ -103,7 +167,7 @@ export function checksOf(pull: PullRequest, contexts: ChecksPage['nodes']): read
       : statusOf(context, required),
   );
   const names = new Set(counted.map(nameOf));
-  const missing = pull.state === 'OPEN' ? [...required].filter((name) => !names.has(name)) : [];
+  const missing = expects ? [...required].filter((name) => !names.has(name)) : [];
 
   return [
     ...reported,

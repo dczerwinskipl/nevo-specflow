@@ -101,6 +101,34 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
             }),
           ),
       ),
+    project: () =>
+      answered((all) => ({
+        changes: all
+          .filter(({ change }) => change.state === 'open')
+          .map(({ change: { number, reference, title, url, draft, base, ...change } }) => ({
+            ...{ number, reference, title, url, draft, base },
+            branch: change.branch,
+            fork: false,
+            headCommit: change.headCommit,
+            openedAt: change.openedAt,
+            ...(change.ci ? { ci: change.ci } : {}),
+            // As in `demoPullRequests`: the demo's host requires its checks and nothing else.
+            merge: change.ci?.result === 'passed' ? ('allowed' as const) : ('refused' as const),
+          })),
+        more: false,
+      })),
+    merged: (branches) =>
+      answered(
+        (all) =>
+          new Map(
+            branches.map((branch) => [
+              branch,
+              all.flatMap(({ change }) =>
+                change.state === 'merged' && change.branch === branch ? [change] : [],
+              ),
+            ]),
+          ),
+      ),
     template: () => Promise.resolve({}),
     // Without an Engine the routes that write answer 503 before they come here.
     create: unavailable,

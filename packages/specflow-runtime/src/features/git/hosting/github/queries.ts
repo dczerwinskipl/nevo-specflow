@@ -157,3 +157,76 @@ export const detailsQuery = (
 }
 ${changeFragment(stacks)}
 ${CHECK}`;
+
+/** Open pull requests of one page. A hundred with twenty checks each take GitHub about ten seconds. */
+export const OPEN_PAGE = 50;
+
+const contexts = (after = '') => `contexts(first: ${String(PAGE)}${after}) {
+  pageInfo { hasNextPage endCursor }
+  nodes { __typename ...Run ...Status }
+}`;
+
+/**
+ * A page of all open pull requests, each with what a line about it says. Of the rules of its base
+ * branch only the required checks: the result of CI is wrong without them. `integration`: also the
+ * branch `$integration` with its checks, and what says whether the repository has checks at all.
+ */
+export const projectQuery = (
+  integration: boolean,
+) => `query($owner: String!, $name: String!, $count: Int!, $after: String${integration ? ', $integration: String!' : ''}) {
+  repository(owner: $owner, name: $name) {${
+    integration
+      ? `
+    workflows: object(expression: "HEAD:.github/workflows") { __typename }
+    integration: ref(qualifiedName: $integration) { target { ... on Commit {
+      oid
+      statusCheckRollup { ${contexts()} }
+      history(first: 10) { nodes { statusCheckRollup { state } } }
+    } } }`
+      : ''
+  }
+    pullRequests(states: OPEN, first: $count, after: $after, orderBy: { field: CREATED_AT, direction: DESC }) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        number title state isDraft isCrossRepository author { login }
+        headRefName headRefOid baseRefName baseRefOid createdAt
+        mergeable mergeStateStatus
+        baseRef {
+          rules(first: 100) {
+            nodes { parameters { ... on RequiredStatusChecksParameters { requiredStatusChecks { context } } } }
+          }
+          branchProtectionRule { requiresStatusChecks requiredStatusCheckContexts }
+          refUpdateRule { requiredStatusCheckContexts }
+        }
+        commits(last: 1) { nodes { commit { oid statusCheckRollup { ${contexts()} } } } }
+      }
+    }
+  }
+}
+${CHECK}`;
+
+/** The next page of the checks of the branch `$integration`. */
+export const BRANCH_CHECKS_QUERY = `query($owner: String!, $name: String!, $integration: String!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    integration: ref(qualifiedName: $integration) { target { ... on Commit {
+      oid
+      statusCheckRollup { ${contexts(', after: $after')} }
+    } } }
+  }
+}
+${CHECK}`;
+
+/** The newest merged pull requests of `count` branches (`$b0`, `$b1`, …), without their checks. */
+export function mergedQuery(count: number, limit: number): string {
+  const each = (text: (index: string) => string) =>
+    Array.from({ length: count }, (_, index) => text(String(index))).join(' ');
+
+  return `query(${each((i) => `$b${i}: String!`)} $owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    ${each((i) => `b${i}: pullRequests(headRefName: $b${i}, states: MERGED, first: ${String(limit)}, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { ...Merged } }`)}
+  }
+}
+fragment Merged on PullRequest {
+  number title isCrossRepository headRefName headRefOid baseRefName mergeCommit { oid }
+}`;
+}

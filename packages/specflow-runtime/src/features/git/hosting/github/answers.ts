@@ -195,6 +195,64 @@ export const DetailsAnswerSchema = Type.Object({
   ]),
 });
 
+const OpenPullRequestSchema = Type.Object({
+  ...PullRequestSchema.properties,
+  /** `null` when the account was deleted. */
+  author: Maybe(Type.Object({ login: Type.String() })),
+});
+export type OpenPullRequest = Static<typeof OpenPullRequestSchema>;
+
+const BranchCommitSchema = Type.Object({
+  oid: Type.String(),
+  statusCheckRollup: Maybe(Type.Object({ contexts: Maybe(PageSchema) })),
+  /** With the commit itself. */
+  history: Maybe(Nodes(Type.Object({ statusCheckRollup: RollupSchema }))),
+});
+/** `null` for a branch the repository does not have. */
+const BranchSchema = Maybe(Type.Object({ target: Maybe(BranchCommitSchema) }));
+
+/** A page of the open pull requests; with the first one also what is known of the repository. */
+export const ProjectAnswerSchema = Type.Object({
+  repository: Type.Union([
+    Type.Null(),
+    Type.Object({
+      workflows: Maybe(Type.Object({})),
+      integration: BranchSchema,
+      pullRequests: Type.Object({
+        pageInfo: Type.Object({ hasNextPage: Type.Boolean(), endCursor: MaybeText }),
+        nodes: Type.Array(Type.Union([OpenPullRequestSchema, Type.Null()])),
+      }),
+    }),
+  ]),
+});
+export type ProjectAnswer = Static<typeof ProjectAnswerSchema>;
+
+export const BranchChecksAnswerSchema = Type.Object({
+  repository: Type.Union([Type.Null(), Type.Object({ integration: BranchSchema })]),
+});
+
+const MergedPullRequestSchema = Type.Pick(PullRequestSchema, [
+  'number',
+  'title',
+  'isCrossRepository',
+  'headRefName',
+  'headRefOid',
+  'baseRefName',
+  'mergeCommit',
+]);
+export type MergedPullRequest = Static<typeof MergedPullRequestSchema>;
+
+/** The merged pull requests of each branch that was asked about; `null` for one GitHub left out. */
+export const MergedAnswerSchema = Type.Object({
+  repository: Type.Union([
+    Type.Null(),
+    Type.Record(
+      Type.String(),
+      Maybe(Type.Object({ nodes: Type.Array(Type.Union([MergedPullRequestSchema, Type.Null()])) })),
+    ),
+  ]),
+});
+
 export const ErrorsSchema = Type.Array(
   Type.Object({
     type: MaybeText,

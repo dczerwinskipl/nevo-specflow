@@ -1,4 +1,5 @@
 import type { MergeFacts } from '../merge-rule';
+import type { HostedOpenChange } from '../port';
 import { plainLine } from '../untrusted';
 import type { About, AnswerErrors, PullRequest } from './answers';
 import { PAGE } from './queries';
@@ -12,13 +13,15 @@ const METHODS = [
   ['REBASE', 'rebase', 'rebaseMergeAllowed'],
 ] as const;
 
+type MergeStatus = Pick<PullRequest, 'mergeable' | 'mergeStateStatus'>;
+
 /** What GitHub says about merging `pull`, for the merge rule. */
 export function mergeFactsOf(pull: PullRequest, { about, viewer }: About): MergeFacts {
   const rules = rulesOf(pull);
   const viaQueue = pull.isMergeQueueEnabled === true;
   const methods = viaQueue ? [] : methodsOf(about, rules);
   const preferred = METHODS.find(([name]) => name === about?.viewerDefaultMergeMethod)?.[1];
-  const conflict = pull.mergeable === 'CONFLICTING' || pull.mergeStateStatus === 'DIRTY';
+  const conflict = isConflicting(pull);
   const behindBy = pull.baseRef?.compare?.behindBy ?? 0;
   const position = pull.mergeQueueEntry?.position ?? 0;
 
@@ -55,6 +58,13 @@ export function mergeFactsOf(pull: PullRequest, { about, viewer }: About): Merge
       : 0,
   };
 }
+
+const isConflicting = ({ mergeable, mergeStateStatus }: MergeStatus) =>
+  mergeable === 'CONFLICTING' || mergeStateStatus === 'DIRTY';
+
+/** The same answer without its reasons, but for a conflict. */
+export const mergeAnswerOf = (pull: MergeStatus): HostedOpenChange['merge'] =>
+  isConflicting(pull) ? 'conflict' : verdictOf(pull.mergeStateStatus);
 
 /** `mergeStateStatus`: https://docs.github.com/en/graphql/reference/enums#mergestatestatus */
 function verdictOf(status: PullRequest['mergeStateStatus']): MergeFacts['verdict'] {

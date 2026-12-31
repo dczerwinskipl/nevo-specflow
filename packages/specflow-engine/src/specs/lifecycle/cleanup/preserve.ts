@@ -4,7 +4,7 @@ import { copyFile, lstat, mkdir, readlink, rm, writeFile } from 'node:fs/promise
 import { dirname, extname, join } from 'node:path';
 
 import { renameWindowsSafe } from '../../../project/fs/windows-safe-fs';
-import { LOCAL_FOLDER } from './classify';
+import { LOCAL_FOLDER, removedIn } from './classify';
 import { inParallel, isMissing, walk } from './files';
 
 export interface PreserveRequest {
@@ -13,6 +13,8 @@ export interface PreserveRequest {
   readonly destination: string;
   /** Paths below `.nevo/local/`: they keep their place without that prefix. */
   readonly copy: readonly string[];
+  /** Those inside of `copy` are not copied. */
+  readonly remove: readonly string[];
   /** The asked files the owner keeps: they go below `files/`. */
   readonly chosen: readonly string[];
   readonly operationId: string;
@@ -28,14 +30,19 @@ export interface PreserveRequest {
 export async function preserveFiles(request: PreserveRequest): Promise<boolean> {
   const { root, destination, operationId } = request;
   const suffix = operationId.slice(0, 8);
+  const leftOutOf = removedIn(request);
   let known = true;
   const places = [
-    ...request.copy.map((path) => ({ path, target: path.slice(LOCAL_FOLDER.length) })),
-    ...request.chosen.map((path) => ({ path, target: 'files/' + path })),
+    ...request.copy.map((path) => ({
+      path,
+      target: path.slice(LOCAL_FOLDER.length),
+      isLeftOut: leftOutOf(path),
+    })),
+    ...request.chosen.map((path) => ({ path, target: 'files/' + path, isLeftOut: undefined })),
   ];
-  for (const { path, target } of places) {
+  for (const { path, target, isLeftOut } of places) {
     const source = join(root, path);
-    await inParallel(walk(source), async (file) => {
+    await inParallel(walk(source, isLeftOut), async (file) => {
       const from = join(source, file.path);
       const to = join(destination, target, file.path);
       const written = file.link

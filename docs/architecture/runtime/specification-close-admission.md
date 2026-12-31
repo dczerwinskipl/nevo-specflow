@@ -223,12 +223,20 @@ and it is an ordinary merge.
 A Close that removes a worktree lists what is in it besides unchanged tracked files (`worktree` in
 the preview, and with `409 CLOSE_FILES_NEED_DECISION`):
 
-| Group    | Files                                                                                                                            | What happens                                                |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `remove` | Ignored build output (`git.worktrees.buildOutput`), the local cache, SpecFlow's own state, an unchanged copy of the local config | Deleted with the worktree                                   |
-| `copy`   | The rest of `.nevo/local/`, such as the scratch files of agents                                                                  | Copied to `.nevo/local/closed/<key>/` of the Project Home   |
-| `ask`    | Untracked and other ignored files, links, a local config that was changed, tracked files Git is told not to compare              | The person decides: copied below `files/` there, or deleted |
+| Group    | Files                                                                                                                                                                    | What happens                                                |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| `remove` | Ignored build output (`git.worktrees.buildOutput`), build output in `.nevo/local/scratch/`, the local cache, SpecFlow's own state, an unchanged copy of the local config | Deleted with the worktree                                   |
+| `copy`   | The rest of `.nevo/local/`, such as the other scratch files of agents                                                                                                    | Copied to `.nevo/local/closed/<key>/` of the Project Home   |
+| `ask`    | Untracked and other ignored files, links, a local config that was changed, tracked files Git is told not to compare                                                      | The person decides: copied below `files/` there, or deleted |
 
+- Git ignores all of `.nevo/local/scratch/`, so build output in it is recognised by its name alone, at any
+  depth: a folder `dist` that somebody made by hand is deleted too. It is not copied and does not count
+  towards the limits below. A link with such a name is not build output: it is noted like every link. Nor is anything
+  below a `.git/` folder, such as a branch `dist` of a clone. The
+  list has these paths first. More than 10 are listed by the folder at the top of the scratch folder, with
+  their number and the names they match in `buildOutput`; the rest of that folder is copied.
+- Build output that appears after the list was shown is deleted without another question, in the scratch
+  folder as elsewhere. Only `ask` is compared with what was shown.
 - `files` of the Close request holds the decision: `{worktree:"remove", delete, seen}` or
   `{worktree:"keep"}`. Every asked file that `delete` does not name is copied. `seen` is the digest of
   the list that was shown; when the files changed since, the Close asks again. The CLI takes it from
@@ -236,7 +244,8 @@ the preview, and with `409 CLOSE_FILES_NEED_DECISION`):
 - A changed tracked file refuses with `uncommitted-changes`.
 - A worktree can only be kept (`keepOnly`) when it has more than 200 asked files, when the `copy` group has
   more than 10,000 files (both `too-many-files`) or more than 1 GiB (`too-large`), with another Git
-  repository in it, or locked in Git. With `too-many-files`, `mostFilesIn` names the folder with the most of these files.
+  repository in it, or locked in Git. With `too-many-files`, `mostFilesIn` names the folder with the most of
+  these files.
 - Copies are proven by their hash and never replace a file: other content gets the start of the
   operation ID in its name. A link is not followed; its target is written to `<name>.link.txt`.
 - Sizes are "at least" when they are `partial`: counting stops at 10,000 files.

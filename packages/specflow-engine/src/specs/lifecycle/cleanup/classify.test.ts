@@ -16,7 +16,7 @@ import {
 } from './classify';
 
 const options = {
-  isBuildOutput: buildOutputMatcher(DEFAULT_BUILD_OUTPUT),
+  matchBuildOutput: buildOutputMatcher(DEFAULT_BUILD_OUTPUT),
   specificationFolders: ['specs/active/one/', 'specs/archive/one/'],
 };
 const classify = (facts: Partial<WorktreeFacts>) =>
@@ -99,6 +99,23 @@ describe('files of a worktree a Close removes', () => {
       { path: '.nevo/local/state/unknown.json', kind: 'ignored' },
       { path: 'settings.json', kind: 'hidden-change' },
     ]);
+  });
+
+  it('removes build output of the scratch folder and copies the rest of it', () => {
+    const local = [{ path: '.nevo/local/scratch' }, { path: '.nevo/local/cache' }];
+    const buildOutput = new Map([['.nevo/local/scratch/app/bin/', 'bin']]);
+    const groups = ({ remove, copy }: ReturnType<typeof classify>) => ({ remove, copy });
+
+    // First, so that a long list does not hide it.
+    const remove = [...buildOutput.keys(), '.nevo/local/cache'];
+    expect(groups(classify({ local, scratch: { buildOutput, rest: true } }))).toEqual({
+      remove,
+      copy: ['.nevo/local/scratch'],
+    });
+    expect(groups(classify({ local, scratch: { buildOutput, rest: false } }))).toEqual({
+      remove,
+      copy: [],
+    });
   });
 
   it.each([

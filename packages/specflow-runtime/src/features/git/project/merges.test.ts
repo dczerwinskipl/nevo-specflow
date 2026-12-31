@@ -9,27 +9,37 @@ const LATER = 'b'.repeat(40);
 const OTHER = 'c'.repeat(40);
 const GONE = 'd'.repeat(40);
 const MAIN = 'e'.repeat(40);
+const LANDED = 'f'.repeat(40);
 
-/** `LATER` is on top of `TIP`, `OTHER` beside both, and `GONE` is not in the repository. */
+/**
+ * `LATER` is on top of `TIP`, `OTHER` beside both, and `GONE` is not in the repository. `main` has
+ * `LANDED` and none of the others.
+ */
 const contain = vi.fn<ProjectRepositoryReads['contain']>((questions) =>
   Promise.resolve(
     questions.map(({ commit, head }) =>
-      head === GONE
+      head === GONE || commit === GONE
         ? 'unknown'
-        : commit === head || (commit === TIP && head === LATER)
+        : commit === head || (commit === TIP && head === LATER) || commit === LANDED
           ? 'contained'
           : 'not-contained',
     ),
   ),
 );
 
-const pull = (number: number, headCommit: string, base = 'main'): HostedMergedChange => ({
+const pull = (
+  number: number,
+  headCommit: string,
+  base = 'main',
+  mergeCommit = LANDED,
+): HostedMergedChange => ({
   number,
   reference: `#${number}`,
   title: `Change ${number}`,
   url: `https://host.example/pull/${number}`,
   base,
   headCommit,
+  mergeCommit,
 });
 
 const merge = async (head: string, pulls?: readonly HostedMergedChange[]) =>
@@ -65,6 +75,25 @@ it.each([
     { state: 'unknown' },
   ],
   ['merged by the older one', TIP, [pull(2, GONE), pull(1, TIP)], by(1)],
+  [
+    'whose merge the integration branch does not have any more',
+    TIP,
+    [pull(1, TIP, 'main', OTHER)],
+    { state: 'not-merged' },
+  ],
+  [
+    'merged again after the integration branch was reset',
+    TIP,
+    [pull(2, TIP), pull(1, TIP, 'main', OTHER)],
+    by(2),
+  ],
+  ['whose merge was not fetched yet', TIP, [pull(1, TIP, 'main', GONE)], { state: 'unknown' }],
+  [
+    'that went on after a merge that was not fetched yet',
+    LATER,
+    [pull(1, TIP, 'main', GONE)],
+    { state: 'not-merged' },
+  ],
 ])('tells what became of a branch %s', async (_name, head, pulls, expected) => {
   expect(await merge(head, pulls)).toMatchObject({ name: 'feature', head, ...expected });
 });
@@ -95,13 +124,34 @@ it('asks once for all branches, by their raw names, and not of the integration b
   expect(contain.mock.lastCall).toEqual([
     [
       { commit: TIP, head: OTHER },
+      { commit: LANDED, head: MAIN },
       { commit: TIP, head: LATER },
+      { commit: LANDED, head: MAIN },
       { commit: OTHER, head: OTHER },
+      { commit: LANDED, head: MAIN },
       { commit: LATER, head: TIP },
+      { commit: LANDED, head: MAIN },
     ],
     MAIN,
   ]);
   expect(
     (await mergesOf({ branches }, merged, { contain })).every(({ state }) => state === 'unknown'),
   ).toBe(true);
+});
+
+it('knows nothing of a merge without its commit, or without the one of the integration branch', async () => {
+  const branches = [{ name: 'feature', head: TIP }];
+  const { mergeCommit: _mergeCommit, ...withoutCommit } = pull(1, TIP);
+  const of = async (change: HostedMergedChange, head?: string) =>
+    (
+      await mergesOf(
+        { integration: { branch: 'main', ...(head !== undefined ? { head } : {}) }, branches },
+        new Map([['feature', [change]]]),
+        { contain },
+      )
+    )[0]?.state;
+
+  expect(await of(withoutCommit, MAIN)).toBe('unknown');
+  expect(await of(pull(1, TIP))).toBe('unknown');
+  expect(await of(pull(1, TIP), MAIN)).toBe('merged');
 });

@@ -506,6 +506,7 @@ describe('whether a commit of the host holds the one of a branch', () => {
     const landed = commits('main', 'landed');
     const beyond = commits(landed, 'beyond');
     const shared = commits(landed, 'shared');
+    const both = git(work, ...['commit-tree', `${old}^{tree}`, '-p', old, '-p', tip, '-m', 'both']);
     const missing = 'a'.repeat(40);
     const questions = [
       { commit: tip, head: tip },
@@ -517,6 +518,13 @@ describe('whether a commit of the host holds the one of a branch', () => {
       // What the integration branch already holds.
       { commit: landed, head: beyond },
       { commit: landed, head: old },
+      // By either side of a merge.
+      { commit: old, head: both },
+      { commit: tip, head: both },
+      // Whether the integration branch itself holds it.
+      { commit: landed, head: shared },
+      { commit: beyond, head: shared },
+      { commit: missing, head: shared },
     ];
     const answers = [
       'contained',
@@ -527,6 +535,11 @@ describe('whether a commit of the host holds the one of a branch', () => {
       'unknown',
       'contained',
       'not-contained',
+      'contained',
+      'contained',
+      'contained',
+      'not-contained',
+      'unknown',
     ];
     let read: readonly string[] = [];
     const processes = await countGit(async () => {
@@ -539,6 +552,13 @@ describe('whether a commit of the host holds the one of a branch', () => {
     expect(await readContainment(engine, [{ commit: old, head: further }], undefined, 1)).toEqual([
       'unknown',
     ]);
+    const held = [
+      { commit: tip, head: further },
+      { commit: landed, head: shared },
+    ];
+    expect(await readContainment(engine, held, shared, 1)).toEqual(['contained', 'unknown']);
+    // The history of the integration branch is not read for it.
+    expect(await readContainment(engine, [held[1]!], shared, 1)).toEqual(['contained']);
     expect(await readContainment(engine, [])).toEqual([]);
 
     git(work, 'branch', 'feature', tip);

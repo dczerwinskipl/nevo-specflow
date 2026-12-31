@@ -48717,117 +48717,6 @@
                                     "enum": [
                                       true
                                     ]
-                                  },
-                                  "specflow": {
-                                    "type": "object",
-                                    "required": [
-                                      "resolvers"
-                                    ],
-                                    "properties": {
-                                      "kind": {
-                                        "type": "string"
-                                      },
-                                      "action": {
-                                        "type": "string"
-                                      },
-                                      "attempt": {
-                                        "type": "object",
-                                        "required": [
-                                          "attemptId"
-                                        ],
-                                        "properties": {
-                                          "attemptId": {
-                                            "type": "string"
-                                          },
-                                          "step": {
-                                            "type": "string"
-                                          },
-                                          "number": {
-                                            "type": "integer",
-                                            "minimum": 0
-                                          }
-                                        },
-                                        "additionalProperties": false
-                                      },
-                                      "task": {
-                                        "type": "object",
-                                        "required": [
-                                          "taskId"
-                                        ],
-                                        "properties": {
-                                          "taskId": {
-                                            "type": "string"
-                                          },
-                                          "specId": {
-                                            "type": "string"
-                                          }
-                                        },
-                                        "additionalProperties": false
-                                      },
-                                      "agent": {
-                                        "type": "object",
-                                        "properties": {
-                                          "provider": {
-                                            "type": "string"
-                                          },
-                                          "model": {
-                                            "type": "string"
-                                          }
-                                        },
-                                        "additionalProperties": false
-                                      },
-                                      "resolvers": {
-                                        "type": "array",
-                                        "items": {
-                                          "type": "object",
-                                          "required": [
-                                            "sessionId",
-                                            "agents"
-                                          ],
-                                          "properties": {
-                                            "sessionId": {
-                                              "type": "string"
-                                            },
-                                            "agents": {
-                                              "type": "array",
-                                              "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                  "provider": {
-                                                    "type": "string"
-                                                  },
-                                                  "model": {
-                                                    "type": "string"
-                                                  }
-                                                },
-                                                "additionalProperties": false
-                                              }
-                                            }
-                                          },
-                                          "additionalProperties": false
-                                        }
-                                      },
-                                      "integration": {
-                                        "type": "object",
-                                        "required": [
-                                          "branch"
-                                        ],
-                                        "properties": {
-                                          "branch": {
-                                            "type": "string"
-                                          },
-                                          "commit": {
-                                            "type": "string"
-                                          }
-                                        },
-                                        "additionalProperties": false
-                                      },
-                                      "conflicts": {
-                                        "type": "integer",
-                                        "minimum": 0
-                                      }
-                                    },
-                                    "additionalProperties": false
                                   }
                                 },
                                 "additionalProperties": false
@@ -49343,7 +49232,7 @@
         "tags": [
           "Repository"
         ],
-        "description": "The open pull requests of the project's repository, newest first (at most 200, `more` when there are others), with those of forks; CI of the newest commit of the integration branch at the host, by every check; and for each local branch (`merges`) whether its work was merged: `merged` only when a pull request into the integration branch has a head that contains the commit the branch is at (`head`), `not-merged` when none has, and `unknown` when that cannot be told, for example because the merged commit is not in this repository. Compare `head` with the one of `/api/repository`: about another commit nothing is known. `status: unavailable` with a `reason` when there is no supported host; nothing is sent then. A host that cannot be read is 200 with `failure` and what was read before, as of `readAt`; `merges` has its own. An answer is repeated for 60 seconds. Needs `repository.view` at the project scope `{projectId}`.",
+        "description": "The open pull requests of the project's repository, newest first (at most 200, `more` when there are others), with those of forks; CI of the newest commit of the integration branch at the host, by every check; and for each local branch (`merges`) whether its work was merged: `merged` only when a pull request into the integration branch has a head that contains the commit the branch is at (`head`) and the integration branch, as of the last fetch, has its merge commit; `not-merged` when there is none; and `unknown` when that cannot be told, for example because one of these commits is not in this repository, as after a merge that was not fetched yet. Compare `head` with the one of `/api/repository`: about another commit nothing is known. `status: unavailable` with a `reason` when there is no supported host; nothing is sent then. A host that cannot be read is 200 with `failure` and what was read before, as of `readAt`; `merges` has its own. An answer is repeated for 60 seconds. Needs `repository.view` at the project scope `{projectId}`.",
         "security": [
           {
             "sessionCookie": []

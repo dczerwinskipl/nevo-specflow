@@ -119,6 +119,10 @@ export const DetachedWorkSchema = Type.Object(
 );
 export type DetachedWork = Static<typeof DetachedWorkSchema>;
 
+/** Without its SpecFlow record: that names Specifications the caller may not view. */
+export const ProjectCommitSchema = Type.Omit(BranchCommitSchema, ['specflow'], closed);
+export type ProjectCommit = Static<typeof ProjectCommitSchema>;
+
 export const ProjectRepositorySchema = Type.Object(
   {
     remote: Type.Union([GitRemoteSchema, Type.Null()]),
@@ -151,7 +155,7 @@ export const ProjectRepositorySchema = Type.Object(
                 behind: Count,
                 ahead: Count,
                 /** The newest of the `ahead` commits. */
-                commits: Type.Array(BranchCommitSchema, { maxItems: 20 }),
+                commits: Type.Array(ProjectCommitSchema, { maxItems: 20 }),
               },
               closed,
             ),
@@ -218,7 +222,10 @@ const LocalBranch = {
 };
 
 export const BranchMergeSchema = Type.Union([
-  /** The integration branch has everything up to `head` by this change request. */
+  /**
+   * Everything up to `head` was merged into the integration branch by this change request, and the merge
+   * is in it as of the last fetch. A later commit can have reverted it.
+   */
   Type.Object(
     { ...LocalBranch, state: Type.Literal('merged'), changeRequest: ChangeRequestReferenceSchema },
     closed,
@@ -243,7 +250,7 @@ export const ProjectChangeRequestsSchema = Type.Union([
           closed,
         ),
       ),
-      /** The open ones, newest first. */
+      /** The open ones, newest first. Without `readAt` none were read, so an empty list says nothing. */
       changeRequests: Type.Array(ProjectChangeRequestSchema),
       /** There are other open ones. */
       more: Yes,

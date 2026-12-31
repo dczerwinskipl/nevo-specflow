@@ -166,10 +166,14 @@ export function createDemoProjectReads({
         branches: branches.entries.map(({ name, head }) => ({ name, head })),
       };
     },
-    contain: (questions) =>
+    contain: (questions, integration) =>
       Promise.resolve(
         questions.map(({ commit, head }) =>
-          commit === head ? 'contained' : MERGED_ELSEWHERE.has(head) ? 'unknown' : 'not-contained',
+          commit === head || head === integration
+            ? 'contained'
+            : MERGED_ELSEWHERE.has(head)
+              ? 'unknown'
+              : 'not-contained',
         ),
       ),
   };
@@ -188,6 +192,7 @@ export const demoMerged = (integration: string): HostedMerges =>
               ...referenceOf(branch.merged.number, branch.subject),
               base: branch.merged.base ?? integration,
               headCommit: mergedHeadOf(branch),
+              mergeCommit: commitId(`${branch.name} in ${integration}`),
             },
           ]
         : [],

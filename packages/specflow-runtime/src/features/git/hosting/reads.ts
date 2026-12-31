@@ -98,7 +98,10 @@ export interface HostingReads {
     branches: readonly string[],
   ): Promise<HostingRead<ReadonlyMap<string, HostedChangeRequest>>>;
   /** What the whole project has at the host, with CI of its integration branch. */
-  project(target: HostingTarget, integration: string): Promise<HostingRead<HostedProject>>;
+  project(
+    target: HostingTarget,
+    integration: string | undefined,
+  ): Promise<HostingRead<HostedProject>>;
   /**
    * What was merged from each of `branches`. A first read of just these that fails gives what is known
    * from a read about others; one that no answer was about is left out, as in `HostedMerges`.
@@ -394,7 +397,7 @@ export function createHostingReads({
       });
     },
     project: (target, integration) =>
-      read(target, ['project', integration], OVERVIEW_MIN_AGE_MS, (request) =>
+      read(target, ['project', integration ?? ''], OVERVIEW_MIN_AGE_MS, (request) =>
         target.provider.project(request, { integration, limit: OPEN_LIMIT }),
       ),
     merged: async (target, branches) => {

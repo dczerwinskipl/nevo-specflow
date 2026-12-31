@@ -48470,6 +48470,1690 @@
         }
       }
     },
+    "/api/repository": {
+      "get": {
+        "operationId": "getRepository",
+        "summary": "Read the branches of the project",
+        "tags": [
+          "Repository"
+        ],
+        "description": "All local branches of the project's repository as Git has them now, the newest commit first (at most 1000 of `total`), and as the last fetch left its remote; without network and without the Git host, which `/api/repository/change-requests` asks. `integration` is the project's integration branch, the local one against the remote's, with the commits that only the local one has. `notOnRemote` counts the commits of a branch that no branch of the remote has: a squash merge leaves them, so whether work is lost or merged takes both reads. `detached` lists the worktrees on no branch whose commits are on no branch either. A worktree is named by its folder, never by its path. Specifications the caller may not view (`spec.view`) are left out, and `specificationsHidden` says so; `specificationsUnknown` says that some could not be read. Needs `repository.view` at the project scope `{projectId}`. Git off is 422 `BRANCH_UPDATE_GIT_OFF`.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "remote",
+                    "branches",
+                    "detached",
+                    "can"
+                  ],
+                  "properties": {
+                    "remote": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "name"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "host": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fetch": {
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "string"
+                        },
+                        "failure": {
+                          "type": "object",
+                          "required": [
+                            "kind"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "unreachable"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "auth"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "timeout"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "other"
+                                  ]
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "integration": {
+                      "type": "object",
+                      "required": [
+                        "branch"
+                      ],
+                      "properties": {
+                        "branch": {
+                          "type": "string"
+                        },
+                        "head": {
+                          "type": "string",
+                          "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                        },
+                        "worktree": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "kind",
+                            "managed"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "home"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "linked"
+                                  ]
+                                }
+                              ]
+                            },
+                            "managed": {
+                              "type": "boolean"
+                            },
+                            "workspaceId": {
+                              "$ref": "#/components/schemas/WorkspaceId"
+                            },
+                            "missing": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            },
+                            "rebasing": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "remote": {
+                          "type": "object",
+                          "required": [
+                            "ref",
+                            "head"
+                          ],
+                          "properties": {
+                            "ref": {
+                              "type": "string"
+                            },
+                            "head": {
+                              "type": "string",
+                              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "comparison": {
+                          "type": "object",
+                          "required": [
+                            "behind",
+                            "ahead",
+                            "commits"
+                          ],
+                          "properties": {
+                            "behind": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "ahead": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "commits": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "sha",
+                                  "shortSha",
+                                  "subject",
+                                  "author",
+                                  "authoredAt",
+                                  "parents",
+                                  "merge"
+                                ],
+                                "properties": {
+                                  "sha": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                                  },
+                                  "shortSha": {
+                                    "type": "string"
+                                  },
+                                  "subject": {
+                                    "type": "string"
+                                  },
+                                  "author": {
+                                    "type": "object",
+                                    "required": [
+                                      "name",
+                                      "email"
+                                    ],
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "email": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "authoredAt": {
+                                    "type": "string"
+                                  },
+                                  "parents": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                                    }
+                                  },
+                                  "merge": {
+                                    "type": "boolean"
+                                  },
+                                  "recordsOnly": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
+                                  },
+                                  "specflow": {
+                                    "type": "object",
+                                    "required": [
+                                      "resolvers"
+                                    ],
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string"
+                                      },
+                                      "action": {
+                                        "type": "string"
+                                      },
+                                      "attempt": {
+                                        "type": "object",
+                                        "required": [
+                                          "attemptId"
+                                        ],
+                                        "properties": {
+                                          "attemptId": {
+                                            "type": "string"
+                                          },
+                                          "step": {
+                                            "type": "string"
+                                          },
+                                          "number": {
+                                            "type": "integer",
+                                            "minimum": 0
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      "task": {
+                                        "type": "object",
+                                        "required": [
+                                          "taskId"
+                                        ],
+                                        "properties": {
+                                          "taskId": {
+                                            "type": "string"
+                                          },
+                                          "specId": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      "agent": {
+                                        "type": "object",
+                                        "properties": {
+                                          "provider": {
+                                            "type": "string"
+                                          },
+                                          "model": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      "resolvers": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "sessionId",
+                                            "agents"
+                                          ],
+                                          "properties": {
+                                            "sessionId": {
+                                              "type": "string"
+                                            },
+                                            "agents": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "provider": {
+                                                    "type": "string"
+                                                  },
+                                                  "model": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "additionalProperties": false
+                                              }
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "integration": {
+                                        "type": "object",
+                                        "required": [
+                                          "branch"
+                                        ],
+                                        "properties": {
+                                          "branch": {
+                                            "type": "string"
+                                          },
+                                          "commit": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      "conflicts": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "maxItems": 20
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "branches": {
+                      "type": "object",
+                      "required": [
+                        "total",
+                        "entries"
+                      ],
+                      "properties": {
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "entries": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "head",
+                              "committedAt",
+                              "subject",
+                              "specifications"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "nameRefused": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
+                              },
+                              "head": {
+                                "type": "string",
+                                "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                              },
+                              "committedAt": {
+                                "type": "string"
+                              },
+                              "subject": {
+                                "type": "string"
+                              },
+                              "notOnRemote": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "count"
+                                    ],
+                                    "properties": {
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                      },
+                                      "partial": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "unknown"
+                                    ],
+                                    "properties": {
+                                      "unknown": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              },
+                              "remoteHead": {
+                                "type": "string",
+                                "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                              },
+                              "upstream": {
+                                "type": "object",
+                                "required": [
+                                  "ref"
+                                ],
+                                "properties": {
+                                  "ref": {
+                                    "type": "string"
+                                  },
+                                  "gone": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "worktree": {
+                                "type": "object",
+                                "required": [
+                                  "name",
+                                  "kind",
+                                  "managed"
+                                ],
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "home"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "linked"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "managed": {
+                                    "type": "boolean"
+                                  },
+                                  "workspaceId": {
+                                    "$ref": "#/components/schemas/WorkspaceId"
+                                  },
+                                  "missing": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
+                                  },
+                                  "rebasing": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "specifications": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "specId"
+                                  ],
+                                  "properties": {
+                                    "specId": {
+                                      "$ref": "#/components/schemas/SpecId"
+                                    },
+                                    "record": {
+                                      "type": "object",
+                                      "required": [
+                                        "slug",
+                                        "title",
+                                        "location"
+                                      ],
+                                      "properties": {
+                                        "slug": {
+                                          "type": "string"
+                                        },
+                                        "title": {
+                                          "type": "string"
+                                        },
+                                        "location": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "active"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "archive"
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "specificationsHidden": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "maxItems": 1000
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "detached": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "worktree",
+                          "head",
+                          "committedAt",
+                          "subject",
+                          "commits",
+                          "specifications"
+                        ],
+                        "properties": {
+                          "worktree": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "kind",
+                              "managed"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "home"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "linked"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "managed": {
+                                "type": "boolean"
+                              },
+                              "workspaceId": {
+                                "$ref": "#/components/schemas/WorkspaceId"
+                              },
+                              "missing": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
+                              },
+                              "rebasing": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "head": {
+                            "type": "string",
+                            "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                          },
+                          "committedAt": {
+                            "type": "string"
+                          },
+                          "subject": {
+                            "type": "string"
+                          },
+                          "commits": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "count"
+                                ],
+                                "properties": {
+                                  "count": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "partial": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "unknown"
+                                ],
+                                "properties": {
+                                  "unknown": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "specifications": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "specId"
+                              ],
+                              "properties": {
+                                "specId": {
+                                  "$ref": "#/components/schemas/SpecId"
+                                },
+                                "record": {
+                                  "type": "object",
+                                  "required": [
+                                    "slug",
+                                    "title",
+                                    "location"
+                                  ],
+                                  "properties": {
+                                    "slug": {
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    },
+                                    "location": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "active"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "archive"
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          },
+                          "specificationsHidden": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "specificationsUnknown": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "can": {
+                      "type": "object",
+                      "required": [
+                        "fetch",
+                        "pullIntegration"
+                      ],
+                      "properties": {
+                        "fetch": {
+                          "type": "boolean"
+                        },
+                        "pullIntegration": {
+                          "type": "boolean"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRequestError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRequestError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRequestError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/repository/change-requests": {
+      "get": {
+        "operationId": "getRepositoryChangeRequests",
+        "summary": "Read the open pull requests of the project and what was merged",
+        "tags": [
+          "Repository"
+        ],
+        "description": "The open pull requests of the project's repository, newest first (at most 200, `more` when there are others), with those of forks; CI of the newest commit of the integration branch at the host, by every check; and for each local branch (`merges`) whether its work was merged: `merged` only when a pull request into the integration branch has a head that contains the commit the branch is at (`head`), `not-merged` when none has, and `unknown` when that cannot be told, for example because the merged commit is not in this repository. Compare `head` with the one of `/api/repository`: about another commit nothing is known. `status: unavailable` with a `reason` when there is no supported host; nothing is sent then. A host that cannot be read is 200 with `failure` and what was read before, as of `readAt`; `merges` has its own. An answer is repeated for 60 seconds. Needs `repository.view` at the project scope `{projectId}`.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "status",
+                        "reason"
+                      ],
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "unavailable"
+                          ]
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "git-off"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "no-remote"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "switched-off"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "unknown-host"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "unsupported"
+                              ]
+                            }
+                          ]
+                        },
+                        "provider": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name",
+                            "term"
+                          ],
+                          "properties": {
+                            "id": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "github"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "gitlab"
+                                  ]
+                                }
+                              ]
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "term": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "pull-request"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "merge-request"
+                                  ]
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "status",
+                        "provider",
+                        "changeRequests",
+                        "merges"
+                      ],
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "available"
+                          ]
+                        },
+                        "provider": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name",
+                            "term"
+                          ],
+                          "properties": {
+                            "id": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "github"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "gitlab"
+                                  ]
+                                }
+                              ]
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "term": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "pull-request"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "merge-request"
+                                  ]
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "readAt": {
+                          "type": "string"
+                        },
+                        "failure": {
+                          "type": "object",
+                          "required": [
+                            "kind"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "no-credentials"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "auth"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "forbidden"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not-found"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "moved"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "rate-limited"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "unreachable"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "timeout"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "other"
+                                  ]
+                                }
+                              ]
+                            },
+                            "retryAt": {
+                              "type": "string"
+                            },
+                            "signIn": {
+                              "type": "object",
+                              "properties": {
+                                "command": {
+                                  "type": "string"
+                                },
+                                "variable": {
+                                  "type": "string"
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "fork": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        },
+                        "integration": {
+                          "type": "object",
+                          "required": [
+                            "branch",
+                            "headCommit"
+                          ],
+                          "properties": {
+                            "branch": {
+                              "type": "string"
+                            },
+                            "headCommit": {
+                              "type": "string",
+                              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                            },
+                            "ci": {
+                              "type": "object",
+                              "required": [
+                                "result",
+                                "required",
+                                "passed",
+                                "total"
+                              ],
+                              "properties": {
+                                "result": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "none"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "not-started"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "running"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "failed"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "passed"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "waiting"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "required": {
+                                  "type": "boolean"
+                                },
+                                "passed": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "total": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "seconds": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "changeRequests": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "number",
+                              "reference",
+                              "title",
+                              "url",
+                              "draft",
+                              "branch",
+                              "base",
+                              "headCommit",
+                              "openedAt"
+                            ],
+                            "properties": {
+                              "number": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "reference": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "draft": {
+                                "type": "boolean"
+                              },
+                              "branch": {
+                                "type": "string"
+                              },
+                              "fork": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
+                              },
+                              "localBranch": {
+                                "type": "string"
+                              },
+                              "base": {
+                                "type": "string"
+                              },
+                              "intoIntegration": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
+                              },
+                              "headCommit": {
+                                "type": "string",
+                                "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                              },
+                              "author": {
+                                "type": "string"
+                              },
+                              "openedAt": {
+                                "type": "string"
+                              },
+                              "ci": {
+                                "type": "object",
+                                "required": [
+                                  "result",
+                                  "required",
+                                  "passed",
+                                  "total"
+                                ],
+                                "properties": {
+                                  "result": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "none"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-started"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "running"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "failed"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "passed"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "waiting"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "required": {
+                                    "type": "boolean"
+                                  },
+                                  "passed": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "total": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "seconds": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "othersCi": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "failed"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "unfinished"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "merge": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "allowed"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "conflict"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "refused"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "unknown"
+                                    ]
+                                  }
+                                ]
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "more": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        },
+                        "merges": {
+                          "type": "object",
+                          "required": [
+                            "branches"
+                          ],
+                          "properties": {
+                            "readAt": {
+                              "type": "string"
+                            },
+                            "failure": {
+                              "type": "object",
+                              "required": [
+                                "kind"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "no-credentials"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "auth"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "forbidden"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "not-found"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "moved"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "rate-limited"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "unreachable"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "timeout"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "other"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "retryAt": {
+                                  "type": "string"
+                                },
+                                "signIn": {
+                                  "type": "object",
+                                  "properties": {
+                                    "command": {
+                                      "type": "string"
+                                    },
+                                    "variable": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "branches": {
+                              "type": "array",
+                              "items": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "name",
+                                      "head",
+                                      "state",
+                                      "changeRequest"
+                                    ],
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "head": {
+                                        "type": "string",
+                                        "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                                      },
+                                      "state": {
+                                        "type": "string",
+                                        "enum": [
+                                          "merged"
+                                        ]
+                                      },
+                                      "changeRequest": {
+                                        "type": "object",
+                                        "required": [
+                                          "number",
+                                          "reference",
+                                          "title",
+                                          "url"
+                                        ],
+                                        "properties": {
+                                          "number": {
+                                            "type": "integer",
+                                            "minimum": 1
+                                          },
+                                          "reference": {
+                                            "type": "string"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          },
+                                          "url": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "name",
+                                      "head",
+                                      "state"
+                                    ],
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "head": {
+                                        "type": "string",
+                                        "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                                      },
+                                      "state": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "not-merged"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "unknown"
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              }
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRequestError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRequestError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRequestError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/repository/fetch": {
       "post": {
         "operationId": "postRepositoryFetch",
@@ -183664,6 +185348,10 @@
     {
       "name": "Specifications",
       "description": "Overview, creation, workspace view and closing of Specifications."
+    },
+    {
+      "name": "Repository",
+      "description": "The project's Git repository: its branches and what its Git host knows of them."
     },
     {
       "name": "Documents",

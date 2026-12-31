@@ -251,12 +251,12 @@ export interface GitHostingProvider extends RecognisedHost {
     limit: number,
   ): Promise<HostingResult<HostedList>>;
   /**
-   * All open change requests, at most `limit`, and CI of the branch `integration`. With forks. A light
-   * read: nothing in it is enough to decide a merge.
+   * All open change requests, at most `limit`, and CI of the branch `integration` when there is one. With
+   * forks. A light read: nothing in it is enough to decide a merge.
    */
   project(
     request: HostingRequest,
-    input: { readonly integration: string; readonly limit: number },
+    input: { readonly integration: string | undefined; readonly limit: number },
   ): Promise<HostingResult<HostedProject>>;
   /** What was merged from each of `branches`, at most `limit` of each one, forks included. */
   merged(

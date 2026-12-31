@@ -453,3 +453,14 @@ it('sends nothing for a path that is not a repository of GitHub', async () => {
   expect(await provider.merged(other, ['a'], 1)).toMatchObject({ failure });
   expect(fetched).not.toHaveBeenCalled();
 });
+
+it('asks for no branch when the project has no integration branch', async () => {
+  answers(page([pull([])], { isFork: true, workflows: null }));
+
+  expect(await provider.project(request, { integration: undefined, limit: 200 })).toMatchObject({
+    ok: true,
+    value: { changes: [{ number: 540, ci: { result: 'not-started' } }], fork: true },
+  });
+  expect(sent(0).variables).not.toHaveProperty('integration');
+  expect(sent(0).query).not.toContain('$integration');
+});

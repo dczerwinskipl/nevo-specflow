@@ -76,8 +76,8 @@ export interface ChangeRequestHost {
   current(
     branches: readonly string[],
   ): Promise<HostingRead<ReadonlyMap<string, HostedChangeRequest>>>;
-  /** All open change requests, and CI of the branch `integration`. */
-  project(integration: string): Promise<HostingRead<HostedProject>>;
+  /** All open change requests, and CI of the branch `integration` of a project that has one. */
+  project(integration: string | undefined): Promise<HostingRead<HostedProject>>;
   /** What was merged from each of `branches`. */
   merged(branches: readonly string[]): Promise<HostingRead<HostedMerges>>;
   /** `readAt` without a `value`: the repository has no template. */

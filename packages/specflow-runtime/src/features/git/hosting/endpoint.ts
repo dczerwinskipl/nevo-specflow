@@ -22,6 +22,8 @@ import {
   HOST_ERRORS_OF_BRANCH,
   hostOf,
   listOfBranch,
+  squashMessageOfBranch,
+  withoutOpenChange,
 } from './answer';
 import { mergedOf } from './merged-changes';
 import type { HostedBranch, HostingRead } from './reads';
@@ -193,12 +195,7 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
           return undefined;
         }
 
-        const read = await host.squashMessage(Number(number), branch);
-        const { value: message, failure } = read;
-
-        return message === undefined && failure === undefined
-          ? undefined
-          : { ...available(host, read), ...(message !== undefined ? { message } : {}) };
+        return squashMessageOfBranch(host, Number(number), branch);
       }),
   );
 
@@ -257,21 +254,17 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
       scope: specScope(projectId(), specId),
     });
 
-  /** Nothing without a read that succeeded: one may have been opened meanwhile. */
   const creatable = async (
     request: FastifyRequest,
     current: ChangeRequestSource,
-    { value, failure }: HostingRead<HostedBranch>,
+    read: HostingRead<HostedBranch>,
   ) => {
     const { specId } = request.params as { readonly specId: string };
+    const free = withoutOpenChange(read);
 
-    return value === undefined ||
-      failure !== undefined ||
-      value.fork ||
-      value.changes.some(({ state }) => state === 'open') ||
-      !can(request, 'PushBranch', specId)
+    return free === undefined || !can(request, 'PushBranch', specId)
       ? undefined
-      : current.creatable(specId, mergedOf(value));
+      : current.creatable(specId, mergedOf(free));
   };
 
   done();

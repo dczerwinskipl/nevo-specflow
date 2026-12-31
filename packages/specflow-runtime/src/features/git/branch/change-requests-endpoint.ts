@@ -3,7 +3,9 @@ import {
   ChangeRequestDetailsSchema,
   RepositoryBranchQuerySchema,
   SpecChangeRequestsSchema,
+  SquashMessageSchema,
 } from '@nevo/specflow-contracts/specs';
+import { BranchRemoteError } from '@nevo/specflow-engine';
 import type { FastifyPluginCallback } from 'fastify';
 import { Type } from 'typebox';
 
@@ -14,8 +16,11 @@ import {
   HOST_ERRORS_OF_BRANCH,
   hostOf,
   listOfBranch,
+  squashMessageOfBranch,
+  withoutOpenChange,
 } from '../hosting/answer';
-import type { BranchesOnHost, NamedBranch } from '../hosting/source';
+import { mergedOf } from '../hosting/merged-changes';
+import type { NamedBranch, NamedBranchWrites } from '../hosting/source';
 import { REPOSITORY_BRANCH, type RepositoryBranchOptions } from './options';
 
 const tags = ['Repository'];
@@ -23,8 +28,9 @@ const NumberParamsSchema = Type.Object({ number: Type.String({ pattern: CHANGE_R
 
 /** The change requests of a branch by its name (ADR 0046). Read only. */
 export const branchChangeRequestsEndpoint: FastifyPluginCallback<
-  RepositoryBranchOptions & { readonly host?: BranchesOnHost<NamedBranch> }
-> = (app, { host: source, view }, done) => {
+  RepositoryBranchOptions & { readonly host?: NamedBranchWrites }
+> = (app, { host: source, rights }, done) => {
+  const { view } = rights;
   const typed = app.withTypeProvider<TypeBoxTypeProvider>();
 
   typed.get(
@@ -35,28 +41,39 @@ export const branchChangeRequestsEndpoint: FastifyPluginCallback<
         tags,
         summary: 'Read the pull requests of a branch',
         description:
-          'The list of `/api/specs/{specId}/change-requests` for a branch by its name, also for the integration branch and a protected one. SpecFlow does not write to such a branch: `can` offers nothing and there is no `create`. A `range` is for `/api/repository/branch/compare/{base}/{head}/changes`. Without a supported host the name is not looked at; the refusals of `branch` are those of `/api/repository/branch/remote`. Needs `repository.view` at the project scope `{projectId}`.',
+          'The list of `/api/specs/{specId}/change-requests` for a branch by its name, also for the integration branch and a protected one. `can` and `create` say what the caller may do with the rights they have at the project scope (`spec.push-branch`, `spec.merge-change-request`), and offer nothing for a branch SpecFlow does not write to (`blockers` of `/api/repository/branch/remote`). A `range` is for `/api/repository/branch/compare/{base}/{head}/changes`. Without a supported host the name is not looked at; the refusals of `branch` are those of `/api/repository/branch/remote`. Needs `repository.view` at the project scope `{projectId}`.',
         querystring: RepositoryBranchQuerySchema,
         response: { 200: SpecChangeRequestsSchema, ...HOST_ERRORS_OF_BRANCH },
       },
     },
-    ({ query: ref }, reply) =>
+    (request, reply) =>
       answerFromHost(reply, source, async (current) => {
         const { answer: none, host } = await hostOf(current);
         if (host === undefined) {
           return none;
         }
 
+        const { query: ref } = request;
         const { branch = ref.branch, integration } = await current.branchOf(ref);
-        const read = await host.ofBranch(branch);
-        const [behind, ranges] = await Promise.all([
+        const may = {
+          push: rights.can(request, 'PushBranch'),
+          merge: rights.can(request, 'MergeChangeRequest'),
+        };
+        const [read, isOffering] = await Promise.all([
+          host.ofBranch(branch),
+          (may.push || may.merge) && isWritable(current, ref),
+        ]);
+        const free = isOffering && may.push ? withoutOpenChange(read) : undefined;
+        const [create, behind, ranges] = await Promise.all([
+          free && current.creatable(ref, mergedOf(free)),
           current.behind(ref),
           current.ranges(ref, read.value?.changes ?? []),
         ]);
 
         return {
           ...listOfBranch(host, read, { integration, behind, ranges }),
-          can: { push: false, merge: false },
+          ...(create !== undefined ? { create } : {}),
+          can: { push: isOffering && may.push, merge: isOffering && may.merge },
         };
       }),
   );
@@ -92,5 +109,44 @@ export const branchChangeRequestsEndpoint: FastifyPluginCallback<
       }),
   );
 
+  typed.get(
+    `${REPOSITORY_BRANCH}/change-requests/:number/squash-message`,
+    {
+      preHandler: view,
+      schema: {
+        tags,
+        summary: 'Read the text a squash commit of a pull request of a branch gets',
+        description:
+          'The answer of `/api/specs/{specId}/change-requests/{number}/squash-message` for a branch by its name. Access and refusals are the ones of the read of one pull request.',
+        params: NumberParamsSchema,
+        querystring: RepositoryBranchQuerySchema,
+        response: { 200: SquashMessageSchema, ...HOST_ERRORS_OF_BRANCH },
+      },
+    },
+    ({ query: ref, params: { number } }, reply) =>
+      answerFromHost(reply, source, async (current) => {
+        const { answer: none, host } = await hostOf(current);
+        if (host === undefined) {
+          return none;
+        }
+
+        const { branch = ref.branch } = await current.branchOf(ref);
+
+        return squashMessageOfBranch(host, Number(number), branch);
+      }),
+  );
+
   done();
 };
+
+const isWritable = (current: NamedBranchWrites, ref: NamedBranch): Promise<boolean> =>
+  current.assertWritable(ref).then(
+    () => true,
+    (error: unknown) => {
+      if (error instanceof BranchRemoteError) {
+        return false;
+      }
+
+      throw error;
+    },
+  );

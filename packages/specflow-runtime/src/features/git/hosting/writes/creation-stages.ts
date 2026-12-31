@@ -3,7 +3,8 @@ import type { ChangeRequestCreationStage } from '@nevo/specflow-contracts/specs'
 export type CreationStage = Exclude<ChangeRequestCreationStage, 'unknown'>;
 
 export interface Creation {
-  readonly specId: string;
+  /** Whose branch it is: the id of a Specification, or the name of the branch. */
+  readonly of: string;
   /** The client chose it. */
   readonly operationId: string;
   /** Every Specification of the checkout: who reads the stage needs the same access to each. */
@@ -16,14 +17,15 @@ export interface Creation {
  */
 export function creationStages() {
   const running = new Map<string, { occupants: readonly string[]; stage: CreationStage }>();
-  const keyOf = (specId: string, operationId: string) => `${specId}/${operationId}`.toLowerCase();
+  // Parted by what no name of a branch has.
+  const keyOf = (of: string, operationId: string) => `${of} ${operationId.toLowerCase()}`;
 
   return {
     async run<T>(
-      { specId, operationId, occupants }: Creation,
+      { of, operationId, occupants }: Creation,
       action: (enter: (stage: CreationStage) => void) => Promise<T>,
     ): Promise<T> {
-      const key = keyOf(specId, operationId);
+      const key = keyOf(of, operationId);
       if (running.has(key)) {
         // The same id again: the stage stays the one of the request that came first.
         return action(() => undefined);
@@ -40,9 +42,9 @@ export function creationStages() {
       }
     },
     find: (
-      specId: string,
+      of: string,
       operationId: string,
     ): { readonly occupants: readonly string[]; readonly stage: CreationStage } | undefined =>
-      running.get(keyOf(specId, operationId)),
+      running.get(keyOf(of, operationId)),
   };
 }

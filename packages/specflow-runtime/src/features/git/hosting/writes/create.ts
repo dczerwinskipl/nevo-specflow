@@ -7,12 +7,12 @@ import type {
   HostingFailure,
   HostingUnavailableReason,
 } from '@nevo/specflow-contracts/specs';
-import { BranchRemoteError } from '@nevo/specflow-engine';
+import { BranchRemoteError, type BranchRef } from '@nevo/specflow-engine';
 
 import { mergedOf } from '../merged-changes';
 import type { HostedChangeRequest } from '../port';
 import type { HostedBranch } from '../reads';
-import type { ChangeRequestHost, ChangeRequestSource } from '../source';
+import type { BranchWrites, ChangeRequestHost } from '../source';
 import type { CreationStage } from './creation-stages';
 import { oneAtATime } from './one-at-a-time';
 
@@ -63,23 +63,23 @@ const whileCreating = oneAtATime(() => new CreationRefusedError('CHANGE_REQUEST_
  * host refuses a second open one of a branch into the same base as well. Rejects with the refusal of
  * the push, or with a {@link RefusedAfterPushError}. `enter` is told each stage it comes to.
  */
-export async function createChangeRequest(
-  source: ChangeRequestSource,
+export async function createChangeRequest<Ref extends BranchRef>(
+  source: BranchWrites<Ref>,
   host: ChangeRequestHost,
-  specId: string,
+  ref: Ref,
   input: Input,
   enter: (stage: CreationStage) => void,
   lookAgainMs = LOOK_AGAIN_MS,
 ): Promise<CreateChangeRequestResult> {
   return whileCreating(host.repository, input.branch, () =>
-    create(source, host, specId, input, enter, lookAgainMs),
+    create(source, host, ref, input, enter, lookAgainMs),
   );
 }
 
-async function create(
-  source: ChangeRequestSource,
+async function create<Ref extends BranchRef>(
+  source: BranchWrites<Ref>,
   host: ChangeRequestHost,
-  specId: string,
+  ref: Ref,
   { push, head, ...input }: Input,
   enter: (stage: CreationStage) => void,
   lookAgainMs: number,
@@ -110,7 +110,7 @@ async function create(
       );
     }
 
-    if ((await source.creatable(specId, mergedOf(seen))) === 'pull-first') {
+    if ((await source.creatable(ref, mergedOf(seen))) === 'pull-first') {
       throw new CreationRefusedError('CHANGE_REQUEST_UNAVAILABLE', 'pull-first');
     }
 
@@ -138,7 +138,7 @@ async function create(
 
   const { pushed } = await source.publish(
     {
-      specId,
+      ...(typeof ref === 'string' ? { specId: ref } : {}),
       branch,
       head,
       base,

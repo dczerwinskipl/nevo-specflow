@@ -2,6 +2,8 @@
 // boundary, what the answers leave out and the refusals. The reads: specflow-engine
 // test/branch-by-name.test.ts.
 import {
+  assertBranchWritable,
+  BranchRemoteError,
   BranchUpdateError,
   DocumentError,
   fetchMergedHeads,
@@ -14,6 +16,7 @@ import {
   readCheckoutSpecifications,
   readCommitChanges,
   readCommitsBehind,
+  readNewChangeRequest,
   readProjectHosting,
   readProposedRanges,
   readWorktreeChanges,
@@ -28,6 +31,7 @@ import { details, HEAD, list, pull, run } from '../hosting/github/answers.test-s
 
 vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
+  assertBranchWritable: vi.fn(),
   fetchMergedHeads: vi.fn(),
   readBranchCommits: vi.fn(),
   readBranchComparison: vi.fn(),
@@ -38,6 +42,7 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   readCheckoutSpecifications: vi.fn(),
   readCommitChanges: vi.fn(),
   readCommitsBehind: vi.fn(),
+  readNewChangeRequest: vi.fn(),
   readProjectHosting: vi.fn(),
   readProposedRanges: vi.fn(),
   readWorktreeChanges: vi.fn(),
@@ -51,13 +56,9 @@ const SHA = 'a'.repeat(40);
 const engine = { context: { project: { projectId: PROJECT } } } as unknown as SpecFlowEngine;
 const VIEW = ['repository.view'];
 const FILES = ['repository.view', 'repository.view-worktree'];
-/** Whatever a caller may do with Specifications gives nothing here. */
-const OF_SPECIFICATIONS = [
-  'spec.view',
-  'spec.push-branch',
-  'spec.update-branch',
-  'spec.merge-change-request',
-];
+const WRITES = ['spec.push-branch', 'spec.update-branch', 'spec.merge-change-request'];
+/** Whatever a caller may do with some Specifications gives nothing here. */
+const OF_SPECIFICATIONS = ['spec.view', ...WRITES].map((one) => `${one}@specification`);
 const appFor = (granted: readonly string[] = VIEW) => gitAppFor(granted, { engine });
 const fetched = vi.fn<typeof fetch>();
 
@@ -72,6 +73,7 @@ const READS = [
   at('worktree/changes'),
   at('change-requests'),
   at('change-requests/540'),
+  at('change-requests/540/squash-message'),
 ];
 const readKey = 'c'.repeat(32);
 const files = { readKey, files: [{ path: 'a.txt' }] };
@@ -102,6 +104,7 @@ beforeEach(() => {
   });
   vi.mocked(readProposedRanges).mockResolvedValue([]);
   vi.mocked(fetchMergedHeads).mockResolvedValue();
+  vi.mocked(assertBranchWritable).mockResolvedValue();
 });
 
 afterEach(() => {
@@ -159,7 +162,7 @@ describe('a branch by its name', () => {
     blockers: [],
   };
 
-  it('is offered no push or pull, and shows what Git printed only to who may fetch', async () => {
+  it('is offered what the caller may do at the project, and what Git printed to who may fetch', async () => {
     vi.mocked(readBranchRemoteState).mockResolvedValue(state);
     answers(list([]));
 
@@ -175,10 +178,10 @@ describe('a branch by its name', () => {
       { commits: true, merged: [] },
     ]);
 
-    const more = [...VIEW, 'repository.fetch', 'project-git.integrate'];
+    const more = [...VIEW, ...WRITES, 'repository.fetch', 'project-git.integrate'];
     expect((await appFor(more).inject(at('remote'))).json()).toMatchObject({
       fetch: state.fetch,
-      can: { fetch: true, push: false, pull: false, pullIntegration: true },
+      can: { fetch: true, push: true, pull: true, pullIntegration: true },
     });
   });
 
@@ -196,7 +199,7 @@ describe('a branch by its name', () => {
     });
     answers(list([]));
 
-    const app = appFor([...VIEW, ...OF_SPECIFICATIONS]);
+    const app = appFor([...VIEW, ...WRITES]);
     expect((await app.inject(at('update', '&from=upstream'))).json()).toEqual({
       kind: 'preview',
       preview,
@@ -363,13 +366,15 @@ describe('the files of a branch by its name', () => {
 });
 
 describe('the pull requests of a branch by its name', () => {
-  it('are answered as those of a Specification, and offer nothing', async () => {
+  it('are answered as those of a Specification, with what the caller may do at the project', async () => {
     answers(list([pull([run('build')])]));
     const range = { base: 'd'.repeat(40), head: HEAD };
     vi.mocked(readProposedRanges).mockResolvedValue([range]);
     vi.mocked(readCommitsBehind).mockResolvedValue(2);
 
     const response = await appFor([...VIEW, ...OF_SPECIFICATIONS]).inject(at('change-requests'));
+    // Nobody is asked whether SpecFlow writes to it when the caller may not.
+    expect(assertBranchWritable).not.toHaveBeenCalled();
     expect(response.json()).toMatchObject({
       status: 'available',
       integration: 'main',
@@ -381,6 +386,28 @@ describe('the pull requests of a branch by its name', () => {
     expect(vi.mocked(readCommitsBehind).mock.lastCall?.[1]).toEqual(ref);
     expect(vi.mocked(readProposedRanges).mock.lastCall?.[1]).toEqual(ref);
     expect(fetched.mock.lastCall?.[1]?.body).toContain(JSON.stringify(NAME));
+
+    const merger = appFor([...VIEW, 'spec.merge-change-request']);
+    expect((await merger.inject(at('change-requests'))).json()).toMatchObject({
+      can: { push: false, merge: true },
+    });
+    expect(readNewChangeRequest).not.toHaveBeenCalled();
+  });
+
+  it('are offered a new one, and nothing for a branch SpecFlow does not write to', async () => {
+    answers(list([]));
+    vi.mocked(readNewChangeRequest).mockResolvedValue('available');
+    const app = appFor([...VIEW, ...WRITES]);
+    expect((await app.inject(at('change-requests'))).json()).toMatchObject({
+      create: 'available',
+      can: { push: true, merge: true },
+    });
+    expect(vi.mocked(readNewChangeRequest).mock.lastCall?.slice(1)).toEqual([ref, []]);
+
+    vi.mocked(assertBranchWritable).mockRejectedValue(new BranchRemoteError('BRANCH_BLOCKED', ''));
+    const blocked = (await app.inject(at('change-requests'))).json<object>();
+    expect(blocked).toMatchObject({ can: { push: false, merge: false } });
+    expect(blocked).not.toHaveProperty('create');
   });
 
   it('have their checks, and none has a number of another branch', async () => {

@@ -94,6 +94,8 @@ credentials the Engine does not have, and its result is on another machine.
    integration branch.
    The user's `pre-push` hook runs, unlike the hooks of Engine commits, because Git LFS uploads its
    files there.
+   A branch that belongs to no Specification is pushed, and pulled as in decision 8, by its name with the
+   same rules (extended 2026-12-31). The rights are then needed at the project.
 8. **Pull** is a fast-forward or nothing, for the Specification's branch and for the local integration
    branch. A **diverged** branch is merged by the branch update with the remote's branch as its
    source: the same preview, conflicts, Continue, Abort and recovery.

@@ -152,6 +152,14 @@ export function createDemoGit({ checkoutOf, specIds, project, now = Date.now }: 
     };
   }
 
+  // A new change request starts with a push, and the demo has no repository to push from.
+  const withoutWrites = {
+    creatable: () => Promise.resolve(undefined),
+    draft: () => Promise.resolve(undefined),
+    push: unavailable,
+    publish: unavailable,
+    fetch: unavailable,
+  };
   const named = createDemoNamedBranch({ project, remote, now });
 
   return {
@@ -186,7 +194,7 @@ export function createDemoGit({ checkoutOf, specIds, project, now = Date.now }: 
     },
     changeRequests: {
       host: () => Promise.resolve(host),
-      named: { host: () => Promise.resolve(host), ...named.onHost },
+      named: { host: () => Promise.resolve(host), ...named.onHost, ...withoutWrites },
       async branchOf(specId) {
         const checkout = await checkoutOf(specId);
         if (checkout === undefined) {
@@ -205,12 +213,7 @@ export function createDemoGit({ checkoutOf, specIds, project, now = Date.now }: 
             base === '' ? undefined : { base, head },
           ),
         ),
-      // A new one starts with a push, and the demo has no repository to push from.
-      creatable: () => Promise.resolve(undefined),
-      draft: () => Promise.resolve(undefined),
-      push: unavailable,
-      publish: unavailable,
-      fetch: unavailable,
+      ...withoutWrites,
       fetchHeads: () => Promise.resolve(),
       async branches(visible) {
         const own = await Promise.all(

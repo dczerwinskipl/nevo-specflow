@@ -6,6 +6,26 @@ import { passwordConfig } from '../auth/support/config';
 const ROUTE = '/api/specs/5d4a0e96-0e87-4a99-9b7c-5fbec16dc005/change-requests';
 const COMMIT = 'a'.repeat(40);
 const OPERATION = '5d4a0e96-0e87-4a99-9b7c-5fbec16dc006';
+const NAMED = '/api/repository/branch';
+const QUERY = '?branch=feature/a';
+const SEEN = { branch: 'feature/a', head: COMMIT };
+const NEW = {
+  ...SEEN,
+  operationId: OPERATION,
+  base: 'main',
+  title: 'A page',
+  description: '',
+  draft: false,
+};
+const MERGE = {
+  headCommit: COMMIT,
+  base: 'main',
+  via: 'merge',
+  method: 'squash',
+  commitTitle: 'A page (#7)',
+  commitBody: '',
+};
+const NO_ENGINE = { code: 'ENGINE_UNAVAILABLE' };
 
 // The global endpoint policy (`server/endpoint-policy.ts`) is registered before the product routes:
 // these routes, also the one that only reads memory, share its budget and have no limiter of their own.
@@ -17,21 +37,7 @@ it.each([
     undefined,
     { code: 'ENGINE_UNAVAILABLE' },
   ],
-  [
-    'a new pull request',
-    'POST',
-    ROUTE,
-    {
-      operationId: OPERATION,
-      branch: 'feature/a',
-      head: COMMIT,
-      base: 'main',
-      title: 'A page',
-      description: '',
-      draft: false,
-    },
-    { code: 'ENGINE_UNAVAILABLE' },
-  ],
+  ['a new pull request', 'POST', ROUTE, NEW, { code: 'ENGINE_UNAVAILABLE' }],
   [
     'the stage of a creation',
     'GET',
@@ -75,19 +81,50 @@ it.each([
     { code: 'ENGINE_UNAVAILABLE' },
   ],
   ['the end of a draft', 'POST', `${ROUTE}/7/ready`, undefined, { code: 'ENGINE_UNAVAILABLE' }],
+  ['a merge', 'POST', `${ROUTE}/7/merge`, MERGE, { code: 'ENGINE_UNAVAILABLE' }],
+  ['a push of a branch by its name', 'POST', `${NAMED}/push${QUERY}`, SEEN, NO_ENGINE],
+  ['a pull of a branch by its name', 'POST', `${NAMED}/pull${QUERY}`, SEEN, NO_ENGINE],
   [
-    'a merge',
+    'the form of a new pull request of a branch by its name',
+    'GET',
+    `${NAMED}/change-requests/new${QUERY}`,
+    undefined,
+    NO_ENGINE,
+  ],
+  [
+    'a new pull request of a branch by its name',
     'POST',
-    `${ROUTE}/7/merge`,
-    {
-      headCommit: COMMIT,
-      base: 'main',
-      via: 'merge',
-      method: 'squash',
-      commitTitle: 'A page (#7)',
-      commitBody: '',
-    },
-    { code: 'ENGINE_UNAVAILABLE' },
+    `${NAMED}/change-requests${QUERY}`,
+    NEW,
+    NO_ENGINE,
+  ],
+  [
+    'the stage of a creation of a branch by its name',
+    'GET',
+    `${NAMED}/change-requests/new/${OPERATION}/stage${QUERY}`,
+    undefined,
+    { operationId: OPERATION, stage: 'unknown' },
+  ],
+  [
+    'the text of a squash commit of a branch by its name',
+    'GET',
+    `${NAMED}/change-requests/7/squash-message${QUERY}`,
+    undefined,
+    { code: 'BRANCH_UPDATE_NOT_FOUND' },
+  ],
+  [
+    'the end of a draft of a branch by its name',
+    'POST',
+    `${NAMED}/change-requests/7/ready${QUERY}`,
+    undefined,
+    NO_ENGINE,
+  ],
+  [
+    'a merge of a branch by its name',
+    'POST',
+    `${NAMED}/change-requests/7/merge${QUERY}`,
+    MERGE,
+    NO_ENGINE,
   ],
 ] as const)(
   'answers %s within the budget, then 429 before the handler',

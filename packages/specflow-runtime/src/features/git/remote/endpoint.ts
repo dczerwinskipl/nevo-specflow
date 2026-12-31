@@ -1,16 +1,11 @@
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import type { Scope } from '@nevo/authorization';
-import {
-  AuthenticationRequiredErrorResponseSchema,
-  AuthorizationForbiddenErrorResponseSchema,
-} from '@nevo/specflow-contracts/authorization';
 import { RepositoryCapabilities } from '@nevo/specflow-contracts/documents';
 import {
   BranchPullRequestSchema,
   BranchPullResultSchema,
   BranchPushRequestSchema,
   BranchPushResultSchema,
-  BranchRemoteErrorSchema,
   BranchRemoteStateSchema,
   BranchUpdateSpecParamsSchema,
   IntegrationPullRequestSchema,
@@ -26,11 +21,9 @@ import {
 } from '@nevo/specflow-engine';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 
-import { contractRef } from '../../../server/shared-contracts';
 import { requireCapability } from '../../auth';
 import {
   authorizeCheckout,
-  branchUpdateRefusal,
   ProjectGitCapabilities,
   SpecCapabilities,
   specScope,
@@ -38,7 +31,7 @@ import {
 } from '../../specs';
 import { createMergedChanges } from '../hosting/merged-changes';
 import type { ChangeRequestSource } from '../hosting/source';
-import { branchRemoteRefusal } from './errors';
+import { answerFromRemote, REMOTE_ERRORS, REMOTE_ERRORS_OF_BRANCH } from './answer';
 import { presentRemote, withoutFailureDetail } from './present';
 import { engineRemoteReads, type RemoteReads } from './reads';
 
@@ -50,18 +43,6 @@ export interface RemoteEndpointOptions {
   readonly reads?: RemoteReads;
   readonly projectId: ProjectIdSource;
 }
-
-const errors = {
-  400: contractRef(BranchRemoteErrorSchema),
-  401: contractRef(AuthenticationRequiredErrorResponseSchema),
-  403: contractRef(AuthorizationForbiddenErrorResponseSchema),
-  409: contractRef(BranchRemoteErrorSchema),
-  422: contractRef(BranchRemoteErrorSchema),
-  503: contractRef(BranchRemoteErrorSchema),
-} as const;
-
-/** Also for an id of no Specification. */
-const specErrors = { ...errors, 404: contractRef(BranchRemoteErrorSchema) } as const;
 
 const specIdOf = (request: FastifyRequest) => (request.params as { specId: string }).specId;
 
@@ -125,31 +106,11 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
     action: (engine: SpecFlowEngine, source: ChangeRequestSource) => Promise<T>,
   ) => answerWith(request, reply, engine && source && (() => action(engine, source)));
 
-  async function answerWith<T>(
+  const answerWith = <T>(
     request: FastifyRequest,
     reply: FastifyReply,
     action: (() => Promise<T>) | undefined,
-  ): Promise<void> {
-    reply.header('Cache-Control', 'no-store');
-    if (!action) {
-      await reply.code(503).send({ code: 'ENGINE_UNAVAILABLE', error: 'ENGINE_UNAVAILABLE' });
-
-      return;
-    }
-
-    try {
-      await reply.code(200).send(await action());
-    } catch (error) {
-      const refusal =
-        branchRemoteRefusal(error, (state) => present(request, state)) ??
-        branchUpdateRefusal(error);
-      if (!refusal) {
-        throw error;
-      }
-
-      await reply.code(refusal.status).send(refusal.body);
-    }
-  }
+  ) => answerFromRemote(reply, (state) => present(request, state), action);
 
   typed.get(
     '/api/specs/:specId/branch/remote',
@@ -161,7 +122,7 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
         description:
           "The project's remote (the one the integration branch tracks, else `origin`, else the only one; `remote: null` without one) with its last fetch (what Git printed about a failed one only with `repository.fetch`), the Specification's integration branch against the remote's (`pinned` when it is not the project's: no pull moves it), and the checkout's branch against the branch of the same name on the remote: `unpublished`, `in-sync`, `to-push`, `to-pull` or `diverged`, with the commits each side has that the other does not (`ahead`, `incoming`), the ones that no branch of the remote and no merged pull request has (`outgoing`, what a push sends), the ones that neither that branch nor the remote's integration branch has (`missing`, what an open pull request leaves out), what blocks a push (`blockers`), a push that is running (`activity`) and what the caller may do (`can`). The commits of each side (at most 20) are listed only for a caller with `repository.view` at the project scope `{projectId}`. The refs are read as of the last fetch. Which pull requests were merged comes from the Git host as in `/api/specs/{specId}/change-requests`, as it was read last and read anew for the next request; only the first read after a start, after a push or another write to the host, or after a fetch that moved the integration branch waits for it, at most 3 seconds. Without an answer their commits count as outgoing. Git off is 422 `BRANCH_UPDATE_GIT_OFF`; a Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
         params: BranchUpdateSpecParamsSchema,
-        response: { 200: BranchRemoteStateSchema, ...specErrors },
+        response: { 200: BranchRemoteStateSchema, ...REMOTE_ERRORS_OF_BRANCH },
       },
     },
     (request, reply) =>
@@ -191,7 +152,7 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
         description:
           "Brings the remote-tracking branches of the project's remote up to date and removes the ones the remote no longer has. Changes no local branch, tag or file, and never asks for credentials. Needs `repository.fetch` at the project scope `{projectId}`. With `ifOlderThanSeconds` a more recent attempt answers without a new one; a fetch that is already running is shared. A fetch that failed is 200 with `fetch.failure` (`unreachable`, `auth`, `timeout` or `other`, with what Git printed) and `fetch.at`, the time of the last one that succeeded. It can take up to a minute. Git off is 422 `BRANCH_UPDATE_GIT_OFF`.",
         body: RepositoryFetchRequestSchema,
-        response: { 200: RepositoryRemoteStateSchema, ...errors },
+        response: { 200: RepositoryRemoteStateSchema, ...REMOTE_ERRORS },
       },
     },
     (request, reply) => answerWith(request, reply, reads && (() => reads.fetch(request.body))),
@@ -208,7 +169,7 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
           "Fetches, then sends the branch's commit `head` to the branch of the same name on the remote, never with force, and fetches again to report what the remote has. Needs `spec.push-branch` on every Specification of the checkout. A branch the remote does not have yet needs `publish: true` (`PUSH_CONFIRMATION_REQUIRED`). Nothing is sent when the branch is the integration branch or protected, or an agent, a Close or a branch update holds the checkout (`PUSH_BLOCKED` with `blockers`), when the checkout is no longer on `branch` at `head` (`PUSH_STALE`), when the remote has commits the branch does not (`PUSH_REJECTED`), or when the remote cannot be fetched (503 `PUSH_FAILED` with `failure`). `PUSH_REFUSED`: the repository's `pre-push` hook or the remote refused it (`refusedBy`, `detail`). It can take several minutes; the state read says `activity: pushing` meanwhile, and a second push is `PUSH_BUSY`. After a lost connection read the state: the remote says whether the push arrived, and repeating it is safe.",
         params: BranchUpdateSpecParamsSchema,
         body: BranchPushRequestSchema,
-        response: { 200: BranchPushResultSchema, ...specErrors },
+        response: { 200: BranchPushResultSchema, ...REMOTE_ERRORS_OF_BRANCH },
       },
     },
     (request, reply) =>
@@ -236,7 +197,7 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
           'Fetches, then moves the branch and its checkout forward to the branch of the same name on the remote. It never merges: with commits of its own, uncommitted files, or an agent or another operation in the checkout the branch stays as it is, and `result.reason` says why. When the fetch fails (`state.fetch.failure`) the last fetched state is used. Needs `spec.update-branch` on every Specification of the checkout. A checkout that is no longer on `branch` at `head` is `PULL_STALE`.',
         params: BranchUpdateSpecParamsSchema,
         body: BranchPullRequestSchema,
-        response: { 200: BranchPullResultSchema, ...specErrors },
+        response: { 200: BranchPullResultSchema, ...REMOTE_ERRORS_OF_BRANCH },
       },
     },
     (request, reply) =>
@@ -267,7 +228,7 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
         description:
           "Fetches, then moves the local integration branch forward to the remote's, with the files of the checkout that has it, or the branch alone when none does. It never merges: `result.reason` says why the branch stays as it is. When the fetch fails (`state.fetch.failure`) the last fetched state is used. Needs `project-git.integrate` at the project scope `{projectId}`. `branch` names the integration branch the caller saw: when the project has another one now, nothing moves (`PULL_STALE`). A project without an integration branch is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
         body: IntegrationPullRequestSchema,
-        response: { 200: IntegrationPullResultSchema, ...errors },
+        response: { 200: IntegrationPullResultSchema, ...REMOTE_ERRORS },
       },
     },
     (request, reply) =>

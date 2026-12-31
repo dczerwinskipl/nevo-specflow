@@ -558,10 +558,9 @@ describe('an update from the integration branch', () => {
   });
 
   it.each([
-    ['merge.custom.driver', 'false'],
     ['branch.with-settings.mergeOptions', '-Xours'],
     ['merge.verifySignatures', 'true'],
-    ['diff.algorithm', 'patience'],
+    ['pull.twohead', 'ours'],
   ])('is refused with %s, which Git follows only in a checkout', async (name, value) => {
     const branch = 'with-settings';
     git(work, 'branch', '-f', branch, commit(base, 'mine', { 'text.txt': textWith(8, 'mine') }));
@@ -576,6 +575,35 @@ describe('an update from the integration branch', () => {
     }
 
     expect((await previewNamedUpdate(engine, { branch })).blockers).toEqual([]);
+  });
+
+  it('merges as Git does where a setting changes nothing, and with a driver no file uses', async () => {
+    const branch = 'with-driver';
+    const blockersOf = async () => (await previewNamedUpdate(engine, { branch })).blockers;
+    const refusal = [{ kind: 'merge-settings', settings: ['merge.custom.driver'] }];
+    const settings = [
+      ['merge.custom.driver', 'false'],
+      ['diff.algorithm', 'patience'],
+      ['pull.twohead', 'ort'],
+    ] as const;
+    settings.forEach(([name, value]) => git(work, 'config', name, value));
+    try {
+      behind(branch, {
+        'text.txt': textWith(8, 'mine'),
+        '.gitattributes': 'text.txt merge=custom\n',
+      });
+      expect(await blockersOf()).toMatchObject(refusal);
+
+      git(work, 'branch', '-D', branch);
+      behind(branch, { 'text.txt': textWith(8, 'mine'), '.gitattributes': 'b.txt merge=custom\n' });
+      expect(await blockersOf()).toEqual([]);
+      git(work, 'config', 'merge.default', 'custom');
+      expect(await blockersOf()).toMatchObject(refusal);
+      git(work, 'config', '--unset', 'merge.default');
+      expect(await update(branch)).toMatchObject({ updated: true });
+    } finally {
+      settings.forEach(([name]) => git(work, 'config', '--unset', name));
+    }
   });
 
   it('follows the attributes of the branch, not of the main folder', async () => {

@@ -307,6 +307,25 @@ describe('work of the branch that main does not have', { timeout: 60_000 }, () =
     });
   });
 
+  it('is a removed line that a merge of both sides keeps', async () => {
+    const union = '- wrong\n';
+    const f = await repository({ '.gitattributes': 'log.md merge=union\n', 'log.md': union });
+    await f.commit('work', { ...own, 'log.md': '' });
+    await f.commit('main', { ...own, 'log.md': `${union}- theirs\n` });
+    expect(await compare(f, [])).toMatchObject({
+      conflicts: { state: 'none' },
+      integration: { state: 'changes', paths: ['log.md'] },
+    });
+    expect(await compare(f, 'unknown')).toMatchObject({ integration: HOST_UNREAD });
+
+    // Main has it all, and more entries since.
+    const all = await repository({ '.gitattributes': 'log.md merge=union\n', 'log.md': union });
+    await all.commit('work', { ...own, 'log.md': `${union}- mine\n` });
+    const change = all.merge('squash');
+    await all.commit('main', { 'log.md': `${union}- mine\n- theirs\n` });
+    expect((await compare(all, [change])).integration).toEqual(INTEGRATED);
+  });
+
   it('is known without the host once main is in the branch', async () => {
     const { f } = await squashed();
     update(f);

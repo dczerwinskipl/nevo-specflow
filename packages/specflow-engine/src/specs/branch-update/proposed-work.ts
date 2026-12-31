@@ -3,7 +3,7 @@ import type { SpecFlowEngine } from '../../application';
 import { withScratchObjects } from '../../git/scratch-objects';
 import { runBranchRead } from '../branch-read';
 import { resolveIntegrationBranch } from '../integration-branch';
-import { COMPARING, compareOnce, mergeOf, mergeWithoutCheckout } from './comparison';
+import { COMPARING, compareOnce, mergeOf } from './comparison';
 import {
   changedPaths,
   gitRead,
@@ -13,6 +13,7 @@ import {
   resolveCommit,
   treeOf,
 } from './git';
+import { mergeByLines } from './merge-by-lines';
 import type { MergedFacts } from './merged-change';
 import { resolveBranchUpdateTarget, type BranchRef } from './target';
 
@@ -108,7 +109,7 @@ export function readProposedWork(
       return not(compared.integration.state === 'unknown' ? 'unknown' : 'work-missing');
     }
 
-    if (!(await hasAll(root, head, tip, proposed))) {
+    if (!(await hasAll(root, { head, tip, start }, proposed))) {
       return not('unknown');
     }
 
@@ -128,8 +129,7 @@ async function startOf(root: string, head: string, base: string): Promise<string
 
 async function hasAll(
   root: string,
-  head: string,
-  tip: string,
+  { head, tip, start }: { readonly head: string; readonly tip: string; readonly start: string },
   proposed: readonly string[],
 ): Promise<boolean> {
   if (await isAncestor(root, head, tip)) {
@@ -142,11 +142,11 @@ async function hasAll(
   const [merge, tree] = await Promise.all([
     withScratchObjects(
       root,
-      () => mergeWithoutCheckout(root, { ours: tip, theirs: head }),
+      () => mergeByLines(root, { ours: tip, theirs: head }, { base: start }),
       COMPARING,
     ),
     treeOf(root, tip),
   ]);
 
-  return !('failed' in merge) && merge.isClean && merge.tree === tree;
+  return merge !== undefined && !('failed' in merge) && merge.isClean && merge.tree === tree;
 }

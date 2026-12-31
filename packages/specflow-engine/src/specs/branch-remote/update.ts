@@ -85,11 +85,11 @@ export async function previewNamedUpdate(
   readMerged?: () => Promise<MergedFacts>,
 ): Promise<NamedUpdatePreview> {
   const target = await resolveBranchUpdateTarget(engine, ref);
-  const [preview, ofBranch, ofGit] = await Promise.all([
+  const [preview, ofBranch] = await Promise.all([
     readBranchPreview(engine, ref, 'integration', readMerged),
     writeBlockers(engine, target),
-    gitBlockers(target),
   ]);
+  const ofGit = await gitBlockers(target, preview.integration?.commit);
   const { blockers: ofUpdate, ...facts } = preview;
   const kinds = new Set(ofUpdate.map(({ kind }) => kind));
   const blockers = [
@@ -108,14 +108,14 @@ export async function previewNamedUpdate(
 }
 
 /** Why this Git, or its settings, could merge otherwise in a checkout than SpecFlow does without one. */
-async function gitBlockers({
-  root: home,
-  named: { name, checkout },
-}: NamedBranchTarget): Promise<readonly BranchUpdateBlocker[]> {
+async function gitBlockers(
+  { root: home, named: { name, head, checkout } }: NamedBranchTarget,
+  tip: string | undefined,
+): Promise<readonly BranchUpdateBlocker[]> {
   const root = checkout === undefined || checkout.worktree.missing ? home : checkout.root;
   const [isSupported, settings] = await Promise.all([
     supportsAttrSource(root),
-    settingsOfCheckoutMerges(root, name),
+    settingsOfCheckoutMerges(root, name, { ours: head, theirs: tip }),
   ]);
 
   return [

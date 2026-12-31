@@ -18,7 +18,11 @@ import { withScratchObjects, type ScratchOptions } from '../../git/scratch-objec
 import { ENGINE_EMAIL } from '../../version-control/commits/git-adapter';
 import { fixedRepositoryIdentity } from '../../version-control/git/fixed-answers';
 import { KEEP_ADDED_FILES_IN_PLACE } from '../../version-control/git/integration-scratch';
-import { simulateMerge, UNKNOWN_OPTION } from '../../version-control/git/simulated-merge';
+import {
+  simulateMerge,
+  UNKNOWN_OPTION,
+  type SimulatedMerge,
+} from '../../version-control/git/simulated-merge';
 import {
   hiddenIn,
   type HiddenCommitPaths,
@@ -79,6 +83,7 @@ import {
   resolveBranchUpdateTarget,
   type BranchRef,
 } from './target';
+import { mergeByLines } from './merge-by-lines';
 import { hasMergeProgram, mergeSettings } from './merge-settings';
 import { hasOwnWorkMissing, readWorkFate, type WorkFate } from './work-fate';
 
@@ -397,9 +402,24 @@ async function readIntegration(
     return { integration: { state: 'unknown', reason: 'failed' } };
   }
 
-  const changed = [...merge.conflicts, ...(await changedPaths(root, tip, merge.tree))].filter(
-    (path) => !isRecord(path),
-  );
+  const changedBy = async ({ tree, conflicts }: SimulatedMerge) =>
+    [...conflicts, ...(await changedPaths(root, tip, tree))].filter((path) => !isRecord(path));
+  let changed = await changedBy(merge);
+  if (changed.length === 0) {
+    // A merge that keeps the lines of both sides changes nothing either where work is missing.
+    const byLines = await mergeByLines(root, await sidesOf(branch, update), {
+      base: update.base,
+      settings: settingsOf(branch),
+    });
+    if (byLines === undefined || 'failed' in byLines) {
+      return {
+        integration: { state: 'unknown', reason: byLines ? 'failed' : 'merge-program' },
+      };
+    }
+
+    changed = await changedBy(byLines);
+  }
+
   // An update that knows some of the merges can stop where Git's own merge does not.
   const stops = 'conflicts' in ran.merge && ran.merge.conflicts.some((path) => !isRecord(path));
   if (reason !== undefined && (changed.length > 0 || stops)) {
@@ -623,19 +643,26 @@ const commitsOf = async (root: string, args: readonly string[]): Promise<readonl
     .filter(Boolean);
 
 /** Merges `update` into the branch as Update branch does; `undefined`: the integration branch as it is. */
-async function simulateUpdate(
-  { root, head, integration, archived }: ComparedBranch,
+const simulateUpdate = async (
+  branch: ComparedBranch,
   update: MergedUpdate | undefined,
-): Promise<Simulated> {
-  const side = update && (await sideOfUpdate(root, integration.commit, update));
-  const theirs = side === undefined ? integration.commit : await commitOf(root, side);
+): Promise<Simulated> =>
+  mergeWithoutCheckout(branch.root, await sidesOf(branch, update), settingsOf(branch));
 
-  return mergeWithoutCheckout(
-    root,
-    { ours: head, theirs },
-    archived ? KEEP_ADDED_FILES_IN_PLACE : [],
-  );
+async function sidesOf(
+  { root, head, integration }: ComparedBranch,
+  update: MergedUpdate | undefined,
+): Promise<{ readonly ours: string; readonly theirs: string }> {
+  const side = update && (await sideOfUpdate(root, integration.commit, update));
+
+  return {
+    ours: head,
+    theirs: side === undefined ? integration.commit : await commitOf(root, side),
+  };
 }
+
+const settingsOf = ({ archived }: ComparedBranch): readonly string[] =>
+  archived ? KEEP_ADDED_FILES_IN_PLACE : [];
 
 /** Merges `theirs` into `ours` as in a clean checkout of `ours`; `settings` are options of `git`. */
 export async function mergeWithoutCheckout(

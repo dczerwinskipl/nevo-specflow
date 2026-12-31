@@ -11,9 +11,9 @@ import { whileMerging } from './merge';
 
 /**
  * Closes an open change request without a merge when the integration branch has all of its work. Whatever
- * a page showed decides nothing: the host and the remote are read now, and all of it once more right
- * before the change request is closed. No branch is deleted. `undefined`: the branch has none with this
- * number.
+ * a page showed decides nothing: the host and the remote are read now, the work is compared under the
+ * control lock, and the change request is read once more right before it is closed. The lock is not held
+ * while the host is asked. No branch is deleted. `undefined`: the branch has none with this number.
  */
 export async function closeIntegratedChange(
   current: NamedBranchWrites,
@@ -66,37 +66,41 @@ export async function closeIntegratedChange(
     const merged = mergedOf(value);
     await current.fetchHeads(ref, merged);
 
-    return current.whileNoSpecificationHere(ref, async () => {
-      const now = await look();
-      if ('answer' in now) {
-        return now.answer;
-      }
+    const work = await current.whileNoSpecificationHere(ref, () =>
+      current.proposedWork(ref, seen.change, merged),
+    );
+    if (work.state !== 'integrated') {
+      const { reason } = work;
 
-      const work = await current.proposedWork(ref, now.change, merged);
-      if (work.state !== 'integrated') {
-        const { reason } = work;
+      return { result: 'not-closed', reason: reason === 'unknown' ? 'not-confirmed' : reason };
+    }
 
-        return { result: 'not-closed', reason: reason === 'unknown' ? 'not-confirmed' : reason };
-      }
+    const now = await look();
+    if ('answer' in now) {
+      return now.answer;
+    }
 
-      const sent = await host.close(number, headCommit);
-      if (!sent.ok) {
-        return { result: 'not-closed', reason: 'host-failure', failure: sent.failure };
-      }
+    if (now.change.base !== seen.change.base) {
+      return { result: 'not-closed', reason: 'other-base' };
+    }
 
-      switch (sent.value?.outcome) {
-        case undefined:
-          return undefined;
-        case 'refused':
-          return { result: 'not-closed', reason: 'refused' };
-        case 'unknown':
-          return { result: 'unknown' };
-        case 'done':
-          return sent.value.value === 'other-commit'
-            ? { result: 'not-closed', reason: 'new-commits' }
-            : { result: sent.value.value };
-      }
-    });
+    const sent = await host.close(number, headCommit);
+    if (!sent.ok) {
+      return { result: 'not-closed', reason: 'host-failure', failure: sent.failure };
+    }
+
+    switch (sent.value?.outcome) {
+      case undefined:
+        return undefined;
+      case 'refused':
+        return { result: 'not-closed', reason: 'refused' };
+      case 'unknown':
+        return { result: 'unknown' };
+      case 'done':
+        return sent.value.value === 'other-commit'
+          ? { result: 'not-closed', reason: 'new-commits' }
+          : { result: sent.value.value };
+    }
   }
 
   try {

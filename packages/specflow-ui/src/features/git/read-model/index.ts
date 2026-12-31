@@ -27,7 +27,6 @@ export {
   readAnew,
   useAwaitedRead,
   useLastAnswer,
-  useReadAt,
   type AwaitedRead,
   type OwnOperation,
 } from './ownOperation';

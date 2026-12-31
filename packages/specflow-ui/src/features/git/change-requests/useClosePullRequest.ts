@@ -9,7 +9,7 @@ import {
   readAfterOperation,
   readChangeRequestsAgain,
   useAwaitedRead,
-  useReadAt,
+  useLastAnswer,
   type NamedBranch,
 } from '../read-model';
 import type { RemoteNotice } from '../remote/outcomes';
@@ -26,12 +26,16 @@ export interface ClosePullRequest {
       }
     | undefined;
   readonly isPending: boolean;
-  /** Why the open one was not closed, until the pull requests are read once more. */
+  /** Why the open one was not closed, while the list says the same of it. */
   readonly notice: RemoteNotice | undefined;
   readonly open: () => void;
   readonly onCancel: () => void;
   readonly onConfirm: () => void;
 }
+
+/** What the list says of the open one that decides whether it can be closed. */
+const factsOf = ({ number, headCommit, base, integrated }: ChangeRequest): string =>
+  JSON.stringify([number, headCommit, base, integrated !== undefined]);
 
 /** Closes the open pull request of a branch by its name, whose work the integration branch has. */
 export function useClosePullRequest(
@@ -61,14 +65,19 @@ export function useClosePullRequest(
       readAfterOperation(client, ref, () => readChangeRequestsAgain(client, ref));
     },
   });
-  // The answer is about the list that is read right after it. A later one, also after a fetch or with
-  // another commit, can have what was missing.
-  const list = changeRequestKeys.list(ref);
-  const isListAwaited = useAwaitedRead(ref, list) !== undefined;
-  const readAt = useReadAt(list);
-  const [answeredIn, setAnsweredIn] = useState<number | undefined>(undefined);
-  if ((close.isSuccess || close.isError) && !isListAwaited && answeredIn === undefined) {
-    setAnsweredIn(readAt);
+  // The answer is about the pull request as the list has it right after. It holds while a later list says
+  // the same, such as one that is read on the return to the window, and until the user's own fetch: that
+  // can bring to the integration branch what was missing.
+  const isListAwaited = useAwaitedRead(ref, changeRequestKeys.list(ref)) !== undefined;
+  const fetchedAt = useLastAnswer(ref, 'fetch');
+  const about = JSON.stringify([pull && factsOf(pull), fetchedAt]);
+  const [answered, setAnswered] = useState<{ readonly about: string; readonly isOver?: true }>();
+  if ((close.isSuccess || close.isError) && !isListAwaited) {
+    if (!answered) {
+      setAnswered({ about });
+    } else if (!answered.isOver && answered.about !== about) {
+      setAnswered({ about, isOver: true });
+    }
   }
 
   const integrated = pull?.integrated;
@@ -78,8 +87,8 @@ export function useClosePullRequest(
   }
 
   const isAnswered =
-    pull !== undefined && close.variables?.number === pull.number && answeredIn === readAt;
-  const about = provider && pull && { pull, provider, target, now, locale: i18n.language };
+    pull !== undefined && close.variables?.number === pull.number && answered?.about === about;
+  const said = provider && pull && { pull, provider, target, now, locale: i18n.language };
 
   return {
     asked:
@@ -88,14 +97,14 @@ export function useClosePullRequest(
         : undefined,
     isPending: close.isPending,
     notice:
-      !isAnswered || !about
+      !isAnswered || answered.isOver || !said
         ? undefined
         : close.isError
-          ? closeErrorNotice(close.error, about)
-          : close.data && closeNotice(close.data, about),
+          ? closeErrorNotice(close.error, said)
+          : close.data && closeNotice(close.data, said),
     open: () => {
       close.reset();
-      setAnsweredIn(undefined);
+      setAnswered(undefined);
       setAsked(pull?.number);
     },
     onCancel: () => setAsked(undefined),

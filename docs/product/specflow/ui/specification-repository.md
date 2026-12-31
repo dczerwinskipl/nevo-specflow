@@ -498,7 +498,8 @@ is pushed. The dialog says, in this order:
    stashes that may not apply cleanly afterwards. Files, runs and stashes are listed on request; further
    warnings are lines without an icon. Without any of them the merge commit is the status.
 2. The facts: the new commits with "no conflicts" or the number of files changed on both sides, and the other
-   Specifications in the same checkout.
+   Specifications in the same checkout. While saved document changes are still to be committed, "no conflicts"
+   is not said, because Git has not tried the merge with them.
 3. **Details**, closed at first, when there is more to say: the merge commit, what happens with conflicts, and
    the saved document changes that are committed first.
 

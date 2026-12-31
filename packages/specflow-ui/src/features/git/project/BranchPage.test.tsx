@@ -739,7 +739,24 @@ describe('closing a pull request whose work is in main', () => {
     await pressed('Close PR…');
   });
 
-  it('drops the reason with the next read of the pull requests', async () => {
+  it('keeps the reason on a return to the window that finds the same pull request', async () => {
+    const requests: string[] = [];
+    const answer = says({ result: 'not-closed', reason: 'work-missing' });
+    const { send } = await close({ requests, refusals: { close: answer } });
+    send();
+    await saying(/main does not have all of the work/);
+
+    const reads = () => requests.filter((one) => one === 'pulls').length;
+    const before = reads();
+    const { now } = Date;
+    vi.spyOn(Date, 'now').mockImplementation(() => now() + 60_000);
+    act(() => focusManager.onFocus());
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+    expect(textOf(await page())).toMatch(/main does not have all of the work/);
+  });
+
+  it('drops the reason after a Fetch', async () => {
     const answer = says({ result: 'not-closed', reason: 'work-missing' });
     const { send } = await close({ refusals: { close: answer } });
     send();

@@ -293,7 +293,9 @@ The dialog says that the pull request is closed on the host without a merge and 
 the branch has commits that are only on this computer, it says how many. **Close PR** fetches and checks
 everything again before it closes. Then the page lists the pull request as closed.
 
-When it was not closed, the section says why, until the pull requests are read once more:
+When it was not closed, the section says why. The reason stays while the pull request is the same, also after a
+return to the window. It goes when the pull request changes, after **Fetch**, and when **Close PR…** is
+pressed again:
 
 | The page says                                              | What to do                                             |
 | ---------------------------------------------------------- | ------------------------------------------------------ |

@@ -404,9 +404,8 @@ function offLimitsOf(
         return message('git.page.cause.protected');
       case 'specification-branch':
       case 'specifications-unknown':
-        return message(`git.page.cause.${kind}`);
       case 'branch-name-refused':
-        return message('git.branchUpdate.blocker.branch-name-refused');
+        return message(`git.page.cause.${kind}`);
       default:
     }
   }
@@ -414,7 +413,7 @@ function offLimitsOf(
   return undefined;
 }
 
-/** Nobody but the project's owner can change that: no action of the page is allowed. */
+/** Nobody but the project's owner can change that: no action is allowed but, at most, a merge at the host. */
 function isReadOnly({ git, remote, status, requests }: ActionReads): boolean {
   return (
     git?.canCommit !== true &&
@@ -538,7 +537,14 @@ export function pageActions(
     return {
       cause:
         isOwn || shown.length > 0
-          ? { kind: 'access', text: causeText('access', shown, reads) }
+          ? {
+              kind: 'access',
+              text: message(
+                mayMerge && openPullOf(model)
+                  ? 'git.page.cause.access-merge'
+                  : 'git.page.cause.access',
+              ),
+            }
           : undefined,
       states: isOwn ? Object.fromEntries(shown.map((id) => [id, { kind: 'held' }])) : {},
       mayMerge,

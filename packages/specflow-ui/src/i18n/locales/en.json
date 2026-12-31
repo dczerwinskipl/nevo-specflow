@@ -5563,6 +5563,10 @@
           "commits_many": "The push sends {{count}} commits",
           "commits_other": "The push sends {{count}} commits"
         },
+        "sendsNone": {
+          "new-branch": "The push sends a new branch",
+          "commits": "The push updates the branch"
+        },
         "uncommitted": {
           "pull-request_one": "Not in the PR: {{count}} uncommitted file",
           "pull-request_few": "Not in the PR: {{count}} uncommitted files",
@@ -6450,7 +6454,7 @@
       "pushForbidden": "You may not push this branch.",
       "pullForbidden": "You may not pull this branch.",
       "pullDirty": "There are uncommitted changes. Commit or discard them.",
-      "pullLocalDirty": "Local {{branch}} has uncommitted changes. Commit or discard them.",
+      "pullLocalDirty": "Local {{branch}} has uncommitted changes. Stash them and pull again.",
       "pullOverwrites_one": "Pull would overwrite {{path}}. Move or rename it.",
       "pullOverwrites_few": "Pull would overwrite {{count}} files. Move or rename them.",
       "pullOverwrites_many": "Pull would overwrite {{count}} files. Move or rename them.",
@@ -6558,6 +6562,7 @@
       "remoteUnread": "Couldn't check the remote.",
       "cause": {
         "access": "You can only view this page. The project owner grants the right to change things.",
+        "access-merge": "You can only merge the PR. The project owner grants the right to change anything else.",
         "operation": "{{operation}}. {{will}} after you finish it in Git.",
         "operation-alone": "{{operation}}. Finish it in Git.",
         "agent": "The agent is working. {{will}} when it finishes.",
@@ -6570,7 +6575,8 @@
         "in-use": "An agent or another operation is using this branch's folder. {{will}} when it is free.",
         "in-use-alone": "An agent or another operation is using this branch's folder.",
         "protected": "The project settings protect this branch. Push and pull in Git.",
-        "specification-branch": "This branch belongs to a specification. Push and pull through it, or in Git.",
+        "specification-branch": "This branch belongs to a specification. Push and pull in Git.",
+        "branch-name-refused": "SpecFlow does not support this branch name. Push and pull in Git.",
         "specifications-unknown": "Can't check whether the branch belongs to a specification. Push and pull in Git.",
         "folder-missing": "{{will}} after you bring the worktree folder back or remove the worktree in Git.",
         "closing-stopped": "The closing needs attention."
@@ -6984,7 +6990,7 @@
         "uncounted_few": "The commits of {{count}} branches could not be counted.",
         "uncounted_many": "The commits of {{count}} branches could not be counted.",
         "uncounted_other": "The commits of {{count}} branches could not be counted.",
-        "specificationsUnknown": "Some specifications could not be read, so some branches may have no link.",
+        "specificationsUnknown": "Some specifications could not be read. The page of a branch may have no link to its specification.",
         "search": "Find a branch",
         "cut": "Showing {{shown}} of {{total}} branches, newest first."
       },
@@ -7125,7 +7131,7 @@
             "title_few": "{{count}} files in the folder with the {{branch}} branch are not committed",
             "title_many": "{{count}} files in the folder with the {{branch}} branch are not committed",
             "title_other": "{{count}} files in the folder with the {{branch}} branch are not committed",
-            "text": "Commit or stash, then check again."
+            "text": "Stash them and check again."
           },
           "ignored-file-in-the-way": {
             "title_one": "{{count}} ignored file is in the place of a file from {{target}}",
@@ -7160,7 +7166,11 @@
           "copyAll": "Copy all steps",
           "create": "In the folder with the {{branch}} branch, create a new branch.",
           "back": "Set {{branch}} back.",
-          "push": "Push the new branch and merge it into {{branch}}.",
+          "push": {
+            "github": "Push the new branch, then create and merge its PR on GitHub.",
+            "gitlab": "Push the new branch, then create and merge its MR on GitLab.",
+            "anywhere": "Push the new branch and merge it into {{branch}}."
+          },
           "pull": "Pull on the Repository page.",
           "return": "Switch back to {{branch}} only after the pull. Before that, SpecFlow cannot find the files it needs here.",
           "meanwhile": "Until then, do not add commits in this folder. If you do, push and merge them too.",

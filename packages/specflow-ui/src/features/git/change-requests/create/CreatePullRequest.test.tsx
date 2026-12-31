@@ -113,6 +113,15 @@ describe('the form of a new pull request', () => {
     await waitFor(() => expect(document.activeElement).toBe(title()));
   });
 
+  it.each([
+    ['form-new-branch-empty', 'The push sends a new branch'],
+    ['form-push-empty', 'The push updates the branch'],
+  ] as const)('counts no commits where the push brings none: %s', async (answer, said) => {
+    await openForm(answer);
+    expect(await inDialog().findByText(said)).toBeTruthy();
+    expect(screen.getByRole('dialog').textContent).not.toMatch(/0 commits/);
+  });
+
   it('says what the push sends and what stays out', async () => {
     await openForm('form-push', { uncommitted: true });
     expect(await inDialog().findByText('The push sends 5 commits')).toBeTruthy();

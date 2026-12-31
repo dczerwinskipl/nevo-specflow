@@ -207,13 +207,18 @@ describe('the integration branch', () => {
     expect(at(branchOf('newer').head)).toBeUndefined();
   });
 
-  it('says that CI is not known, and nothing where there are no checks or another branch', () => {
+  it('says that CI is not known, and nothing where no check may ever come or of another branch', () => {
     const ci = (integration: Parameters<typeof hostOf>[1]) =>
       integrationCi(level.integration, hostOf(level, integration));
     const headCommit = level.integration!.head!;
 
     expect(ci({ integration: { branch: 'main', headCommit } })?.state).toBe('none');
-    expect(ci({ integration: { branch: 'main', headCommit, ci: ciOf('none') } })).toBeUndefined();
+    for (const none of ['none', 'not-started'] as const) {
+      expect(
+        ci({ integration: { branch: 'main', headCommit, ci: ciOf(none, 0, 0) } }),
+      ).toBeUndefined();
+    }
+
     expect(ci({ integration: { branch: 'dev', headCommit, ci: ciOf('passed') } })).toBeUndefined();
     expect(integrationCi(level.integration, undefined)).toBeUndefined();
   });

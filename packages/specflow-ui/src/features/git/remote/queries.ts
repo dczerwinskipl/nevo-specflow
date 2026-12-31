@@ -10,9 +10,11 @@ import { readAfterBranchUpdate } from '../branch-update/queries';
 import {
   branchUpdateKeys,
   followBranchPush,
+  isNamed,
   readAfterOperation,
   readAnew,
   readCheckoutAgain,
+  readProjectAfterFetch,
   refKey,
   useRemoteFetch,
   type BranchRef,
@@ -70,6 +72,11 @@ export function useFetchFromRemote(
     enabled: allowed && !paused,
     // The Runtime may answer with the fetch the screen already shows: nothing to read again.
     onAnswer: (answer: RepositoryRemoteState) => {
+      if (isNamed(ref)) {
+        // The Repository of the project is around this page, and leaves the fetch to it.
+        void readProjectAfterFetch(queryClient, answer);
+      }
+
       const shown = queryClient.getQueryData<RemoteState>(branchUpdateKeys.remote(ref));
 
       if (answer.remote) {

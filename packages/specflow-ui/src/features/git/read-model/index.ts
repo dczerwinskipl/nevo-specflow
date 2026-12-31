@@ -54,7 +54,7 @@ export {
   type ProjectRepositoryApi,
 } from './projectRepositoryApi';
 export { useOffersRepository } from './useOffersRepository';
-export { nextRefresh, OVERVIEW_FOLLOW_MS } from './changeRequestRefresh';
+export { readProjectAfterFetch, readProjectAgain } from './projectFetch';
 export { useRemoteFetch } from './useRemoteFetch';
 export {
   changeRequestsReadOperation,
@@ -71,6 +71,7 @@ export {
   useKnownChangeRequest,
   useListedChangeRequests,
   useNewChangeRequest,
+  useProjectChangeRequests,
   useSquashMessage,
   type KnownCreationStage,
   type SquashText,

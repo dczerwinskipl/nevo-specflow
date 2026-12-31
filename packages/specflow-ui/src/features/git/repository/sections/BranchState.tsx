@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { InlineNote, Skeleton, cn } from '@nevo/ui';
+import { Icon, InlineNote, Skeleton, cn } from '@nevo/ui';
 import { Link } from '@tanstack/react-router';
 import { Trans, useTranslation } from 'react-i18next';
 import { useMessage, type MessageKey } from '../../../../i18n/message';
@@ -131,8 +131,12 @@ function Unpushed({ page, navigation, rows }: BranchPart) {
       <Failed notice={remote?.pushNotice} />
       {canMove ? (
         <div className={LINKS}>
-          <Link to="/repository" className={textActionClassName}>
+          <Link
+            to="/repository"
+            className={cn(textActionClassName, 'inline-flex min-w-0 items-center gap-1')}
+          >
             {t('git.project.move.title')}
+            <Icon name="chevron-right" size="sm" aria-hidden="true" className="shrink-0" />
           </Link>
         </div>
       ) : null}
@@ -161,8 +165,13 @@ function Unpushed({ page, navigation, rows }: BranchPart) {
 
 function OnRemote({ page, navigation, rows }: BranchPart) {
   const { t } = useTranslation();
-  const { model, remote, upstream } = page;
+  const { model, remote, reads, upstream } = page;
   const { origin, remoteBranch } = model;
+  // The integration branch is only ever moved forward, so with commits of its own it has no pull.
+  const hasOwn =
+    model.isIntegration && reads.remote?.remote
+      ? (reads.remote.integration?.local?.ahead ?? 0) > 0
+      : false;
 
   return (
     <StateRow
@@ -184,6 +193,7 @@ function OnRemote({ page, navigation, rows }: BranchPart) {
           {upstream?.isDiverged ? (
             <Note>{t('git.page.origin.merges', { count: remoteBranch?.ahead ?? 0 })}</Note>
           ) : null}
+          {hasOwn ? <Note>{t('git.project.main.diverged', { branch: model.branch })}</Note> : null}
           <Failed notice={remote?.pullNotice} />
           {upstream?.failure ? <GitNotice tone="danger" text={upstream.failure} /> : null}
         </>

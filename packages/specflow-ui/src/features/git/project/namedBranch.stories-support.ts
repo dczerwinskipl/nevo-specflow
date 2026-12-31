@@ -420,6 +420,20 @@ const make = {
   'agent-works': () =>
     branch(blocked(pageStates['agent-works'](), 'agent-turn'), { checkout: folder(KNOWN, 3) }),
   'read-only': () => branch(pageStates['read-only'](), { checkout: folder(KNOWN, 0, false) }),
+  /** With the right to merge at the host, and no other. */
+  'merge-only': () => {
+    const { requests } = pageStates.unpushed();
+
+    return branch(
+      {
+        ...pageStates['read-only'](),
+        ...(requests?.status === 'available'
+          ? { requests: { ...requests, can: { push: false, merge: true } } }
+          : {}),
+      },
+      { checkout: folder(KNOWN, 0, false) },
+    );
+  },
   /** As many commits as a branch of another history has. */
   huge: () =>
     branch(

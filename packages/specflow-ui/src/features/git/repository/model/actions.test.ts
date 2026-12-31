@@ -378,12 +378,9 @@ describe('what the page of a branch by its name can change', () => {
     ['branch-protected', 'Ustawienia projektu chronią ten branch. Push i pull zrób w Gicie.'],
     [
       'branch-name-refused',
-      'SpecFlow nie obsługuje takiej nazwy brancha. Użyj Gita albo zmień nazwę.',
+      'SpecFlow nie obsługuje takiej nazwy brancha. Push i pull zrób w Gicie.',
     ],
-    [
-      'specification-branch',
-      'Ten branch należy do specyfikacji. Push i pull zrobisz przez nią albo w Gicie.',
-    ],
+    ['specification-branch', 'Ten branch należy do specyfikacji. Push i pull zrób w Gicie.'],
     [
       'specifications-unknown',
       'Nie da się sprawdzić, czy branch należy do specyfikacji. Push i pull zrób w Gicie.',
@@ -473,6 +470,22 @@ describe('what the page of a branch by its name can change', () => {
       pull: 'Nie masz uprawnienia do pulla. Nadaje je właściciel projektu.',
     });
     expect(namedOf(main(true, 1))).toEqual({ cause: undefined });
+  });
+
+  it('does not say to one who may merge that they can only look', () => {
+    const can = { fetch: false, push: false, pull: false, pullIntegration: false };
+    const only = (merge: boolean, pulls: Parameters<typeof requestsOf>[0]) => ({
+      status: statusOf(previewOf(), false),
+      remote: remoteOf({ can, unpushed: chain(1) }),
+      requests: requestsOf(pulls, { can: { push: false, merge } }),
+    });
+    const merges =
+      'Możesz tylko zmergować PR. Uprawnienia do innych zmian nadaje właściciel projektu.';
+
+    expect(namedOf(only(true, [pullOf()]))).toEqual({ cause: merges });
+    expect(namedOf(only(false, [pullOf()])).cause).toMatch(/^Możesz tylko przeglądać/);
+    // Without a pull request there is nothing to merge.
+    expect(namedOf(only(true, [])).cause).toMatch(/^Możesz tylko przeglądać/);
   });
 
   it('tells a reader so only where something could start', () => {

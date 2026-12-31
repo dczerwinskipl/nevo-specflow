@@ -1,13 +1,17 @@
 import { createContext, useContext, type ReactNode } from 'react';
+import { useRouterState } from '@tanstack/react-router';
 import { useProjectRepository, type ProjectRepositoryState } from './useProjectRepository';
 
 const ProjectRepositoryContext = createContext<ProjectRepositoryState | null>(null);
 
 /** Mounted over all screens of the Repository: going from one to another reads nothing. */
 export function ProjectRepositoryProvider({ children }: { readonly children: ReactNode }) {
-  return (
-    <ProjectRepositoryContext value={useProjectRepository()}>{children}</ProjectRepositoryContext>
-  );
+  const isAtBranch = useRouterState({
+    select: ({ location }) => /^\/repository\/branches\/./.test(location.pathname),
+  });
+  const state = useProjectRepository({ isAtBranch });
+
+  return <ProjectRepositoryContext value={state}>{children}</ProjectRepositoryContext>;
 }
 
 export function useProjectRepositoryState(): ProjectRepositoryState {

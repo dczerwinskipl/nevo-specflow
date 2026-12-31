@@ -78,7 +78,12 @@ function SentAndLeftOut({
     <FormRows>
       {push ? (
         <Row
-          name={t(`git.changeRequests.create.sends.${push.kind}`, { count: push.commits })}
+          // Also a push that brings no new commit: the remote has them all on other branches.
+          name={
+            push.commits > 0
+              ? t(`git.changeRequests.create.sends.${push.kind}`, { count: push.commits })
+              : t(`git.changeRequests.create.sendsNone.${push.kind}`)
+          }
           show={t('git.changeRequests.show')}
         >
           {commits.length > 0 ? (

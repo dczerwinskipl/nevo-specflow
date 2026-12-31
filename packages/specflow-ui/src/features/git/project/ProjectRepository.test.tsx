@@ -221,7 +221,9 @@ describe('the Repository of the project', () => {
 
     open({ state: 'main-dirty' });
     fireEvent.click(await screen.findByRole('button', { name: 'Pull' }));
-    expect(await screen.findByText(/Local main has uncommitted changes/)).toBeTruthy();
+    expect(
+      await screen.findByText('Local main has uncommitted changes. Stash them and pull again.'),
+    ).toBeTruthy();
     cleanup();
 
     for (const state of ['main-diverged', 'viewer'] as const) {
@@ -302,6 +304,33 @@ describe('the way to it', () => {
     );
   });
 
+  it('says what may be merged only of the branches that are listed', async () => {
+    const said = 'Some of them may already be in main.';
+    const state = projectState('usual');
+    const { repository, host } = state;
+    if (typeof repository !== 'object' || typeof host !== 'object' || host.status !== 'available') {
+      throw new Error('The state has no branches');
+    }
+
+    const branches = host.merges.branches.map((merge) =>
+      merge.name === 'fix/slot-picker-keyboard'
+        ? { name: merge.name, head: merge.head, state: 'unknown' as const }
+        : merge,
+    );
+    const answers = {
+      current: { ...state, host: { ...host, merges: { ...host.merges, branches } } },
+    };
+    open({ state: 'usual', screen: 'branches', answers });
+    await screen.findByText(said);
+    const field = screen.getByRole('searchbox', { name: 'Find a branch' });
+
+    fireEvent.change(field, { target: { value: 'nevo-6' } });
+    await waitFor(() => expect(screen.queryByText(said)).toBeNull());
+    expect(document.querySelectorAll('[data-project-branches] li').length).toBeGreaterThan(0);
+    fireEvent.change(field, { target: { value: 'slot-picker' } });
+    await screen.findByText(said);
+  });
+
   it('keeps few of a thousand branches mounted, and says that there are more', async () => {
     open({ state: 'thousand', screen: 'branches' });
     await screen.findByText(/Showing 1000 of 1240 branches/);
@@ -378,6 +407,27 @@ describe('what it reads', () => {
     await waitFor(() => expect(still).toHaveLength(4));
     await settle();
     expect(still.filter((one) => one === 'change-requests')).toHaveLength(1);
+  });
+
+  it.each([
+    ['has not started, for two minutes', 'pull-new', 3],
+    ['of main never comes, not at all', 'ci-none-on-main', 1],
+  ] as const)('again when a check %s', async (_, name, reads) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const requests: string[] = [];
+    const state = projectState(name);
+    const { host } = state;
+    const answers = {
+      current:
+        name === 'ci-none-on-main' && typeof host === 'object' && host.status === 'available'
+          ? { ...state, host: { ...host, changeRequests: [] } }
+          : state,
+    };
+    open({ state: name, requests, answers });
+    expect(textOf(await main())).not.toContain('CI has not started');
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(requests.filter((one) => one === 'change-requests')).toHaveLength(reads);
+    expect(requests.filter((one) => one === 'repository')).toHaveLength(1);
   });
 
   it.each([

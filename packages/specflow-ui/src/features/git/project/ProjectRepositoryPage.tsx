@@ -36,6 +36,7 @@ export function ProjectRepositoryPage({
 }) {
   const move = useMoveCommits({ onMoved: page.onIntegrationMoved });
   const { remote } = page.repository;
+  const { data: host } = page.host;
 
   return (
     <div
@@ -52,6 +53,7 @@ export function ProjectRepositoryPage({
         <MoveCommitsDialog
           move={move}
           remote={remote.name}
+          host={host?.status === 'available' ? host.provider.id : undefined}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             focusAfterMove();

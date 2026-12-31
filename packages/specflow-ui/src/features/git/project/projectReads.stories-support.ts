@@ -385,6 +385,21 @@ const make = {
     state(usual, {
       integration: { branch: 'main', headCommit: MAIN.head, ci: ciOf('waiting', 19) },
     }),
+  /** CI runs only on pull requests. */
+  'ci-none-on-main': () =>
+    state(usual, {
+      integration: { branch: 'main', headCommit: MAIN.head, ci: ciOf('not-started', 0, 0) },
+    }),
+  /** Right after a push: nothing runs yet. */
+  'pull-new': () =>
+    state(usual, {
+      changeRequests: [
+        pullRequestOf(612, 'feat(calendar): week view', {
+          ci: ciOf('not-started', 0, 0),
+          merge: 'unknown',
+        }),
+      ],
+    }),
   empty: () => state(repositoryOf([]), { changeRequests: [] }),
   pushed: () => state(pushed, { changeRequests: [] }),
   detached: () => state(detached),

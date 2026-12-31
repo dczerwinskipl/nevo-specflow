@@ -1,4 +1,8 @@
-import type { CommitsMoveObstacle, CommitsMovePreview } from '@nevo/specflow-contracts/specs';
+import type {
+  CommitsMoveObstacle,
+  CommitsMovePreview,
+  HostingProvider,
+} from '@nevo/specflow-contracts/specs';
 import { message, type Message } from '../../../../i18n/message';
 
 export interface ObstacleText {
@@ -94,6 +98,8 @@ export function stepsByHand(
   { branch, target }: Pick<CommitsMovePreview, 'branch' | 'target'>,
   remote: string,
   name: string,
+  /** Where the pull request is made: SpecFlow makes none of a branch with files of a Specification. */
+  host?: HostingProvider['id'],
 ): readonly HandStep[] {
   const named = (one: string) => (isPlain(one) ? one : `'${one}'`);
   const main = named(branch);
@@ -108,7 +114,7 @@ export function stepsByHand(
       command: `git branch -f ${main} ${named(target?.ref ?? `${remote}/${branch}`)}`,
     },
     {
-      text: message('git.project.move.byHand.push', { branch }),
+      text: message(`git.project.move.byHand.push.${host ?? 'anywhere'}`, { branch }),
       command: `git push -u ${named(remote)} ${named(name)}`,
     },
     { text: message('git.project.move.byHand.pull') },

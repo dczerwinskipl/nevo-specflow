@@ -13,6 +13,7 @@ import type {
   ChangeRequestOverview,
   HostingFailure,
   NewChangeRequest,
+  ProjectChangeRequests,
   SpecChangeRequests,
   SquashMessage,
 } from '@nevo/specflow-contracts/specs';
@@ -24,16 +25,16 @@ import {
   nextRefresh,
   OVERVIEW_FOLLOW_MS,
   overviewActivity,
+  projectActivity,
   type CiActivity,
 } from './changeRequestRefresh';
 import { refKey, type BranchRef } from './branchRef';
-import { changeRequestKeys } from './keys';
+import { changeRequestKeys, projectRepositoryKeys } from './keys';
 import { readAfterOperation } from './ownOperation';
 import { readCheckoutAndHostAgain } from './readAgain';
 
-const pushedAtKey = (ref: BranchRef) => ['git', 'pushed-at', refKey(ref)] as const;
-const lastPushAt = (queryClient: QueryClient, ref: BranchRef) =>
-  queryClient.getQueryData<number>(pushedAtKey(ref));
+const PUSHED_AT = ['git', 'pushed-at'] as const;
+const pushedAtKey = (ref: BranchRef) => [...PUSHED_AT, refKey(ref)] as const;
 
 /**
  * The branch was pushed just now: new checks are expected, so they are read again and followed. The
@@ -90,7 +91,8 @@ export function followCreated(
   );
 }
 
-type Answer = SpecChangeRequests | ChangeRequestDetails | ChangeRequestOverview;
+type Answer =
+  SpecChangeRequests | ChangeRequestDetails | ChangeRequestOverview | ProjectChangeRequests;
 
 /** Remembers since when each read has been waiting for a check: no answer says it. */
 function createWaitingClock() {
@@ -107,12 +109,12 @@ function createWaitingClock() {
 function useFollowing<T extends Answer>(
   activityOf: (answer: T) => CiActivity,
   {
-    ref,
+    pushedAt,
     pause,
     awaited,
   }: {
-    /** After a push of its branch new checks are expected. */
-    readonly ref?: BranchRef;
+    /** Of the branch, or of all of them: after a push new checks are expected. */
+    readonly pushedAt?: QueryKey;
     readonly pause?: number;
     readonly awaited?: (answer: T | undefined, readAt: number) => boolean;
   },
@@ -136,7 +138,9 @@ function useFollowing<T extends Answer>(
     const activity = activityOf(data);
     const since = [
       waitingSince(queryHash, activity, now),
-      ref === undefined ? undefined : lastPushAt(queryClient, ref),
+      ...(pushedAt === undefined
+        ? []
+        : queryClient.getQueriesData<number>({ queryKey: pushedAt }).map(([, at]) => at)),
     ].filter((at) => at !== undefined);
 
     return nextRefresh({
@@ -162,7 +166,7 @@ export function useChangeRequests(
   { enabled = true, follow = false }: UseChangeRequestsOptions = {},
 ) {
   const { changeRequestsApi } = useAppServices();
-  const following = useFollowing<SpecChangeRequests>(listActivity, { ref });
+  const following = useFollowing<SpecChangeRequests>(listActivity, { pushedAt: pushedAtKey(ref) });
 
   return useQuery<SpecChangeRequests, Error, SpecChangeRequests, QueryKey>({
     queryKey: changeRequestKeys.list(ref),
@@ -194,6 +198,28 @@ export function useListedChangeRequests({ enabled }: { readonly enabled: boolean
     enabled,
     staleTime: OVERVIEW_FOLLOW_MS,
     retry: false,
+    refetchOnWindowFocus: true,
+    refetchInterval: following,
+  });
+}
+
+/** The open pull requests of the project, and CI of its integration branch: one read for all. */
+export function useProjectChangeRequests({
+  isIntegrationRunning,
+}: {
+  /** Whether the page shows a check that runs on the integration branch. */
+  readonly isIntegrationRunning: (answer: ProjectChangeRequests) => boolean;
+}) {
+  const { projectRepositoryApi } = useAppServices();
+  const following = useFollowing<ProjectChangeRequests>(
+    (answer) => projectActivity(answer, isIntegrationRunning(answer)),
+    { pushedAt: PUSHED_AT, pause: OVERVIEW_FOLLOW_MS },
+  );
+
+  return useQuery<ProjectChangeRequests, Error, ProjectChangeRequests, QueryKey>({
+    queryKey: projectRepositoryKeys.changeRequests,
+    queryFn: ({ signal }) => projectRepositoryApi.changeRequests(signal),
+    staleTime: 0,
     refetchOnWindowFocus: true,
     refetchInterval: following,
   });
@@ -369,7 +395,7 @@ export function useChangeRequestDetails(
 ) {
   const { changeRequestsApi } = useAppServices();
   const following = useFollowing<ChangeRequestDetails>(detailsActivity, {
-    ref,
+    pushedAt: pushedAtKey(ref),
     ...(awaited === undefined ? {} : { awaited }),
   });
 

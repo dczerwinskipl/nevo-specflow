@@ -9,6 +9,7 @@ import {
   ProjectRepositoryStory,
   type ProjectRepositoryStoryProps,
 } from '../ProjectRepository.stories-support';
+import { projectState } from '../projectReads.stories-support';
 import { moveStateNames, type MoveStateName } from './moves.stories-support';
 
 beforeEach(() => {
@@ -152,6 +153,7 @@ describe('moving the unpushed commits of main', () => {
     ['checkout-locked', 'and the worktree is locked'],
     ['checkout-several', 'main is checked out in more than one worktree'],
     ['dirty', '53 files in the folder with the main branch are not committed'],
+    ['dirty', 'Stash them and check again.'],
   ])('says what is in the way, and looks again: %s', async (name, said) => {
     const move = { name };
     const requests: string[] = [];
@@ -216,7 +218,7 @@ describe('moving the unpushed commits of main', () => {
         '2. Set main back.',
         '   git branch -f main origin/main',
         '',
-        '3. Push the new branch and merge it into main.',
+        '3. Push the new branch, then create and merge its PR on GitHub.',
         '   git push -u origin fix/booking-example-readme',
         '',
         '4. Pull on the Repository page.',
@@ -250,6 +252,20 @@ describe('moving the unpushed commits of main', () => {
     const other = await start();
     fireEvent.click(await within(other).findByRole('button', { name: 'Show commands' }));
     within(other).getByText('git switch -c new-branch');
+  });
+
+  it('names no pull request where SpecFlow does not know the host', async () => {
+    const state = projectState('main-ahead');
+    const answers = {
+      current: {
+        ...state,
+        host: { status: 'unavailable' as const, reason: 'unknown-host' as const },
+      },
+    };
+    open({ move: 'active-specifications', answers });
+    const dialog = await start();
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Show commands' }));
+    within(dialog).getByText('Push the new branch and merge it into main.');
   });
 
   it('has nothing to offer once there is nothing to move, and reads the page again', async () => {

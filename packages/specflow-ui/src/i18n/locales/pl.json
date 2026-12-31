@@ -5563,6 +5563,10 @@
           "commits_many": "Push wyśle {{count}} commitów",
           "commits_other": "Push wyśle {{count}} commitów"
         },
+        "sendsNone": {
+          "new-branch": "Push wyśle nowy branch",
+          "commits": "Push zaktualizuje branch"
+        },
         "uncommitted": {
           "pull-request_one": "Poza PR: {{count}} plik bez commita",
           "pull-request_few": "Poza PR: {{count}} pliki bez commita",
@@ -6450,7 +6454,7 @@
       "pushForbidden": "Nie masz uprawnień do pusha tego brancha.",
       "pullForbidden": "Nie masz uprawnień do pulla tego brancha.",
       "pullDirty": "Są niezacommitowane zmiany. Zrób commit albo je cofnij.",
-      "pullLocalDirty": "Lokalny {{branch}} ma niezacommitowane zmiany. Zrób commit albo je cofnij.",
+      "pullLocalDirty": "Lokalny {{branch}} ma niezacommitowane zmiany. Zrób stash i ponów pull.",
       "pullOverwrites_one": "Pull nadpisałby plik {{path}}. Przenieś go albo zmień mu nazwę.",
       "pullOverwrites_few": "Pull nadpisałby {{count}} pliki. Przenieś je albo zmień im nazwy.",
       "pullOverwrites_many": "Pull nadpisałby {{count}} plików. Przenieś je albo zmień im nazwy.",
@@ -6558,6 +6562,7 @@
       "remoteUnread": "Nie udało się sprawdzić remote'a.",
       "cause": {
         "access": "Możesz tylko przeglądać. Uprawnienia do zmian nadaje właściciel projektu.",
+        "access-merge": "Możesz tylko zmergować PR. Uprawnienia do innych zmian nadaje właściciel projektu.",
         "operation": "{{operation}}. {{will}}, gdy zakończysz to w Gicie.",
         "operation-alone": "{{operation}}. Zakończ to w Gicie.",
         "agent": "Agent pracuje. {{will}}, gdy skończy.",
@@ -6570,7 +6575,8 @@
         "in-use": "Folder tego brancha jest zajęty przez agenta albo inną operację. {{will}}, gdy się zwolni.",
         "in-use-alone": "Folder tego brancha jest zajęty przez agenta albo inną operację.",
         "protected": "Ustawienia projektu chronią ten branch. Push i pull zrób w Gicie.",
-        "specification-branch": "Ten branch należy do specyfikacji. Push i pull zrobisz przez nią albo w Gicie.",
+        "specification-branch": "Ten branch należy do specyfikacji. Push i pull zrób w Gicie.",
+        "branch-name-refused": "SpecFlow nie obsługuje takiej nazwy brancha. Push i pull zrób w Gicie.",
         "specifications-unknown": "Nie da się sprawdzić, czy branch należy do specyfikacji. Push i pull zrób w Gicie.",
         "folder-missing": "{{will}}, gdy przywrócisz folder worktree albo usuniesz ten worktree w Gicie.",
         "closing-stopped": "Zamykanie wymaga uwagi."
@@ -6984,7 +6990,7 @@
         "uncounted_few": "Nie udało się policzyć commitów {{count}} branchy.",
         "uncounted_many": "Nie udało się policzyć commitów {{count}} branchy.",
         "uncounted_other": "Nie udało się policzyć commitów {{count}} brancha.",
-        "specificationsUnknown": "Nie udało się odczytać wszystkich specyfikacji, więc część branchy może nie mieć linku.",
+        "specificationsUnknown": "Nie udało się odczytać wszystkich specyfikacji. Na stronie brancha może brakować linku do specyfikacji.",
         "search": "Szukaj brancha",
         "cut": "Pokazane {{shown}} z {{total}} branchy, od najnowszych."
       },
@@ -7125,7 +7131,7 @@
             "title_few": "{{count}} pliki w folderze z branchem {{branch}} nie są zacommitowane",
             "title_many": "{{count}} plików w folderze z branchem {{branch}} nie jest zacommitowanych",
             "title_other": "{{count}} pliku w folderze z branchem {{branch}} nie jest zacommitowane",
-            "text": "Zrób commit albo stash i sprawdź ponownie."
+            "text": "Zrób stash i sprawdź ponownie."
           },
           "ignored-file-in-the-way": {
             "title_one": "{{count}} ignorowany plik jest w miejscu pliku z {{target}}",
@@ -7160,7 +7166,11 @@
           "copyAll": "Kopiuj wszystkie kroki",
           "create": "W folderze z branchem {{branch}} utwórz nowy branch.",
           "back": "Cofnij {{branch}}.",
-          "push": "Wypchnij nowy branch i zmerguj go do {{branch}}.",
+          "push": {
+            "github": "Wypchnij nowy branch, a PR utwórz i zmerguj na GitHubie.",
+            "gitlab": "Wypchnij nowy branch, a MR utwórz i zmerguj na GitLabie.",
+            "anywhere": "Wypchnij nowy branch i zmerguj go do {{branch}}."
+          },
           "pull": "Zrób pull na stronie Repozytorium.",
           "return": "Dopiero po pull wróć na {{branch}}. Wcześniej SpecFlow nie znajdzie tu potrzebnych plików.",
           "meanwhile": "Do tego czasu nie dodawaj commitów w tym folderze, a jeśli jakieś dodasz, też je wypchnij i zmerguj.",

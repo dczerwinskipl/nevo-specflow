@@ -126,6 +126,7 @@ const COMMANDS: Record<Exclude<NamedBranchStateName, 'unknown'>, string> = {
   'ci-failed': '',
   'agent-works': 'Merge… (Push)',
   'read-only': '',
+  'merge-only': 'Merge…',
   huge: 'Push Create PR',
 };
 /** Why nothing can start names whose the branch is, or who works on it. */
@@ -171,17 +172,16 @@ describe('the page of a branch by its name', () => {
     ],
     ['rebase', 'Rebase in progress. You can push after you finish it in Git.'],
     ['protected', 'The project settings protect this branch. Push and pull in Git.'],
-    [
-      'specification-elsewhere',
-      'This branch belongs to a specification. Push and pull through it, or in Git.',
-    ],
+    ['specification-elsewhere', 'This branch belongs to a specification. Push and pull in Git.'],
     [
       'agent-works',
       "An agent or another operation is using this branch's folder. You can push when it is free.",
     ],
     ['main-no-right', "You don't have the right to pull. The project owner grants it."],
     ['protected', '2 unpushed commits'],
-    ['name-refused', 'SpecFlow does not support this branch name.'],
+    ['name-refused', 'SpecFlow does not support this branch name. Push and pull in Git.'],
+    ['main-diverged', 'You cannot pull while main has unpushed commits.'],
+    ['merge-only', 'You can only merge the PR.'],
     ['to-pull-elsewhere', 'This worktree was made outside SpecFlow. Pull there in Git.'],
     ['diverged', 'The branch and origin have different commits. Merge them in Git.'],
     ['update-first', 'Update the branch in Git first.'],
@@ -438,7 +438,7 @@ describe('what the page changes', () => {
     expect(requests).toContain('merge');
   });
 
-  const blockedBy = (kind: 'worktree-unmanaged' | 'specification-branch' | 'agent-turn') =>
+  const blockedBy = (kind: 'worktree-unmanaged' | 'specification-branch') =>
     remoteRefusal({
       error: '-',
       code: 'BRANCH_BLOCKED',
@@ -463,12 +463,55 @@ describe('what the page changes', () => {
 
   it.each([
     ['pull', 'to-pull', 'Pull', 'worktree-unmanaged', /made outside SpecFlow/],
-    ['pull', 'to-pull', 'Pull', 'agent-turn', /An agent or another operation is using/],
     ['ready', 'draft', 'Mark as ready', 'specification-branch', /belongs to a specification/],
   ] as const)('says why the Runtime refused: %s', async (command, branch, name, kind, text) => {
     open({ branch, refusals: { [command]: blockedBy(kind) } });
     await press(name);
     await saying(text);
+  });
+});
+
+describe('the fetch of the page', () => {
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+  const count = (requests: readonly string[], what: string) =>
+    requests.filter((one) => one === what).length;
+
+  it.each(['pull', 'main-to-pull'] as const)(
+    'is one, for the branch and the project: %s',
+    async (branch) => {
+      const requests: string[] = [];
+      open({ branch, requests });
+      await saying(/Repository details/);
+      await waitFor(() => expect(requests).toContain('fetch'));
+      await settle();
+      expect(count(requests, 'fetch')).toBe(1);
+      expect(count(requests, 'repository')).toBe(1);
+    },
+  );
+
+  it('brings what it found to the project too, and each branch that is opened makes its own', async () => {
+    const requests: string[] = [];
+    const history = goTo('/repository/branches');
+    open({
+      branch: 'pull',
+      history,
+      requests,
+      onFetch: ({ current: { repository } }) =>
+        typeof repository === 'object' && repository.remote
+          ? { remote: repository.remote, fetch: { at: '2030-01-01T10:00:00.000Z' } }
+          : { remote: null },
+    });
+    fireEvent.click(await screen.findByRole('link', { name: new RegExp(NAME) }));
+    await page();
+    await waitFor(() => expect(count(requests, 'fetch')).toBe(2));
+    await settle();
+    // First, and after each of the two fetches: this Runtime repeats the old time.
+    expect(count(requests, 'repository')).toBe(3);
+
+    act(() => history.back());
+    await screen.findByRole('searchbox', { name: 'Find a branch' });
+    await settle();
+    expect(count(requests, 'fetch')).toBe(2);
   });
 });
 

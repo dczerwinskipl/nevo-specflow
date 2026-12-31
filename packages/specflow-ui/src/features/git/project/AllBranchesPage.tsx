@@ -5,9 +5,10 @@ import { TreeSearchField } from '../../../shared/document-tree';
 import { useRowKeys } from '../../../shared/windowed-list';
 import { useScrolledUnder } from '../changes/toolbar/toolbarFrame';
 import { Note } from '../repository/sections/Section';
+import { summaryOf } from './model/branchWork';
 import { BranchRows, useBranchLines } from './sections/BranchRows';
 import { BranchNotes, HostSilence, OldGit } from './sections/Notes';
-import { useBranchSummary } from './sections/useBranchEntries';
+import { useBranchEntries } from './sections/useBranchEntries';
 import type { ShownRepository } from './useProjectRepository';
 
 /** Every local branch, the newest commit first, found by its name in the browser. */
@@ -31,11 +32,13 @@ export function AllBranchesPage({
 
   // A keystroke updates the field at once; the list follows when React has time.
   const asked = useDeferredValue(query).trim().toLowerCase();
-  const { entries, summary } = useBranchSummary(page);
+  const entries = useBranchEntries(page);
   const found = useMemo(
     () => entries.filter(({ branch }) => branch.name.toLowerCase().includes(asked)),
     [entries, asked],
   );
+  // Of what is listed: "some of them" are among these.
+  const summary = useMemo(() => summaryOf(found, found.length), [found]);
   const { remote, branches } = page.repository;
   const lines = useBranchLines(found, remote?.name ?? '');
   const { focus, onKeyDown } = useRowKeys(lines.rows, found);

@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Button, DialogDismiss, Field, Skeleton, TextInput } from '@nevo/ui';
-import type { CommitsMovePreview } from '@nevo/specflow-contracts/specs';
+import type { CommitsMovePreview, HostingProvider } from '@nevo/specflow-contracts/specs';
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { apiErrorMessage, isApiError } from '../../../../api';
@@ -116,11 +116,14 @@ function NameField({
 export function MoveCommitsDialog({
   move,
   remote,
+  host,
   onCloseAutoFocus,
 }: {
   readonly move: MoveCommits;
   /** `origin`. */
   readonly remote: string;
+  /** Absent: no host that SpecFlow knows. */
+  readonly host: HostingProvider['id'] | undefined;
   readonly onCloseAutoFocus: (event: Event) => void;
 }) {
   const { t } = useTranslation();
@@ -199,6 +202,7 @@ export function MoveCommitsDialog({
                         view.preview,
                         remote,
                         nameForCommands(names.name) ?? t('git.project.move.byHand.anyName'),
+                        host,
                       )}
                     />
                   ),

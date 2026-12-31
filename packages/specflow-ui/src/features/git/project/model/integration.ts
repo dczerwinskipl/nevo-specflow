@@ -55,8 +55,9 @@ export interface IntegrationCi {
 
 /**
  * CI of the integration branch at the host, of the commit that the page shows it at: of another one it
- * says nothing. Every check counts, and one of another service may never
- * end, so the numbers are said until all of them passed.
+ * says nothing. Every check counts, and one of another service may never end, so the numbers are said
+ * until all of them passed. A commit without a check may never get one, where CI runs only on pull
+ * requests, so nothing is said of it.
  */
 export function integrationCi(
   integration: Integration | undefined,
@@ -78,10 +79,10 @@ export function integrationCi(
   const { result, passed, total } = read.ci;
   switch (result) {
     case 'none':
+    case 'not-started':
       return undefined;
     case 'passed':
-    case 'not-started':
-      return { state: result, text: message(`git.changeRequests.result.${result}`) };
+      return { state: result, text: message('git.changeRequests.result.passed') };
     case 'failed':
     case 'running':
       return { state: result, text: message(`git.project.ci.${result}`, { passed, total }) };

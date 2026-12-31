@@ -54,6 +54,11 @@ import {
 } from '../../tasks';
 import { productIcons } from '../../../shared/product-icons';
 import { formatRelativeTime, useNow } from '../../../shared/operations/panel/relativeTime';
+import {
+  isLastingCause,
+  unreadableCopy,
+  type UnreadableCause,
+} from '../../../shared/unreadable/unreadable';
 
 function fullTaskHref(specId: string, taskId: string, collection: 'current' | 'archive'): string {
   const search = collection === 'archive' ? '?collection=archive' : '';
@@ -98,6 +103,8 @@ export interface SpecificationWorkspaceProps {
   /** Opens the Specification's New Session (`/specs/$specId/sessions/new`). */
   readonly onNewSession?: () => void;
   readonly refreshFailed?: boolean;
+  /** Why it failed: the notice names a cause that only a person can remove. */
+  readonly refreshCause?: UnreadableCause;
   /** When the data shown was read (the stale notice says it). */
   readonly readAt?: number;
   readonly refreshing?: boolean;
@@ -131,6 +138,7 @@ function SpecificationWorkspaceInner({
   onOpenSession,
   onNewSession,
   refreshFailed,
+  refreshCause,
   readAt,
   refreshing = false,
 }: SpecificationWorkspaceProps) {
@@ -404,6 +412,7 @@ function SpecificationWorkspaceInner({
                     {refreshFailed ? (
                       <StaleNotice
                         readAt={readAt}
+                        cause={refreshCause}
                         refreshing={refreshing}
                         {...(onRefresh ? { onRefresh } : {})}
                       />
@@ -456,25 +465,29 @@ function SpecificationWorkspaceInner({
 }
 
 /**
- * The one page notice of a stale Overview (spec §5.6): when the page was read, why it may be out of
- * date, and that NOW's state-changing commands are off until it is read again (the reason every
- * disabled command carries); Retry reads it again.
+ * The one page notice of a stale Overview (spec §5.6): when the page was read and why it may be out of
+ * date, or what a person has to put right first; and that NOW's state-changing commands are off until
+ * it is read again (the reason every disabled command carries). Retry reads it again.
  */
 function StaleNotice({
   readAt,
+  cause,
   refreshing,
   onRefresh,
 }: {
   readonly readAt: number | undefined;
+  readonly cause: UnreadableCause | undefined;
   readonly refreshing: boolean;
   readonly onRefresh?: () => void | Promise<void>;
 }) {
   const { t, i18n } = useTranslation();
   const now = useNow();
+  const causeCopy = cause && isLastingCause(cause) ? unreadableCopy(cause) : undefined;
   const read = readAt !== undefined && readAt > 0 ? readAt : undefined;
   // A read under a minute old is "moments ago", not "now": the page is stale, not current.
-  const title =
-    read === undefined
+  const title = causeCopy
+    ? t(causeCopy.title)
+    : read === undefined
       ? t('specification.staleDataTitle')
       : now - read < 60_000
         ? t('specification.staleReadTitleRecent')
@@ -506,7 +519,9 @@ function StaleNotice({
         : {})}
     >
       <span id={NOW_STALE_REASON_ID}>
-        {t('specification.staleReadBody')} {t('specification.staleCommandsOff')}
+        {causeCopy
+          ? `${t(causeCopy.description)} ${t('specification.staleOlderDataCommandsOff')}`
+          : `${t('specification.staleReadBody')} ${t('specification.staleCommandsOff')}`}
       </span>
     </Alert>
   );

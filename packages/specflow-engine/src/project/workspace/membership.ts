@@ -1,6 +1,8 @@
 import { realpath } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 
+import { ClientLeftError } from '../../git/client-read';
+import { GitCapabilityError } from '../../git/errors';
 import { assertSameRepository } from '../../git/repository-pin';
 import { verifyCheckoutOnDisk, verifyProjectHomeOnDisk } from '../disk-verification';
 import { resolveProjectHome, type ResolvedProjectHome } from '../home/home';
@@ -66,7 +68,12 @@ export async function verifyWorkspaceMembership(
       );
     }
   } catch (error) {
-    if (error instanceof WorkspaceRegistryError) {
+    // Without an answer of Git nothing is known about the checkout: that is not a mismatch.
+    if (
+      error instanceof WorkspaceRegistryError ||
+      error instanceof GitCapabilityError ||
+      error instanceof ClientLeftError
+    ) {
       throw error;
     }
 
@@ -83,5 +90,10 @@ export async function verifyWorkspaceMembership(
 }
 
 function isMissing(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT';
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+  );
 }

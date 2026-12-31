@@ -61,49 +61,68 @@ describe('Specification aggregate resource boundary', () => {
     expect(html).not.toContain(cached.title);
   });
 
-  it('labels a retained Workspace snapshot as stale after success followed by HTTP 503', () => {
-    const specId = 'temporary';
-    const client = createSpecFlowQueryClient();
-    const key = specificationKeys.detail(specId);
-    const cached = createSpecificationWorkspaceFixture('working', specId);
-    client.setQueryData(key, cached);
-    const query = client.getQueryCache().find({ queryKey: key, exact: true });
-    if (!query) {
-      throw new Error('Expected cached Workspace query');
-    }
+  it.each([
+    {
+      code: undefined,
+      title: 'Wyświetlane są wcześniej pobrane dane',
+      says: 'mogą być nieaktualne.',
+    },
+    {
+      code: 'SPEC_WORKSPACE_UNAVAILABLE',
+      title: 'Brak folderu worktree',
+      says: 'nowy worktree go nie zastąpi. Widać starsze dane.',
+    },
+    {
+      code: 'PROJECT_HOME_MISMATCH',
+      title: 'Repozytorium Git zostało podmienione',
+      says: 'uruchom SpecFlow ponownie. Widać starsze dane.',
+    },
+  ])(
+    'labels a retained snapshot as stale after success followed by HTTP 503 $code',
+    ({ code, title, says }) => {
+      const specId = 'temporary';
+      const client = createSpecFlowQueryClient();
+      const key = specificationKeys.detail(specId);
+      const cached = createSpecificationWorkspaceFixture('working', specId);
+      client.setQueryData(key, cached);
+      const query = client.getQueryCache().find({ queryKey: key, exact: true });
+      if (!query) {
+        throw new Error('Expected cached Workspace query');
+      }
 
-    // TanStack Query keeps the previous success while a later refresh fails.
-    query.setState({
-      status: 'error',
-      error: new HttpClientError('Temporarily unavailable', {
-        kind: 'http',
-        status: 503,
-        data: { error: 'specification_source_unavailable' },
-      }),
-      fetchStatus: 'idle',
-      errorUpdateCount: 1,
-    });
+      // TanStack Query keeps the previous success while a later refresh fails.
+      query.setState({
+        status: 'error',
+        error: new HttpClientError('Temporarily unavailable', {
+          kind: 'http',
+          status: 503,
+          data: { error: 'specification_source_unavailable', ...(code ? { code } : {}) },
+        }),
+        fetchStatus: 'idle',
+        errorUpdateCount: 1,
+      });
 
-    const html = renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <TestServicesRouterContext services={createSpecFlowAppServices()}>
-          <LocalizationProvider>
-            <AppShell navigation={<div>Nav</div>}>
-              <SpecificationAggregatePage specId={specId} title="Documents" section="documents">
-                {(data) => <span>Retained content: {data.title}</span>}
-              </SpecificationAggregatePage>
-            </AppShell>
-          </LocalizationProvider>
-        </TestServicesRouterContext>
-      </QueryClientProvider>,
-    );
+      const html = renderToStaticMarkup(
+        <QueryClientProvider client={client}>
+          <TestServicesRouterContext services={createSpecFlowAppServices()}>
+            <LocalizationProvider>
+              <AppShell navigation={<div>Nav</div>}>
+                <SpecificationAggregatePage specId={specId} title="Documents" section="documents">
+                  {(data) => <span>Retained content: {data.title}</span>}
+                </SpecificationAggregatePage>
+              </AppShell>
+            </LocalizationProvider>
+          </TestServicesRouterContext>
+        </QueryClientProvider>,
+      );
 
-    expect(html).toContain('Retained content:');
-    expect(html).toContain('Wyświetlane są wcześniej pobrane dane');
-    expect(html).toContain('mogą być nieaktualne');
-    expect(html).toContain('Spróbuj ponownie');
-    expect(html).toContain('role="status"');
-  });
+      expect(html).toContain('Retained content:');
+      expect(html).toContain(title);
+      expect(html).toContain(says);
+      expect(html).toContain('Spróbuj ponownie');
+      expect(html).toContain('role="status"');
+    },
+  );
 
   it('does not show stale-data warnings on a successful aggregate read', () => {
     const specId = 'fresh';

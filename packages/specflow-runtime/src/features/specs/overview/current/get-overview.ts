@@ -82,7 +82,7 @@ function toOverviewItem(
     ...(spec.key === undefined ? {} : { key: spec.key }),
     ...(spec.pullRequests === undefined ? {} : { pullRequests: [...spec.pullRequests] }),
     ...(spec.tags === undefined ? {} : { tags: [...spec.tags] }),
-    updatedAt: spec.updatedAt,
+    ...(spec.updatedAt === undefined ? {} : { updatedAt: spec.updatedAt }),
     ...(closing ? { closing } : {}),
     workflow: spec.workflow === null ? null : structuredClone(spec.workflow),
     ...(spec.attention ? { attention: structuredClone(spec.attention) } : {}),

@@ -194,6 +194,8 @@
     "staleReadTitleRecent": "Shown as read moments ago",
     "staleReadBody": "The Runtime did not answer the last refresh, so everything on this page may have changed since.",
     "staleCommandsOff": "Commands are off until the page is read again.",
+    "staleOlderData": "Older data is shown.",
+    "staleOlderDataCommandsOff": "Older data is shown, and commands are off.",
     "details": {
       "title": "Details",
       "closed": "Closed",
@@ -1881,6 +1883,26 @@
     "back": "Go back"
   },
   "unreadable": {
+    "worktreeMissing": {
+      "title": "The worktree folder is missing",
+      "description": "It was deleted or moved. Restore the same folder; a new worktree does not replace it."
+    },
+    "worktreeMismatch": {
+      "title": "SpecFlow does not recognize this worktree",
+      "description": "Its folder was created again or changed outside SpecFlow. Restore the previous one from the trash or a backup."
+    },
+    "worktreeUnreadable": {
+      "title": "The worktree folder cannot be read",
+      "description": "Check its permissions, or close the program that is using it."
+    },
+    "manifestMissing": {
+      "title": "The files of this Specification are missing from its checkout",
+      "description": "Restore them from Git, or switch the checkout to its branch."
+    },
+    "manifestInvalid": {
+      "title": "Problem with specification.yaml",
+      "description": "Correct it in the worktree or restore it from the last commit. Conflict markers may have been left in it."
+    },
     "busy": {
       "title": "SpecFlow is busy",
       "description": "SpecFlow is busy or recovering from a stop, so this can't be read right now. Try again in a moment. If it keeps happening, restart SpecFlow."

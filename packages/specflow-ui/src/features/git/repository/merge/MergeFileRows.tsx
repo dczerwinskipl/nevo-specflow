@@ -5,20 +5,27 @@ import { FileRow } from '../../changes/list/FileRow';
 import type { ConflictFile } from '../../branch-update/statusView';
 import { keepsWhat, whatHappened } from '../model/merge';
 import type { OutsideFile, PageFile } from '../model/model';
-import { markOf } from '../model/review';
+import { markOf, type ReviewState } from '../model/review';
 import type { RowEntry } from '../sections/Row';
 import { Note } from '../sections/Section';
 import { FileState } from './FileState';
 
-/** What the owner answers about a file. */
-export interface FileAnswer {
+/**
+ * The answer in the row of a file, for somebody who may not see its diff: everybody else gives it there,
+ * with the file before their eyes.
+ */
+export interface RowChoice {
   readonly isChosen: boolean;
-  /** Read beside its diff, and still the same. */
-  readonly isReviewed: boolean;
   /** Absent for somebody who may only look. */
-  readonly onChange?: ((path: string, isChosen: boolean) => void) | undefined;
+  readonly onChange: ((path: string, isChosen: boolean) => void) | undefined;
   /** The merge is being ended with the answers it has. */
-  readonly isFinal?: boolean;
+  readonly isFinal: boolean;
+}
+
+interface FileProps extends RowEntry {
+  readonly status: PageFile['status'];
+  readonly state: ReviewState;
+  readonly choice?: RowChoice | undefined;
 }
 
 /** A choice of the section: on touch the whole line, 44 px high. */
@@ -50,37 +57,29 @@ export function Choice({
   );
 }
 
-/** A file of the merge. One that Git left without markers has its question under it. */
+/** A file in conflict, with its state. */
 export function ConflictRow({
   file,
   status,
-  answer: { isChosen, isReviewed: wasRead, onChange, isFinal = false },
+  state,
+  choice,
   ...entry
-}: RowEntry & {
-  readonly file: ConflictFile;
-  readonly status: PageFile['status'];
-  readonly answer: FileAnswer;
-}) {
+}: FileProps & { readonly file: ConflictFile }) {
   const say = useMessage();
-  const { path, state } = file;
-  const happened = whatHappened(file);
-  // Kept at an earlier Continue that was refused after it: it holds while the file is the same.
-  const isKept = state === 'accepted';
-  const isDone = state === 'resolved' || isKept || isChosen;
-  const isReviewed = isDone && wasRead;
+  const { path } = file;
+  const happened = choice && whatHappened(file);
   const row = (
     <FileRow opensScreen file={{ path, status }} {...entry}>
-      <FileState
-        mark={markOf(
-          state === 'open' ? 'open' : isReviewed ? 'reviewed' : isDone ? 'ready' : 'choice',
-          state === 'resolved',
-        )}
-      />
+      <FileState mark={markOf(state, file.state === 'resolved')} />
     </FileRow>
   );
   if (!happened) {
     return row;
   }
+
+  const { isChosen, onChange, isFinal } = choice;
+  // Kept at an earlier Continue that was refused after it: it holds while the file is the same.
+  const isKept = file.state === 'accepted';
 
   return (
     <div className="pb-3">
@@ -103,29 +102,34 @@ export function ConflictRow({
 
 /** A file changed after the merge stopped: it opens as every other, and is taken in or not. */
 export function OutsideRow({
-  file: { path, change },
+  file: { path },
   status,
-  answer: { isChosen, isReviewed, onChange, isFinal = false },
+  state,
+  choice,
   ...entry
-}: RowEntry & {
-  readonly file: OutsideFile;
-  readonly status: PageFile['status'];
-  readonly answer: FileAnswer;
-}) {
+}: FileProps & { readonly file: OutsideFile }) {
   const { t } = useTranslation();
-  const isStaged = change === 'staged';
+  const isStaged = state === 'staged';
+  const row = (
+    <FileRow opensScreen file={{ path, status }} {...entry}>
+      {isStaged ? (
+        <span className="shrink-0 text-body-sm text-content-secondary">
+          {t('git.page.merge.state.staged')}
+        </span>
+      ) : !choice || state === 'reviewed' ? (
+        <FileState mark={markOf(state, false)} />
+      ) : null}
+    </FileRow>
+  );
+  if (!choice) {
+    return row;
+  }
+
+  const { isChosen, onChange, isFinal } = choice;
 
   return (
     <div className="pb-2">
-      <FileRow opensScreen file={{ path, status }} {...entry}>
-        {isStaged ? (
-          <span className="shrink-0 text-body-sm text-content-secondary">
-            {t('git.page.merge.state.staged')}
-          </span>
-        ) : isChosen && isReviewed ? (
-          <FileState mark={markOf('reviewed', false)} />
-        ) : null}
-      </FileRow>
+      {row}
       {isStaged || !onChange ? null : (
         <div className="px-2">
           <Choice

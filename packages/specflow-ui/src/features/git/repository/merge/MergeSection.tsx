@@ -15,14 +15,14 @@ import {
   type FinishState,
 } from '../model/merge';
 import type { OpenMerge, OutsideFile } from '../model/model';
-import { nextToReview, reviewFiles, unreadFirst } from '../model/review';
+import { nextToReview, reviewFiles, unreadFirst, type ReviewState } from '../model/review';
 import { statusOf } from '../model/selection';
 import { Counted, inPlace, type BranchPart } from '../sections/BranchState';
 import { entryOf } from '../sections/navigation';
 import { More, Said } from '../sections/Row';
 import { Note, Section, type SectionAction } from '../sections/Section';
 import { StateRow } from '../sections/StateRow';
-import { Choice, ConflictRow, OutsideRow } from './MergeFileRows';
+import { Choice, ConflictRow, OutsideRow, type RowChoice } from './MergeFileRows';
 
 interface Props extends BranchPart {
   readonly merge: OpenMerge;
@@ -34,6 +34,9 @@ interface Props extends BranchPart {
 type ListProps<File> = Omit<Props, 'refusal'> & {
   readonly files: readonly File[];
   readonly shown: number;
+  readonly states: ReadonlyMap<string, ReviewState>;
+  /** The answer in a row, where no diff can be opened to answer under. */
+  readonly choiceOf: ((path: string) => RowChoice) | undefined;
 };
 
 /**
@@ -54,6 +57,7 @@ export function MergeSection({ refusal, ...part }: Props) {
   // One word about all files, only where none is marked beside its diff: they cannot be opened, or there
   // is no conflict among them. It is there from the last answer on.
   const files = reviewFiles(merge, view);
+  const states = new Map(files.map(({ item, state }) => [item, state]));
   const isWhole = isWithoutConflicts(view.readiness);
   const together = [
     ...(canOpenFiles ? [] : files.map(({ item }) => item)),
@@ -100,14 +104,26 @@ export function MergeSection({ refusal, ...part }: Props) {
     >
       {/* Every row brings its own space. */}
       <div>
-        <Conflicts {...part} files={ordered.conflicts} shown={shown.conflicts} />
+        <Conflicts
+          {...part}
+          files={ordered.conflicts}
+          shown={shown.conflicts}
+          states={states}
+          choiceOf={choiceBy(view.accepted, actions.onAccept)}
+        />
         {isWhole && canOpenFiles ? (
           // On a phone nothing stands beside the page, and no row leads to them.
           <More onPress={() => navigation.onShow({ show: 'uncommitted' })}>
             {t('git.page.merge.mergedFiles')}
           </More>
         ) : null}
-        <Outside {...part} files={ordered.outside} shown={shown.outside} />
+        <Outside
+          {...part}
+          files={ordered.outside}
+          shown={shown.outside}
+          states={states}
+          choiceOf={choiceBy(view.included, actions.onInclude)}
+        />
       </div>
       {phase === 'finishing' && merge.canAnswer && asksForReview ? (
         <div className="grid gap-1 pt-1" data-merge-review="">
@@ -146,6 +162,16 @@ export function MergeSection({ refusal, ...part }: Props) {
       ) : null}
     </Section>
   );
+
+  function choiceBy(chosen: ReadonlySet<string>, onChange: NonNullable<RowChoice['onChange']>) {
+    return canOpenFiles
+      ? undefined
+      : (path: string): RowChoice => ({
+          isChosen: chosen.has(path),
+          onChange: merge.canAnswer ? onChange : undefined,
+          isFinal: isFinishing,
+        });
+  }
 
   function confirmAll(isConfirmed: boolean) {
     if (isConfirmed) {
@@ -288,7 +314,15 @@ function Lead({
   );
 }
 
-function Conflicts({ merge, view, page, navigation, files, shown }: ListProps<ConflictFile>) {
+function Conflicts({
+  merge,
+  page,
+  navigation,
+  files,
+  shown,
+  states,
+  choiceOf,
+}: ListProps<ConflictFile>) {
   const { t } = useTranslation();
   const conflicts = shown < files.length ? files : merge.conflicts;
   const status = statusOf(page.model);
@@ -301,12 +335,8 @@ function Conflicts({ merge, view, page, navigation, files, shown }: ListProps<Co
             key={file.path}
             file={file}
             status={status(file.path)}
-            answer={{
-              isChosen: view.accepted.has(file.path),
-              isReviewed: view.reviewed.has(file.path),
-              isFinal: view.isFinishing === true,
-              onChange: merge.canAnswer ? page.update.actions.onAccept : undefined,
-            }}
+            state={states.get(file.path)!}
+            choice={choiceOf?.(file.path)}
             {...entryOf(navigation, { show: 'conflict', item: file.path })}
           />
         ))}
@@ -321,7 +351,17 @@ function Conflicts({ merge, view, page, navigation, files, shown }: ListProps<Co
 }
 
 /** Changed since the merge stopped: closed until nothing else is left to answer. */
-function Outside({ merge, view, page, navigation, rows, files, shown }: ListProps<OutsideFile>) {
+function Outside({
+  merge,
+  view,
+  page,
+  navigation,
+  rows,
+  files,
+  shown,
+  states,
+  choiceOf,
+}: ListProps<OutsideFile>) {
   const { t } = useTranslation();
   const outside = shown < files.length ? files : merge.outside;
   if (outside.length === 0) {
@@ -357,18 +397,14 @@ function Outside({ merge, view, page, navigation, rows, files, shown }: ListProp
     >
       {/* The next row stands as close as to a closed one. */}
       <div className="-mb-3">
-        <div className={cn('-mx-2', !isCut && '[&>:last-child]:pb-0')}>
+        <div className={cn('-mx-2', choiceOf && '[&>:last-child]:pb-0')}>
           {outside.slice(0, shown).map((file) => (
             <OutsideRow
               key={file.path}
               file={file}
               status={status(file.path)}
-              answer={{
-                isChosen: view.included.has(file.path),
-                isReviewed: view.reviewed.has(file.path),
-                isFinal: view.isFinishing === true,
-                onChange: merge.canAnswer ? page.update.actions.onInclude : undefined,
-              }}
+              state={states.get(file.path)!}
+              choice={choiceOf?.(file.path)}
               {...entryOf(navigation, { show: 'outside', item: file.path })}
             />
           ))}

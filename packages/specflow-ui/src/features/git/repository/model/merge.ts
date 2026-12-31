@@ -99,14 +99,11 @@ export function areOutsideNext(
 
 /** Rows of the page in one column, where the pull request has to stay on the first screen. */
 const IN_ONE_COLUMN = 3;
-/** A row with a choice under it is as high as three. */
-const WITH_A_CHOICE = 2;
 /** At the end the files outside the conflict are what the merge waits for. */
-const AT_THE_END = { conflicts: 1, outside: 2 };
+const AT_THE_END = { conflicts: 1, outside: 3 };
 
-/** A list with one more row than the limit shows it: a link never stands for a single plain row. */
-const upTo = (limit: number, isPlain: readonly boolean[]): number =>
-  isPlain.length - limit === 1 && isPlain[limit] === true ? isPlain.length : limit;
+/** A list with one more row than the limit shows it: a link never stands for a single row. */
+const upTo = (limit: number, total: number): number => (total - limit === 1 ? total : limit);
 
 /**
  * How many rows of its two lists an open merge shows on the page. The rest is among the changes, so
@@ -132,27 +129,17 @@ export function mergeRows(
     return { conflicts: inFull(conflicts), outside: inFull(outside) };
   }
 
-  const isPlainConflict = conflicts.map((file) => !isChoice(file));
-  const isPlainOutside = outside.map(({ change }) => change === 'staged');
   const isEnding = areConflictsDone(left) && isOutsideOpen;
   const limits = isEnding
-    ? { ...AT_THE_END, conflicts: isPlainConflict[0] === true ? AT_THE_END.conflicts : 0 }
-    : {
-        conflicts:
-          !areConflictsDone(left) && isPlainConflict.slice(0, IN_ONE_COLUMN).includes(false)
-            ? WITH_A_CHOICE
-            : IN_ONE_COLUMN,
-        // Opened by the reader before its turn: as every other list of the page.
-        outside: inFull(outside),
-      };
-  for (let line = 0; line < linesAbove; line += 1) {
-    const longer = isEnding && limits.outside > limits.conflicts ? 'outside' : 'conflicts';
-    limits[longer] = Math.max(limits[longer], 1) === 1 ? limits[longer] : limits[longer] - 1;
-  }
+    ? { ...AT_THE_END }
+    : // Opened by the reader before its turn, the files outside are as every other list of the page.
+      { conflicts: IN_ONE_COLUMN, outside: inFull(outside) };
+  const longer = isEnding ? 'outside' : 'conflicts';
+  limits[longer] = Math.max(limits[longer] - linesAbove, 1);
 
   return {
-    conflicts: Math.min(upTo(limits.conflicts, isPlainConflict), conflicts.length),
-    outside: Math.min(upTo(limits.outside, isPlainOutside), outside.length),
+    conflicts: Math.min(upTo(limits.conflicts, conflicts.length), conflicts.length),
+    outside: Math.min(upTo(limits.outside, outside.length), outside.length),
   };
 }
 

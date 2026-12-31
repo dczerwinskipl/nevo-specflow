@@ -218,13 +218,11 @@ describe('how much of a merge the page shows', () => {
     ['many to solve', plain(38), [], [3, 0]],
     ['no link for a single row', plain(4), [], [4, 0]],
     ['a link for two', plain(5), [], [3, 0]],
-    ['a choice among the first', [...choices(1), ...plain(37)], [], [2, 0]],
-    ['a choice further down', [...plain(3), ...choices(35)], [], [3, 0]],
-    ['choices alone', choices(3), [], [2, 0]],
-    ['two choices', choices(2), [], [2, 0]],
-    ['the last step', plain(38, 'resolved'), outsideOf(3), [1, 2]],
+    ['a choice among the first', [...choices(1), ...plain(37)], [], [3, 0]],
+    ['choices alone', choices(3), [], [3, 0]],
+    ['the last step', plain(38, 'resolved'), outsideOf(5), [1, 3]],
     ['the last step with little', plain(2, 'resolved'), outsideOf(2), [2, 2]],
-    ['the last step with a staged file more', plain(1, 'resolved'), outsideOf(3, 'staged'), [1, 3]],
+    ['the last step with one file more', plain(1, 'resolved'), outsideOf(4), [1, 4]],
     ['all done', plain(38, 'resolved'), [], [3, 0]],
   ] as const)('on a phone: %s', (_what, conflicts, outside, rows) => {
     expect(shown(conflicts, outside)).toEqual(rows);
@@ -233,8 +231,8 @@ describe('how much of a merge the page shows', () => {
   it('gives up a row for every other line of the section, and never the last one', () => {
     expect(shown(plain(38), [], { linesAbove: 1 })).toEqual([2, 0]);
     expect(shown(plain(38), [], { linesAbove: 4 })).toEqual([1, 0]);
-    expect(shown(plain(38, 'resolved'), outsideOf(3), { linesAbove: 1 })).toEqual([1, 1]);
-    expect(shown(plain(38, 'resolved'), outsideOf(3), { linesAbove: 3 })).toEqual([1, 1]);
+    expect(shown(plain(38, 'resolved'), outsideOf(5), { linesAbove: 1 })).toEqual([1, 2]);
+    expect(shown(plain(38, 'resolved'), outsideOf(5), { linesAbove: 3 })).toEqual([1, 1]);
   });
 
   it('folds beside the changes from eight files on, whatever is left to do', () => {

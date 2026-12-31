@@ -126,6 +126,11 @@ describe('the branches of a project', () => {
     git(work, 'branch', 'deleted-there', commits('main', 'kept here only'));
     git(work, 'push', '-q', '-u', 'origin', 'deleted-there');
     git(work, 'push', '-q', 'origin', '--delete', 'deleted-there');
+    // Git compares these two with another branch, and neither of them has the commits.
+    git(work, 'branch', 'follows-main', commits('main', 'on a branch of main'));
+    git(work, 'branch', '-q', '--set-upstream-to=origin/main', 'follows-main');
+    git(work, 'branch', 'follows-local', commits(both, 'on a local branch'));
+    git(work, 'branch', '-q', '--set-upstream-to=never-pushed', 'follows-local');
     git(work, 'branch', 'zażółć', commits('main', 'gęślą'));
 
     const state = await read();
@@ -138,6 +143,8 @@ describe('the branches of a project', () => {
     // The newest commit first.
     expect(facts).toEqual([
       ['zażółć', 1, undefined, false],
+      ['follows-local', 3, { ref: 'never-pushed' }, false],
+      ['follows-main', 1, { ref: 'origin/main' }, false],
       ['deleted-there', 1, { ref: 'origin/deleted-there', gone: true }, false],
       ['ahead', 1, { ref: 'origin/ahead' }, true],
       ['pushed', 0, { ref: 'origin/pushed' }, true],
@@ -146,7 +153,7 @@ describe('the branches of a project', () => {
       ['never-pushed', 2, undefined, false],
       ['main', 0, { ref: 'origin/main' }, true],
     ]);
-    expect(state.branches.total).toBe(8);
+    expect(state.branches.total).toBe(10);
     expect(state.branches.entries.find(({ name }) => name === 'never-pushed')).toEqual({
       name: 'never-pushed',
       head: both,

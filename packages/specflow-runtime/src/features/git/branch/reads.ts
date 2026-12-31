@@ -6,6 +6,7 @@ import type { BranchUpdateFrom, ConflictPatchesRequest } from '@nevo/specflow-co
 import {
   readBranchCommits,
   readBranchComparison,
+  previewNamedUpdate,
   readBranchPreview,
   readBranchRemoteState,
   readBranchWorktree,
@@ -48,9 +49,9 @@ export const engineRepositoryBranchReads = (
     /** The branch's own counterpart on the remote knows nothing of merges into another branch. */
     preview: (ref: NamedBranch, from: BranchUpdateFrom | undefined) =>
       runBranchRead(() =>
-        readBranchPreview(engine, ref, from, async () =>
-          from === 'upstream' ? [] : merged.read(ref, { fresh: false }),
-        ),
+        from === 'upstream'
+          ? readBranchPreview(engine, ref, from)
+          : previewNamedUpdate(engine, ref, () => merged.read(ref, { fresh: false })),
       ),
     commits: (ref: NamedBranch, asked: ReturnType<typeof commitsAsked>) =>
       runBranchRead(async () =>

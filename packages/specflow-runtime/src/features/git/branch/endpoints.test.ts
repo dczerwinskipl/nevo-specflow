@@ -7,6 +7,7 @@ import {
   BranchUpdateError,
   DocumentError,
   fetchMergedHeads,
+  previewNamedUpdate,
   readBranchCommits,
   readBranchComparison,
   readBranchPreview,
@@ -33,6 +34,7 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
   assertNoSpecificationHere: vi.fn(),
   fetchMergedHeads: vi.fn(),
+  previewNamedUpdate: vi.fn(),
   readBranchCommits: vi.fn(),
   readBranchComparison: vi.fn(),
   readBranchPreview: vi.fn(),
@@ -185,17 +187,19 @@ describe('a branch by its name', () => {
     });
   });
 
-  it('has a preview that no update can use', async () => {
+  it('has a preview an update can use, unless it is the one against its own remote', async () => {
     const preview = {
       branch: NAME,
       head: SHA,
       integration: { branch: 'main', source: 'configured' as const, commit: SHA },
       blockers: [],
     };
-    vi.mocked(readBranchPreview).mockImplementation(async (_engine, _ref, _from, merged) => {
+    const update = { ...preview, fingerprint: 'f'.repeat(64) };
+    vi.mocked(readBranchPreview).mockResolvedValue(preview);
+    vi.mocked(previewNamedUpdate).mockImplementation(async (_engine, _ref, merged) => {
       await merged?.();
 
-      return preview;
+      return update;
     });
     answers(list([]));
 
@@ -208,12 +212,13 @@ describe('a branch by its name', () => {
     });
     // Its own counterpart on the remote knows nothing of a merge into another branch.
     expect(fetched).not.toHaveBeenCalled();
-    expect((await app.inject(at('update'))).statusCode).toBe(200);
+    const shown = { kind: 'preview', preview: update, canCompare: true };
+    expect((await app.inject(at('update'))).json()).toEqual({ ...shown, canUpdate: true });
     expect(fetched).toHaveBeenCalledOnce();
-    expect(vi.mocked(readBranchPreview).mock.calls.map((call) => call.slice(1, 3))).toEqual([
+    expect(vi.mocked(readBranchPreview).mock.calls.map((call) => call.slice(1))).toEqual([
       [ref, 'upstream'],
-      [ref, undefined],
     ]);
+    expect((await appFor().inject(at('update'))).json()).toEqual({ ...shown, canUpdate: false });
   });
 
   it('lists its commits as asked, with what was merged only for what a push sends', async () => {
@@ -249,7 +254,7 @@ describe('a branch by its name', () => {
     ['BRANCH_UPDATE_GIT_OFF', 422],
   ] as const)('that is refused as %s is %d', async (code, status) => {
     const refusal = new BranchUpdateError(code, 'Why.');
-    for (const read of [readBranchRemoteState, readBranchPreview, readChangeRequestBranch]) {
+    for (const read of [readBranchRemoteState, previewNamedUpdate, readChangeRequestBranch]) {
       vi.mocked(read).mockRejectedValue(refusal);
     }
 

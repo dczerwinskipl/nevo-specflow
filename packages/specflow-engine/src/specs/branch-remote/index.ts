@@ -35,6 +35,13 @@ export {
 } from './pull';
 export { pushBranch, type BranchPushRequest, type BranchPushResult } from './push';
 export {
+  previewNamedUpdate,
+  updateNamedBranch,
+  type NamedUpdatePreview,
+  type NamedUpdateRequest,
+  type NamedUpdateResult,
+} from './update';
+export {
   readBranchRemoteState,
   readTargetRemoteState,
   type BranchRemoteReadOptions,

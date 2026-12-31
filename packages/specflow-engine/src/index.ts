@@ -308,6 +308,7 @@ export {
   fetchProjectRemote,
   moveCommitsToBranch,
   previewCommitsMove,
+  previewNamedUpdate,
   pullBranch,
   pullIntegrationBranch,
   assertBranchWritable,
@@ -326,8 +327,12 @@ export {
   type CommitsMovePreview,
   type CommitsMoveRequest,
   type CommitsMoveResult,
+  updateNamedBranch,
   type FastForward,
   type IntegrationPullResult,
+  type NamedUpdatePreview,
+  type NamedUpdateRequest,
+  type NamedUpdateResult,
   type RepositoryRemoteState,
 } from './specs/branch-remote';
 export {

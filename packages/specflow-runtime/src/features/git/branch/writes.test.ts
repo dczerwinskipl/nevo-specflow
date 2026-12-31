@@ -5,7 +5,9 @@ import {
   BranchRemoteError,
   BranchUpdateError,
   pullBranch,
+  updateNamedBranch,
   type BranchRemoteState,
+  type NamedUpdateResult,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -17,6 +19,7 @@ import type { ChangeRequestHost, ChangeRequestSource, NamedBranchWrites } from '
 vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
   pullBranch: vi.fn(),
+  updateNamedBranch: vi.fn(),
 }));
 
 const NAME = 'feature/one';
@@ -40,6 +43,7 @@ const proposal = {
   description: '',
   draft: false,
 };
+const chosen = { previewFingerprint: 'f'.repeat(64), takenBack: 'keep' };
 const decision = { headCommit: HEAD, base: 'main', via: 'merge', method: 'rebase' };
 const state: BranchRemoteState = {
   remote: { name: 'origin' },
@@ -70,6 +74,7 @@ const blockers = [
 const ROUTES = {
   push: { method: 'POST', path: 'push', payload: seen, right: PUSH },
   pull: { method: 'POST', path: 'pull', payload: seen, right: UPDATE },
+  update: { method: 'POST', path: 'update', payload: chosen, right: UPDATE },
   form: { method: 'GET', path: 'change-requests/new', right: PUSH },
   create: { method: 'POST', path: 'change-requests', payload: proposal, right: PUSH },
   stage: { method: 'GET', path: `change-requests/new/${OPERATION}/stage`, right: PUSH },
@@ -141,7 +146,7 @@ function setUp(granted: readonly string[] = ALL, options: { readonly noEngine?: 
   };
 
   const untouched = () => {
-    for (const write of [named.host, named.push, named.publish, pullBranch]) {
+    for (const write of [named.host, named.push, named.publish, pullBranch, updateNamedBranch]) {
       expect(write).not.toHaveBeenCalled();
     }
   };
@@ -170,6 +175,7 @@ describe('the rights', () => {
       result: { moved: false, reason: 'up-to-date' },
       state,
     });
+    vi.mocked(updateNamedBranch).mockResolvedValue({ updated: false, reason: 'up-to-date' });
     expect((await send(route)).statusCode).not.toBe(403);
   });
 });
@@ -274,6 +280,53 @@ describe('push and pull', () => {
     });
     expect(response.body).not.toContain('C:/work');
   });
+});
+
+describe('an update from the integration branch', () => {
+  it('gets what the user confirmed, and names uncommitted files to nobody', async () => {
+    const { send } = setUp();
+    const conflicts = {
+      ...({ updated: false, reason: 'conflicts' } as const),
+      ...{ paths: ['a.txt'], total: 1 },
+    };
+    const answers: readonly (readonly [NamedUpdateResult, object])[] = [
+      [
+        { updated: true, from: HEAD, to: 'b'.repeat(40) },
+        { updated: true, from: HEAD, to: 'b'.repeat(40) },
+      ],
+      [conflicts, conflicts],
+      [
+        { updated: false, reason: 'dirty', paths: ['secret.txt'] },
+        { updated: false, reason: 'dirty' },
+      ],
+    ];
+    for (const [result, shown] of answers) {
+      vi.mocked(updateNamedBranch).mockResolvedValueOnce(result);
+      const response = await send('update');
+      expect([response.statusCode, response.json()]).toEqual([200, shown]);
+    }
+
+    expect(vi.mocked(updateNamedBranch).mock.lastCall?.[1]).toEqual({
+      ...{ ...ref, ...chosen, merged: [] },
+    });
+  });
+
+  it.each(['BLOCKED', 'STALE', 'CONFIRMATION_REQUIRED'] as const)(
+    'is refused as %s, and says why',
+    async (reason) => {
+      const code = `BRANCH_UPDATE_${reason}` as const;
+      const { send } = setUp();
+      const settings = [{ ...blockers[0]!, kind: 'merge-settings' as const, settings: ['x.y'] }];
+      vi.mocked(updateNamedBranch).mockRejectedValue(
+        new BranchUpdateError(code, 'Why.', { blockers: settings }),
+      );
+      const response = await send('update');
+      expect([response.statusCode, response.json()]).toMatchObject([
+        409,
+        { code, message: 'Why.', blockers: settings },
+      ]);
+    },
+  );
 });
 
 describe('a new pull request', () => {

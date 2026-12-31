@@ -1,4 +1,4 @@
-/** What an update of a branch by its name would merge and what stands in its way. No operation does it. */
+/** What an update of a branch by its name would merge, and what stands in its way in Git. */
 import type { SpecFlowEngine } from '../../application';
 import { gitOperationIn } from '../../version-control/git/unfinished-operation';
 import { readUncommittedPaths } from '../../workflow/checkout-git/worktree-changes/git';

@@ -69,7 +69,7 @@ const NOT_OURS: BranchUpdateBlocker = {
   kind: 'worktree-unmanaged',
   summary: 'The branch is checked out in a worktree SpecFlow does not know.',
   reason: 'SpecFlow changes no files there.',
-  remedy: 'Pull there with Git.',
+  remedy: 'Use Git there.',
 };
 
 /** The kinds that stop every write, also one that sends nothing from here. */

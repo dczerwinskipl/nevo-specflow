@@ -1,5 +1,5 @@
 import type { BranchSpecification } from '@nevo/specflow-contracts/specs';
-import type { ProjectRepository } from '@nevo/specflow-engine';
+import { BranchUpdateError, type ProjectRepository } from '@nevo/specflow-engine';
 
 import { demoBranch, shownDemoCommits } from '../../specs';
 import { missingCi } from '../hosting/merge-rule';
@@ -156,6 +156,24 @@ export function createDemoProjectReads({
           ? { integration: { branch: integration.branch, head: integration.remote!.head } }
           : {}),
         branches: branches.entries.map(({ name, head }) => ({ name, head })),
+      };
+    },
+    async commitsMove() {
+      const integration = integrationOf(await project());
+      if (integration === undefined) {
+        throw new BranchUpdateError('BRANCH_UPDATE_UNAVAILABLE', 'No integration branch is set.');
+      }
+
+      const { branch, head, remote: target, comparison } = integration;
+
+      return {
+        branch,
+        head,
+        target,
+        ...comparison,
+        name: 'fix/a-typing-mistake-in-the-start-page',
+        // The Specification of the commit that archives one.
+        activeAgain: 1,
       };
     },
     contain: (questions, integration) =>

@@ -334,6 +334,19 @@ export const BranchUpdateBlockerSchema = Type.Object(
       Type.Literal('branch-protected'),
       /** Of a push: the remote's push URL names another repository, or there are several. */
       Type.Literal('push-target-differs'),
+      /** Of a branch by its name: SpecFlow writes to no branch of such a name; Git can. */
+      Type.Literal('branch-name-refused'),
+      /**
+       * Of a branch by its name: it belongs to a Specification that is active or whose Close is not
+       * finished. That one's page has the actions.
+       */
+      Type.Literal('specification-branch'),
+      /** Of a branch by its name: a file could not be read that would say whether it has one. */
+      Type.Literal('specifications-unknown'),
+      /** Of a branch by its name: Git lists a worktree of the branch, and its folder is gone. */
+      Type.Literal('worktree-missing'),
+      /** Of a pull by the name: its files are in a worktree SpecFlow does not know, and changes none there. */
+      Type.Literal('worktree-unmanaged'),
       Type.Literal('spec-records-changed'),
       Type.Literal('document-commits-failed'),
     ]),

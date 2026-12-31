@@ -158,3 +158,29 @@ export async function detailsOfBranch(
     ...(skipHint !== undefined ? { skipHint } : {}),
   };
 }
+
+/** The text of a squash of it; `undefined`: the branch has none with this number. */
+export async function squashMessageOfBranch(
+  host: ChangeRequestHost,
+  number: number,
+  branch: string,
+) {
+  const read = await host.squashMessage(number, branch);
+  const { value: message, failure } = read;
+
+  return message === undefined && failure === undefined
+    ? undefined
+    : { ...available(host, read), ...(message !== undefined ? { message } : {}) };
+}
+
+/**
+ * What the host knows of a branch that could have a new change request; `undefined`: there is one open,
+ * whatever its base is, the repository is a fork, or nothing is known, as one may have been opened since.
+ */
+export const withoutOpenChange = ({
+  value,
+  failure,
+}: HostingRead<HostedBranch>): HostedBranch | undefined =>
+  failure !== undefined || value?.fork || value?.changes.some(({ state }) => state === 'open')
+    ? undefined
+    : value;

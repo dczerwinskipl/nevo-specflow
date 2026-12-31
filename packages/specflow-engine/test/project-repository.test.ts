@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { SpecFlowEngine } from '../src/application';
 import type { CreateSpecificationTarget } from '../src/specs/create/input';
+import { assertBranchWritable, type BranchRemoteError } from '../src/specs/branch-remote';
 import { integrationScratchRoot } from '../src/specs/lifecycle/git/scratch-directories';
 import { closeJournalPath } from '../src/specs/lifecycle/journal/store';
 import {
@@ -328,6 +329,13 @@ async function create(
   return { specId, slug, workspaceId, workspaceRoot, name };
 }
 
+/** Whether SpecFlow writes to the branch by its name, or what keeps it from that. */
+const writableIn = (engine: SpecFlowEngine, branch: string) =>
+  assertBranchWritable(engine, { branch }).then(
+    () => true,
+    (error: BranchRemoteError) => error.details.blockers![0]!.kind,
+  );
+
 describe('the Specification of a branch', () => {
   it('is known while it is active, without its checkout, and after its Close', async () => {
     const { engine, work, commits, branch, read } = await open();
@@ -342,6 +350,8 @@ describe('the Specification of a branch', () => {
     ]);
     expect(active?.worktree).toMatchObject({ kind: 'linked', managed: true });
     expect((await branch('main'))?.specifications).toEqual([]);
+    const writable = (name: string) => writableIn(engine, name);
+    expect(await writable(closed.name)).toBe('specification-branch');
 
     // Two in one worktree: each is archived on the branch, and then the worktree is closed.
     const earlier = await create(engine, 'Closed first', {
@@ -369,12 +379,15 @@ describe('the Specification of a branch', () => {
       ]),
     );
     expect(archived).not.toHaveProperty('worktree');
+    expect(await writable(closed.name)).toBe(true);
 
     git(work, 'checkout', '-q', 'before-the-archive');
     expect((await branch(closed.name))?.specifications).toEqual(
       expect.arrayContaining([{ specId }, { specId: earlier.specId }]),
     );
     expect((await branch('before-the-archive'))?.specifications).toEqual([]);
+    // No file says any more that it is closed, and its Close does.
+    expect(await writable(closed.name)).toBe(true);
     git(work, 'checkout', '-q', 'main');
     git(work, 'branch', '-f', closed.name, commits('main', 'another branch of this name'));
     expect((await branch(closed.name))?.specifications).toEqual([]);
@@ -386,6 +399,7 @@ describe('the Specification of a branch', () => {
       head,
       specifications: [{ specId: lost.specId }],
     });
+    expect(await writable(lost.name)).toBe('specification-branch');
     const state = await read();
     expect(state.branches.total).toBe(4);
     expect(state).not.toHaveProperty('specificationsUnknown');
@@ -439,7 +453,11 @@ describe('the Specification of a branch', () => {
     await writeFile(journal, '{');
     expect((await read()).specificationsUnknown).toBe(true);
     expect((await branch(name))?.specifications[0]).toHaveProperty('record');
+    expect(await writableIn(engine, name)).toBe('specification-branch');
+    git(work, 'branch', 'of-nobody', 'main');
+    expect(await writableIn(engine, 'of-nobody')).toBe('specifications-unknown');
     await rm(journal);
+    expect(await writableIn(engine, 'of-nobody')).toBe(true);
 
     // Another worktree in the same folder is not the one SpecFlow made.
     git(work, 'worktree', 'remove', '--force', root);

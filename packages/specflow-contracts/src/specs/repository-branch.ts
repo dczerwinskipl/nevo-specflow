@@ -9,8 +9,8 @@ import {
 import { RepositoryWorktreeSchema } from './project-repository';
 
 /**
- * The reads of one branch of the repository, whoever made it, under `/api/repository/branch`. They answer
- * as those of a Specification's branch do; here is only what differs. The name is in the query: it can
+ * One branch of the repository, whoever made it, under `/api/repository/branch`. Its routes take and
+ * answer the same as those of a Specification's branch; here is only what differs. The name is in the query: it can
  * hold slashes and is longer than a path parameter may be.
  */
 

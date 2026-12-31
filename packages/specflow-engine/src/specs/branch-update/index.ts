@@ -31,6 +31,7 @@ export {
   isAncestor,
   isObjectId,
   keepCommit,
+  mergeBase,
   resolveCommit,
   statusEntries,
 } from './git';
@@ -70,6 +71,7 @@ export {
   type BranchTarget,
   type BranchUpdateOccupant,
   type BranchUpdateTarget,
+  type NamedBranchTarget,
 } from './target';
 export { abortBranchUpdate, type BranchUpdateAbortReport } from './abort';
 export { continueBranchUpdate, type ContinueRequest } from './continue';

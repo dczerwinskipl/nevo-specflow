@@ -7,10 +7,9 @@ import { remoteBranchRef } from '../../version-control/git/refs';
 import type { GitRemote, RemoteFailure } from '../../version-control/remote/port';
 import {
   aheadBehind,
-  attachedBranch,
   resolveBranchUpdateTarget,
   resolveCommit,
-  type BranchUpdateTarget,
+  type BranchTarget,
   type MergedChange,
 } from '../branch-update';
 import { whilePushing } from './activity';
@@ -18,12 +17,10 @@ import { pushBlockers } from './blockers';
 import { BranchRemoteError } from './errors';
 import { fetchProjectRemote, projectRemote } from './fetch';
 import { readTargetRemoteState, type BranchRemoteState } from './state';
+import { readBranchNow, refOf, targetNow, type SeenBranch } from './written-branch';
 
-export interface BranchPushRequest {
-  readonly specId: string;
-  /** The branch and its commit as the caller saw them. Another one now refuses the push. */
-  readonly branch: string;
-  readonly head: string;
+/** Another branch or commit now refuses the push. */
+export interface BranchPushRequest extends SeenBranch {
   /** Confirms the first push: it creates the branch on the remote, for everyone who reads it. */
   readonly publish?: boolean;
   /** See `BranchRemoteReadOptions`: for the state in the answer only. */
@@ -38,7 +35,7 @@ export interface BranchPushResult {
 }
 
 /**
- * Sends the checkout's branch to the branch of the same name on the project's remote (ADR 0044). The
+ * Sends the branch to the branch of the same name on the project's remote (ADR 0044). The
  * preconditions are read under the control lock; the network is used after it is released, on the
  * commit pinned there, so work that starts meanwhile is neither sent nor disturbed. There is no
  * journal: the remote says whether a push arrived, also after a timeout, and repeating it is safe.
@@ -47,7 +44,7 @@ export async function pushBranch(
   engine: SpecFlowEngine,
   request: BranchPushRequest,
 ): Promise<BranchPushResult> {
-  const target = await resolveBranchUpdateTarget(engine, request.specId);
+  const target = await resolveBranchUpdateTarget(engine, refOf(request));
   const remote = await projectRemote(engine, target.policy);
   if (remote === undefined) {
     throw new BranchRemoteError('PUSH_NO_REMOTE', 'The project has no Git remote.');
@@ -69,14 +66,17 @@ const NOT_REACHED: Readonly<Record<RemoteFailure['kind'], (remote: string) => st
 
 async function push(
   engine: SpecFlowEngine,
-  target: BranchUpdateTarget,
+  target: BranchTarget,
   remote: GitRemote,
   request: BranchPushRequest,
 ): Promise<BranchPushResult> {
   const { root } = target;
-  const state = () =>
-    readTargetRemoteState(engine, target, { commits: false, merged: request.merged });
-  const { branch, commit } = await pinCommit(engine, target, remote);
+  const state = async () =>
+    readTargetRemoteState(engine, await targetNow(engine, target), {
+      commits: false,
+      merged: request.merged,
+    });
+  const { branch, commit, folder } = await pinCommit(engine, target, remote);
   if (branch !== request.branch || commit !== request.head) {
     throw new BranchRemoteError('PUSH_STALE', 'The branch has changed. Check it and push again.', {
       state: await state(),
@@ -112,7 +112,7 @@ async function push(
     return { pushed: false, commit, state: await state() };
   }
 
-  const result = await openVersionControl(engine).remote.push(root, remote, { commit, branch });
+  const result = await openVersionControl(engine).remote.push(folder, remote, { commit, branch });
   if (result.kind === 'refused') {
     const hook = result.by === 'pre-push-hook';
 
@@ -155,14 +155,16 @@ async function push(
 /** The branch and its commit at a moment when nothing blocks a push. */
 function pinCommit(
   engine: SpecFlowEngine,
-  target: BranchUpdateTarget,
+  resolved: BranchTarget,
   remote: GitRemote,
-): Promise<{ readonly branch: string; readonly commit: string | undefined }> {
+): Promise<{
+  readonly branch: string;
+  readonly commit: string | undefined;
+  /** Where Git pushes from: a `pre-push` hook looks at the files there, so those of the branch. */
+  readonly folder: string;
+}> {
   return withProjectControlLock(engine.context, async () => {
-    const [branch, commit] = await Promise.all([
-      attachedBranch(target.root),
-      resolveCommit(target.root, 'HEAD'),
-    ]);
+    const { target, branch, commit } = await readBranchNow(engine, resolved);
     const blockers = await pushBlockers(engine, target, remote, branch);
     if (branch === undefined || blockers.length > 0) {
       throw new BranchRemoteError('PUSH_BLOCKED', 'The branch cannot be pushed now.', {
@@ -170,7 +172,7 @@ function pinCommit(
       });
     }
 
-    return { branch, commit };
+    return { branch, commit, folder: target.named?.checkout?.root ?? target.root };
   });
 }
 

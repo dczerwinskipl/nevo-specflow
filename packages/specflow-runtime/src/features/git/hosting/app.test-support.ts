@@ -19,7 +19,8 @@ interface Check {
 
 /**
  * The Git routes for a caller who holds `granted`, each repository capability only at the project, and
- * nothing on the Specifications of `foreign`.
+ * nothing on the Specifications of `foreign`. One granted as `spec.view@specification` is held on
+ * Specifications only, not at the project.
  */
 export function gitAppFor(
   granted: readonly string[],
@@ -28,7 +29,8 @@ export function gitAppFor(
 ) {
   const holds = ({ capability, scope }: Check) =>
     !foreign.has(scope.specId ?? '') &&
-    granted.includes(capability) &&
+    (granted.includes(capability) ||
+      (scope.specId !== undefined && granted.includes(`${capability}@specification`))) &&
     (!capability.startsWith('repository.') ||
       JSON.stringify(scope) === JSON.stringify({ projectId: PROJECT }));
   const { ajv, schemaController } = RUNTIME_FASTIFY_OPTIONS;

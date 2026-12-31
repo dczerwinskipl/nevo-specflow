@@ -245,6 +245,32 @@ it('says what stands in the way of a branch', async () => {
   expect(await worktreeOf('feature/legacy')).toMatchObject({ state: 'missing' });
 });
 
+it('says which branches SpecFlow does not write to, and offers nothing for them', async () => {
+  const ofSpecification = repository.branches.entries.find(
+    ({ specifications, worktree }) =>
+      worktree && specifications.some(({ record }) => record?.location === 'active'),
+  )!.name;
+  for (const [name, kinds] of [
+    ['develop', ['on-integration-branch']],
+    ['main', ['branch-protected']],
+    [ofSpecification, ['specification-branch']],
+    ['poprawki/zażółć', ['branch-name-refused']],
+  ] as const) {
+    expect([name, kindsOf(await remoteOf(name))]).toEqual([name, kinds]);
+    expect(await pullsOf(name)).toMatchObject({ can: { push: false, merge: false } });
+  }
+
+  // These wait for something in their folder.
+  expect(kindsOf(await remoteOf('feature/legacy'))).toEqual(['worktree-missing']);
+  expect(kindsOf(await remoteOf('feature/keyboard-navigation'))).toEqual([
+    'git-operation-in-progress',
+  ]);
+  expect(await remoteOf('fix/retry-after-timeout')).toMatchObject({
+    blockers: [],
+    can: { push: true, pull: true },
+  });
+});
+
 it('pages a very long history and searches it', async () => {
   const name = 'import/old-repository';
   const first = await commitsOf(name, 'range=branch&limit=20');

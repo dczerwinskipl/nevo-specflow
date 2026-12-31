@@ -92,7 +92,8 @@ The current feature-owned resources are:
   request of the branch and marking a draft as ready. Merging a pull request needs
   `spec.merge-change-request` on every Specification of the checkout, because it changes the
   integration branch for everybody ([ADR 0048](../../decisions/0048-what-the-git-host-merges.md)); all
-  three also need `repository.view`. Pulling the local
+  three also need `repository.view`. For a branch by its name, which belongs to no Specification, these
+  three capabilities and `repository.view` are needed at `{projectId}`. Pulling the local
   integration branch needs `project-git.integrate`. A Specification Close that integrates needs
   `spec.close-specification` and `project-git.integrate`. Through a pull request these two also cover the
   merge of the archive and closing a pull request of the branch that is still open. The Runtime checks them

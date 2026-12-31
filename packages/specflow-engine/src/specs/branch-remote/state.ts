@@ -119,12 +119,7 @@ export function readBranchRemoteState(
     const target = await resolveBranchUpdateTarget(engine, ref);
     const state = await readTargetRemoteState(engine, target, options);
 
-    // Only the branch of a checkout SpecFlow knows is ever pushed.
-    const pushed = target.named ? target.named.checkout?.workspace : target;
-
-    return state.remote !== null && pushed !== undefined && isPushing(pushed)
-      ? { ...state, activity: 'pushing' }
-      : state;
+    return state.remote !== null && isPushing(target) ? { ...state, activity: 'pushing' } : state;
   });
 }
 

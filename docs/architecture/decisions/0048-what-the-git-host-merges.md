@@ -133,7 +133,8 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
     the same files, it has to be updated first too.
 11. **Writing to the host.** The Runtime sends it, as it sends the reads. Creating needs the capability
     to push. Merging needs one of its own, `spec.merge-change-request`, because it changes the
-    integration branch for everybody, and agents get neither.
+    integration branch for everybody, and agents get neither. For a branch by its name, which belongs to
+    no Specification, both are needed at the project (extended 2026-12-31).
 12. **A request names what the user saw.** To create: the branch, its commit, the base and the push that
     was shown. To merge: the commit, the base, the way and, where CI has not passed, its state. SpecFlow
     reads the host once more and compares. When one of them is different, nothing is sent and the user

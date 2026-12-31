@@ -286,9 +286,9 @@ const START_PAGE: DemoFile = {
     },
   ],
 };
-const FORMATTER: DemoFile = {
-  path: '.formatter.json',
-  change: '{\n  "lineWidth": 100\n}\n',
+const ARCHIVED: DemoFile = {
+  path: 'specs/archive/help-center/overview.md',
+  change: '# Help center\n\nQuestions people ask about a booking, answered on one page.\n',
 };
 
 /** The commits somebody made on the integration branch here, and never pushed. */
@@ -296,7 +296,7 @@ export const demoLocalIntegration = once(
   (integration: string): DemoBranch =>
     demoBranchOf(integration, demoIntegration(integration).head, [
       { subject: 'fix: a typing mistake in the start page', age: 3, files: [START_PAGE] },
-      { subject: 'chore: try the new formatter', age: 5, files: [FORMATTER] },
+      { subject: 'archive(spec): help-center', age: 5, files: [ARCHIVED] },
     ]),
   (integration) => integration,
 );

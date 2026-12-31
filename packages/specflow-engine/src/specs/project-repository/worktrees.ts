@@ -1,13 +1,10 @@
-import { existsSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename } from 'node:path';
 
 import type { SpecFlowEngine } from '../../application';
 import type { WorkspaceRegistry } from '../../project/workspace/registry/types';
 import { executeGit } from '../../git/process';
-import { createLocalGitClient } from '../../version-control/git/client';
+import { readCheckouts, samePath } from '../../version-control/git/checkouts';
 import { readLocalBranch } from '../../version-control/git/local-branch';
-import { gitOperationIn } from '../../version-control/git/unfinished-operation';
-import { samePath } from '../branch-remote/checkout';
 import { integrationScratchRoot } from '../lifecycle/git/scratch-directories';
 
 /** A checkout of the repository. Its path is never a part of it. */
@@ -31,18 +28,15 @@ export interface CheckedOut {
   readonly root: string;
   readonly worktree: RepositoryWorktree;
   readonly head: string;
-  /** The branch it is on, or the one it rebases; absent: neither. */
+  /** The branch it is on, or the one it rebases or bisects; absent: neither. */
   readonly branch?: string;
-  /** HEAD is on no branch, also during a rebase. */
+  /** HEAD is on no branch, also during a rebase or a bisect. */
   readonly detached: boolean;
 }
 
-const LOCAL = 'refs/heads/';
-
 /**
- * The worktrees Git lists, without the temporary ones of a Close. Git names no branch for one in the
- * middle of a rebase, so that is read from its files. `unusable`: the ids of the registered checkouts
- * that failed their verification.
+ * The worktrees Git lists, without the temporary ones of a Close. `unusable`: the ids of the registered
+ * checkouts that failed their verification.
  */
 export async function readRepositoryWorktrees(
   engine: SpecFlowEngine,
@@ -51,38 +45,29 @@ export async function readRepositoryWorktrees(
 ): Promise<readonly CheckedOut[]> {
   const { homeRoot, stateRoot } = engine.context.project;
   const scratch = integrationScratchRoot(stateRoot);
-  const listed = await createLocalGitClient(homeRoot).listWorktrees();
 
-  return Promise.all(
-    listed
-      .filter(({ root }) => !isBelow(root, scratch))
-      .map(async ({ root, head, branch: attached, prunable }): Promise<CheckedOut> => {
-        // Git does not call a locked worktree prunable.
-        const missing = prunable || !hasCheckout(root);
-        const registered = registry.workspaces.find(
-          (entry) => samePath(entry.root, root) && (missing || !unusable.has(entry.workspaceId)),
-        );
-        const operation = attached === undefined && !missing ? await operationIn(root) : undefined;
-        const branch = attached?.startsWith(LOCAL)
-          ? attached.slice(LOCAL.length)
-          : operation?.branch;
+  return (await readCheckouts(homeRoot))
+    .filter(({ root }) => !isBelow(root, scratch))
+    .map(({ root, head, branch, detached, missing, rebasing }): CheckedOut => {
+      const registered = registry.workspaces.find(
+        (entry) => samePath(entry.root, root) && (missing || !unusable.has(entry.workspaceId)),
+      );
 
-        return {
-          root,
-          worktree: {
-            name: basename(root),
-            kind: samePath(root, homeRoot) ? 'home' : 'linked',
-            managed: registered?.managed ?? false,
-            ...(registered ? { workspaceId: registered.workspaceId } : {}),
-            ...(missing ? { missing } : {}),
-            ...(operation?.kind === 'rebase' ? { rebasing: true } : {}),
-          },
-          head,
-          ...(branch !== undefined ? { branch } : {}),
-          detached: attached === undefined,
-        };
-      }),
-  );
+      return {
+        root,
+        worktree: {
+          name: basename(root),
+          kind: samePath(root, homeRoot) ? 'home' : 'linked',
+          managed: registered?.managed ?? false,
+          ...(registered ? { workspaceId: registered.workspaceId } : {}),
+          ...(missing ? { missing } : {}),
+          ...(rebasing ? { rebasing } : {}),
+        },
+        head,
+        ...(branch !== undefined ? { branch } : {}),
+        detached,
+      };
+    });
 }
 
 /** `git worktree add --force` gives a branch several: one whose folder is there says more. */
@@ -139,18 +124,6 @@ export async function findWorktreeOf(
 /** Exits with 1 when it is not set. */
 const ignoresCase = async (root: string): Promise<boolean> =>
   (await executeGit(root, ['config', '--type=bool', 'core.ignorecase'])).stdout.trim() === 'true';
-
-const hasCheckout = (root: string): boolean => existsSync(join(root, '.git'));
-
-/** `undefined` also when the worktree was removed meanwhile. */
-const operationIn = (root: string): ReturnType<typeof gitOperationIn> =>
-  gitOperationIn(root).catch((error: unknown) => {
-    if (hasCheckout(root)) {
-      throw error;
-    }
-
-    return undefined;
-  });
 
 const isBelow = (path: string, folder: string): boolean =>
   samePath(path.slice(0, folder.length), folder) && /^[/\\]/u.test(path.slice(folder.length));

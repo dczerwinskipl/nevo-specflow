@@ -23,9 +23,10 @@ const BRANCH =
 /** A branch by its name against the remote and the integration branch, and its commits. */
 export const branchStateEndpoint: FastifyPluginCallback<RepositoryBranchOptions> = (
   app,
-  { reads, projectId, view },
+  { reads, projectId, rights },
   done,
 ) => {
+  const { view } = rights;
   const typed = app.withTypeProvider<TypeBoxTypeProvider>();
 
   typed.get(
@@ -36,7 +37,7 @@ export const branchStateEndpoint: FastifyPluginCallback<RepositoryBranchOptions>
         tags,
         summary: "Read a branch against the project's Git remote",
         description:
-          'The answer of `/api/specs/{specId}/branch/remote` for a branch by its name, with the commits of each side. `integration` is the integration branch the project uses for it, `blockers` what stands in the way of a push, and `can.push` and `can.pull` are `false`: SpecFlow does not write to such a branch. What Git printed about a failed fetch is there only with `repository.fetch`.' +
+          'The answer of `/api/specs/{specId}/branch/remote` for a branch by its name, with the commits of each side. `integration` is the integration branch the project uses for it, `blockers` what stands in the way of a push: for a branch SpecFlow does not write to, why. `can.push` and `can.pull` say whether the caller has `spec.push-branch` and `spec.update-branch` at the project scope `{projectId}`; on some Specifications only, neither. What Git printed about a failed fetch is there only with `repository.fetch`.' +
           BRANCH,
         querystring: RepositoryBranchQuerySchema,
         response: { 200: BranchRemoteStateSchema, ...BRANCH_ERRORS },
@@ -48,8 +49,8 @@ export const branchStateEndpoint: FastifyPluginCallback<RepositoryBranchOptions>
         reads &&
           (async () =>
             presentRemote(request.authz, projectId(), await reads.remote(request.query), {
-              push: false,
-              pull: false,
+              push: rights.can(request, 'PushBranch'),
+              pull: rights.can(request, 'UpdateBranch'),
             })),
       ),
   );

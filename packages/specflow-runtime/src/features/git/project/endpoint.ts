@@ -18,18 +18,18 @@ import {
   type ProjectIntegrationBranch,
   type ProjectRepository,
 } from '@nevo/specflow-engine';
-import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginCallback, FastifyRequest } from 'fastify';
 
 import { contractRef } from '../../../server/shared-contracts';
 import { requireCapability } from '../../auth';
 import {
-  branchUpdateRefusal,
   ProjectGitCapabilities,
   SpecCapabilities,
   specScope,
   type ProjectIdSource,
 } from '../../specs';
 import type { ChangeRequestSource } from '../hosting/source';
+import { answer, shownCommit } from './answer';
 import { readProjectChangeRequests } from './change-requests';
 import type { ProjectRepositoryReads } from './reads';
 
@@ -67,29 +67,6 @@ export const projectRepositoryEndpoint: FastifyPluginCallback<ProjectRepositoryE
     capability: RepositoryCapabilities.capabilities.View,
     scope: projectScope,
   });
-
-  async function answer(
-    reply: FastifyReply,
-    action: (() => Promise<ShownRepository | ProjectChangeRequests>) | undefined,
-  ): Promise<void> {
-    reply.header('Cache-Control', 'no-store');
-    if (!action) {
-      await reply.code(503).send({ code: 'ENGINE_UNAVAILABLE', error: 'ENGINE_UNAVAILABLE' });
-
-      return;
-    }
-
-    try {
-      await reply.code(200).send(await runBranchRead(action));
-    } catch (error) {
-      const refusal = branchUpdateRefusal(error);
-      if (!refusal) {
-        throw error;
-      }
-
-      await reply.code(refusal.status).send(refusal.body);
-    }
-  }
 
   /** Without what this caller may not read, and with what they may do. */
   function present(request: FastifyRequest, state: ProjectRepository): ShownRepository {
@@ -156,7 +133,10 @@ export const projectRepositoryEndpoint: FastifyPluginCallback<ProjectRepositoryE
       },
     },
     (request, reply) =>
-      answer(reply, reads && (async () => present(request, await reads.repository()))),
+      answer<ShownRepository>(
+        reply,
+        reads && (async () => present(request, await runBranchRead(() => reads.repository()))),
+      ),
   );
 
   typed.get(
@@ -172,28 +152,22 @@ export const projectRepositoryEndpoint: FastifyPluginCallback<ProjectRepositoryE
       },
     },
     (_request, reply) =>
-      answer(reply, reads && source && (() => readProjectChangeRequests(source, reads))),
+      answer<ProjectChangeRequests>(
+        reply,
+        reads && source && (() => runBranchRead(() => readProjectChangeRequests(source, reads))),
+      ),
   );
 
   done();
 };
 
-/** The record of a commit names Specifications, which the caller may not be allowed to view. */
 const shownIntegration = ({
   comparison,
   ...integration
 }: ProjectIntegrationBranch): NonNullable<ShownRepository['integration']> => ({
   ...integration,
   ...(comparison
-    ? {
-        comparison: {
-          ...comparison,
-          commits: comparison.commits.map(({ specflow: _specflow, parents, ...commit }) => ({
-            ...commit,
-            parents: [...parents],
-          })),
-        },
-      }
+    ? { comparison: { ...comparison, commits: comparison.commits.map(shownCommit) } }
     : {}),
 });
 

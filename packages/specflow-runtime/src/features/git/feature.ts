@@ -10,6 +10,7 @@ import { commitChangesEndpoint } from './commit-changes/endpoint';
 import { hostingEndpoint } from './hosting/endpoint';
 import { createEngineChangeRequestSource, type ChangeRequestSource } from './hosting/source';
 import { changeRequestWritesEndpoint } from './hosting/writes/endpoint';
+import { commitsMoveEndpoint } from './project/commits-move';
 import { projectRepositoryEndpoint } from './project/endpoint';
 import { engineProjectReads, type ProjectRepositoryReads } from './project/reads';
 import { remoteEndpoint } from './remote/endpoint';
@@ -88,6 +89,11 @@ export function createGitFeature(dependencies: GitFeatureDependencies = {}): Run
       app.register(projectRepositoryEndpoint, {
         ...(project ? { reads: project } : {}),
         ...(changeRequests ? { source: changeRequests } : {}),
+        projectId,
+      });
+      app.register(commitsMoveEndpoint, {
+        ...(engine ? { engine } : {}),
+        ...(project ? { reads: project } : {}),
         projectId,
       });
       app.register(repositoryBranchEndpoints, {

@@ -10,6 +10,7 @@ import {
   type BranchTarget,
 } from '../branch-update';
 import { assertCheckoutNotHeld } from '../coordination/resources';
+import { checkoutBlockers, ownershipBlockers } from './named-branch';
 
 /**
  * Why `branch` (absent: a detached HEAD) of the checkout cannot be pushed now. Document saves and
@@ -73,6 +74,11 @@ export async function pushBlockers(
       reason: 'Its push URL is not its fetch URL.',
       remedy: 'Check git remote -v.',
     });
+  }
+
+  // The integration branch has the Specifications of every branch merged into it.
+  if (named && !blockers.some(({ kind }) => kind === 'on-integration-branch')) {
+    blockers.push(...(await ownershipBlockers(engine, target)), ...checkoutBlockers(target));
   }
 
   const resources = resourcesOf(target, branch);

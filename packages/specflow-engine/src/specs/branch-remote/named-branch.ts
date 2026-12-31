@@ -1,0 +1,253 @@
+import type { SpecFlowEngine } from '../../application';
+import { matchesBranchPattern } from '../../version-control/commits/branch-patterns';
+import { isAcceptedBranchName } from '../../version-control/git/refs';
+import {
+  mergeBase,
+  resolveBranchUpdateTarget,
+  resolveCommit,
+  type BranchRef,
+  type BranchUpdateBlocker,
+  type NamedBranchTarget,
+} from '../branch-update';
+import { resolveIntegrationBranch } from '../integration-branch';
+import { findPendingClose, isUnmergedArchive } from '../lifecycle/pending';
+import {
+  readRepositorySpecifications,
+  type BranchSpecification,
+  type RepositorySpecifications,
+} from '../project-repository/specifications';
+import { findWorktreeOf, readRepositoryWorktrees } from '../project-repository/worktrees';
+import { verifyWorkspacesForRead } from '../workspaces/inspection';
+import { BranchRemoteError } from './errors';
+import { ACTIVE_FOLDER, ARCHIVE_FOLDER, slugsAt, slugsIn } from './specification-folders';
+
+/**
+ * What SpecFlow may do with a branch by its name, whoever made it. A branch that belongs to a
+ * Specification is written through that one, which knows what else has to hold.
+ */
+
+const NAME_REFUSED: BranchUpdateBlocker = {
+  kind: 'branch-name-refused',
+  summary: 'SpecFlow does not write to a branch of this name.',
+  reason: 'It takes letters without accents, digits, dots, hyphens, underscores and slashes.',
+  remedy: 'Use Git, or rename the branch.',
+};
+const OF_SPECIFICATION: BranchUpdateBlocker = {
+  kind: 'specification-branch',
+  summary: 'The branch belongs to a specification.',
+  reason: 'Its own page checks what the specification needs.',
+  remedy: 'Open the specification.',
+};
+const UNKNOWN: BranchUpdateBlocker = {
+  kind: 'specifications-unknown',
+  summary: 'It cannot be told whether the branch belongs to a specification.',
+  reason: 'The files of a specification or the record of a Close cannot be read.',
+  remedy: 'Repair them, or use Git.',
+};
+const MISSING: BranchUpdateBlocker = {
+  kind: 'worktree-missing',
+  summary: 'The folder of the worktree is not there.',
+  reason: 'Git still keeps the branch for it, so work can be unfinished there.',
+  remedy: 'Bring the folder back, or remove the worktree with Git.',
+};
+const REBASING: BranchUpdateBlocker = {
+  kind: 'git-operation-in-progress',
+  summary: 'The branch is being rebased.',
+  reason: 'Its commits are being replaced.',
+  remedy: 'Finish or abort the rebase with Git.',
+};
+const NOT_OURS: BranchUpdateBlocker = {
+  kind: 'worktree-unmanaged',
+  summary: 'The branch is checked out in a worktree SpecFlow does not know.',
+  reason: 'SpecFlow changes no files there.',
+  remedy: 'Pull there with Git.',
+};
+
+/** The kinds that stop every write, also one that sends nothing from here. */
+const OFF_LIMITS: ReadonlySet<BranchUpdateBlocker['kind']> = new Set([
+  'branch-name-refused',
+  'specification-branch',
+  'specifications-unknown',
+]);
+
+export const isOffLimits = (blockers: readonly BranchUpdateBlocker[]): boolean =>
+  blockers.some(({ kind }) => OFF_LIMITS.has(kind));
+
+/** Why the name, or whose branch it is, keeps SpecFlow from it. Never names a Specification. */
+export async function ownershipBlockers(
+  engine: SpecFlowEngine,
+  target: NamedBranchTarget,
+): Promise<readonly BranchUpdateBlocker[]> {
+  if (!isAcceptedBranchName(target.named.name)) {
+    return [NAME_REFUSED];
+  }
+
+  switch (await belongsToSpecification(engine, target)) {
+    case true:
+      return [OF_SPECIFICATION];
+    case 'unknown':
+      return [UNKNOWN];
+    case false:
+      return [];
+  }
+}
+
+/** What the checkout of the branch has against sending it. Uncommitted files are not sent. */
+export function checkoutBlockers({
+  named: { checkout },
+}: NamedBranchTarget): readonly BranchUpdateBlocker[] {
+  return checkout?.worktree.missing ? [MISSING] : checkout?.worktree.rebasing ? [REBASING] : [];
+}
+
+/** What it has against moving the branch with the files there; who uses it now is not a part of it. */
+export function moveBlockers(target: NamedBranchTarget): readonly BranchUpdateBlocker[] {
+  const found = checkoutBlockers(target);
+  const worktree = target.named.checkout?.worktree;
+  const isUnknown = worktree?.kind === 'linked' && worktree.workspaceId === undefined;
+
+  return found.length === 0 && isUnknown ? [NOT_OURS] : found;
+}
+
+/**
+ * Refuses (`BRANCH_BLOCKED`) a write to a branch by its name that is not one SpecFlow writes to: the
+ * integration branch, a protected one, one of a Specification, or one with a name it does not take. For
+ * a Specification's id it does nothing: that one's own checks hold.
+ */
+export async function assertBranchWritable(engine: SpecFlowEngine, ref: BranchRef): Promise<void> {
+  if (typeof ref !== 'string') {
+    assertNoBlockers(await writeBlockers(engine, await resolveBranchUpdateTarget(engine, ref)));
+  }
+}
+
+export function assertNoBlockers(blockers: readonly BranchUpdateBlocker[]): void {
+  if (blockers.length > 0) {
+    throw new BranchRemoteError('BRANCH_BLOCKED', blockers[0]!.summary, { blockers });
+  }
+}
+
+export async function writeBlockers(
+  engine: SpecFlowEngine,
+  target: NamedBranchTarget,
+): Promise<readonly BranchUpdateBlocker[]> {
+  const { integration, policy, named } = target;
+  const branch = named.name;
+  const isIntegration =
+    branch === policy.integrationTargetBranch ||
+    ('branch' in integration && branch === integration.branch);
+  if (isIntegration) {
+    return [
+      {
+        kind: 'on-integration-branch',
+        summary: `${branch} is the integration branch.`,
+        reason: 'Other branches are merged into it.',
+        remedy: 'Use Git.',
+        branch,
+      },
+    ];
+  }
+
+  if (policy.commits.protectedBranches.some((pattern) => matchesBranchPattern(pattern, branch))) {
+    return [
+      {
+        kind: 'branch-protected',
+        summary: `${branch} is protected.`,
+        reason: 'git.commits: branch-protected.',
+        remedy: 'Use Git, or change git.commits.',
+        branch,
+      },
+    ];
+  }
+
+  return ownershipBlockers(engine, target);
+}
+
+/** Of an active Specification, or of a closed one whose Close has still something to do. */
+async function belongsToSpecification(
+  engine: SpecFlowEngine,
+  target: NamedBranchTarget,
+): Promise<boolean | 'unknown'> {
+  const { registry, root, policy, named } = target;
+  const { name, head } = named;
+  const { unusable } = await verifyWorkspacesForRead(engine, registry);
+  const listed = await readRepositoryWorktrees(engine, registry, unusable);
+  const own = await findWorktreeOf(root, listed, name);
+  const found = await readRepositorySpecifications(engine, registry, {
+    unusable,
+    worktrees: listed.map((entry) => (entry.root === own?.root ? own : entry)),
+    branches: [{ name, head }],
+    integrationBranch: policy.integrationTargetBranch,
+  });
+  for (const specification of found.onBranch.get(name) ?? []) {
+    if (await isInWork(engine, target, found, specification)) {
+      return true;
+    }
+  }
+
+  if (found.incomplete) {
+    return 'unknown';
+  }
+
+  // Work of another branch that this one was started from, or that was merged into it.
+  const elsewhere = new Set(
+    [...found.onBranch].flatMap(([branch, entries]) =>
+      branch === name || branch === policy.integrationTargetBranch
+        ? []
+        : entries.flatMap(({ record }) => (record ? [record.slug] : [])),
+    ),
+  );
+
+  return (await activeInCommits(target)).some((slug) => !elsewhere.has(slug));
+}
+
+async function isInWork(
+  engine: SpecFlowEngine,
+  { registry }: NamedBranchTarget,
+  { closed }: RepositorySpecifications,
+  { specId, record }: BranchSpecification,
+): Promise<boolean> {
+  if (record?.location !== 'archive' && !closed.has(specId)) {
+    return true;
+  }
+
+  return (
+    (await findPendingClose(engine, specId)) !== undefined ||
+    (await isUnmergedArchive(engine, registry, specId))
+  );
+}
+
+/**
+ * The folders under `specs/active` that the branch itself added or changed and that are still there:
+ * a Specification of the main folder is on no list while that folder is on another branch, and one from
+ * another computer is on none at all. One that the integration branch has archived is over.
+ */
+async function activeInCommits({
+  root,
+  integration,
+  policy,
+  named: { head },
+}: NamedBranchTarget): Promise<readonly string[]> {
+  let own = [...(await slugsAt(root, ACTIVE_FOLDER, head))];
+  if (own.length === 0 || 'missing' in integration) {
+    return own;
+  }
+
+  // A Specification committed on the integration branch here may not be pushed yet.
+  const tips = await Promise.all([
+    resolveIntegrationBranch(root, integration, policy).then(({ commit }) => commit),
+    resolveCommit(root, 'refs/heads/' + integration.branch),
+  ]);
+  for (const tip of new Set(tips)) {
+    const base = tip === undefined ? undefined : await mergeBase(root, tip, head);
+    if (tip === undefined || base === undefined) {
+      continue;
+    }
+
+    const [changed, archived] = await Promise.all([
+      slugsIn(root, ACTIVE_FOLDER, ['diff', '--no-renames', '--name-only', '-z', base, head]),
+      slugsAt(root, ARCHIVE_FOLDER, tip),
+    ]);
+    own = own.filter((slug) => changed.has(slug) && !archived.has(slug));
+  }
+
+  return own;
+}

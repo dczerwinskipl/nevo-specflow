@@ -70,6 +70,18 @@ All but the last one need `spec.push-branch` and the last one `spec.merge-change
 Specification of the checkout, and all need `repository.view`. `can` in the list of a Specification
 says which of the two the caller has (`push`, `merge`).
 
+A branch that belongs to no Specification has the same reads and writes by its name, under
+`/api/repository/branch/change-requests…?branch=`. They answer in the same way, with these differences:
+
+- `repository.view` and the capability of a write are needed at the project scope. An assignment for one
+  Specification only is not enough.
+- The body of a creation repeats the branch. Another one than in `branch` is 400 `BRANCH_UPDATE_INVALID`.
+- Creating, ending a draft and merging are 409 `BRANCH_BLOCKED` with `blockers`, before the host is asked,
+  for the integration branch, a protected one, one of an active Specification and one with a name SpecFlow
+  does not take. `can` and `create` offer nothing then.
+- The title and the description start from the commits of the branch, and every file counts as something
+  to propose, also under `specs/`.
+
 From the start of a [Close](specflow-specification-operations.md#close) until it is cancelled or over,
 SpecFlow alone settles the pull requests of the branch. `can` and `create` offer nothing then, and
 creating, ending a draft and merging are 409 `CHANGE_REQUEST_BUSY` with `reason: "closing"` before the host

@@ -1,8 +1,13 @@
-import { BranchUpdateError, DocumentError, type BranchUpdateBlocker } from '@nevo/specflow-engine';
+import {
+  BranchRemoteError,
+  BranchUpdateError,
+  DocumentError,
+  type BranchUpdateBlocker,
+} from '@nevo/specflow-engine';
 
 import { demoBranch, shownDemoCommits, type DemoBranch } from '../../specs';
 import type { RepositoryBranchReads } from '../branch/reads';
-import type { BranchesOnHost, NamedBranch } from '../hosting/source';
+import type { BranchesOnHost, NamedBranch, NamedBranchWrites } from '../hosting/source';
 import { createDemoChanges } from './changes';
 import type { DemoProjectDeps } from './project';
 import { DEMO_PROJECT_BRANCHES, type DemoProjectBranch } from './project-branches';
@@ -49,7 +54,8 @@ const blocker = (
 /** The reads of a branch by its name, over the branches the demo's Repository lists. */
 export function createDemoNamedBranch({ project, remote, now }: DemoProjectDeps): {
   readonly reads: RepositoryBranchReads;
-  readonly onHost: Omit<BranchesOnHost<NamedBranch>, 'host'>;
+  readonly onHost: Omit<BranchesOnHost<NamedBranch>, 'host'> &
+    Pick<NamedBranchWrites, 'assertWritable'>;
 } {
   async function find(name: string): Promise<Found | undefined> {
     const { integration, checkouts } = await project();
@@ -158,6 +164,63 @@ export function createDemoNamedBranch({ project, remote, now }: DemoProjectDeps)
       ? [blocker('on-integration-branch', `${name} is the integration branch.`, reason, remedy)]
       : [];
 
+  /** Why SpecFlow does not write to it. */
+  const offLimitsOf = (found: Found): readonly BranchUpdateBlocker[] => [
+    ...onIntegration(found, 'SpecFlow does not push the integration branch.', 'Push it with Git.'),
+    ...(found.name === PROTECTED
+      ? [
+          blocker(
+            'branch-protected',
+            `${found.name} is protected.`,
+            'The project configuration protects it.',
+            'Push it with Git, or change git.commits.',
+          ),
+        ]
+      : []),
+    ...(/^[\w./-]+$/u.test(found.name)
+      ? []
+      : [
+          blocker(
+            'branch-name-refused',
+            'SpecFlow does not write to a branch of this name.',
+            'It takes letters without accents, digits, dots, hyphens, underscores and slashes.',
+            'Use Git, or rename the branch.',
+          ),
+        ]),
+    ...(found.specifications.length > 0
+      ? [
+          blocker(
+            'specification-branch',
+            'The branch belongs to a specification.',
+            'Its own page checks what the specification needs.',
+            'Open the specification.',
+          ),
+        ]
+      : []),
+  ];
+
+  /** Why a push of it waits. */
+  const ofCheckout = ({ worktree }: Found): readonly BranchUpdateBlocker[] =>
+    worktree?.missing
+      ? [
+          blocker(
+            'worktree-missing',
+            'The folder of the worktree is not there.',
+            'Git still keeps the branch for it, so work can be unfinished there.',
+            'Bring the folder back, or remove the worktree with Git.',
+          ),
+        ]
+      : worktree?.rebasing
+        ? [
+            blocker(
+              'git-operation-in-progress',
+              'The branch is being rebased.',
+              'Its commits are being replaced.',
+              'Finish or abort the rebase with Git.',
+            ),
+          ]
+        : [];
+
   const uncommittedOf = ({ own, worktree }: Found) =>
     worktree === undefined || worktree.missing ? [] : own.uncommitted;
 
@@ -207,23 +270,7 @@ export function createDemoNamedBranch({ project, remote, now }: DemoProjectDeps)
             outgoing: { ...counts, commits: listed(found, outgoing.slice(0, 20)) },
             incoming: { total: 0, commits: [] },
           },
-          blockers: [
-            ...onIntegration(
-              found,
-              'SpecFlow does not push the integration branch.',
-              'Push it with Git.',
-            ),
-            ...(name === PROTECTED
-              ? [
-                  blocker(
-                    'branch-protected',
-                    `${name} is protected.`,
-                    'The project configuration protects it.',
-                    'Push it with Git, or change git.commits.',
-                  ),
-                ]
-              : []),
-          ],
+          blockers: [...offLimitsOf(found), ...ofCheckout(found)],
         };
       },
       async preview(ref, from) {
@@ -475,6 +522,12 @@ export function createDemoNamedBranch({ project, remote, now }: DemoProjectDeps)
         );
       },
       fetchHeads: () => Promise.resolve(),
+      async assertWritable(ref) {
+        const blockers = offLimitsOf(await open(ref));
+        if (blockers.length > 0) {
+          throw new BranchRemoteError('BRANCH_BLOCKED', blockers[0]!.summary, { blockers });
+        }
+      },
     },
   };
 }

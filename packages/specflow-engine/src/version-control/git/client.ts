@@ -19,6 +19,7 @@ export interface LocalWorktreeFacts {
   readonly head: string;
   readonly branch?: string;
   readonly prunable: boolean;
+  readonly locked: boolean;
 }
 
 /** Internal typed Git plumbing. No generic executeGit operation escapes to product features. */
@@ -188,7 +189,9 @@ export function createLocalGitClient(home: string): LocalGitClient {
 
 function parseWorktrees(raw: string): readonly LocalWorktreeFacts[] {
   const items: LocalWorktreeFacts[] = [];
-  let current: { root: string; head?: string; branch?: string; prunable: boolean } | undefined;
+  let current:
+    | { root: string; head?: string; branch?: string; prunable: boolean; locked: boolean }
+    | undefined;
   const flush = (): void => {
     if (!current) {
       return;
@@ -203,6 +206,7 @@ function parseWorktrees(raw: string): readonly LocalWorktreeFacts[] {
       head: current.head!,
       ...(current.branch ? { branch: current.branch } : {}),
       prunable: current.prunable,
+      locked: current.locked,
     });
     current = undefined;
   };
@@ -220,18 +224,17 @@ function parseWorktrees(raw: string): readonly LocalWorktreeFacts[] {
         );
       }
 
-      current = { root: resolve(value), prunable: false };
+      current = { root: resolve(value), prunable: false, locked: false };
     } else if (item.startsWith('HEAD ') && current) {
       current.head = item.slice('HEAD '.length);
     } else if (item.startsWith('branch ') && current) {
       current.branch = item.slice('branch '.length);
     } else if ((item === 'prunable' || item.startsWith('prunable ')) && current) {
       current.prunable = true;
-    } else if (
-      current &&
-      (item === 'detached' || item === 'locked' || item.startsWith('locked '))
-    ) {
-      // Valid porcelain annotations, not branch/path identity or mutation authorization.
+    } else if ((item === 'locked' || item.startsWith('locked ')) && current) {
+      current.locked = true;
+    } else if (current && item === 'detached') {
+      // A valid porcelain annotation, not branch/path identity or mutation authorization.
       continue;
     } else {
       throw new GitCapabilityError('GIT_OPERATION_FAILED', 'Invalid Git worktree metadata.');

@@ -1,5 +1,6 @@
 import type { ChangeRequestReference, HostingProvider } from '@nevo/specflow-contracts/specs';
 import {
+  assertBranchWritable,
   BranchRemoteError,
   closeInProgress,
   fetchMergedHeads,
@@ -126,23 +127,13 @@ export interface BranchesOnHost<Ref> {
   fetchHeads(ref: Ref, merged: readonly MergedChange[]): Promise<void>;
 }
 
-/** What the change request routes ask, of a Specification's branch by its id. */
-export interface ChangeRequestSource extends BranchesOnHost<string> {
-  /** The same host for a branch by its name, only to read. Absent: the routes by name answer 503. */
-  readonly named?: BranchesOnHost<NamedBranch>;
-  /** The branch a Specification that is closed now was made on; `undefined`: `branchOf` tells it. */
-  closedBranchOf(specId: string): Promise<ChangeRequestBranch | undefined>;
-  /**
-   * From the start of a Close until it is cancelled or over. SpecFlow alone settles the change requests
-   * of the branch then. `false` also when that cannot be read: a damaged journal, which can be of any
-   * Specification, must not keep somebody from a merge that a Close only makes needless.
-   */
-  isBeingClosed(specId: string): Promise<boolean>;
+/** What a push and a new change request of a branch need, whoever made it. */
+export interface BranchWrites<Ref> extends BranchesOnHost<Ref> {
   /** Whether a new one of its branch makes sense; whether one is open is for the caller to know. */
-  creatable(specId: string, merged: readonly MergedChange[]): Promise<NewChangeRequest | undefined>;
+  creatable(ref: Ref, merged: readonly MergedChange[]): Promise<NewChangeRequest | undefined>;
   /** As `creatable`, with what the form of one starts from when it is available. */
   draft(
-    specId: string,
+    ref: Ref,
     merged: readonly MergedChange[],
   ): Promise<ChangeRequestDraft | Exclude<NewChangeRequest, 'available'> | undefined>;
   /**
@@ -160,6 +151,29 @@ export interface ChangeRequestSource extends BranchesOnHost<string> {
   ): Promise<{ readonly pushed: boolean }>;
   /** Fetches the project's remote. A failure is recorded and is the answer, not thrown. */
   fetch(): Promise<BranchRemoteErrorDetails['failure']>;
+}
+
+/** The same for a branch by its name, which can be one that SpecFlow does not write to. */
+export interface NamedBranchWrites extends BranchWrites<NamedBranch> {
+  /**
+   * Rejects with `BRANCH_BLOCKED` for the integration branch, a protected one, one of a Specification
+   * and one with a name that SpecFlow does not take.
+   */
+  assertWritable(ref: NamedBranch): Promise<void>;
+}
+
+/** What the change request routes ask, of a Specification's branch by its id. */
+export interface ChangeRequestSource extends BranchWrites<string> {
+  /** The same for a branch by its name. Absent: the routes by name answer 503. */
+  readonly named?: NamedBranchWrites;
+  /** The branch a Specification that is closed now was made on; `undefined`: `branchOf` tells it. */
+  closedBranchOf(specId: string): Promise<ChangeRequestBranch | undefined>;
+  /**
+   * From the start of a Close until it is cancelled or over. SpecFlow alone settles the change requests
+   * of the branch then. `false` also when that cannot be read: a damaged journal, which can be of any
+   * Specification, must not keep somebody from a merge that a Close only makes needless.
+   */
+  isBeingClosed(specId: string): Promise<boolean>;
   /** Of every active Specification `visible` lets through. */
   branches(visible: (specId: string) => boolean): Promise<ReadonlyMap<string, ChangeRequestBranch>>;
 }
@@ -199,7 +213,7 @@ export function createEngineChangeRequestSource(
     }
   }
 
-  const onHost: BranchesOnHost<BranchRef> = {
+  const writes: BranchWrites<BranchRef> = {
     async host() {
       const hosting = await readProjectHosting(engine);
       const choice = chooseHosting(hosting);
@@ -253,21 +267,8 @@ export function createEngineChangeRequestSource(
         changes.map(({ baseCommit: base, headCommit: head }) => ({ base, head })),
       ).catch(() => []),
     fetchHeads: (ref, merged) => fetchMergedHeads(engine, ref, merged),
-  };
-
-  return {
-    ...onHost,
-    named: onHost,
-    async closedBranchOf(specId) {
-      const { closed: { branch, integration } = {} } = await readClosingsOf(engine, specId);
-
-      return branch === undefined
-        ? undefined
-        : { branch, ...(integration !== undefined ? { integration } : {}) };
-    },
-    isBeingClosed: (specId) => closeInProgress(engine, specId).catch(() => false),
-    creatable: (specId, merged) => readNewChangeRequest(engine, specId, merged),
-    draft: (specId, merged) => readChangeRequestDraft(engine, specId, merged),
+    creatable: (ref, merged) => readNewChangeRequest(engine, ref, merged),
+    draft: (ref, merged) => readChangeRequestDraft(engine, ref, merged),
     push: (request) => expiringAfter(pushBranch(engine, request)),
     publish: (publication, onPush) =>
       expiringAfter(publishChangeRequestBranch(engine, publication, onPush)),
@@ -276,6 +277,19 @@ export function createEngineChangeRequestSource(
 
       return state.remote === null ? undefined : state.fetch?.failure;
     },
+  };
+
+  return {
+    ...writes,
+    named: { ...writes, assertWritable: (ref) => assertBranchWritable(engine, ref) },
+    async closedBranchOf(specId) {
+      const { closed: { branch, integration } = {} } = await readClosingsOf(engine, specId);
+
+      return branch === undefined
+        ? undefined
+        : { branch, ...(integration !== undefined ? { integration } : {}) };
+    },
+    isBeingClosed: (specId) => closeInProgress(engine, specId).catch(() => false),
     branches: (visible) => listChangeRequestBranches(engine, visible),
   };
 }

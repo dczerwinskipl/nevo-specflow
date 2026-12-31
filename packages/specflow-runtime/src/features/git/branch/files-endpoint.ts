@@ -45,7 +45,7 @@ const POST = ' A POST because a batch of long paths does not fit a URL: it reads
 /** What the commits of a branch by its name and the uncommitted files of its checkout hold. */
 export const branchFilesEndpoint: FastifyPluginCallback<RepositoryBranchOptions> = (
   app,
-  { reads, projectId, view },
+  { reads, projectId, rights: { view } },
   done,
 ) => {
   const typed = app.withTypeProvider<TypeBoxTypeProvider>();

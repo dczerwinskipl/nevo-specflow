@@ -7,6 +7,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useApplicationCollection } from '../../../app/navigation/ApplicationLocation';
 import { useAppServices } from '../../../app/useAppServices';
+import { useMarkReady } from '../change-requests/merge/useMarkReady';
 import { CommitPanel } from '../commit/CommitPanel';
 import { readCheckoutAndHostAgain, useOffersRepository } from '../read-model';
 import { FirstPushDialog } from '../remote/FirstPushDialog';
@@ -88,6 +89,32 @@ function RemoteStep({
         onConfirm={remote.firstPush.onConfirm}
         onCloseAutoFocus={() => undefined}
       />
+    </div>
+  );
+}
+
+/** Ends the draft here, as CI/CD does; when it did not work, the reason is under the button. */
+function MarkReadyStep({
+  specId,
+  variant,
+  isHeld,
+  number,
+  provider,
+}: StepProps & Held & { readonly number: number; readonly provider: HostingProvider }) {
+  const { t } = useTranslation();
+  const { start, pending, failure } = useMarkReady(specId, provider, { number });
+
+  return (
+    <div className="grid min-w-0 justify-items-start gap-2">
+      <Button
+        variant={variant}
+        disabled={pending || isHeld}
+        aria-busy={pending || isHeld}
+        onClick={start}
+      >
+        {t('git.changeRequests.ready.mark')}
+      </Button>
+      {failure && !pending ? <GitNotice tone="danger" text={failure} /> : null}
     </div>
   );
 }
@@ -223,6 +250,17 @@ export function NextStepButton({
       );
     case 'open-ci':
       return button(t('git.next.step.open-ci'), () => toCi(step.number));
+    case 'mark-ready':
+      return provider ? (
+        <MarkReadyStep
+          key={step.number}
+          specId={specId}
+          variant={variant}
+          number={step.number}
+          provider={provider}
+          isHeld={isHeld}
+        />
+      ) : null;
     case 'merge':
       return button(t('git.next.step.merge'), () =>
         toCi(step.number, { specflowMergeChangeRequest: true }),

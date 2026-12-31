@@ -421,6 +421,7 @@ function openAction(facts: NextFacts): NextAction | undefined {
     target: model.target ?? integration,
     pull: isOutdated ? undefined : pull,
     canMerge: can.merge,
+    canMarkReady: can.push,
   });
   const line = (state: Message) => ({
     text: requestText(provider, pull, state),
@@ -473,6 +474,8 @@ function openAction(facts: NextFacts): NextAction | undefined {
       return request({ do: 'open-ci', number });
     case 'host':
       return request({ do: 'open-request', number, url });
+    case 'ready':
+      return request({ do: 'mark-ready', number });
     case 'merge':
       return request({ do: 'merge', number });
     case undefined:

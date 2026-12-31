@@ -488,6 +488,8 @@ export const pageStates = {
   'local-work': () => localWork(),
   'local-files': () => localWork(IN_PULL.slice(0, 32)),
   'pull-ready': () => allPushed({ headline: 'ready' }),
+  'pull-draft': () =>
+    allPushed({ draft: true, merge: mergeOf('blocked', { blockers: [{ kind: 'draft' }] }) }),
   'pull-review': () => allPushed({ headline: 'review', merge: REVIEW }),
   /** A required check is all that is missing, so the host says nothing else of the merge. */
   'pull-ci-failed': () =>

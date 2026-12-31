@@ -111,6 +111,11 @@ describe('the pull request on the Overview', () => {
       ['Pull request #82 · Ready to merge > ci', '*Merge…'],
     ],
     [
+      'a draft',
+      { pullRequest: 'draft' },
+      ['Pull request #82 · Draft, CI passed > ci', '*Mark as ready'],
+    ],
+    [
       'commits that were not pushed',
       { pullRequest: 'passed', checkout: 'unpushed' },
       ['Pull request #82 leaves out 20 commits > repository', '*Push'],
@@ -328,7 +333,7 @@ describe('the pull request on the Overview', () => {
 
     const line = () => document.querySelector('[data-next-after-merge]');
     await waitFor(() => expect(comparison).toHaveBeenCalled());
-    await screen.findByText(/^Merged/);
+    await screen.findByText(/^Merged (today|yesterday)/);
     await waitFor(() => expect(line()?.textContent?.replaceAll('\u00a0', ' ')).toBe(expected));
   });
 

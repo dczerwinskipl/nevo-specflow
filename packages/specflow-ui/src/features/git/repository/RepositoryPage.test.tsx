@@ -202,6 +202,14 @@ describe('the order of the page', () => {
   });
 });
 
+it('ends a draft here, and sends nobody to the host for it', async () => {
+  open('pull-draft');
+  const pulls = await section('pulls');
+
+  expect(await pulls.findByRole('button', { name: 'Mark as ready' })).toBeTruthy();
+  expect(pulls.queryByRole('link', { name: /^Open PR/ })).toBeNull();
+});
+
 describe('the pull request while it is read again', () => {
   const action = async () => (await section('pulls')).queryByRole('button', { name: 'Merge…' });
 

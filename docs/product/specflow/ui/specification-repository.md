@@ -380,7 +380,8 @@ It is [the next action](specification-overview.md#actions-of-finished-work) of t
 | commits with code that the pull request leaves out                                    | "Next step: Push"                |
 | a conflict with `main`, or a branch behind it                                         | "Next step: Update branch"       |
 | CI that runs, waits, has not started or failed                                        | the button **Open CI/CD**        |
-| a missing review, a draft, a stack or another thing that only the host or people end  | the button **Open PR**, to host  |
+| a draft that misses at most a review                                                  | the button **Mark as ready**     |
+| a missing review, a stack or another thing that only the host or people end           | the button **Open PR**, to host  |
 | nothing missing, and the user may merge                                               | the button **Merge…**            |
 | a merge queue, a merge set on the host, the host still checking, no right in SpecFlow | nothing                          |
 

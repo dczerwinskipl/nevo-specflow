@@ -58,6 +58,8 @@ export const CommitsOnAnotherBranchOnPhone: Story = {
   args: { state: 'pull-two-elsewhere' },
   ...onPhone,
 };
+export const Draft: Story = { args: { state: 'pull-draft' } };
+export const DraftOnPhone: Story = { ...Draft, ...onPhone };
 export const WaitsForReviewOnPhone: Story = { args: { state: 'pull-review' }, ...onPhone };
 export const ConflictOnTheHostOnPhone: Story = { args: { state: 'pull-conflict' }, ...onPhone };
 export const NoPullRequest: Story = { args: { state: 'no-pull' } };

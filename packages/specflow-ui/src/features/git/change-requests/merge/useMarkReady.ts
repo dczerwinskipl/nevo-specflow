@@ -61,7 +61,7 @@ function failureText(
 export function useMarkReady(
   ref: BranchRef,
   provider: HostingProvider,
-  { number }: ChangeRequest,
+  { number }: Pick<ChangeRequest, 'number'>,
 ): ReadyAction {
   const { changeRequestsApi } = useAppServices();
   const queryClient = useQueryClient();

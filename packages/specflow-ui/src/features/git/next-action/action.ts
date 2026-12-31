@@ -50,7 +50,10 @@ export type NextStep =
         | 'take-closing'
         | 'cancel-closing';
     }
-  | { readonly do: 'open-ci' | 'merge' | 'close-request'; readonly number: number }
+  | {
+      readonly do: 'open-ci' | 'mark-ready' | 'merge' | 'close-request';
+      readonly number: number;
+    }
   /** The page of the pull request on the host. */
   | { readonly do: 'open-request'; readonly number: number; readonly url: string };
 

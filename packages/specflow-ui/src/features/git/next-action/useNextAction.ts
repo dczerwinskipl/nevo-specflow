@@ -83,7 +83,7 @@ function oldOf(
 
 /**
  * An action goes on being shown while what it did is read: its answer stands at its button, and would
- * be gone with it. In Now only of a push or a pull, for which the place is not held.
+ * be gone with it. In Now only of what its button does itself, for which the place is not held.
  */
 function useKeptWhileRead(
   next: NextAction,
@@ -220,7 +220,8 @@ export function useNextOfNamedPage(
   return { next: waitsFor === 'close' ? rest : next, isHeld };
 }
 
-const isRemoteStep = (step: string | undefined) => step === 'push' || step === 'pull';
+const isDoneInNow = (step: string | undefined) =>
+  step === 'push' || step === 'pull' || step === 'mark-ready';
 
 /**
  * Collects what {@link nextAction} decides on; it decides nothing itself. `known`: a closing that the
@@ -247,5 +248,5 @@ export function useNextAction(specId: string, known?: SpecificationClosing): Nex
     states: pageActions(model, reads, { waiting, isOld }).states,
   });
 
-  return { model, provider: reads.requests?.provider, ...useKeptWhileRead(next, isRemoteStep) };
+  return { model, provider: reads.requests?.provider, ...useKeptWhileRead(next, isDoneInNow) };
 }

@@ -289,14 +289,9 @@ function OpenPull({
   const openCi = () => links?.onOpenPullRequest(pull.number);
   const name = `${t(`git.changeRequests.one.${provider.term}`)} ${pull.reference}`;
   const aboutHost = t(`git.page.action.openPullAt.${provider.id}`, { reference: pull.reference });
-  // The CI/CD page is a Specification's, and has this action. Of a branch by its name it is here.
-  const mayMarkReady =
-    !links && !isEnded && pull.draft && list.can.push && !isStale && !mergeLine && !isIn;
-  const isReadyNext =
-    mayMarkReady &&
-    step === 'host' &&
-    (pull.merge?.blockers ?? []).every(({ kind }) => kind === 'draft');
-  const isAtHost = !isReadyNext && (step === 'host' || (step === 'ci' && !links));
+  const mayMarkReady = !isEnded && pull.draft && list.can.push && !isStale && !mergeLine && !isIn;
+  const isReadyNext = mayMarkReady && step === 'ready';
+  const isAtHost = step === 'host' || (step === 'ci' && !links);
 
   return (
     <Section
@@ -395,7 +390,8 @@ function OpenPull({
                 {mergeLabel}
               </TextAction>
             ) : null}
-            {mayMarkReady && !isReadyNext ? (
+            {/* Before it is next, a Specification has it on its CI/CD page. */}
+            {mayMarkReady && !isReadyNext && !links ? (
               <TextAction disabled={isHeld || ready.pending} onClick={ready.start}>
                 {t('git.changeRequests.ready.mark')}
               </TextAction>

@@ -379,7 +379,7 @@ describe('the next action of finished work', () => {
     [
       'a draft',
       [open({ ...blocked({ kind: 'draft' }), draft: true })],
-      ['request-open', expect.stringContaining('Draft'), 'open-request'],
+      ['request-open', expect.stringContaining('Draft'), 'mark-ready'],
     ],
     [
       'ready, and this person may not merge',

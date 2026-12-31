@@ -128,7 +128,7 @@ export interface BranchesOnHost<Ref> {
 
 /** What the change request routes ask, of a Specification's branch by its id. */
 export interface ChangeRequestSource extends BranchesOnHost<string> {
-  /** The same host for a branch by its name, only to read. Absent in the demo. */
+  /** The same host for a branch by its name, only to read. Absent: the routes by name answer 503. */
   readonly named?: BranchesOnHost<NamedBranch>;
   /** The branch a Specification that is closed now was made on; `undefined`: `branchOf` tells it. */
   closedBranchOf(specId: string): Promise<ChangeRequestBranch | undefined>;

@@ -1,7 +1,7 @@
 import { CLOSING_STEPS, type SpecificationClosing } from '@nevo/specflow-contracts/specs';
 import { message, type Message } from '../../../i18n/message';
 import type { OperationProgressStep } from '../../../shared/operations/progress/OperationProgress';
-import type { LineTarget, NextAction, NextStep } from './action';
+import type { ClosingTone, LineTarget, NextAction, NextStep } from './action';
 
 type Standing = NonNullable<SpecificationClosing['standing']>;
 
@@ -80,8 +80,10 @@ export function hasClosingFailed(closing: SpecificationClosing, now: number): bo
     case 'not-allowed':
     case 'main-not-level':
       return false;
-    case 'ci-failed':
+    // Signing in is the part of a person, whether Git or the host asks for it.
     case 'not-fetched':
+      return standing.reason !== 'auth';
+    case 'ci-failed':
     case 'push-refused':
     case 'request-refused':
     case 'merge-refused':
@@ -96,6 +98,9 @@ export function hasClosingFailed(closing: SpecificationClosing, now: number): bo
       return true;
   }
 }
+
+const toneOf = (closing: SpecificationClosing, now: number): ClosingTone =>
+  hasClosingFailed(closing, now) ? 'failed' : isClosingStopped(closing, now) ? 'waits' : 'going-on';
 
 /** The parts of a closing: done, the one it is at (failed when it went wrong there), and those to come. */
 export function closingSteps(
@@ -143,6 +148,7 @@ export function closingAction(closing: SpecificationClosing, names: ClosingNames
 
   return {
     kind,
+    tone: toneOf(closing, names.now),
     // With the same page behind the button the line is only a line.
     line: { text, ...(to && action?.do !== 'open-request' ? { to } : {}) },
     ...(action ? { action } : {}),

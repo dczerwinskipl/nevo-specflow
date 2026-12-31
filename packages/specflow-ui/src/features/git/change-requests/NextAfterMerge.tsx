@@ -3,10 +3,13 @@ import type { HostingProvider } from '@nevo/specflow-contracts/specs';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../i18n/message';
 import { useSpecificationWorkspace } from '../../specs/read-model';
+import { NamedStep } from '../next-action/NamedStep';
 import { NextStepButton } from '../next-action/NextStepButton';
 import { useIsWorkFinished, useNextAction } from '../next-action/useNextAction';
+import { useOpenOverview } from '../next-action/useOpenOverview';
 import { useRemoteState } from '../remote/queries';
 import { useFetchOfMerge } from '../remote/useFetchOfMerge';
+import { ClosingLine } from './ClosingLine';
 import { StatusLine } from './merge/StatusLine';
 import type { AfterMerge } from './useCiPage';
 
@@ -28,17 +31,32 @@ export function NextAfterMerge(props: AfterMergeProps) {
   );
 }
 
-/** Close is on the Overview: with everything integrated, or closing, there is nothing to do here. */
+/** Close is on the Overview, and so is what a closing asks for: here is the way to it. */
 function NextOfFinishedWork({ specId }: { readonly specId: string }) {
+  const { t } = useTranslation();
   const say = useMessage();
+  const openOverview = useOpenOverview(specId);
   const title = useSpecificationWorkspace(specId).data?.title ?? specId;
   const { next, isHeld, provider } = useNextAction(specId);
-  if (!next.line || !next.action || next.action.do === 'close' || next.kind === 'closing') {
-    return null;
-  }
 
-  return (
-    <div className="mt-4" data-next-after-merge={next.kind}>
+  function shown() {
+    if (next.tone) {
+      return <ClosingLine specId={specId} next={next} />;
+    }
+
+    if (next.action?.do === 'close') {
+      return (
+        <div className="text-body-sm pointer-coarse:text-body-md">
+          <NamedStep
+            step="close"
+            label={t('workflowExecution.close.action')}
+            onClick={openOverview}
+          />
+        </div>
+      );
+    }
+
+    return next.line && next.action ? (
       <StatusLine
         tone="info"
         title={say(next.line.text)}
@@ -53,8 +71,16 @@ function NextOfFinishedWork({ specId }: { readonly specId: string }) {
           />
         }
       />
+    ) : null;
+  }
+
+  const line = shown();
+
+  return line ? (
+    <div className="mt-4" data-next-after-merge={next.kind}>
+      {line}
     </div>
-  );
+  ) : null;
 }
 
 /** The work goes on: bring the merge into the branch, or propose what is new since. */

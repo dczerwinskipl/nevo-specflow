@@ -152,7 +152,10 @@ function QuickSummary({
   );
 }
 
-function usePullContext({ after, remote }: BranchPageState, list: PullRequestList): PullContext {
+function usePullContext(
+  { after, remote, reads }: BranchPageState,
+  list: PullRequestList,
+): PullContext {
   const { i18n } = useTranslation();
   const now = useNow();
 
@@ -161,6 +164,8 @@ function usePullContext({ after, remote }: BranchPageState, list: PullRequestLis
     now,
     locale: i18n.language,
     pushed: after.pushed,
+    hasPushed: after.hasPushed,
+    isClosing: reads.close !== undefined,
     fetch:
       remote?.fetch.isRunning || remote?.fetch.isRefreshing
         ? 'running'

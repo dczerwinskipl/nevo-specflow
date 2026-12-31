@@ -5,6 +5,7 @@ import { GitPullRequestDraft } from 'lucide-react';
 const TONES = {
   success: ['circle-check', 'text-status-success'],
   attention: ['triangle-alert', 'text-status-attention'],
+  danger: ['circle-alert', 'text-status-danger'],
   info: ['info', 'text-content-muted'],
   waits: ['clock', 'text-content-muted'],
   draft: [GitPullRequestDraft, 'text-content-muted'],

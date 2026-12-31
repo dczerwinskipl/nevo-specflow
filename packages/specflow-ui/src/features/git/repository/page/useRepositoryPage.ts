@@ -7,7 +7,7 @@ import { useRemoteActions } from '../../remote/useRemoteActions';
 import { useUpstreamMerge } from '../../remote/useUpstreamMerge';
 import type { Selection } from '../address';
 import { useMergeDiff } from '../merge/useMergeDiff';
-import { pageActions } from '../model/actions';
+import { pageActions, withClosing } from '../model/actions';
 import { modelOf, type RepositoryModel } from '../model/model';
 import { firstOfMerge, reviewFiles } from '../model/review';
 import { useComparisonWithHost } from '../reads/useComparisonWithHost';
@@ -113,7 +113,7 @@ export function useRepositoryPage(
     ...read,
     specId,
     model,
-    actions,
+    actions: withClosing(actions, next),
     next,
     isNextHeld,
     isWorkFinished,

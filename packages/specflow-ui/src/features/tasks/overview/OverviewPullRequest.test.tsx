@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
+import { QueryClient } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { SpecificationClosing } from '@nevo/specflow-contracts/specs';
 import { ApiError } from '../../../api';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
+import { changeRequestAnswers } from '../../git/change-requests/changeRequestAnswers.stories-support';
 import { fakeChangeRequestsApi } from '../../git/change-requests/changeRequests.stories-support';
+import { forgetMerge, startMerge } from '../../git/change-requests/merge/mergeRun';
 import {
   closings,
   refusedAs,
@@ -314,8 +317,8 @@ describe('the pull request on the Overview', () => {
 
   it.each([
     ['update-first', '7 commits are not in mainUpdate branch'],
-    // Close is on the Overview.
-    ['merged-now', undefined],
+    // Close is on the Overview: this only leads there.
+    ['merged-now', 'Next step: Close specification'],
   ] as const)('is the same after a merge on the CI/CD page: %s', async (pullRequest, expected) => {
     const source = overviewPullRequestSource({ phase: 'closing', pullRequest });
     const comparison = vi.spyOn(source.branchUpdate!, 'comparison');
@@ -327,6 +330,28 @@ describe('the pull request on the Overview', () => {
     await waitFor(() => expect(comparison).toHaveBeenCalled());
     await screen.findByText(/^Merged/);
     await waitFor(() => expect(line()?.textContent?.replaceAll('\u00a0', ' ')).toBe(expected));
+  });
+
+  it('looks again after a merge that nobody confirmed, and does not send it again', async () => {
+    const host = fakeChangeRequestsApi('passed', [], changeRequestAnswers['merge-not-confirmed']);
+    const merge = vi.fn<ChangeRequestsApi['merge']>((...args) => host.merge(...args));
+    const api = { ...host, merge };
+    onTestFinished(() => act(() => forgetMerge(SPEC, 82)));
+    await startMerge({
+      api,
+      queryClient: new QueryClient(),
+      ref: SPEC,
+      number: 82,
+      request: { headCommit: 'a1'.repeat(20), base: 'main', via: 'merge', method: 'rebase' },
+    });
+    const { list } = show({ phase: 'closing', pullRequest: 'passed' }, { changeRequests: api });
+
+    const said = ['Pull request #82 · GitHub did not confirm the merge > ci', '*Check again'];
+    await waitFor(() => expect(next()).toEqual(said));
+    const before = list.mock.calls.length;
+    fireEvent.click(within(now()).getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(before));
+    expect(merge).toHaveBeenCalledOnce();
   });
 
   it('pushes from Now', async () => {
@@ -454,7 +479,7 @@ describe('the same next action on the Branch page', () => {
 
     const overview = await screen.findByRole('button', { name: 'Open Overview' });
     expect(overview.closest('[data-page-cause]')!.textContent).toBe(
-      'The specification is being closed. Open Overview',
+      'PR #83 with the archive is waiting for CI. Open Overview',
     );
     expect(screen.queryByRole('button', { name: /^(Update branch|Next step)/ })).toBeNull();
     // What the pull request brought can still be read.
@@ -485,7 +510,10 @@ describe('the same next action on the Branch page', () => {
       const props = { phase: 'closing', pullRequest, inMain: true, closing: 'ci-failed' } as const;
       show(props, {}, `/specs/${SPEC}/ci`);
 
-      await screen.findByText('The specification is being closed.');
+      // The words and the colour of Now.
+      const line = await screen.findByText('PR #83 with the archive: CI failed');
+      expect(line.closest('[data-closing-line="failed"]')).toBeTruthy();
+      expect(await screen.findByRole('button', { name: 'Open Overview' })).toBeTruthy();
       expect(screen.queryByText(/permission/)).toBeNull();
       expect(screen.queryByRole('button', { name: /^(Merge|Mark)/ })).toBeNull();
     },
@@ -496,8 +524,8 @@ describe('the same next action on the Branch page', () => {
 
     const overview = await screen.findByRole('button', { name: 'Open Overview' });
     const cause = overview.closest('[data-page-cause]')!;
-    expect(cause.textContent).toBe('The closing needs attention. Open Overview');
-    expect(cause.getAttribute('data-page-cause')).toBe('closing-stopped');
+    expect(cause.textContent).toBe('PR #83 with the archive: CI failed. Open Overview');
+    expect(cause.getAttribute('data-page-cause')).toBe('closing-failed');
     fireEvent.click(overview);
     await waitFor(() => expect(next()[0]).toContain('CI failed'));
   });
@@ -888,7 +916,7 @@ describe('a Close through a pull request, on the Overview', () => {
       expect(screen.queryByText('Closing the specification')).toBeNull();
     });
 
-    it('names nothing to do next on the CI/CD page', async () => {
+    it('only leads from the CI/CD page to the closing', async () => {
       const page = (closing?: ClosingScenario) =>
         show(
           { ...props, pullRequest: 'merged-behind', ...(closing ? { closing } : {}) },
@@ -900,9 +928,12 @@ describe('a Close through a pull request, on the Overview', () => {
       cleanup();
 
       page('ci-running');
-      await screen.findAllByText(/#82/);
-      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-      expect(document.querySelector('[data-next-after-merge]')).toBeNull();
+      const line = await screen.findByText('PR #83 with the archive is waiting for CI');
+      expect(
+        within(line.closest<HTMLElement>('[data-next-after-merge]')!)
+          .getAllByRole('button')
+          .map((one) => one.textContent),
+      ).toEqual(['Open Overview']);
     });
 
     it('offers no change on the Tasks page', async () => {

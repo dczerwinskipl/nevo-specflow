@@ -523,6 +523,43 @@ describe('the next action of finished work', () => {
     expect(decide(limited(minutesAgo(1))).action).toEqual({ do: 'read-again' });
   });
 
+  describe('after a merge that was asked for here', () => {
+    type Run = NonNullable<NextFacts['mergeRun']>;
+    const after = (progress: Run['progress'], isOverdue = false) =>
+      said(open({}), { mergeRun: { progress, isOverdue } }).slice(1);
+
+    it.each<[string, Run['progress'], string]>([
+      [
+        'the host did not confirm',
+        { kind: 'not-confirmed' },
+        'Pull request #80 · GitHub nie potwierdził merge',
+      ],
+      [
+        'nobody could say',
+        { kind: 'unknown', silent: 'specflow' },
+        'Pull request #80 · Nie wiadomo, czy zmergowano',
+      ],
+      ['the list does not show', { kind: 'merged' }, '#80 jest zmergowany'],
+    ])('looks again, and sends nothing, at one that %s', (_, progress, line) => {
+      expect(after(progress)).toEqual([`${line} ›CI 80`, 'read-again']);
+    });
+
+    it('asks for nothing while it goes on, until it takes too long', () => {
+      const checking = 'Sprawdzanie, czy #80 jest zmergowany… ›CI 80';
+
+      expect(after({ kind: 'sending' })).toEqual(['Pull request #80 · Trwa merge… ›CI 80', '–']);
+      expect(after({ kind: 'queued' })[1]).toBe('–');
+      expect(after({ kind: 'checking' })).toEqual([checking, '–']);
+      expect(after({ kind: 'checking' }, true)).toEqual([checking, 'read-again']);
+    });
+
+    it('is what the pull request waits for when it was refused', () => {
+      expect(after({ kind: 'refused', refusal: { reason: 'changed' } })).toEqual(
+        said(open({})).slice(1),
+      );
+    });
+  });
+
   it.each(['in progress', 'being cancelled'])('names a closing that is %s', (state) => {
     const cancelling = state === 'being cancelled' ? { cancelling: true as const } : {};
 

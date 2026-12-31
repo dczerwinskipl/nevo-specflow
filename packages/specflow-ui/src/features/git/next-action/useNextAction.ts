@@ -1,10 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query';
-import type { HostingProvider, SpecificationClosing } from '@nevo/specflow-contracts/specs';
+import type {
+  ChangeRequest,
+  HostingProvider,
+  SpecificationClosing,
+} from '@nevo/specflow-contracts/specs';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNow } from '../../../shared/operations/panel/relativeTime';
 import { useSpecificationWorkspace } from '../../specs/read-model';
 import { useSpecificationActions } from '../../tasks/read-model';
+import { isShown, progressOf, useMergeRun } from '../change-requests/merge/mergeRun';
 import {
   changeRequestKeys,
   useChangeRequests,
@@ -95,16 +100,41 @@ function useKeptWhileRead(
 
 type BranchFacts = Omit<NextFacts, 'states' | 'closing' | 'isGitFailed' | 'closesHere'>;
 
+/** The merge of the open pull request that was asked for, as the last read of the list tells of it. */
+function useAskedMerge(
+  ref: BranchRef,
+  pull: ChangeRequest | undefined,
+  now: number,
+): NextFacts['mergeRun'] {
+  const run = useMergeRun(ref, pull?.number);
+  const { data, isError, dataUpdatedAt, errorUpdatedAt } = useChangeRequests(ref);
+  const read = {
+    at: Math.max(dataUpdatedAt, errorUpdatedAt),
+    failed: isError
+      ? ('specflow' as const)
+      : data?.status === 'available' && data.failure
+        ? ('host' as const)
+        : undefined,
+  };
+
+  return run && pull && !isShown(run.run, pull, read)
+    ? { progress: progressOf(run, read), isOverdue: now >= run.run.until }
+    : undefined;
+}
+
 /** What {@link nextAction} decides on of every branch, where its pull requests are read already. */
 function useBranchFacts(
   ref: BranchRef,
   page: PageReads<ActionReads>,
   model: NextFacts['model'],
+  /** The open pull request that the place is about, where it is not the one a Close needs. */
+  about?: ChangeRequest,
 ): BranchFacts {
   const { i18n } = useTranslation();
   const now = useNow();
   const client = useQueryClient();
   const { reads, unread, isComparingAgain } = page;
+  const mergeRun = useAskedMerge(ref, about ?? integratingPullOf(model, reads), now);
   const { isFetching, isError } = useChangeRequests(ref);
   const integration = model.comparison?.integration;
   // The checkout changed after the list was read. A read that nothing asked for, such as on a return
@@ -121,6 +151,8 @@ function useBranchFacts(
     old: oldOf(page, model.head),
     reads,
     model,
+    about,
+    mergeRun,
     now,
     locale: i18n.language,
   };
@@ -131,8 +163,9 @@ function useNextFacts(
   specId: string,
   page: PageReads,
   model: RepositoryModel,
+  about?: ChangeRequest,
 ): Omit<NextFacts, 'states'> {
-  const facts = useBranchFacts(specId, page, model);
+  const facts = useBranchFacts(specId, page, model, about);
   const workspace = useSpecificationWorkspace(specId).data;
   const { isFailed } = useCheckoutGitState(specId);
   const { remote } = page.reads;
@@ -154,9 +187,9 @@ export function useNextOfPage(
   page: PageReads,
   { model, states }: Pick<NextFacts, 'states'> & { readonly model: RepositoryModel },
 ): Pick<NextOfBranch, 'next' | 'isHeld'> {
-  const facts = useNextFacts(specId, page, model);
+  const facts = useNextFacts(specId, page, model, openPullOf(model));
 
-  return useKeptWhileRead(nextAction({ ...facts, states, about: openPullOf(model) }), () => true);
+  return useKeptWhileRead(nextAction({ ...facts, states }), () => true);
 }
 
 /**
@@ -168,14 +201,13 @@ export function useNextOfNamedPage(
   page: PageReads<ActionReads>,
   { model, states }: Pick<NextFacts, 'model' | 'states'>,
 ): Pick<NextOfBranch, 'next' | 'isHeld'> {
-  const facts = useBranchFacts(ref, page, model);
+  const facts = useBranchFacts(ref, page, model, openPullOf(model));
   const { next, isHeld } = useKeptWhileRead(
     nextAction({
       ...facts,
       isGitFailed: !page.reads.areFilesRead,
       closesHere: false,
       states,
-      about: openPullOf(model),
     }),
     () => true,
   );

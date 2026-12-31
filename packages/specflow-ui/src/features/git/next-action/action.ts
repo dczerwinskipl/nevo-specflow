@@ -72,8 +72,16 @@ export interface NextLine {
  */
 export type BranchStep = OpenRequestStep | 'pull' | 'close-request' | 'close';
 
+/**
+ * How a closing stands: it goes on by itself, waits for the part of a person, or stopped because
+ * something went wrong. Every place that says it has the same icon and colour for each.
+ */
+export type ClosingTone = 'going-on' | 'waits' | 'failed';
+
 export interface NextAction {
   readonly kind: NextKind;
+  /** Only of a closing. */
+  readonly tone?: ClosingTone | undefined;
   readonly line?: NextLine | undefined;
   readonly action?: NextStep | undefined;
   /** Absent where the Branch page has nothing more to name. */

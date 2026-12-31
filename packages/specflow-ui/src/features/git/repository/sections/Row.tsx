@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Icon, cn, type IconGlyph } from '@nevo/ui';
+import { Icon, Spinner, cn, type IconGlyph } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../../shared/actions';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
@@ -132,7 +132,8 @@ export function Said({
   isInSection = false,
   children,
 }: {
-  readonly icon: IconGlyph;
+  /** `busy`: something runs, and nothing is asked of anybody. */
+  readonly icon: IconGlyph | 'busy';
   readonly tone?: string;
   /** In line with the icons of a section's rows, not with the branch's. */
   readonly isInSection?: boolean;
@@ -150,7 +151,11 @@ export function Said({
           !isInSection && 'w-icon-md',
         )}
       >
-        <Icon name={icon} size="sm" className={tone} />
+        {icon === 'busy' ? (
+          <Spinner size="sm" className={tone} />
+        ) : (
+          <Icon name={icon} size="sm" className={tone} />
+        )}
       </span>
       <span className="min-w-0">{children}</span>
     </p>

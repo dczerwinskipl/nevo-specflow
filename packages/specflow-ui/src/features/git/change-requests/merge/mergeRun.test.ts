@@ -12,6 +12,7 @@ import { changeRequestScenarios, fakeChangeRequestsApi } from '../changeRequests
 import {
   endMerge,
   forgetMerge,
+  isReadSinceRefusal,
   isShown,
   mayStillCome,
   progressOf,
@@ -192,6 +193,13 @@ describe('a merge that was asked for', () => {
     read!();
     await act(() => merge);
     expect(progressAt(NOW)).toMatchObject({ kind: 'refused' });
+
+    // The read that the merge itself asked for is not a later one, and one that failed says nothing.
+    const { run } = current()!;
+    const at = Date.now() + 1;
+    expect(isReadSinceRefusal(run, { at: Date.now() })).toBe(false);
+    expect(isReadSinceRefusal(run, { at, failed: 'host' })).toBe(false);
+    expect(isReadSinceRefusal(run, { at })).toBe(true);
     client.clear();
   });
 

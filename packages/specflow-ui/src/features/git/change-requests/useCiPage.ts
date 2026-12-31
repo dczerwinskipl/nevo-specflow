@@ -8,6 +8,7 @@ import {
 } from '@nevo/specflow-contracts/specs';
 import { isApiError } from '../../../api';
 import { useChangeRequests } from '../read-model';
+import { usePullFacts } from '../repository/reads/usePullFacts';
 import { usePullRequestRead } from './usePullRequestRead';
 
 type AvailableList = Extract<SpecChangeRequests, { status: 'available' }>;
@@ -120,10 +121,23 @@ export function useCiPage(specId: string, number: number | undefined) {
   const listed =
     list.data?.status === 'available' ? selectedOf(list.data.changeRequests, number) : undefined;
   const { read, details } = usePullRequestRead(specId, listed);
+  const content = contentOf(list.data, list.error, listed, details.data, details.isError);
 
   return {
     read,
-    content: contentOf(list.data, list.error, listed, details.data, details.isError),
+    content,
+    /** What the branch here adds to what the host says of the chosen one; absent without one. */
+    facts: usePullFacts(
+      specId,
+      content.kind === 'change-request'
+        ? {
+            changeRequest: content.selected,
+            provider: content.provider,
+            can: content.can,
+            isOld: content.failure !== undefined || content.unread,
+          }
+        : undefined,
+    ),
     refresh: () => {
       void list.refetch();
       if (listed) {

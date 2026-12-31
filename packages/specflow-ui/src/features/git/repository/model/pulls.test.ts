@@ -19,7 +19,13 @@ import {
   statusOf,
 } from '../reads.stories-support';
 import { modelOf, type RepositoryReads } from './model';
-import { endedSummary, openPullState, type PullContext, type PullSummary } from './pulls';
+import {
+  awaitedCi,
+  endedSummary,
+  openPullState,
+  type PullContext,
+  type PullSummary,
+} from './pulls';
 
 /** What the page says: `ci` and the lines, or `outdated` in place of all the host says. */
 function shown(
@@ -47,6 +53,16 @@ function shown(
 }
 
 const said = (...args: Parameters<typeof shown>) => shown(...args).said;
+
+/** What stands in place of the result of CI, and the earlier result under it. */
+function awaited(pull: ChangeRequest, context: Partial<PullContext> = {}) {
+  const { t } = createSpecFlowI18n('pl');
+  const list = requestsOf([pull]);
+  const ci = awaitedCi(modelOf(readsOf({ requests: list })), pull, { list, ...context });
+  const say = (text: Message) => translateMessage(t, text, 'pl');
+
+  return ci && [ci.icon, say(ci.text), ...(ci.earlier ? [say(ci.earlier)] : [])];
+}
 
 type Ci = NonNullable<ChangeRequest['ci']>;
 const ciOf = (result: Ci['result'], passed = 5, more: Partial<Ci> = {}): Ci => ({
@@ -216,6 +232,13 @@ describe('a pull request that can be merged', () => {
     ]);
   });
 
+  it('is not green while the Specification is being closed', () => {
+    expect(said(pullOf(), {}, { isClosing: true })).toEqual([
+      'passed',
+      'Wersja na GitHubie jest gotowa do merge',
+    ]);
+  });
+
   it('is not green for a reader without the right, or old data', () => {
     const list = requestsOf([]);
     const there = ['passed', 'Wersja na GitHubie jest gotowa do merge'];
@@ -285,6 +308,49 @@ describe('a pull request at another commit', () => {
   });
 });
 
+describe('CI of a commit that was just pushed', () => {
+  const older = shaOf('older');
+  const before = pullOf({ headCommit: older, ci: ciOf('passed') });
+  const EARLIER = `Poprzedni commit ${older.slice(0, 7)}: CI przeszło`;
+
+  it('is waited for while the host still has the commit before, whose result is only the earlier one', () => {
+    const waits = ['reading', 'Oczekiwanie na CI nowego commita'];
+
+    expect(awaited(before, { pushed: 'reading', hasPushed: true })).toEqual([...waits, EARLIER]);
+    // Nobody knows that there will be checks.
+    for (const ci of [undefined, ciOf('none', 0)]) {
+      expect(awaited(pullOf({ headCommit: older, ci }), { pushed: 'reading' })).toEqual([
+        'reading',
+        'Sprawdzanie stanu PR…',
+      ]);
+    }
+  });
+
+  it('is waited for when the host has the commit and none of its checks started', () => {
+    const started = (result: Ci['result']) => pullOf({ ci: ciOf(result, 0) });
+    const waits = ['reading', 'Oczekiwanie na CI nowego commita'];
+
+    expect(awaited(started('not-started'), { hasPushed: true })).toEqual(waits);
+    expect(shown(started('not-started'), {}, { hasPushed: true }).ci).toBe(waits[1]);
+    expect(awaited(started('running'), { hasPushed: true })).toBeUndefined();
+    // Of a commit that was not pushed from here it says what the host says.
+    expect(awaited(started('not-started'))).toBeUndefined();
+  });
+
+  it('is not promised after a push by somebody else, or when the host did not follow', () => {
+    expect(awaited(before)).toEqual([
+      'info',
+      'Stan PR dotyczy innego commita niż ten na origin.',
+      EARLIER,
+    ]);
+    expect(awaited(before, { pushed: 'failed' })).toEqual([
+      'info',
+      'To stan PR sprzed pusha.',
+      EARLIER,
+    ]);
+  });
+});
+
 describe('what a merge would leave out', () => {
   it('is not said while one half of it is unknown', () => {
     const pull = pullOf({ headCommit: BASE });
@@ -331,9 +397,12 @@ describe('what a merge would leave out', () => {
     const [commit] = chain(1);
     const unpushed = [{ ...commit!, recordsOnly: true as const }];
 
-    expect(said(pullOf({ headCommit: BASE }), { remote: remoteOf({ unpushed }) })?.[1]).toMatch(
-      /^PR nie obejmuje 1 commita \(tylko pliki SpecFlow\)\.$/,
-    );
+    // Nothing is asked of anybody for them.
+    expect(said(pullOf({ headCommit: BASE }), { remote: remoteOf({ unpushed }) })).toEqual([
+      'info',
+      'PR nie obejmuje 1 commita (tylko pliki SpecFlow).',
+      'Wersja na GitHubie jest gotowa do merge.',
+    ]);
   });
 
   it('asks all commits it counts whether they have only the files of SpecFlow', () => {

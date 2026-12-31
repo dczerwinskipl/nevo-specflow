@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SquashMessage } from '@nevo/specflow-contracts/specs';
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
@@ -537,6 +538,32 @@ describe('what came of a merge', () => {
       expect(await screen.findByRole('dialog')).toBeTruthy();
       expect(inDialog().getByText('Ready to merge')).toBeTruthy();
     }
+  });
+
+  it('says a refusal on the page after its dialog, until the pull request is read again', async () => {
+    await openMerge('passed', 'merge-moved');
+    pressInDialog('Merge');
+    fireEvent.click(await button('Close window'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.querySelector('[data-merge-state="refused"]')?.textContent).toContain(
+      'The repository has moved.',
+    );
+    // What opened the dialog is gone: the focus goes to what names the place.
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('H2'));
+
+    // Back in the window a minute later.
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    act(() => focusManager.onFocus());
+    expect(await button('Merge')).toBeTruthy();
+    expect(document.querySelector('[data-merge-state="refused"]')).toBeNull();
+  });
+
+  it('gives the focus back to the button after Escape', async () => {
+    await openMerge('passed');
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const merge = await button('Merge');
+    await waitFor(() => expect(document.activeElement).toBe(merge));
   });
 
   it('decides again about the pull request as it is now', async () => {

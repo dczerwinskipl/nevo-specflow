@@ -5569,18 +5569,18 @@
           "commits": "Push zaktualizuje branch"
         },
         "uncommitted": {
-          "pull-request_one": "Poza PR: {{count}} plik bez commita",
-          "pull-request_few": "Poza PR: {{count}} pliki bez commita",
-          "pull-request_many": "Poza PR: {{count}} plików bez commita",
-          "pull-request_other": "Poza PR: {{count}} plików bez commita",
-          "merge-request_one": "Poza MR: {{count}} plik bez commita",
-          "merge-request_few": "Poza MR: {{count}} pliki bez commita",
-          "merge-request_many": "Poza MR: {{count}} plików bez commita",
-          "merge-request_other": "Poza MR: {{count}} plików bez commita"
+          "pull-request_one": "PR nie obejmuje {{count}} niezacommitowanego pliku",
+          "pull-request_few": "PR nie obejmuje {{count}} niezacommitowanych plików",
+          "pull-request_many": "PR nie obejmuje {{count}} niezacommitowanych plików",
+          "pull-request_other": "PR nie obejmuje {{count}} niezacommitowanego pliku",
+          "merge-request_one": "MR nie obejmuje {{count}} niezacommitowanego pliku",
+          "merge-request_few": "MR nie obejmuje {{count}} niezacommitowanych plików",
+          "merge-request_many": "MR nie obejmuje {{count}} niezacommitowanych plików",
+          "merge-request_other": "MR nie obejmuje {{count}} niezacommitowanego pliku"
         },
         "uncommittedMany": {
-          "pull-request": "Poza PR: pliki bez commita",
-          "merge-request": "Poza MR: pliki bez commita"
+          "pull-request": "PR nie obejmuje niezacommitowanych plików",
+          "merge-request": "MR nie obejmuje niezacommitowanych plików"
         },
         "create": {
           "pull-request": "Utwórz PR",
@@ -5779,7 +5779,8 @@
         "leftOut_few": "{{count}} commity z kodem nie wejdą do {{base}}",
         "leftOut_many": "{{count}} commitów z kodem nie wejdzie do {{base}}",
         "leftOut_other": "{{count}} commitów z kodem nie wejdzie do {{base}}",
-        "leftOutUnknown": "Nie wiadomo, czy wszystkie commity wejdą do {{base}}"
+        "leftOutUnknown": "Nie wiadomo, czy wszystkie commity wejdą do {{base}}",
+        "titleInto": "Zmerguj {{reference}} do {{base}}"
       },
       "mergeRun": {
         "merged": "{{reference}} jest zmergowany",
@@ -5833,6 +5834,89 @@
         "refused": "{{provider}} nie zamknął PR.",
         "busy": "Trwa inna operacja SpecFlow. Spróbuj za chwilę.",
         "noPermission": "Nie masz uprawnienia do zamknięcia PR. Nadaje je właściciel projektu."
+      },
+      "page": {
+        "newestCommit": {
+          "pull-request": "Dotyczy najnowszego commita w PR: <code>{{commit}}</code>",
+          "merge-request": "Dotyczy najnowszego commita w MR: <code>{{commit}}</code>"
+        },
+        "ofCommit": "Dotyczy commita <code>{{commit}}</code>",
+        "contains": {
+          "pull-request_one": "PR obejmuje {{count}} commit",
+          "pull-request_few": "PR obejmuje {{count}} commity",
+          "pull-request_many": "PR obejmuje {{count}} commitów",
+          "pull-request_other": "PR obejmuje {{count}} commita",
+          "merge-request_one": "MR obejmuje {{count}} commit",
+          "merge-request_few": "MR obejmuje {{count}} commity",
+          "merge-request_many": "MR obejmuje {{count}} commitów",
+          "merge-request_other": "MR obejmuje {{count}} commita"
+        },
+        "contained": {
+          "pull-request_one": "PR obejmował {{count}} commit",
+          "pull-request_few": "PR obejmował {{count}} commity",
+          "pull-request_many": "PR obejmował {{count}} commitów",
+          "pull-request_other": "PR obejmował {{count}} commita",
+          "merge-request_one": "MR obejmował {{count}} commit",
+          "merge-request_few": "MR obejmował {{count}} commity",
+          "merge-request_many": "MR obejmował {{count}} commitów",
+          "merge-request_other": "MR obejmował {{count}} commita"
+        },
+        "merged_one": "Zmergowano {{count}} commit",
+        "merged_few": "Zmergowano {{count}} commity",
+        "merged_many": "Zmergowano {{count}} commitów",
+        "merged_other": "Zmergowano {{count}} commita",
+        "cannotMerge": {
+          "no-permission": "Nie można zmergować: nie masz uprawnienia w SpecFlow. Nadaje je właściciel projektu.",
+          "changes-requested": "Nie można zmergować: review wymaga zmian",
+          "conversations": "Nie można zmergować: są nierozwiązane rozmowy",
+          "behind": "Nie można zmergować: branch w tyle za {{base}}",
+          "other": "Nie można zmergować: blokuje to {{provider}}",
+          "draft": "Nie można jeszcze zmergować: to draft",
+          "review": "Nie można jeszcze zmergować: czeka na review",
+          "ci-failed": "Nie można zmergować: wymagane CI nie przeszło",
+          "ci-running": "Nie można jeszcze zmergować: wymagane CI trwa",
+          "ci-not-started": "Nie można jeszcze zmergować: wymagane CI nie ruszyło",
+          "ci-waiting": "Nie można jeszcze zmergować: wymagane CI czeka na inną usługę"
+        },
+        "accountCannot": {
+          "github": "Nie można zmergować: konto {{account}} nie ma do tego uprawnień na GitHubie",
+          "gitlab": "Nie można zmergować: konto {{account}} nie ma do tego uprawnień w GitLabie"
+        },
+        "thisAccountCannot": {
+          "github": "Nie można zmergować: to konto nie ma do tego uprawnień na GitHubie",
+          "gitlab": "Nie można zmergować: to konto nie ma do tego uprawnień w GitLabie"
+        },
+        "mergeUnknown": {
+          "pull-request": "Nie wiadomo, czy PR można teraz zmergować",
+          "merge-request": "Nie wiadomo, czy MR można teraz zmergować"
+        },
+        "checks": {
+          "required": "Wymagane sprawdzenia",
+          "other": "Pozostałe sprawdzenia",
+          "all": "Sprawdzenia"
+        },
+        "moreChecks": "Pokaż jeszcze {{count}}",
+        "fewerChecks": "Pokaż mniej",
+        "allPassed": "wszystkie zaliczone",
+        "details": {
+          "title": "Szczegóły sprawdzenia",
+          "close": "Zamknij szczegóły",
+          "gone": "Tego sprawdzenia już tu nie ma",
+          "goneText": "Najnowszy commit go nie uruchomił.",
+          "workflow": "Workflow",
+          "required": "Wymagane do merge",
+          "yes": "Tak",
+          "no": "Nie",
+          "start": "Start",
+          "end": "Koniec"
+        },
+        "leftOut": {
+          "commits": "Niewypchnięte commity",
+          "files": "Niezacommitowane pliki",
+          "more": "i jeszcze {{count}}",
+          "hide": "Ukryj",
+          "open": "Pokaż wszystkie na stronie Branch"
+        }
       }
     },
     "operation": {
@@ -6625,8 +6709,7 @@
         "specification-branch": "Ten branch należy do specyfikacji. Push, pull i aktualizację zrób w Gicie.",
         "branch-name-refused": "SpecFlow nie obsługuje takiej nazwy brancha. Push, pull i aktualizację zrób w Gicie.",
         "specifications-unknown": "Nie da się sprawdzić, czy branch należy do specyfikacji. Push, pull i aktualizację zrób w Gicie.",
-        "folder-missing": "{{will}}, gdy przywrócisz folder worktree albo usuniesz ten worktree w Gicie.",
-        "closing-stopped": "Zamykanie wymaga uwagi."
+        "folder-missing": "{{will}}, gdy przywrócisz folder worktree albo usuniesz ten worktree w Gicie."
       },
       "will": {
         "commit": "Commit będzie możliwy",
@@ -6767,16 +6850,36 @@
         "beside": "{{first}} · {{second}}",
         "failedChecks": "nieudane: {{failed}} z {{total}}",
         "failedRequired": "nieudane: {{failed}} z {{total}} wymaganych",
-        "leavesOut": "PR nie obejmuje {{parts}}.",
+        "leavesOut": {
+          "pull-request": "PR nie obejmuje {{parts}}.",
+          "merge-request": "MR nie obejmuje {{parts}}."
+        },
         "onlyRecords": "{{commits}} (tylko pliki SpecFlow)",
-        "reading": "Sprawdzanie stanu PR…",
-        "beforePush": "To stan PR sprzed pusha.",
+        "reading": {
+          "pull-request": "Sprawdzanie stanu PR…",
+          "merge-request": "Sprawdzanie stanu MR…"
+        },
+        "beforePush": {
+          "pull-request": "To stan PR sprzed pusha.",
+          "merge-request": "To stan MR sprzed pusha."
+        },
         "conflict": "Nie można zmergować: konflikt z {{base}}",
         "conflictThere": "Wersja na {{provider}}ie ma jeszcze konflikt z {{base}}",
-        "ready": "PR gotowy do merge",
+        "ready": {
+          "pull-request": "PR gotowy do merge",
+          "merge-request": "MR gotowy do merge"
+        },
         "readyThere": "Wersja na {{provider}}ie jest gotowa do merge",
-        "otherCommit": "Stan PR dotyczy innego commita niż ten na {{remote}}.",
-        "otherCommitFetch": "Stan PR dotyczy innego commita niż {{remote}}. Zrób fetch."
+        "otherCommit": {
+          "pull-request": "Stan PR dotyczy innego commita niż ten na {{remote}}.",
+          "merge-request": "Stan MR dotyczy innego commita niż ten na {{remote}}."
+        },
+        "otherCommitFetch": {
+          "pull-request": "Stan PR dotyczy innego commita niż {{remote}}. Zrób fetch.",
+          "merge-request": "Stan MR dotyczy innego commita niż {{remote}}. Zrób fetch."
+        },
+        "awaitedCi": "Oczekiwanie na CI nowego commita",
+        "earlierCi": "Poprzedni commit {{commit}}: {{result}}"
       },
       "branch": {
         "historyMerged_one": "{{commits}}, {{count}} z nich wszedł przez {{references}}",

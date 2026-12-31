@@ -1,13 +1,15 @@
 import { useEffect, useEffectEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../i18n/message';
+import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
+import { closingAction } from '../../next-action/closing';
 import { changeRequestKeys, useAwaitedRead, useCheckoutGitState } from '../../read-model';
 import type { LeftOut } from '../../remote/leftOut';
+import { ClosingLine } from '../ClosingLine';
 import { MergeLine } from './MergeLine';
 import { isOffered } from './mergeRequest';
 import { MergeRunDialog, MergeRunLine } from './RequestedMerge';
-import { StatusLine } from './StatusLine';
 import { useMarkReady } from './useMarkReady';
 import { usePullRequestMerge, type MergedPullRequest } from './usePullRequestMerge';
 
@@ -19,6 +21,7 @@ export interface AskedMerge {
 
 /** The merge of the chosen pull request on the CI/CD page: its line in the band, and the dialog. */
 export function PullRequestMerge({
+  integration,
   leftOut,
   note,
   onUpdateBranch,
@@ -27,20 +30,23 @@ export function PullRequestMerge({
   ...pullRequest
 }: Omit<MergedPullRequest, 'of' | 'rebasing'> & {
   readonly specId: string;
+  /** The branch that the Specification goes into. */
+  readonly integration: string | undefined;
   readonly can: { readonly push: boolean; readonly merge: boolean };
   readonly leftOut: LeftOut;
   readonly note: string | undefined;
   readonly onUpdateBranch: (() => void) | undefined;
   readonly asked?: AskedMerge | undefined;
-  /** Gets the focus when the dialog closes by itself: what opened it may be gone. */
+  /** Gets the focus after the dialog when the button that opened it is gone. */
   readonly resultRef: RefObject<HTMLElement | null>;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const now = useNow();
   const say = useMessage();
   const { specId, provider, changeRequest, stale } = pullRequest;
   // Nothing is merged then, also by a list that was read before.
-  const isClosing = useSpecificationWorkspace(specId).data?.closing !== undefined;
-  const can = isClosing ? { push: false, merge: false } : pullRequest.can;
+  const closing = useSpecificationWorkspace(specId).data?.closing;
+  const can = closing ? { push: false, merge: false } : pullRequest.can;
   const { number, state, merge: hostState } = changeRequest;
   const waiting = useAwaitedRead(specId, changeRequestKeys.details(specId, number))?.holds === true;
   const ready = useMarkReady(specId, provider, changeRequest);
@@ -59,7 +65,9 @@ export function PullRequestMerge({
   // Until the checks are read the pull request is the one of the list, which can be older.
   const isAsked = asked?.isAsked === true && pullRequest.read.at > 0;
   const answer = useEffectEvent(() => {
-    if (can.merge && !stale && isOffered(changeRequest) && merge.progress === undefined) {
+    // One that was refused did not happen: this is another try.
+    const isFree = merge.progress === undefined || merge.progress.kind === 'refused';
+    if (can.merge && !stale && isOffered(changeRequest) && isFree) {
       merge.open();
     }
 
@@ -71,27 +79,39 @@ export function PullRequestMerge({
     }
   }, [isAsked]);
 
-  const line = merge.line ? (
-    <MergeRunLine merge={merge} />
-  ) : isClosing && state === 'open' ? (
-    <StatusLine tone="info" title={t('git.page.cause.closing')} />
-  ) : hostState && !stale && state === 'open' ? (
-    <MergeLine
-      provider={provider}
-      changeRequest={changeRequest}
-      merge={hostState}
-      waiting={waiting}
-      note={note}
-      refusal={
-        refusal && !refusal.isSaidByState
-          ? [refusal.title, ...refusal.details].map((part) => say(part)).join('. ')
-          : undefined
-      }
-      onUpdateBranch={onUpdateBranch}
-      onMerge={can.merge ? merge.open : undefined}
-      ready={can.push ? ready : undefined}
-    />
-  ) : null;
+  const line =
+    merge.line === 'run' ? (
+      <MergeRunLine merge={merge} />
+    ) : closing && state === 'open' ? (
+      <ClosingLine
+        specId={specId}
+        next={closingAction(closing, {
+          host: provider.name,
+          target: integration ?? 'main',
+          now,
+          locale: i18n.language,
+        })}
+      />
+    ) : merge.line ? (
+      <MergeRunLine merge={merge} />
+    ) : hostState && !stale && state === 'open' ? (
+      <MergeLine
+        provider={provider}
+        changeRequest={changeRequest}
+        merge={hostState}
+        waiting={waiting}
+        note={note}
+        refusal={
+          refusal && !refusal.isSaidByState
+            ? [refusal.title, ...refusal.details].map((part) => say(part)).join('. ')
+            : undefined
+        }
+        onUpdateBranch={onUpdateBranch}
+        onMerge={can.merge ? merge.open : undefined}
+        mergeButton={merge.mergeButton}
+        ready={can.push ? ready : undefined}
+      />
+    ) : null;
 
   return (
     <>
@@ -108,12 +128,7 @@ export function PullRequestMerge({
       <MergeRunDialog
         merge={merge}
         leftOut={leftOut}
-        onCloseAutoFocus={(event) => {
-          if (merge.isOver()) {
-            event.preventDefault();
-            resultRef.current?.focus();
-          }
-        }}
+        onCloseAutoFocus={(event) => merge.returnFocus(event, resultRef)}
       />
     </>
   );

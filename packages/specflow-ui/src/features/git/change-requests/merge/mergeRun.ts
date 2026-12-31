@@ -49,6 +49,8 @@ export interface MergeRun {
   readonly other?: { readonly method?: MergeMethod };
   /** It surely did not happen. */
   readonly refusal?: MergeRefusal;
+  /** When this browser stopped waiting for the answer, whichever it was, or for a lost one. */
+  readonly answeredAt?: number;
   /** With `done`: merged with this commit in place of the confirmed one. */
   readonly mergedCommit?: string;
   /** When a tab read how it ended. It is over in another tab only once that one has read it too. */
@@ -180,6 +182,12 @@ export function isShown(
   );
 }
 
+/** Whether the pull request was read since a merge was refused, so that it says itself how it stands. */
+export const isReadSinceRefusal = (
+  { refusal, answeredAt, startedAt }: MergeRun,
+  read: LastRead,
+): boolean => refusal !== undefined && !read.failed && read.at > (answeredAt ?? startedAt);
+
 /** Whether the page reads the pull request again by itself because of a run. */
 export const mayStillCome = (
   ref: BranchRef,
@@ -308,7 +316,7 @@ export async function startMerge({
   const outcome = await api.merge(ref, number, request).then(outcomeOf, outcomeOfError);
   const answered = () => {
     sending.delete(key);
-    keep(key, { ...run, ...outcome });
+    keep(key, { ...run, ...outcome, answeredAt: Date.now() });
   };
 
   // Known at once, whatever the reads bring. Another answer is shown with the pull request as it is then.

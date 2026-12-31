@@ -126,7 +126,7 @@ describe('the form of a new pull request', () => {
     await openForm('form-push', { uncommitted: true });
     expect(await inDialog().findByText('The push sends 5 commits')).toBeTruthy();
     expect(inDialog().getByText('feature/nevo-3-single-sign-on → main')).toBeTruthy();
-    expect(await inDialog().findByText('Not in the PR: 2 uncommitted files')).toBeTruthy();
+    expect(await inDialog().findByText('The PR leaves out 2 uncommitted files')).toBeTruthy();
     expect(inDialog().getByRole('button', { name: 'Push and create PR' })).toBeTruthy();
   });
 
@@ -860,7 +860,7 @@ describe('the description', () => {
     await openForm('form-push', { uncommitted: true });
     await inDialog().findByRole('textbox', { name: 'Description' });
     pressInDialog('Show preview');
-    expect(inDialog().getByText('Not in the PR: 2 uncommitted files')).toBeTruthy();
+    expect(inDialog().getByText('The PR leaves out 2 uncommitted files')).toBeTruthy();
   });
 
   it('is rendered on request, and what was typed stays', async () => {

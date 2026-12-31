@@ -129,6 +129,7 @@ export function CiResult({
         key={changeRequest.number}
         specId={specId}
         provider={provider}
+        integration={integration}
         changeRequest={changeRequest}
         read={read}
         can={can}

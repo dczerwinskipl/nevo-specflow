@@ -93,11 +93,8 @@ export interface RepositoryReads extends BranchReads {
   readonly ref: string;
   readonly git: GitOn | undefined;
   readonly status: BranchUpdateStatusView | undefined;
-  /**
-   * The Specification is being closed, or is closed: its branch is only shown. `stopped`: it waits
-   * for somebody.
-   */
-  readonly close?: 'going-on' | 'stopped' | 'done' | undefined;
+  /** The Specification is being closed, or is closed: its branch is only shown. */
+  readonly close?: 'going-on' | 'done' | undefined;
 }
 
 /** What the actions of a page follow from, whoever made the branch. */

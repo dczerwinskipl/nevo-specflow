@@ -428,7 +428,7 @@ describe('what the page changes', () => {
     open({ branch: 'no-pull-closed-files' });
     await press('Create PR');
     const dialog = await inDialog();
-    expect(await dialog.findByText('Not in the PR: 3 uncommitted files')).toBeTruthy();
+    expect(await dialog.findByText('The PR leaves out 3 uncommitted files')).toBeTruthy();
     expect(dialog.queryByRole('button', { name: 'Show' })).toBeNull();
   });
 

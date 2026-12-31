@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Button } from '@nevo/ui';
 import type { ChangeRequest, HostingProvider, MergeState } from '@nevo/specflow-contracts/specs';
 import { useTranslation } from 'react-i18next';
@@ -35,6 +35,7 @@ export function MergeLine({
   refusal,
   onUpdateBranch,
   onMerge,
+  mergeButton,
   ready,
 }: {
   readonly provider: HostingProvider;
@@ -50,6 +51,7 @@ export function MergeLine({
   readonly onUpdateBranch: (() => void) | undefined;
   /** Opens the merge; absent: the user may not merge in SpecFlow. */
   readonly onMerge: (() => void) | undefined;
+  readonly mergeButton?: Ref<HTMLButtonElement> | undefined;
   /** Absent: the user may not do it in SpecFlow. */
   readonly ready: ReadyAction | undefined;
 }) {
@@ -93,6 +95,7 @@ export function MergeLine({
       case 'merge':
         return (
           <Button
+            ref={mergeButton}
             variant={merge.state === 'ready' && !waiting ? 'primary' : 'secondary'}
             disabled={waiting}
             onClick={onMerge}

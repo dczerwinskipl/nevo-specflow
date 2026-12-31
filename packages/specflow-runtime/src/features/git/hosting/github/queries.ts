@@ -171,17 +171,25 @@ const contexts = (after = '') => `contexts(first: ${String(PAGE)}${after}) {
 
 /**
  * A page of all open pull requests, each with what a line about it says. Of the rules of its base
- * branch only the required checks: the result of CI is wrong without them. `integration`: also the
- * branch `$integration` with its checks, and what is said of the repository itself.
+ * branch only the required checks: the result of CI is wrong without them. The `first` page also says
+ * what the repository is, and with `integration` the branch `$integration` and its checks.
  */
-export const projectQuery = (
-  integration: boolean,
-) => `query($owner: String!, $name: String!, $count: Int!, $after: String${integration ? ', $integration: String!' : ''}) {
+export const projectQuery = ({
+  first,
+  integration,
+}: {
+  readonly first: boolean;
+  readonly integration: boolean;
+}) => `query($owner: String!, $name: String!, $count: Int!, $after: String${first && integration ? ', $integration: String!' : ''}) {
   repository(owner: $owner, name: $name) {${
-    integration
+    first
       ? `
     isFork
-    workflows: object(expression: "HEAD:.github/workflows") { __typename }
+    workflows: object(expression: "HEAD:.github/workflows") { __typename }`
+      : ''
+  }${
+    first && integration
+      ? `
     integration: ref(qualifiedName: $integration) { target { ... on Commit {
       oid
       statusCheckRollup { ${contexts()} }

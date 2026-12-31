@@ -322,11 +322,16 @@ export {
   type RepositoryRemoteState,
 } from './specs/branch-remote';
 export {
+  readContainment,
+  readProjectBranchHeads,
   readProjectRepository,
   type BranchSpecification,
   type CommitCount,
+  type Containment,
+  type ContainmentQuestion,
   type DetachedWork,
   type ProjectBranch,
+  type ProjectBranchHeads,
   type ProjectIntegrationBranch,
   type ProjectRepository,
   type RepositoryWorktree,

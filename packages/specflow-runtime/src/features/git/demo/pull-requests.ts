@@ -7,7 +7,7 @@ import type { HostedChangeRequest, HostedCheck, HostedDetails } from '../hosting
 
 const MINUTE = 60_000;
 /** A reserved name (RFC 2606): a link of the demo leads to nobody's page. */
-const REPOSITORY = 'https://github.example.com/acme/acme-app';
+export const DEMO_REPOSITORY = 'https://github.example.com/acme/acme-app';
 
 /** Minutes after the first check; without `took` it still runs. */
 interface Run {
@@ -149,7 +149,7 @@ export function demoPullRequests(now: number): readonly Required<HostedDetails>[
       number: pull.number,
       reference: `#${pull.number}`,
       title: pull.title,
-      url: `${REPOSITORY}/pull/${pull.number}`,
+      url: `${DEMO_REPOSITORY}/pull/${pull.number}`,
       state: pull.state,
       draft: false,
       base: pull.base,
@@ -204,7 +204,7 @@ function hostedCheck(
     group,
     required: !optional,
     state,
-    url: `${REPOSITORY}/actions/runs/${pull}${index}`,
+    url: `${DEMO_REPOSITORY}/actions/runs/${pull}${index}`,
     ...(startedAt !== undefined ? { startedAt: new Date(startedAt).toISOString() } : {}),
     ...(startedAt !== undefined && run?.took !== undefined
       ? { endedAt: new Date(startedAt + run.took * MINUTE).toISOString() }

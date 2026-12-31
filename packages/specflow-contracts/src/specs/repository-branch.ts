@@ -1,12 +1,12 @@
 import { Type, type Static } from 'typebox';
 
-import { WorkspaceIdSchema } from '../identifiers';
 import {
   BranchCommitSchema,
   BranchCommitsQuerySchema,
   BranchUpdatePreviewSchema,
   BranchUpdateStatusQuerySchema,
 } from './branch-update';
+import { RepositoryWorktreeSchema } from './project-repository';
 
 /**
  * The reads of one branch of the repository, whoever made it, under `/api/repository/branch`. They answer
@@ -15,7 +15,6 @@ import {
  */
 
 const closed = { additionalProperties: false } as const;
-const Yes = Type.Optional(Type.Literal(true));
 
 /** The raw name of a local branch, without `refs/heads/`. */
 const branch = Type.String({ minLength: 1, maxLength: 1024 });
@@ -65,33 +64,15 @@ export const RepositoryBranchUpdateSchema = Type.Object(
 );
 export type RepositoryBranchUpdate = Static<typeof RepositoryBranchUpdateSchema>;
 
-/** A checkout, by the name of its folder and never its path. */
-const Worktree = Type.Object(
-  {
-    name: Type.String(),
-    /** `home`: the main folder of the project. */
-    kind: Type.Union([Type.Literal('home'), Type.Literal('linked')]),
-    /** SpecFlow made it, and removes it with a Close. */
-    managed: Type.Boolean(),
-    /** Absent: SpecFlow does not know this checkout. */
-    workspaceId: Type.Optional(WorkspaceIdSchema),
-    /** Git still lists it, and its folder is gone. */
-    missing: Yes,
-    /** A rebase in it is not finished: the branch is in use, though HEAD is on none. */
-    rebasing: Yes,
-  },
-  closed,
-);
-
 /** Where a branch is checked out, and how many files are not committed there. */
 export const RepositoryBranchWorktreeSchema = Type.Union([
   Type.Object({ state: Type.Literal('none') }, closed),
   /** Git lists the folder and it is gone. */
-  Type.Object({ state: Type.Literal('missing'), worktree: Worktree }, closed),
+  Type.Object({ state: Type.Literal('missing'), worktree: RepositoryWorktreeSchema }, closed),
   Type.Object(
     {
       state: Type.Literal('present'),
-      worktree: Worktree,
+      worktree: RepositoryWorktreeSchema,
       uncommittedFiles: Type.Integer({ minimum: 0 }),
       /** Whether the caller may read which files they are and what they hold. */
       canViewWorktree: Type.Boolean(),

@@ -12,7 +12,12 @@ import type { SpecFlowEngine } from '../src/application';
 import type { CreateSpecificationTarget } from '../src/specs/create/input';
 import { integrationScratchRoot } from '../src/specs/lifecycle/git/scratch-directories';
 import { closeJournalPath } from '../src/specs/lifecycle/journal/store';
-import { readProjectRepository, REPOSITORY_BRANCHES_MAX } from '../src/specs/project-repository';
+import {
+  readContainment,
+  readProjectBranchHeads,
+  readProjectRepository,
+  REPOSITORY_BRANCHES_MAX,
+} from '../src/specs/project-repository';
 import { countFrom, readCommitGraph } from '../src/specs/project-repository/commit-graph';
 import {
   bootstrapProjectHome,
@@ -87,7 +92,7 @@ async function open() {
   };
 }
 
-async function countGit(engine: SpecFlowEngine): Promise<number> {
+async function countGit(action: () => Promise<unknown>): Promise<number> {
   let processes = 0;
   const count = () => {
     processes += 1;
@@ -95,7 +100,7 @@ async function countGit(engine: SpecFlowEngine): Promise<number> {
 
   subscribe('nevo.specflow.engine.git-process', count);
   try {
-    await readProjectRepository(engine);
+    await action();
   } finally {
     unsubscribe('nevo.specflow.engine.git-process', count);
   }
@@ -451,12 +456,12 @@ describe('the Specification of a branch', () => {
 
 describe('a large repository', () => {
   it('asks Git as often for many branches as for a few, and lists the newest ones', async () => {
-    const { engine, work, sandbox, commits, read } = await open();
+    const { work, sandbox, commits, read } = await open();
     const [first, second] = [commits('main', 'first'), commits('main', 'second')];
     git(work, 'branch', 'few', first);
     git(work, 'update-ref', 'refs/heads/main', second);
     git(work, 'worktree', 'add', '-q', '--detach', join(sandbox, 'one'), commits('main', 'a'));
-    const few = await countGit(engine);
+    const few = await countGit(read);
 
     const names = Array.from(
       { length: REPOSITORY_BRANCHES_MAX },
@@ -469,7 +474,7 @@ describe('a large repository', () => {
     git(work, 'pack-refs', '--all');
     git(work, 'worktree', 'add', '-q', '--detach', join(sandbox, 'two'), commits('main', 'b'));
 
-    expect(await countGit(engine)).toBe(few);
+    expect(await countGit(read)).toBe(few);
     expect(few).toBeLessThanOrEqual(11);
     const { branches, integration } = await read();
     expect(branches.total).toBe(REPOSITORY_BRANCHES_MAX + 2);
@@ -489,5 +494,83 @@ describe('a large repository', () => {
     const partial = await readCommitGraph(work, [tip, older], [base], 2);
     expect(countFrom(partial, tip)).toEqual({ count: 2, partial: true });
     expect(countFrom(partial, older)).toEqual({ unknown: true });
+  });
+});
+
+describe('whether a commit of the host holds the one of a branch', () => {
+  it('is answered for all branches at once, and not for a commit that is not here', async () => {
+    const { engine, work, commits } = await open();
+    const old = commits('main', 'old');
+    const tip = commits('main', 'a', 'b');
+    const further = commits(tip, 'c');
+    const landed = commits('main', 'landed');
+    const beyond = commits(landed, 'beyond');
+    const shared = commits(landed, 'shared');
+    const both = git(work, ...['commit-tree', `${old}^{tree}`, '-p', old, '-p', tip, '-m', 'both']);
+    const missing = 'a'.repeat(40);
+    const questions = [
+      { commit: tip, head: tip },
+      { commit: tip, head: further },
+      { commit: further, head: tip },
+      { commit: tip, head: missing },
+      { commit: missing, head: tip },
+      { commit: tip, head: '--all' },
+      // What the integration branch already holds.
+      { commit: landed, head: beyond },
+      { commit: landed, head: old },
+      // By either side of a merge.
+      { commit: old, head: both },
+      { commit: tip, head: both },
+      // Whether the integration branch itself holds it.
+      { commit: landed, head: shared },
+      { commit: beyond, head: shared },
+      { commit: missing, head: shared },
+    ];
+    const answers = [
+      'contained',
+      'contained',
+      'not-contained',
+      'unknown',
+      'unknown',
+      'unknown',
+      'contained',
+      'not-contained',
+      'contained',
+      'contained',
+      'contained',
+      'not-contained',
+      'unknown',
+    ];
+    let read: readonly string[] = [];
+    const processes = await countGit(async () => {
+      read = await readContainment(engine, questions, shared);
+    });
+
+    expect(read).toEqual(answers);
+    expect(processes).toBe(3);
+    expect(await readContainment(engine, questions)).toEqual(answers);
+    expect(await readContainment(engine, [{ commit: old, head: further }], undefined, 1)).toEqual([
+      'unknown',
+    ]);
+    const held = [
+      { commit: tip, head: further },
+      { commit: landed, head: shared },
+    ];
+    expect(await readContainment(engine, held, shared, 1)).toEqual(['contained', 'unknown']);
+    // The history of the integration branch is not read for it.
+    expect(await readContainment(engine, [held[1]!], shared, 1)).toEqual(['contained']);
+    expect(await readContainment(engine, [])).toEqual([]);
+
+    git(work, 'branch', 'feature', tip);
+    git(work, 'branch', '-f', 'elsewhere', landed);
+    git(work, 'update-ref', 'refs/remotes/origin/main', shared);
+    expect(await readProjectBranchHeads(engine)).toEqual({
+      integration: { branch: 'main', head: shared },
+      branches: [
+        { name: 'elsewhere', head: landed },
+        { name: 'feature', head: tip },
+        { name: 'main', head: git(work, 'rev-parse', 'main') },
+      ],
+    });
   });
 });

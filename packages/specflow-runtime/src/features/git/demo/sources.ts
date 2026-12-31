@@ -5,7 +5,9 @@ import { demoBranch } from '../../specs';
 import type { ChangeRequestHost, ChangeRequestSource } from '../hosting/source';
 import type { RemoteReads } from '../remote/reads';
 import type { CheckoutGitSource } from '../source';
+import type { ProjectRepositoryReads } from '../project/reads';
 import { createDemoChanges } from './changes';
+import { createDemoProjectReads, demoHostedProject, demoMerged, type DemoProject } from './project';
 import { demoPullRequests } from './pull-requests';
 
 /** The checkout of a demo Specification, as the demo's registry of checkouts has it. */
@@ -20,14 +22,17 @@ export interface DemoGitDeps {
   readonly checkoutOf: (specId: string) => Promise<DemoCheckout | undefined>;
   /** The active Specifications. */
   readonly specIds: () => Promise<readonly string[]>;
+  /** Its integration branch and all its checkouts. */
+  readonly project: () => Promise<DemoProject>;
   readonly now?: () => number;
 }
 
 /** The Git reads the demo can answer from memory: no repository, no network, no sign-in. */
-export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDeps): {
+export function createDemoGit({ checkoutOf, specIds, project, now = Date.now }: DemoGitDeps): {
   readonly checkout: CheckoutGitSource;
   readonly changeRequests: ChangeRequestSource;
   readonly remote: RemoteReads;
+  readonly project: ProjectRepositoryReads;
 } {
   const unavailable = () =>
     Promise.reject(new DocumentError('SPEC_SOURCE_UNAVAILABLE', 'The demo has no Git repository.'));
@@ -101,35 +106,43 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
             }),
           ),
       ),
-    project: () =>
-      answered((all) => ({
-        changes: all
-          .filter(({ change }) => change.state === 'open')
-          .map(({ change: { number, reference, title, url, draft, base, ...change } }) => ({
-            ...{ number, reference, title, url, draft, base },
-            branch: change.branch,
-            fork: false,
-            headCommit: change.headCommit,
-            openedAt: change.openedAt,
-            ...(change.ci ? { ci: change.ci } : {}),
-            // As in `demoPullRequests`: the demo's host requires its checks and nothing else.
-            merge: change.ci?.result === 'passed' ? ('allowed' as const) : ('refused' as const),
-          })),
-        more: false,
-        fork: false,
-      })),
-    merged: (branches) =>
-      answered(
+    project: (integration) =>
+      answered((all, at) =>
+        demoHostedProject(
+          integration,
+          all
+            .filter(({ change }) => change.state === 'open')
+            .map(({ change: { number, reference, title, url, draft, base, ...change } }) => ({
+              ...{ number, reference, title, url, draft, base },
+              branch: change.branch,
+              fork: false,
+              headCommit: change.headCommit,
+              author: 'ann',
+              openedAt: change.openedAt,
+              ...(change.ci ? { ci: change.ci } : {}),
+              // As in `demoPullRequests`: the demo's host requires its checks and nothing else.
+              merge: change.ci?.result === 'passed' ? ('allowed' as const) : ('refused' as const),
+            })),
+          at,
+        ),
+      ),
+    async merged(branches) {
+      const { integration = 'main' } = await project();
+      const others = demoMerged(integration);
+
+      return answered(
         (all) =>
           new Map(
             branches.map((branch) => [
               branch,
-              all.flatMap(({ change }) =>
-                change.state === 'merged' && change.branch === branch ? [change] : [],
-              ),
+              others.get(branch) ??
+                all.flatMap(({ change }) =>
+                  change.state === 'merged' && change.branch === branch ? [change] : [],
+                ),
             ]),
           ),
-      ),
+      );
+    },
     template: () => Promise.resolve({}),
     // Without an Engine the routes that write answer 503 before they come here.
     create: unavailable,
@@ -140,9 +153,9 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
     expire: () => undefined,
   };
 
-  function answered<T>(pick: (all: ReturnType<typeof demoPullRequests>) => T) {
+  function answered<T>(pick: (all: ReturnType<typeof demoPullRequests>, at: number) => T) {
     const at = now();
-    const value = pick(demoPullRequests(at));
+    const value = pick(demoPullRequests(at), at);
 
     return Promise.resolve({
       readAt: new Date(at).toISOString(),
@@ -268,5 +281,6 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
         return Promise.resolve(remote());
       },
     },
+    project: createDemoProjectReads({ project, remote, now }),
   };
 }

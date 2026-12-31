@@ -48,7 +48,7 @@ export const HOSTING_UNAVAILABLE_REASONS = [
 ] as const;
 export type HostingUnavailableReason = (typeof HOSTING_UNAVAILABLE_REASONS)[number];
 
-const Unavailable = Type.Object(
+export const HostingUnavailableSchema = Type.Object(
   {
     status: Type.Literal('unavailable'),
     reason: closedUnion(HOSTING_UNAVAILABLE_REASONS),
@@ -371,7 +371,7 @@ export const CREATE_CHANGE_REQUEST_STATES = [
 export type CreateChangeRequestState = (typeof CREATE_CHANGE_REQUEST_STATES)[number];
 
 export const SpecChangeRequestsSchema = Type.Union([
-  Unavailable,
+  HostingUnavailableSchema,
   Type.Object(
     {
       ...read,
@@ -419,7 +419,7 @@ const DESCRIPTION_MAX = 65_536;
 
 /** What the form of a new change request starts with. */
 export const NewChangeRequestSchema = Type.Union([
-  Unavailable,
+  HostingUnavailableSchema,
   Type.Object(
     {
       ...read,
@@ -669,7 +669,7 @@ export const MergeChangeRequestResultSchema = Type.Union([
 export type MergeChangeRequestResult = Static<typeof MergeChangeRequestResultSchema>;
 
 export const ChangeRequestDetailsSchema = Type.Union([
-  Unavailable,
+  HostingUnavailableSchema,
   Type.Object(
     {
       ...read,
@@ -686,7 +686,7 @@ export type ChangeRequestDetails = Static<typeof ChangeRequestDetailsSchema>;
 
 /** The text of the commit a squash of one change request makes, read when the user is about to merge. */
 export const SquashMessageSchema = Type.Union([
-  Unavailable,
+  HostingUnavailableSchema,
   Type.Object(
     {
       ...read,
@@ -725,7 +725,7 @@ export const currentChangeRequest = <T extends Pick<ChangeRequest, 'state'>>(
 
 /** The `currentChangeRequest` of each active Specification the caller may see that has one. */
 export const ChangeRequestOverviewSchema = Type.Union([
-  Unavailable,
+  HostingUnavailableSchema,
   Type.Object(
     {
       ...read,

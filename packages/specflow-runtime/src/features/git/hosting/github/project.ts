@@ -40,10 +40,10 @@ interface OpenPull {
 export async function readProject(
   request: HostingRequest,
   repository: Repository,
-  { integration, limit }: { readonly integration: string; readonly limit: number },
+  { integration, limit }: { readonly integration: string | undefined; readonly limit: number },
   now: () => number,
 ): Promise<HostingResult<HostedProject>> {
-  const ref = `refs/heads/${integration}`;
+  const ref = integration === undefined ? undefined : `refs/heads/${integration}`;
   const pulls: OpenPull[] = [];
   let first: { readonly found: FirstPage; readonly errors: AnswerErrors } | undefined;
   let after: string | undefined;
@@ -52,10 +52,10 @@ export async function readProject(
   do {
     const answer = await askGitHub(
       request,
-      projectQuery(first === undefined),
+      projectQuery({ first: first === undefined, integration: ref !== undefined }),
       {
         ...repository,
-        ...(first === undefined ? { integration: ref } : {}),
+        ...(first === undefined && ref !== undefined ? { integration: ref } : {}),
         count: Math.min(OPEN_PAGE, left),
         after: after ?? null,
       },
@@ -92,7 +92,10 @@ export async function readProject(
   } while (after !== undefined && left > 0);
 
   const { found, errors } = first;
-  const branch = await integrationChecks(request, repository, ref, found, errors, now);
+  const branch =
+    ref === undefined
+      ? ({ ok: true, value: undefined } as const)
+      : await integrationChecks(request, repository, ref, found, errors, now);
   if (!branch.ok) {
     return branch;
   }

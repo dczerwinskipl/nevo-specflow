@@ -46,6 +46,20 @@ it.each([
     undefined,
     { code: 'BRANCH_UPDATE_UNAVAILABLE' },
   ],
+  [
+    'the branches of the project',
+    'GET',
+    '/api/repository',
+    undefined,
+    { remote: { name: 'origin' }, integration: { branch: 'develop' } },
+  ],
+  [
+    'the pull requests of the project',
+    'GET',
+    '/api/repository/change-requests',
+    undefined,
+    { status: 'available', integration: { branch: 'develop' } },
+  ],
   ['the end of a draft', 'POST', `${ROUTE}/7/ready`, undefined, { code: 'ENGINE_UNAVAILABLE' }],
   [
     'a merge',

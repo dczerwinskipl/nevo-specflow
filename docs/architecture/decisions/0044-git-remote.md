@@ -40,7 +40,7 @@ merge the branch's own remote counterpart. It is **amended by**
 and by [ADR 0050](0050-close-through-a-pull-request.md): where Close merges, and how the local
 integration branch follows the remote after it. It is **extended by**
 [ADR 0051](0051-repository-of-the-project.md): all branches of the project are read, and one that belongs
-to no Specification is pushed and pulled by its name.
+to no Specification is pushed, pulled and updated by its name.
 
 ## Context
 
@@ -127,7 +127,7 @@ credentials the Engine does not have, and its result is on another machine.
    archived, the commits stay, because SpecFlow does not work without its files. The main folder also
    needs a configuration at the remote's commit with Git on and the same integration branch. On Windows a file that another program holds open can stay
    in the checkout as an untracked one. The new branch is not pushed. What to do in Git when SpecFlow
-   refuses the move is in [ADR 0051](0051-repository-of-the-project.md), decision 17.
+   refuses the move is in [ADR 0051](0051-repository-of-the-project.md), decision 23.
 9. **No journal for the network.** A remote ref changes atomically and the remote is the truth. After
    a crash or a timeout the next fetch shows whether a push arrived, and repeating it is harmless.
 10. **Access.** Reading the state needs `spec.view`, its commit lists also `repository.view`. Fetch

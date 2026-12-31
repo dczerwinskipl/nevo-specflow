@@ -84,7 +84,7 @@ out nowhere, in a worktree SpecFlow does not know, or in the middle of a rebase.
 `repository.view` at the project, and the uncommitted files `repository.view-worktree` too. They say
 nothing of the Specifications of its checkout and never where its folder is.
 
-Push, fast-forward pull and the writes to its pull requests take a branch this way too. They are the
+Push, fast-forward pull, the update from the integration branch and the writes to its pull requests take a branch this way too. They are the
 operations of a Specification's branch with another way to find it: the name is resolved again under the
 control lock, with the commit the user saw, and a write to files only happens in the main folder or in a
 worktree SpecFlow made. A branch that belongs to an active Specification is refused, because its own page

@@ -4011,7 +4011,7 @@
       "status": "current",
       "file": "docs/architecture/decisions/0051-repository-of-the-project.md",
       "read_when": [],
-      "summary": "All branches of the project's repository are read, whoever made them. Git and the Git host are two reads, so a slow host delays no branch. \"Not pushed\" comes from Git and \"merged\" from the host's pull requests compared with the commits here, and what cannot be told is unknown. A branch that belongs to no Specification is read, pushed, pulled, proposed and merged by its name, with rights at the project. Commits that only the local integration branch has are moved to a new branch, which has them before the integration branch moves.",
+      "summary": "All branches of the project's repository are read, whoever made them. Git and the Git host are two reads, so a slow host delays no branch. \"Not pushed\" comes from Git and \"merged\" from the host's pull requests compared with the commits here, and what cannot be told is unknown. A branch that belongs to no Specification is read, pushed, pulled, updated, proposed and merged by its name, with rights at the project. An update that would conflict changes nothing. An open pull request can be closed when the integration branch is confirmed to have all of its work. Commits that only the local integration branch has are moved to a new branch, which has them before the integration branch moves.",
       "related": [
         "adr.0039-branch-commits-readable-with-repository-view",
         "adr.0044-git-remote",

@@ -80,7 +80,8 @@ A branch that belongs to no Specification has the same reads and writes by its n
 - Creating is 409 `BRANCH_BLOCKED` with `blockers`, before the host is asked, for the integration branch, a
   protected one, one of an active Specification and one with a name SpecFlow does not take. `create` is
   absent then.
-- Ending a draft and merging send nothing from this computer, so the host decides, also for these branches.
+- Ending a draft, merging and closing send nothing from this computer, so the host decides, also for these
+  branches.
   They are 409 `BRANCH_BLOCKED` in two cases. The branch has an active Specification of this computer whose
   files can be read, and its folder is there and on the branch or rebasing it: then the page of the
   Specification does both. Or a Close of
@@ -90,6 +91,36 @@ A branch that belongs to no Specification has the same reads and writes by its n
   `create` is only for ending a draft.
 - The title and the description start from the commits of the branch, and every file counts as something
   to propose, also under `specs/`.
+- An open one in the list has `integrated` when the integration branch, as of the last fetch, has all of its
+  work. `headCommit` is the commit this is true for, and `localCommits` counts the commits that only the local
+  branch has. Without `integrated` it is not so, or not certain.
+- Such a one can be closed without a merge.
+
+`POST /api/repository/branch/change-requests/{number}/close?branch=` with `{ headCommit }` needs
+`spec.merge-change-request`. It fetches, asks the host again and repeats the check before it closes the pull
+request, and deletes no branch
+([ADR 0051](../../architecture/decisions/0051-repository-of-the-project.md), decisions 15 to 17). The
+`result` is:
+
+| `result`     | Meaning                                                                      |
+| ------------ | ---------------------------------------------------------------------------- |
+| `closed`     | It is closed, now or since before                                            |
+| `merged`     | Somebody merged it meanwhile                                                 |
+| `not-closed` | It is still open, and `reason` says why                                      |
+| `unknown`    | The host did not answer the request to close it. Read the pull request again |
+
+| `reason`        | Why it is still open                                                                           |
+| --------------- | ---------------------------------------------------------------------------------------------- |
+| `host-failure`  | The host could not be asked; `failure` says what happened                                      |
+| `not-fetched`   | The remote could not be fetched                                                                |
+| `new-commits`   | Its newest commit is not `headCommit`                                                          |
+| `other-base`    | It is not to be merged into the integration branch                                             |
+| `empty`         | It changes no file                                                                             |
+| `work-missing`  | The integration branch lacks some of the work, or it was taken back                            |
+| `not-confirmed` | Nothing can tell: a commit is not here, or the integration branch changed the same files since |
+| `refused`       | The host refused it                                                                            |
+
+While SpecFlow merges or closes the same pull request it is 409 `CHANGE_REQUEST_BUSY`.
 
 The whole project has a read of its own, `GET /api/repository/change-requests`, for `repository.view` at the
 project scope. It lists the open pull requests, those of forks too, with CI of the integration branch, and

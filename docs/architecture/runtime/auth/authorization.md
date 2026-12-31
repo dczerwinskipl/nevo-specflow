@@ -93,7 +93,8 @@ The current feature-owned resources are:
   `spec.merge-change-request` on every Specification of the checkout, because it changes the
   integration branch for everybody ([ADR 0048](../../decisions/0048-what-the-git-host-merges.md)); all
   three also need `repository.view`. For a branch by its name, which belongs to no Specification, these
-  three capabilities and `repository.view` are needed at `{projectId}`. Pulling the local
+  three capabilities and `repository.view` are needed at `{projectId}`; `spec.merge-change-request` also
+  closes a pull request there whose work the integration branch has. Pulling the local
   integration branch needs `project-git.integrate`, and so does moving the commits that only it has to a
   new branch, together with `repository.view` because the preview lists them ([ADR 0051](../../decisions/0051-repository-of-the-project.md)). A
   Specification Close that integrates needs

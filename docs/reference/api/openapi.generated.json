@@ -3019,6 +3019,18 @@
                     {
                       "type": "string",
                       "enum": [
+                        "git-too-old"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "merge-settings"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
                         "spec-records-changed"
                       ]
                     },
@@ -3775,6 +3787,12 @@
                 "count": {
                   "type": "integer",
                   "minimum": 0
+                },
+                "settings": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               },
               "additionalProperties": false
@@ -4490,6 +4508,18 @@
                               "type": "string",
                               "enum": [
                                 "worktree-unmanaged"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "git-too-old"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "merge-settings"
                               ]
                             },
                             {
@@ -5251,6 +5281,12 @@
                         "count": {
                           "type": "integer",
                           "minimum": 0
+                        },
+                        "settings": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
                         }
                       },
                       "additionalProperties": false
@@ -5497,6 +5533,18 @@
                       "type": "string",
                       "enum": [
                         "worktree-unmanaged"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "git-too-old"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "merge-settings"
                       ]
                     },
                     {
@@ -6258,6 +6306,12 @@
                 "count": {
                   "type": "integer",
                   "minimum": 0
+                },
+                "settings": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               },
               "additionalProperties": false
@@ -8354,6 +8408,18 @@
                         {
                           "type": "string",
                           "enum": [
+                            "git-too-old"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "merge-settings"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
                             "spec-records-changed"
                           ]
                         },
@@ -9110,6 +9176,12 @@
                     "count": {
                       "type": "integer",
                       "minimum": 0
+                    },
+                    "settings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   },
                   "additionalProperties": false
@@ -47449,6 +47521,23 @@
                                         ]
                                       }
                                     ]
+                                  },
+                                  "integrated": {
+                                    "type": "object",
+                                    "required": [
+                                      "headCommit"
+                                    ],
+                                    "properties": {
+                                      "headCommit": {
+                                        "type": "string",
+                                        "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                                      },
+                                      "localCommits": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                      }
+                                    },
+                                    "additionalProperties": false
                                   }
                                 },
                                 "additionalProperties": false
@@ -49352,7 +49441,7 @@
         "tags": [
           "Repository"
         ],
-        "description": "The list of `/api/specs/{specId}/change-requests` for a branch by its name, also for the integration branch and a protected one. `can` and `create` say what the caller may do with the rights they have at the project scope (`spec.push-branch`, `spec.merge-change-request`). `can` offers nothing for a branch of an active Specification of this computer whose files can be read, in a folder that is there and on the branch or rebasing it, because its own page does that, and while a Close of it has still something to do. `can.push` is then for the end of a draft; whether a new one can be created is for `create` alone, which is absent for every branch SpecFlow does not write to (`blockers` of `/api/repository/branch/remote`). A `range` is for `/api/repository/branch/compare/{base}/{head}/changes`. Without a supported host the name is not looked at; the refusals of `branch` are those of `/api/repository/branch/remote`. Needs `repository.view` at the project scope `{projectId}`.",
+        "description": "The list of `/api/specs/{specId}/change-requests` for a branch by its name, also for the integration branch and a protected one. `can` and `create` say what the caller may do with the rights they have at the project scope (`spec.push-branch`, `spec.merge-change-request`). `can` offers nothing for a branch of an active Specification of this computer whose files can be read, in a folder that is there and on the branch or rebasing it, because its own page does that, and while a Close of it has still something to do. `can.push` is then for the end of a draft; whether a new one can be created is for `create` alone, which is absent for every branch SpecFlow does not write to (`blockers` of `/api/repository/branch/remote`). An open pull request has `integrated` when the integration branch, as of the last fetch, has all of its work: a merge of its newest commit at the host changes nothing, or the integration branch has the commit and every file as the commit has it, and none of the work was merged and taken back. It is left out when that is not certain, and it is worked out here, without a further request to the host. A `range` is for `/api/repository/branch/compare/{base}/{head}/changes`. Without a supported host the name is not looked at; the refusals of `branch` are those of `/api/repository/branch/remote`. Needs `repository.view` at the project scope `{projectId}`.",
         "parameters": [
           {
             "schema": {
@@ -50172,6 +50261,23 @@
                                     ]
                                   }
                                 ]
+                              },
+                              "integrated": {
+                                "type": "object",
+                                "required": [
+                                  "headCommit"
+                                ],
+                                "properties": {
+                                  "headCommit": {
+                                    "type": "string",
+                                    "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                                  },
+                                  "localCommits": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  }
+                                },
+                                "additionalProperties": false
                               }
                             },
                             "additionalProperties": false
@@ -52291,6 +52397,23 @@
                                   ]
                                 }
                               ]
+                            },
+                            "integrated": {
+                              "type": "object",
+                              "required": [
+                                "headCommit"
+                              ],
+                              "properties": {
+                                "headCommit": {
+                                  "type": "string",
+                                  "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                                },
+                                "localCommits": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                }
+                              },
+                              "additionalProperties": false
                             }
                           },
                           "additionalProperties": false
@@ -52539,6 +52662,376 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ChangeRequestError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/repository/branch/change-requests/{number}/close": {
+      "post": {
+        "operationId": "postRepositoryBranchChangeRequestsByNumberClose",
+        "summary": "Close a pull request whose work the integration branch already has",
+        "tags": [
+          "Repository"
+        ],
+        "description": "Closes an open pull request without a merge, only when it is confirmed that the integration branch has all of its work. The remote is fetched and the host asked for the pull request, and right before it is closed both are compared once more under the lock of the project: the pull request is open into the integration branch, `headCommit` is still its newest commit, and what `integrated` in `/api/repository/branch/change-requests` says holds for it. Otherwise it stays open and `reason` says why. One that is closed already answers `closed`, and one that somebody merged answers `merged`. No branch is deleted, neither here nor at the host, and commits that are only on the local branch stay there. While SpecFlow merges the pull request it is 409 `CHANGE_REQUEST_BUSY`. A number that is not a pull request of this branch is 404 `CHANGE_REQUEST_NOT_FOUND`. A branch of an active Specification of this computer whose files can be read, in a folder that is there and on the branch or rebasing it, is 409 `BRANCH_BLOCKED` with the blocker `specification-branch`, because its own page does that; so is one whose Close has still something to do. Nothing else is refused before the host is asked, also for the integration branch, a protected one or a name SpecFlow does not write to. Needs `spec.merge-change-request` and `repository.view` at the project scope `{projectId}`. `branch` is the raw name of a local branch: 400 `BRANCH_UPDATE_INVALID` when Git gives no branch such a name, 404 `BRANCH_UPDATE_NOT_FOUND` when there is none (any more), 422 `BRANCH_UPDATE_UNAVAILABLE` when it only stands for another branch, and 422 `BRANCH_UPDATE_GIT_OFF` with Git off.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "headCommit"
+                ],
+                "properties": {
+                  "headCommit": {
+                    "type": "string",
+                    "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "in": "query",
+            "name": "branch",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,8}$"
+            },
+            "in": "path",
+            "name": "number",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "result"
+                      ],
+                      "properties": {
+                        "result": {
+                          "type": "string",
+                          "enum": [
+                            "closed"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "result"
+                      ],
+                      "properties": {
+                        "result": {
+                          "type": "string",
+                          "enum": [
+                            "merged"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "result",
+                        "reason"
+                      ],
+                      "properties": {
+                        "result": {
+                          "type": "string",
+                          "enum": [
+                            "not-closed"
+                          ]
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "host-failure"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "not-fetched"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "new-commits"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "other-base"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "empty"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "work-missing"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "not-confirmed"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "refused"
+                              ]
+                            }
+                          ]
+                        },
+                        "failure": {
+                          "type": "object",
+                          "required": [
+                            "kind"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "no-credentials"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "auth"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "forbidden"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not-found"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "moved"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "rate-limited"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "unreachable"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "timeout"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "other"
+                                  ]
+                                }
+                              ]
+                            },
+                            "retryAt": {
+                              "type": "string"
+                            },
+                            "signIn": {
+                              "type": "object",
+                              "properties": {
+                                "command": {
+                                  "type": "string"
+                                },
+                                "variable": {
+                                  "type": "string"
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "result"
+                      ],
+                      "properties": {
+                        "result": {
+                          "type": "string",
+                          "enum": [
+                            "unknown"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid. A request that fails its schema validation or JSON parsing is answered in this shape too, with `error` `Bad Request` and `code` `FST_ERR_VALIDATION`, `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchRemoteError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchRemoteError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchRemoteError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchRemoteError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchRemoteError"
                 }
               }
             }
@@ -53510,6 +54003,23 @@
                                   ]
                                 }
                               ]
+                            },
+                            "integrated": {
+                              "type": "object",
+                              "required": [
+                                "headCommit"
+                              ],
+                              "properties": {
+                                "headCommit": {
+                                  "type": "string",
+                                  "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                                },
+                                "localCommits": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                }
+                              },
+                              "additionalProperties": false
                             }
                           },
                           "additionalProperties": false
@@ -58119,6 +58629,18 @@
                                       {
                                         "type": "string",
                                         "enum": [
+                                          "git-too-old"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "merge-settings"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
                                           "spec-records-changed"
                                         ]
                                       },
@@ -58875,6 +59397,12 @@
                                   "count": {
                                     "type": "integer",
                                     "minimum": 0
+                                  },
+                                  "settings": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
                                   }
                                 },
                                 "additionalProperties": false
@@ -59821,6 +60349,18 @@
                                       {
                                         "type": "string",
                                         "enum": [
+                                          "git-too-old"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "merge-settings"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
                                           "spec-records-changed"
                                         ]
                                       },
@@ -60577,6 +61117,12 @@
                                   "count": {
                                     "type": "integer",
                                     "minimum": 0
+                                  },
+                                  "settings": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
                                   }
                                 },
                                 "additionalProperties": false
@@ -61477,6 +62023,18 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "git-too-old"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "merge-settings"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "spec-records-changed"
                                     ]
                                   },
@@ -62233,6 +62791,12 @@
                               "count": {
                                 "type": "integer",
                                 "minimum": 0
+                              },
+                              "settings": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
                               }
                             },
                             "additionalProperties": false
@@ -62392,7 +62956,7 @@
         "tags": [
           "Repository"
         ],
-        "description": "The preview of `/api/specs/{specId}/branch-update` for a branch by its name: the branch against its integration branch, or with `from=upstream` against the branch of the same name on the remote, as of the last fetch, and what stands in the way of a merge (`blockers`; uncommitted files are only counted). SpecFlow does not update such a branch, so `canUpdate` is `false` and there are no consequences, no start point and no fingerprint. The Git host is asked what was merged as there. `branch` is the raw name of a local branch, never a tag, a commit or another ref: 400 `BRANCH_UPDATE_INVALID` when Git gives no branch such a name, 404 `BRANCH_UPDATE_NOT_FOUND` when there is none, 422 `BRANCH_UPDATE_UNAVAILABLE` when it only stands for another branch, and 422 `BRANCH_UPDATE_GIT_OFF` with Git off. It is read from its own commits, wherever it is checked out; while it is rebased, from the one it was at before. Needs `repository.view` at the project scope `{projectId}`.",
+        "description": "The preview of `/api/specs/{specId}/branch-update` for a branch by its name: the branch against its integration branch, or with `from=upstream` against the branch of the same name on the remote, as of the last fetch, and what stands in the way of an update (`blockers`; uncommitted files are only counted). There are no consequences and no start point. The conflicts the update would stop at are in `/api/repository/branch/comparison`. `canUpdate` says whether the caller has `spec.update-branch` at the project scope `{projectId}`, and `fingerprint` is for the update. With `from=upstream` there is none and `canUpdate` is `false`: SpecFlow only shows it. The Git host is asked what was merged as there. `branch` is the raw name of a local branch, never a tag, a commit or another ref: 400 `BRANCH_UPDATE_INVALID` when Git gives no branch such a name, 404 `BRANCH_UPDATE_NOT_FOUND` when there is none, 422 `BRANCH_UPDATE_UNAVAILABLE` when it only stands for another branch, and 422 `BRANCH_UPDATE_GIT_OFF` with Git off. It is read from its own commits, wherever it is checked out; while it is rebased, from the one it was at before. Needs `repository.view` at the project scope `{projectId}`.",
         "parameters": [
           {
             "schema": {
@@ -63040,6 +63604,18 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "git-too-old"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "merge-settings"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "spec-records-changed"
                                     ]
                                   },
@@ -63796,10 +64372,20 @@
                               "count": {
                                 "type": "integer",
                                 "minimum": 0
+                              },
+                              "settings": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
                               }
                             },
                             "additionalProperties": false
                           }
+                        },
+                        "fingerprint": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{64}$"
                         }
                       },
                       "additionalProperties": false
@@ -63818,6 +64404,331 @@
           },
           "400": {
             "description": "The request is invalid. A request that fails its schema validation is answered in this shape too, with `error` `Bad Request` and `code` `FST_ERR_VALIDATION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchUpdateError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchUpdateError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchUpdateError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchUpdateError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchUpdateError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "postRepositoryBranchUpdate",
+        "summary": "Update a branch from its integration branch",
+        "tags": [
+          "Repository"
+        ],
+        "description": "Merges the integration branch, as of the last fetch, into a branch by its name, only when Git can do that without a conflict. The merge is made without a checkout. A clean one gets a merge commit, as for the branch of a Specification, and the branch moves to it in one step: alone when it is checked out nowhere, else with the files of its checkout, as in a pull. With conflicts `reason` is `conflicts` with the files, and nothing has changed: no merge to continue or to abort is left. `previewFingerprint` is the one of the preview: with another branch, integration branch, checkout or merged pull request now it is 409 `BRANCH_UPDATE_STALE`. The Git host is asked anew, and what it said last counts when it does not answer in 3 seconds. A preview with `merged.takenBack` needs `takenBack`, or it is 409 `BRANCH_UPDATE_CONFIRMATION_REQUIRED`. 409 `BRANCH_UPDATE_BLOCKED` has the `blockers` of the preview: besides a branch SpecFlow does not write to, a checkout that somebody uses or with uncommitted files, a worktree SpecFlow did not make (`worktree-unmanaged`) or whose folder is gone (`worktree-missing`), Git before 2.41 (`git-too-old`), and settings with which a merge in a checkout can end otherwise (`merge-settings`); or it has the reason `merge-failed`. Needs `spec.update-branch` and `repository.view` at the project scope `{projectId}`. `branch` is the raw name of a local branch: 400 `BRANCH_UPDATE_INVALID` when Git gives no branch such a name, 404 `BRANCH_UPDATE_NOT_FOUND` when there is none (any more), 422 `BRANCH_UPDATE_UNAVAILABLE` when it only stands for another branch, and 422 `BRANCH_UPDATE_GIT_OFF` with Git off. SpecFlow does not write to the integration branch (`on-integration-branch`), a protected one (`branch-protected`), one with a name it does not take (`branch-name-refused`) and one of an active Specification, also one that only the commits of the branch show, or of a closed one whose Close has still something to do (`specification-branch`; `specifications-unknown` when that cannot be told).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "previewFingerprint"
+                ],
+                "properties": {
+                  "previewFingerprint": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "takenBack": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "keep"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "remove"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "in": "query",
+            "name": "branch",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "updated",
+                        "from",
+                        "to"
+                      ],
+                      "properties": {
+                        "updated": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        },
+                        "from": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                        },
+                        "to": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "updated",
+                        "reason"
+                      ],
+                      "properties": {
+                        "updated": {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "up-to-date"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "busy"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "unfinished-operation"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "dirty"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "changed-meanwhile"
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "updated",
+                        "reason",
+                        "paths",
+                        "total"
+                      ],
+                      "properties": {
+                        "updated": {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "conflicts"
+                          ]
+                        },
+                        "paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "maxItems": 10000
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "updated",
+                        "reason",
+                        "paths",
+                        "count"
+                      ],
+                      "properties": {
+                        "updated": {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "ignored-file-in-the-way"
+                          ]
+                        },
+                        "paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "maxItems": 50
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid. A request that fails its schema validation or JSON parsing is answered in this shape too, with `error` `Bad Request` and `code` `FST_ERR_VALIDATION`, `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -97692,6 +98603,18 @@
                                       {
                                         "type": "string",
                                         "enum": [
+                                          "git-too-old"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "merge-settings"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
                                           "spec-records-changed"
                                         ]
                                       },
@@ -98448,6 +99371,12 @@
                                   "count": {
                                     "type": "integer",
                                     "minimum": 0
+                                  },
+                                  "settings": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
                                   }
                                 },
                                 "additionalProperties": false
@@ -106154,6 +107083,18 @@
                                       {
                                         "type": "string",
                                         "enum": [
+                                          "git-too-old"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "merge-settings"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
                                           "spec-records-changed"
                                         ]
                                       },
@@ -106910,6 +107851,12 @@
                                   "count": {
                                     "type": "integer",
                                     "minimum": 0
+                                  },
+                                  "settings": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
                                   }
                                 },
                                 "additionalProperties": false
@@ -107854,6 +108801,18 @@
                                       {
                                         "type": "string",
                                         "enum": [
+                                          "git-too-old"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "merge-settings"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
                                           "spec-records-changed"
                                         ]
                                       },
@@ -108610,6 +109569,12 @@
                                   "count": {
                                     "type": "integer",
                                     "minimum": 0
+                                  },
+                                  "settings": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
                                   }
                                 },
                                 "additionalProperties": false
@@ -109508,6 +110473,18 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "git-too-old"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "merge-settings"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "spec-records-changed"
                                     ]
                                   },
@@ -110264,6 +111241,12 @@
                               "count": {
                                 "type": "integer",
                                 "minimum": 0
+                              },
+                              "settings": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
                               }
                             },
                             "additionalProperties": false
@@ -111241,6 +112224,23 @@
                                     ]
                                   }
                                 ]
+                              },
+                              "integrated": {
+                                "type": "object",
+                                "required": [
+                                  "headCommit"
+                                ],
+                                "properties": {
+                                  "headCommit": {
+                                    "type": "string",
+                                    "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                                  },
+                                  "localCommits": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  }
+                                },
+                                "additionalProperties": false
                               }
                             },
                             "additionalProperties": false
@@ -113352,6 +114352,23 @@
                                   ]
                                 }
                               ]
+                            },
+                            "integrated": {
+                              "type": "object",
+                              "required": [
+                                "headCommit"
+                              ],
+                              "properties": {
+                                "headCommit": {
+                                  "type": "string",
+                                  "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                                },
+                                "localCommits": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                }
+                              },
+                              "additionalProperties": false
                             }
                           },
                           "additionalProperties": false
@@ -114569,6 +115586,23 @@
                                   ]
                                 }
                               ]
+                            },
+                            "integrated": {
+                              "type": "object",
+                              "required": [
+                                "headCommit"
+                              ],
+                              "properties": {
+                                "headCommit": {
+                                  "type": "string",
+                                  "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+                                },
+                                "localCommits": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                }
+                              },
+                              "additionalProperties": false
                             }
                           },
                           "additionalProperties": false

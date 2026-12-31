@@ -42,8 +42,8 @@ come from its own pull request. It **amends** [ADR 0044](0044-git-remote.md): th
 pull request do not count as something to push. It is **amended by**
 [ADR 0050](0050-close-through-a-pull-request.md): SpecFlow merges the archive of a Specification
 without a person who confirms that merge. It is **extended by**
-[ADR 0051](0051-repository-of-the-project.md): the pull requests of a branch by its name, and a cheaper
-answer to what was merged, for the list of all branches.
+[ADR 0051](0051-repository-of-the-project.md): the pull requests of a branch by its name, closing one whose work is
+in the integration branch, and a cheaper answer to what was merged, for the list of all branches.
 
 ## Context
 

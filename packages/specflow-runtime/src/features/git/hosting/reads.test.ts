@@ -250,11 +250,10 @@ describe('the reads of a project', () => {
   });
 
   it('keep what is merged when a branch is new and the host is not reached', async () => {
-    let token: string | undefined = 'token';
-    const { reads, target, merged, pass } = setUp({
-      credential: () =>
-        Promise.resolve({ kind: 'program', ...(token === undefined ? {} : { token }) }),
-    });
+    const credential = vi
+      .fn<NonNullable<HostingReadsOptions['credential']>>()
+      .mockResolvedValue({ kind: 'program', token: 'token' });
+    const { reads, target, merged, pass } = setUp({ credential });
     const fact = { ...change('a'), base: 'main' };
     merged.mockResolvedValueOnce({
       ok: true,
@@ -279,11 +278,11 @@ describe('the reads of a project', () => {
     const other = { ...target, repository: { host: 'github.com', path: 'team/b' } };
     expect(await reads.merged(other, ['a', 'new'])).toEqual({ failure });
 
-    token = 'of somebody else';
-    expect(await reads.merged(target, ['a', 'new'])).toEqual({ failure });
-    token = undefined;
-    expect(await reads.merged(target, ['a', 'newer'])).toEqual({
-      failure: expect.objectContaining({ kind: 'no-credentials' }) as unknown,
+    credential.mockResolvedValue({ kind: 'program' });
+    expect(await reads.merged(target, ['a', 'newer'])).toMatchObject({
+      value: new Map([['a', [fact]]]),
+      readAt: '2026-12-26T12:00:00.000Z',
+      failure: { kind: 'no-credentials' },
     });
   });
 });

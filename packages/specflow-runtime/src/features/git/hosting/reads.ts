@@ -1,5 +1,3 @@
-import { createHmac, randomBytes } from 'node:crypto';
-
 import { currentChangeRequest, type HostingFailure } from '@nevo/specflow-contracts/specs';
 import {
   currentClientRead,
@@ -139,7 +137,6 @@ interface Entry {
 interface LastMerges {
   readonly value: HostedMerges;
   readonly readAt: string;
-  readonly signIn: string;
 }
 
 /**
@@ -157,7 +154,10 @@ export function createHostingReads({
   const entries = new Map<string, Entry>();
   /** Hosts that said to wait, with the time they named. */
   const limitedUntil = new Map<string, number>();
-  /** Of each repository the last answer about merged ones, whatever branches it was about. */
+  /**
+   * Of each repository only the newest answer about merged ones, whatever branches it was about: a
+   * question about one branch replaces the answer about all of them.
+   */
   const lastMerges = new Map<string, LastMerges>();
 
   const keyOf = (
@@ -301,29 +301,24 @@ export function createHostingReads({
 
   /**
    * Of `asked` what the last answer about other branches of the repository says, for a read that failed
-   * and has no answer of its own: a merge stays merged. Only for the sign-in that got it.
+   * and has no answer of its own: a merge stays merged.
    */
-  async function earlierMerges(
+  function earlierMerges(
     target: HostingTarget,
     asked: readonly string[],
-  ): Promise<HostingRead<HostedMerges>> {
-    const { value, readAt, signIn } = lastMerges.get(keyOf(target, ['merged'])) ?? {};
-    if (value === undefined || readAt === undefined) {
-      return {};
-    }
-
-    const { token } = await waited(runSharedWork(() => credential(target)));
-    if (token === undefined || signInOf(token) !== signIn) {
+  ): HostingRead<HostedMerges> {
+    const last = lastMerges.get(keyOf(target, ['merged']));
+    if (last === undefined) {
       return {};
     }
 
     const known = asked.flatMap((branch) => {
-      const merges = value.get(branch);
+      const merges = last.value.get(branch);
 
       return merges ? [[branch, merges] as const] : [];
     });
 
-    return { value: new Map(known), readAt };
+    return { value: new Map(known), readAt: last.readAt };
   }
 
   const expire = () => entries.forEach(expireEntry);
@@ -412,11 +407,7 @@ export function createHostingReads({
           const readAt = new Date(now()).toISOString();
           const result = await target.provider.merged(request, asked, MERGED_LIMIT);
           if (result.ok) {
-            lastMerges.set(keyOf(target, ['merged']), {
-              value: result.value,
-              readAt,
-              signIn: signInOf(request.token),
-            });
+            lastMerges.set(keyOf(target, ['merged']), { value: result.value, readAt });
           }
 
           return result;
@@ -425,7 +416,7 @@ export function createHostingReads({
 
       return answer.failure === undefined || answer.value !== undefined
         ? answer
-        : { ...(await earlierMerges(target, asked)), failure: answer.failure };
+        : { ...earlierMerges(target, asked), failure: answer.failure };
     },
     // Nobody else gets the text, but a time to wait and a new commit are for everybody.
     squashMessage: (target, number, branch) =>
@@ -465,11 +456,6 @@ export function createHostingReads({
     expire,
   };
 }
-
-/** Tells two tokens apart without keeping one. */
-const SIGN_IN_KEY = randomBytes(32);
-const signInOf = (token: string): string =>
-  createHmac('sha256', SIGN_IN_KEY).update(token).digest('base64');
 
 /** What is known stays; a read that runs still answers whoever waits for it, and is not shared. */
 function expireEntry(entry: Entry): void {

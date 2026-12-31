@@ -5949,7 +5949,6 @@
       "unpushed_many": "{{count}} niewypchniętych commitów",
       "unpushed_other": "{{count}} niewypchniętego commita",
       "step": {
-        "merge": "Zmerguj…",
         "open-ci": "Otwórz CI/CD",
         "open-request": "Otwórz PR #{{number}}",
         "cancel-closing": "Anuluj zamykanie",
@@ -6658,7 +6657,6 @@
         "update": "Aktualizuj branch",
         "create": "Utwórz PR",
         "ci": "Otwórz CI/CD",
-        "merge": "Zmerguj…",
         "openPull": "Otwórz PR",
         "openPullAt": {
           "github": "Otwórz PR {{reference}} na GitHubie",

@@ -108,7 +108,7 @@ describe('the pull request on the Overview', () => {
     [
       'ready to merge',
       { pullRequest: 'passed' },
-      ['Pull request #82 · Ready to merge > ci', '*Merge…'],
+      ['Pull request #82 · Ready to merge > ci', '*Merge'],
     ],
     [
       'a draft',
@@ -311,7 +311,7 @@ describe('the pull request on the Overview', () => {
 
   it('opens the dialog of the merge on the CI/CD page, once', async () => {
     show({ phase: 'closing', pullRequest: 'passed' });
-    fireEvent.click(await screen.findByRole('button', { name: 'Merge…' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge' }));
 
     const dialog = await screen.findByRole('dialog', { name: /merge/i });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
@@ -364,7 +364,7 @@ describe('the pull request on the Overview', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Push' }));
 
     await waitFor(() =>
-      expect(next()).toEqual(['Pull request #82 · Ready to merge > ci', '*Merge…']),
+      expect(next()).toEqual(['Pull request #82 · Ready to merge > ci', '*Merge']),
     );
   });
 

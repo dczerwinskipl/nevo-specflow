@@ -89,7 +89,6 @@ interface HostState {
   readonly isFirst?: true;
 }
 
-const sentence = (text: Message) => message('git.page.sentence', { text });
 const beside = (first: Message, second: Message) =>
   message('git.page.pulls.beside', { first, second });
 
@@ -509,7 +508,7 @@ export function openPullState(
       : !outside
         ? { icon: host.icon, first: host.text }
         : host.isFirst
-          ? { icon: host.icon, first: sentence(host.text), second: outside.first }
-          : { ...outside, second: sentence(host.text) },
+          ? { icon: host.icon, first: host.text, second: outside.first }
+          : { ...outside, second: host.text },
   };
 }

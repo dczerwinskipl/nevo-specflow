@@ -262,7 +262,7 @@ export function NextStepButton({
         />
       ) : null;
     case 'merge':
-      return button(t('git.next.step.merge'), () =>
+      return button(t('git.changeRequests.mergeDialog.merge'), () =>
         toCi(step.number, { specflowMergeChangeRequest: true }),
       );
     case 'open-request':

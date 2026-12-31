@@ -324,14 +324,14 @@ Under the title of an open one stands what can be known without opening anything
    On a phone the numbers go under CI, never one part of them alone. They are the pull request's own: the
    commits as the host counts them, the files and lines as the changes beside the page do. A number that
    nobody can say is left out. The row of the branch's history has no numbers then, so there is one set of
-   them. Passed CI is grey here.
+   them. The icon of CI is the one of the CI/CD page.
 2. **What it leaves out and what the host says**, in at most two lines with one icon, the more important one
    first:
    - "The PR leaves out 2 commits and 3 files.": the commits that its branch on the remote does not have,
      also when another branch of the remote does, and without the ones of `main`; with a note when all those
      commits have only SpecFlow's own files. That can be more than the unpushed commits of
      [Branch status](#branch-status), whose row then says where the others are. It has a warning, for
-     commits with SpecFlow's own files alone a neutral icon, and comes with nothing green;
+     commits with SpecFlow's own files alone a neutral icon;
    - the host's reason against a merge, the first one it gives, also while CI runs. A conflict, requested
      changes, open conversations and the host's rules come before what is left out; a missing review, a branch
      behind `main` and the queue after it.
@@ -341,9 +341,9 @@ Under the title of an open one stands what can be known without opening anything
 | failed checks                                         | "CI failed · 1 of 5 checks failed" when only one check has not passed, else "CI failed"                                |
 | running checks                                        | "CI running · 3 of 5 checks"                                                                                           |
 | a conflict                                            | "Can't merge: conflict with main"                                                                                      |
-| a conflict that is being solved here                  | "The version on GitHub still conflicts with main."                                                                     |
-| everything, ready to merge, and no closing goes on    | "PR ready to merge", the only green one                                                                                |
-| a version ready to merge, while something is outside  | "The version on GitHub is ready to merge."                                                                             |
+| a conflict that is being solved here                  | "The version on GitHub still conflicts with main"                                                                      |
+| everything, ready to merge, and no closing goes on    | "PR ready to merge", in green                                                                                          |
+| a version ready to merge, while something is outside  | "The version on GitHub is ready to merge"                                                                              |
 | a commit pushed from here, none of its checks started | "Waiting for CI of the new commit" for two minutes, in place of the result                                             |
 | no result of CI                                       | nothing about CI                                                                                                       |
 | not yet the commit that was just pushed               | the same, or "Checking the PR…" for one without CI; then "This is the PR before the push."                             |
@@ -357,7 +357,7 @@ The read has the number of checks that passed and of all of them, not of the fai
 still run. The names of failed checks are on the CI/CD page. What it leaves out is said only when both the files and
 the remote were read: one half alone would look like all of it.
 
-The green one needs everything on the host as of now. It is not shown while a merge, an update or another Git
+That line needs everything on the host as of now. It is not shown while a merge, an update or another Git
 operation is open, nor over data of an older read. The files of an update that SpecFlow lost sight of count as
 uncommitted ones; those of an open merge do not, as its own part of the page has them.
 
@@ -382,7 +382,7 @@ It is [the next action](specification-overview.md#actions-of-finished-work) of t
 | CI that runs, waits, has not started or failed                                        | the button **Open CI/CD**        |
 | a draft that misses at most a review                                                  | the button **Mark as ready**     |
 | a missing review, a stack or another thing that only the host or people end           | the button **Open PR**, to host  |
-| nothing missing, and the user may merge                                               | the button **Merge…**            |
+| nothing missing, and the user may merge                                               | the button **Merge**             |
 | a merge queue, a merge set on the host, the host still checking, no right in SpecFlow | nothing                          |
 
 - "Next step: …" is a link to the button of that name in [Branch status](#branch-status). It moves the focus
@@ -395,7 +395,7 @@ It is [the next action](specification-overview.md#actions-of-finished-work) of t
 - The row of new commits in `main` is not shown when the next step is to close the Specification, nor once it
   is being closed: the branch does not need them.
 - What only the host can say does not count while it answers about another commit.
-- **Merge…** opens the same confirmation as on the [CI/CD page](specification-ci.md). When the host allows the
+- **Merge** opens the same confirmation as on the [CI/CD page](specification-ci.md). When the host allows the
   merge although something else comes first, it is a text action beside **Open CI/CD**: what the pull request
   leaves out never blocks a merge, and the confirmation names it. While that is not known, because the branch is
   read again after an operation or that read failed, the text action is held and an open confirmation says so.

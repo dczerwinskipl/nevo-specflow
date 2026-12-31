@@ -1,4 +1,4 @@
-import { Icon, InlineNote, Skeleton } from '@nevo/ui';
+import { InlineNote, Skeleton } from '@nevo/ui';
 import type { ChangeRequest } from '@nevo/specflow-contracts/specs';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../i18n/message';
@@ -124,12 +124,7 @@ function QuickSummary({
   return ci ? (
     <div className={LINE} data-pull-ci={ci.result}>
       <span className="flex h-[1lh] shrink-0 items-center">
-        {/* Green is only for one that can be merged. */}
-        {ci.result === 'passed' ? (
-          <Icon name="check" size="sm" className="text-content-muted" />
-        ) : (
-          <CiStateIcon state={ci.result} />
-        )}
+        <CiStateIcon state={ci.result} />
       </span>
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-4">
         <span className="text-content-primary">{say(ci.text)}</span>
@@ -283,7 +278,9 @@ function OpenPull({
   const step = mergeLine || isEnded ? undefined : stepOf(page);
   const mayMerge = isOffered(pull) && actions.mayMerge && !isStale && !mergeLine && !isIn;
   const mergeLabel = t(
-    pull.merge?.via === 'queue' ? 'git.changeRequests.mergeDialog.queue' : 'git.page.action.merge',
+    pull.merge?.via === 'queue'
+      ? 'git.changeRequests.mergeDialog.queue'
+      : 'git.changeRequests.mergeDialog.merge',
   );
   const isHeld = page.isHostAwaited || page.isNextHeld;
   const openCi = () => links?.onOpenPullRequest(pull.number);

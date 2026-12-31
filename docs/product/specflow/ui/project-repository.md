@@ -226,7 +226,7 @@ all branches.
 | **Update branch** | [merges `main` into the branch](#updating-from-main) on this computer                                |
 | **Create PR**     | opens [the same dialog](specification-repository.md#creating-a-pull-request) as for a Specification  |
 | **Mark as ready** | ends the draft state of the pull request                                                             |
-| **Merge…**        | merges the pull request on the host, after a confirmation. The branch and its worktree stay          |
+| **Merge**         | merges the pull request on the host, after a confirmation. The branch and its worktree stay          |
 | **Close PR…**     | [closes the pull request](#closing-a-pull-request-whose-work-is-in-main) on the host without a merge |
 | **Open PR**       | opens the pull request on the host, because the CI/CD page exists only for a Specification           |
 
@@ -278,11 +278,11 @@ branch already has everything, the row is gone.
 
 The work of an open pull request can be in `main` already, for example when another pull request brought it
 there. The section then says "All of the work of this PR is already in main" and has **Close PR…**. A merge
-would bring nothing, so **Merge…** is not there. Without the right to merge there is only the sentence.
+would bring nothing, so **Merge** is not there. Without the right to merge there is only the sentence.
 
 It is said only when SpecFlow has confirmed it, by the rules of [ADR
 0051](../../../architecture/decisions/0051-repository-of-the-project.md#closing-a-pull-request-whose-work-is-in-the-integration-branch).
-Else **Merge…** stays, and nothing says why **Close PR…** is not there. The section can still say "All of the
+Else **Merge** stays, and nothing says why **Close PR…** is not there. The section can still say "All of the
 work is already in main". That comes from the comparison of the branch with `main`, and closing asks for more
 proof than that.
 
@@ -428,7 +428,7 @@ Every right is asked for at the project. One that somebody has only on a Specifi
 | `project-git.integrate`                                                      | cannot pull `main` or move its unpushed commits, and still sees them                     |
 | `spec.push-branch`                                                           | cannot push, create a pull request or mark it as ready                                   |
 | `spec.update-branch`                                                         | cannot pull a branch or update it from `main`                                            |
-| `spec.merge-change-request`                                                  | has no **Merge…** and no **Close PR…**                                                   |
+| `spec.merge-change-request`                                                  | has no **Merge** and no **Close PR…**                                                    |
 | `repository.view-worktree`, or `spec.view` for a Specification in the folder | sees how many uncommitted files a branch has, and neither their names nor their contents |
 | `spec.view` for a Specification                                              | sees the branch without a link to the Specification                                      |
 

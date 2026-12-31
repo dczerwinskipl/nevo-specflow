@@ -5949,7 +5949,6 @@
       "unpushed_many": "{{count}} unpushed commits",
       "unpushed_other": "{{count}} unpushed commits",
       "step": {
-        "merge": "Merge…",
         "open-ci": "Open CI/CD",
         "open-request": "Open PR #{{number}}",
         "cancel-closing": "Cancel closing",
@@ -6658,7 +6657,6 @@
         "update": "Update branch",
         "create": "Create PR",
         "ci": "Open CI/CD",
-        "merge": "Merge…",
         "openPull": "Open PR",
         "openPullAt": {
           "github": "Open PR {{reference}} on GitHub",

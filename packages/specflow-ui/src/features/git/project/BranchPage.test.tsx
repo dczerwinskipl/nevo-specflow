@@ -82,14 +82,14 @@ const NAME = 'feature/repository-page';
 
 /** What the page can start, in its order; in brackets what waits for something. */
 const COMMANDS: Record<Exclude<NamedBranchStateName, 'unknown'>, string> = {
-  pull: 'Merge… Push',
-  'pull-elsewhere': 'Merge…',
-  'not-checked-out': 'Merge… Push',
-  'project-folder': 'Merge…',
+  pull: 'Merge Push',
+  'pull-elsewhere': 'Merge',
+  'not-checked-out': 'Merge Push',
+  'project-folder': 'Merge',
   managed: '',
-  'closed-files': 'Merge…',
-  'folder-missing': 'Merge… (Push)',
-  rebase: 'Merge… (Push)',
+  'closed-files': 'Merge',
+  'folder-missing': 'Merge (Push)',
+  rebase: 'Merge (Push)',
   merged: '',
   'merged-newer': 'Push',
   'merge-unknown': '(Create PR)',
@@ -107,37 +107,37 @@ const COMMANDS: Record<Exclude<NamedBranchStateName, 'unknown'>, string> = {
   'main-with-specification': '',
   'old-merged': 'Update branch',
   'merge-commit': '',
-  'specification-elsewhere': 'Merge…',
-  'specification-in-commits': 'Merge…',
+  'specification-elsewhere': 'Merge',
+  'specification-in-commits': 'Merge',
   'specifications-unknown': '',
-  protected: 'Merge…',
+  protected: 'Merge',
   'protected-remote-older': '',
-  'protected-in-sync': 'Merge…',
+  'protected-in-sync': 'Merge',
   'name-refused': '',
-  'to-pull': 'Merge… Pull',
-  'to-pull-elsewhere': 'Merge…',
-  diverged: 'Merge… (Push) (Pull)',
+  'to-pull': 'Merge Pull',
+  'to-pull-elsewhere': 'Merge',
+  diverged: 'Merge (Push) (Pull)',
   'diverged-no-pull': '(Push) (Pull) (Create PR)',
   'no-pull': 'Create PR',
   'no-pull-closed-files': 'Create PR',
   'no-pull-unpushed': 'Push Create PR',
   'update-first': 'Push Update branch (Create PR)',
-  'to-update': 'Merge… Update branch',
+  'to-update': 'Merge Update branch',
   'update-conflict': '',
-  'update-unsure': 'Merge… Update branch',
-  'update-taken-back': 'Merge… Update branch',
-  'update-settings': 'Merge…',
-  ready: 'Merge…',
+  'update-unsure': 'Merge Update branch',
+  'update-taken-back': 'Merge Update branch',
+  'update-settings': 'Merge',
+  ready: 'Merge',
   'in-main': 'Close PR…',
   'in-main-local': 'Close PR… Push Update branch',
   'in-main-no-right': '',
-  'ready-all-in-main': 'Merge… Update branch',
+  'ready-all-in-main': 'Merge Update branch',
   draft: 'Mark as ready',
   'draft-review': 'Mark as ready',
   'ci-failed': '',
-  'agent-works': 'Merge… (Push) (Update branch)',
+  'agent-works': 'Merge (Push) (Update branch)',
   'read-only': '',
-  'merge-only': 'Merge…',
+  'merge-only': 'Merge',
   huge: 'Push Update branch Create PR',
 };
 /** Why nothing can start names whose the branch is, or who works on it. */
@@ -435,12 +435,12 @@ describe('what the page changes', () => {
   it('ends a draft, and then offers the merge', async () => {
     open({ branch: 'draft' });
     await press('Mark as ready');
-    expect(await screen.findByRole('button', { name: 'Merge…' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Merge' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Mark as ready' })).toBeNull();
   });
 
   const mergeInDialog = async () => {
-    await press('Merge…');
+    await press('Merge');
     const dialog = await inDialog();
     const merge = await dialog.findByRole<HTMLButtonElement>('button', { name: 'Merge' });
     await waitFor(() => expect(merge.disabled).toBe(false));
@@ -685,7 +685,7 @@ describe('closing a pull request whose work is in main', () => {
   it('offers neither a merge beside it nor the action without the right', async () => {
     open({ branch: 'in-main' });
     await pressed('Close PR…');
-    expect(screen.queryByRole('button', { name: 'Merge…', hidden: true })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Merge', hidden: true })).toBeNull();
     cleanup();
 
     open({ branch: 'in-main-no-right' });
@@ -782,7 +782,7 @@ describe('closing a pull request whose work is in main', () => {
       );
       open({ branch: 'in-main' });
       await pressed('Close PR…');
-      expect(textOf(await page())).not.toMatch(/Merge…|Check again|Retry/);
+      expect(textOf(await page())).not.toMatch(/\bMerge\b(?!d)|Check again|Retry/);
       localStorage.removeItem('nevo-specflow.merge-runs');
     },
   );

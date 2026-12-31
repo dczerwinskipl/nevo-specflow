@@ -170,7 +170,7 @@ describe('what the host says of an open pull request', () => {
     expect(said(pullOf(pull))).toEqual([icon, text]);
     const isBehind = { status: statusOf(previewOf({ behind: 1 })) };
     expect(said(pullOf({ ...pull, headCommit: BASE }), { ...waiting, ...isBehind })).toEqual(
-      line === 'first' ? [icon, `${text}.`, LEAVES_OUT] : ['attention', LEAVES_OUT, `${text}.`],
+      line === 'first' ? [icon, text, LEAVES_OUT] : ['attention', LEAVES_OUT, text],
     );
   });
 
@@ -179,7 +179,7 @@ describe('what the host says of an open pull request', () => {
 
     expect(said(before, { remote: remoteOf({ unpushed: chain(1, { base: BASE }) }) })).toEqual([
       'info',
-      'Wersja na GitHubie ma jeszcze konflikt z main.',
+      'Wersja na GitHubie ma jeszcze konflikt z main',
       'PR nie obejmuje 1 commita.',
     ]);
   });
@@ -229,7 +229,7 @@ describe('a pull request that can be merged', () => {
     expect(said(pullOf(), { git: gitOf({ files: filesOf('a', 'b', 'c') }), status })).toEqual([
       'attention',
       'PR nie obejmuje 3 niezacommitowanych plików.',
-      'Wersja na GitHubie jest gotowa do merge.',
+      'Wersja na GitHubie jest gotowa do merge',
     ]);
   });
 
@@ -380,7 +380,7 @@ describe('what a merge would leave out', () => {
     expect(said(open, elsewhere(0))).toEqual([
       'attention',
       'PR nie obejmuje 5 commitów.',
-      'Wersja na GitHubie jest gotowa do merge.',
+      'Wersja na GitHubie jest gotowa do merge',
     ]);
     expect(said(open, elsewhere(0, []))?.[1]).toBe('PR nie obejmuje 5 commitów.');
     // The branch of a merged one can be gone, so only what the remote has nowhere counts.
@@ -403,7 +403,7 @@ describe('what a merge would leave out', () => {
     expect(said(pullOf({ headCommit: BASE }), { remote: remoteOf({ unpushed }) })).toEqual([
       'info',
       'PR nie obejmuje 1 commita (tylko pliki SpecFlow).',
-      'Wersja na GitHubie jest gotowa do merge.',
+      'Wersja na GitHubie jest gotowa do merge',
     ]);
   });
 

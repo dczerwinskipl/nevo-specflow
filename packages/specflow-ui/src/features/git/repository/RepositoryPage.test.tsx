@@ -211,7 +211,7 @@ it('ends a draft here, and sends nobody to the host for it', async () => {
 });
 
 describe('the pull request while it is read again', () => {
-  const action = async () => (await section('pulls')).queryByRole('button', { name: 'Merge…' });
+  const action = async () => (await section('pulls')).queryByRole('button', { name: 'Merge' });
 
   it('says nothing of the version before a push of this page', async () => {
     open('pull-before-push');
@@ -234,7 +234,7 @@ describe('the pull request while it is read again', () => {
 
   it('does not merge while nobody knows what it leaves out', async () => {
     const { fails } = open('local-work');
-    fireEvent.click(await screen.findByRole('button', { name: 'Merge…' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge' }));
     const dialog = within(await screen.findByRole('dialog'));
     expect(dialog.queryByText("Can't tell whether all changes will go into main")).toBeNull();
     fails.add('remote');
@@ -244,7 +244,10 @@ describe('the pull request while it is read again', () => {
     expect(
       await dialog.findByText("Can't tell whether all changes will go into main"),
     ).toBeTruthy();
-    const merge = screen.getByRole<HTMLButtonElement>('button', { name: 'Merge…', hidden: true });
+    const merge = (await section('pulls')).getByRole<HTMLButtonElement>('button', {
+      name: 'Merge',
+      hidden: true,
+    });
     expect(merge.disabled).toBe(true);
   });
 

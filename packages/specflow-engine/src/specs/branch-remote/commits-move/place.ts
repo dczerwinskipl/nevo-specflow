@@ -30,7 +30,8 @@ export type PlaceObstacle =
   | { readonly reason: 'archived-specifications'; readonly count: number }
   /**
    * The main folder needs a `.nevo/config.yaml` that works, with Git on and this integration branch,
-   * and the commit of the remote has none.
+   * and the commit of the remote has none, or these commits install the definitions of the project, and
+   * without them no Specification has a workflow.
    */
   | { readonly reason: 'no-configuration-there' };
 
@@ -158,9 +159,13 @@ async function neededHere(
 /** Whether SpecFlow goes on in the main folder, and finds this move again, with the settings at `to`. */
 async function isConfiguredAt(
   engine: SpecFlowEngine,
-  { branch, to }: CommitsMove,
+  { branch, from, to }: CommitsMove,
 ): Promise<boolean> {
   const home = engine.context.project.homeRoot;
+  if ((await hasDefinitions(home, from)) && !(await hasDefinitions(home, to))) {
+    return false;
+  }
+
   const { status } = await createLocalGitClient(home).inspectBaseProjectConfig(to);
   if (status !== 'usable') {
     return false;
@@ -179,3 +184,6 @@ async function isConfiguredAt(
     throw error;
   }
 }
+
+const hasDefinitions = async (home: string, commit: string): Promise<boolean> =>
+  (await gitRead(home, ['ls-tree', '--name-only', commit, '--', '.nevo/definitions'])) !== '';

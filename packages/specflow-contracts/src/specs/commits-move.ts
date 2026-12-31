@@ -37,7 +37,8 @@ export const CommitsMoveObstacleSchema = Type.Union([
         'changed-meanwhile',
         /**
          * The remote's commit has no usable `.nevo/config.yaml`, or one with Git off or with another
-         * integration branch. The main folder needs it.
+         * integration branch, or the commits install the definitions (`.nevo/definitions`) and it has none.
+         * The main folder needs them.
          */
         'no-configuration-there',
       ] as const),

@@ -407,6 +407,22 @@ describe.concurrent('a refusal changes nothing', { timeout: 60_000 }, () => {
     expect([heads(), ...stateOf(work)]).toEqual(was);
     expect(was[2]).toBe(from);
   });
+
+  it('when they install the definitions the project works by', async () => {
+    const { work, publish, move, preview, heads } = await open();
+    const file = '.nevo/definitions/workflow/task.yaml';
+    const head = await commit(work, file, 'id: task\n');
+    const was = [heads(), ...stateOf(work)];
+
+    const obstacle = { reason: 'no-configuration-there' };
+    expect((await preview()).obstacle).toEqual(obstacle);
+    expect(await move({ head })).toEqual({ moved: false, obstacle });
+    expect([heads(), ...stateOf(work)]).toEqual(was);
+
+    // Older ones there are enough: it is a change of them as any other.
+    await publish(file, 'id: older\n');
+    expect(await preview()).not.toHaveProperty('obstacle');
+  });
 });
 
 describe.concurrent('commits with a Specification', { timeout: 120_000 }, () => {

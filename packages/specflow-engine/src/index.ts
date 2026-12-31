@@ -301,6 +301,9 @@ export {
   type ResolverAgentInput,
   type ReviewedFile,
   type SkippedFile,
+  readProposedWork,
+  type IntegratedWork,
+  type ProposedWork,
 } from './specs/branch-update';
 export {
   BranchRemoteError,
@@ -328,6 +331,7 @@ export {
   type CommitsMoveRequest,
   type CommitsMoveResult,
   updateNamedBranch,
+  whileNoSpecificationHere,
   type FastForward,
   type IntegrationPullResult,
   type NamedUpdatePreview,

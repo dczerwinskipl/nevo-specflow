@@ -17,6 +17,8 @@ import {
   readNewChangeRequest,
   readProjectHosting,
   readProposedRanges,
+  readProposedWork,
+  whileNoSpecificationHere,
   type BranchPushRequest,
   type BranchPushResult,
   type BranchRef,
@@ -24,7 +26,9 @@ import {
   type ChangeRequestDraft,
   type ChangeRequestPublication,
   type CommitRange,
+  type IntegratedWork,
   type MergedChange,
+  type MergedFacts,
   type NewChangeRequest,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
@@ -166,6 +170,14 @@ export interface NamedBranchWrites extends BranchWrites<NamedBranch> {
    * page of a Specification can do that, or while a Close of one has still something to do.
    */
   assertNoSpecificationHere(ref: NamedBranch): Promise<void>;
+  /** `action` under the control lock, after the same check there. */
+  whileNoSpecificationHere<T>(ref: NamedBranch, action: () => Promise<T>): Promise<T>;
+  /** Whether the integration branch has the work of an open change request, as of the last fetch. */
+  proposedWork(
+    ref: NamedBranch,
+    change: Pick<HostedChangeRequest, 'base' | 'baseCommit' | 'headCommit'>,
+    merged: MergedFacts,
+  ): Promise<IntegratedWork>;
 }
 
 /** What the change request routes ask, of a Specification's branch by its id. */
@@ -291,6 +303,9 @@ export function createEngineChangeRequestSource(
       ...writes,
       assertWritable: (ref) => assertBranchWritable(engine, ref),
       assertNoSpecificationHere: (ref) => assertNoSpecificationHere(engine, ref),
+      whileNoSpecificationHere: (ref, action) => whileNoSpecificationHere(engine, ref, action),
+      proposedWork: (ref, { base, baseCommit, headCommit }, merged) =>
+        readProposedWork(engine, ref, { base, baseCommit, headCommit }, merged),
     },
     async closedBranchOf(specId) {
       const { closed: { branch, integration } = {} } = await readClosingsOf(engine, specId);

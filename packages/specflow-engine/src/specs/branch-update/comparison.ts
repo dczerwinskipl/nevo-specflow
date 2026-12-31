@@ -597,7 +597,11 @@ const mergedOf = (branch: ComparedBranch): Promise<MergedChanges | undefined> =>
  * The merge that brought `commit` to `tip`: the oldest commit of its first parents that has it.
  * `undefined`: `tip` does not have it, or was itself at `commit`.
  */
-async function mergeOf(root: string, commit: string, tip: string): Promise<string | undefined> {
+export async function mergeOf(
+  root: string,
+  commit: string,
+  tip: string,
+): Promise<string | undefined> {
   if (!(await isAncestor(root, commit, tip))) {
     return undefined;
   }

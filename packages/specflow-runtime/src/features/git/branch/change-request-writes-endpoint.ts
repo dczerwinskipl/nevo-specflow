@@ -2,6 +2,8 @@ import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import {
   ChangeRequestCreationParamsSchema,
   ChangeRequestCreationProgressSchema,
+  CloseChangeRequestRequestSchema,
+  CloseChangeRequestResultSchema,
   CreateChangeRequestRequestSchema,
   CreateChangeRequestResultSchema,
   MergeChangeRequestRequestSchema,
@@ -24,6 +26,7 @@ import {
   readyHost,
   WRITE_ERRORS,
 } from '../hosting/writes/actions';
+import { closeIntegratedChange } from '../hosting/writes/close';
 import { createChangeRequest } from '../hosting/writes/create';
 import { creationStages } from '../hosting/writes/creation-stages';
 import { assertAskedBranch, NAMED_BRANCH, WRITTEN_BRANCH } from './asked-branch';
@@ -194,6 +197,36 @@ export const branchChangeRequestWritesEndpoint: FastifyPluginCallback<BranchWrit
             return mergeOf(host, query, Number(number), body, (error) => {
               log.warn({ err: error }, NOT_FETCHED);
             });
+          }),
+      ),
+  );
+
+  typed.post(
+    `${REPOSITORY_BRANCH}/change-requests/:number/close`,
+    {
+      preHandler: rights.toWrite('MergeChangeRequest'),
+      schema: {
+        tags,
+        summary: 'Close a pull request whose work the integration branch already has',
+        description:
+          'Closes an open pull request without a merge, only when it is confirmed that the integration branch has all of its work. The remote is fetched and the host asked for the pull request, and right before it is closed both are compared once more under the lock of the project: the pull request is open into the integration branch, `headCommit` is still its newest commit, and what `integrated` in `/api/repository/branch/change-requests` says holds for it. Otherwise it stays open and `reason` says why. One that is closed already answers `closed`, and one that somebody merged answers `merged`. No branch is deleted, neither here nor at the host, and commits that are only on the local branch stay there. While SpecFlow merges the pull request it is 409 `CHANGE_REQUEST_BUSY`. A number that is not a pull request of this branch is 404 `CHANGE_REQUEST_NOT_FOUND`.' +
+          OF_SPECIFICATION +
+          ' Needs `spec.merge-change-request` and `repository.view` at the project scope `{projectId}`.' +
+          NAMED_BRANCH,
+        params: NumberParamsSchema,
+        querystring: RepositoryBranchQuerySchema,
+        body: CloseChangeRequestRequestSchema,
+        response: { 200: CloseChangeRequestResultSchema, ...WRITE_ERRORS },
+      },
+    },
+    ({ query, params: { number }, body }, reply) =>
+      answerWrite(
+        reply,
+        host &&
+          (async () => {
+            await host.assertNoSpecificationHere(query);
+
+            return closeIntegratedChange(host, query, Number(number), body);
           }),
       ),
   );

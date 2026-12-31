@@ -20,6 +20,7 @@ import {
   readNewChangeRequest,
   readProjectHosting,
   readProposedRanges,
+  readProposedWork,
   readWorktreeChanges,
   SpecificationError,
   type BranchRemoteState,
@@ -47,6 +48,7 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   readNewChangeRequest: vi.fn(),
   readProjectHosting: vi.fn(),
   readProposedRanges: vi.fn(),
+  readProposedWork: vi.fn(),
   readWorktreeChanges: vi.fn(),
 }));
 
@@ -105,6 +107,9 @@ beforeEach(() => {
     integration: 'main',
   });
   vi.mocked(readProposedRanges).mockResolvedValue([]);
+  vi.mocked(readProposedWork).mockResolvedValue({
+    ...{ state: 'not-integrated', reason: 'work-missing' },
+  });
   vi.mocked(fetchMergedHeads).mockResolvedValue();
   vi.mocked(assertNoSpecificationHere).mockResolvedValue();
 });
@@ -397,6 +402,30 @@ describe('the pull requests of a branch by its name', () => {
       can: { push: false, merge: true },
     });
     expect(readNewChangeRequest).not.toHaveBeenCalled();
+  });
+
+  it('say which open one can be closed because its work is in the integration branch', async () => {
+    answers(list([pull([run('build')])]));
+    const shown = async () =>
+      (await appFor().inject(at('change-requests'))).json<{ changeRequests: object[] }>()
+        .changeRequests[0];
+    const integrated = { state: 'integrated', headCommit: HEAD, tip: SHA } as const;
+    vi.mocked(readProposedWork).mockResolvedValueOnce({ ...integrated, localCommits: 2 });
+    expect(await shown()).toMatchObject({ integrated: { headCommit: HEAD, localCommits: 2 } });
+    expect(vi.mocked(readProposedWork).mock.lastCall?.slice(1)).toMatchObject([
+      ...[ref, { headCommit: HEAD }, []],
+    ]);
+    // Nothing more is asked at the host for it.
+    expect(fetched).toHaveBeenCalledOnce();
+    vi.mocked(readProposedWork).mockResolvedValueOnce({ ...integrated, localCommits: 0 });
+    expect(await shown()).toMatchObject({ integrated: { headCommit: HEAD } });
+
+    vi.mocked(readProposedWork).mockResolvedValueOnce({
+      ...{ state: 'not-integrated', reason: 'unknown' },
+    });
+    expect(await shown()).not.toHaveProperty('integrated');
+    vi.mocked(readProposedWork).mockRejectedValueOnce(new Error('Git'));
+    expect(await shown()).not.toHaveProperty('integrated');
   });
 
   it('are offered a new one, and nothing for the branch of a Specification', async () => {

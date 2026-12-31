@@ -111,6 +111,7 @@ export {
   type ResolverAgentInput,
 } from './resolver';
 export { readBranchPreview, type BranchPreview } from './named-preview';
+export { readProposedWork, type IntegratedWork, type ProposedWork } from './proposed-work';
 export {
   readBranchUpdateStatus,
   type BranchUpdateReadOptions,

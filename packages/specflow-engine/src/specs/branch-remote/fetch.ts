@@ -39,6 +39,7 @@ export function projectRemote(
   return openVersionControl(engine).remote.describe(
     engine.context.project.homeRoot,
     policy.integrationTargetBranch,
+    { coalesce: true },
   );
 }
 

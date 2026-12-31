@@ -29,7 +29,7 @@ export interface LocalWorktreeFacts {
 /** Internal typed Git plumbing. No generic executeGit operation escapes to product features. */
 export interface LocalGitClient {
   inspectRepository(): Promise<string>;
-  listWorktrees(): Promise<readonly LocalWorktreeFacts[]>;
+  listWorktrees(options?: { readonly coalesce?: boolean }): Promise<readonly LocalWorktreeFacts[]>;
   listLocalRefs(): Promise<readonly string[]>;
   validateBranch(branch: string): Promise<void>;
   resolveCommit(ref: string): Promise<string>;
@@ -78,13 +78,15 @@ export function createLocalGitClient(home: string): LocalGitClient {
         }
       });
     },
-    async listWorktrees() {
-      const raw = await requireSuccess(
-        ['worktree', 'list', '--porcelain', '-z'],
-        'Unable to inspect Git worktrees.',
-      );
+    async listWorktrees(options) {
+      const result = await executeGit(home, ['worktree', 'list', '--porcelain', '-z'], {
+        ...(options?.coalesce ? { coalesce: true } : {}),
+      });
+      if (result.exitCode !== 0) {
+        throw new GitCapabilityError('GIT_OPERATION_FAILED', 'Unable to inspect Git worktrees.');
+      }
 
-      return parseWorktrees(raw);
+      return parseWorktrees(result.stdout);
     },
     async listLocalRefs() {
       const raw = await requireSuccess(

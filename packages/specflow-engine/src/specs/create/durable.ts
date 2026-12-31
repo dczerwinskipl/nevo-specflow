@@ -28,7 +28,11 @@ import {
   validateNewGitReservation,
 } from './git/worktree';
 
-import { runGitFreeMutation, runVerifiedMutation } from '../../project/request-verification-memo';
+import {
+  runGitFreeMutation,
+  runVerifiedCreate,
+  runVerifiedMutation,
+} from '../../project/request-verification-memo';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import { readWorkspaceSpecification } from '../repository';
 import {
@@ -186,7 +190,7 @@ export async function createSpecificationWithIntent(
   // can involve Git (new worktree, Git enabled, unreadable policy) keeps full verification.
   return intent.target.kind === 'existing' && (await isGitDisabled(engine))
     ? runGitFreeMutation(run)
-    : runVerifiedMutation(run);
+    : runVerifiedCreate(run);
 }
 
 async function isGitDisabled(engine: SpecFlowEngine): Promise<boolean> {

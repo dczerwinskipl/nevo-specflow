@@ -7,8 +7,9 @@ import {
 } from './process-shared';
 
 import { answerOnce } from './ask-once';
-import { ClientLeftError, currentClientRead } from './client-read';
+import { ClientLeftError, SharedRead, currentClientRead } from './client-read';
 import { GitCapabilityError } from './errors';
+import { assertSameRepository } from './repository-pin';
 import { currentScratchObjects } from './scratch-objects';
 
 const MAX_OUTPUT_BYTES = 1024 * 1024;
@@ -48,6 +49,11 @@ export interface GitReadOptions extends GitProcessInput {
    * they do, as an operation needs.
    */
   readonly makesObjects?: true;
+  /**
+   * Explicit opt-in for sharing an identical in-flight read across concurrent callers (for
+   * presentation/overview reads, never critical validations).
+   */
+  readonly coalesce?: boolean;
 }
 
 /**
@@ -61,9 +67,7 @@ export interface GitReadOptions extends GitProcessInput {
  */
 interface InFlightRead {
   readonly epoch: number;
-  readonly promise: Promise<GitCommandResult>;
-  waiters: number;
-  abort?: () => void;
+  readonly shared: SharedRead<GitCommandResult>;
 }
 
 let readEpoch = 0;
@@ -80,74 +84,26 @@ export function invalidateInFlightGitReads(): void {
 
 function coalesceInFlightRead(
   key: string,
-  start: (onAbort: (abort: () => void) => void) => Promise<GitCommandResult>,
+  start: () => Promise<GitCommandResult>,
 ): Promise<GitCommandResult> {
   const epoch = readEpoch;
   let entry = inFlightReads.get(key);
-  if (entry?.epoch !== epoch) {
-    const created: InFlightRead = {
-      epoch,
-      waiters: 1,
-      promise: undefined as unknown as Promise<GitCommandResult>,
-    };
+  if (entry?.epoch !== epoch || entry.shared.isAbandoned) {
+    const shared = new SharedRead(start);
+    const created: InFlightRead = { epoch, shared };
     inFlightReads.set(key, created);
-    const promise = start((abort) => {
-      created.abort = abort;
-      if (created.waiters === 0) {
-        abort();
-      }
-    }).finally(() => {
+    void shared.settled.finally(() => {
       if (inFlightReads.get(key) === created) {
         inFlightReads.delete(key);
       }
     });
-    // Avoid unhandled rejection if all waiters leave before settlement.
-    promise.catch(() => undefined);
-    (created as { promise: Promise<GitCommandResult> }).promise = promise;
     entry = created;
-  } else {
-    entry.waiters += 1;
   }
 
   const read = currentClientRead();
+  const done = read?.git.start();
 
-  return new Promise<GitCommandResult>((resolve, reject) => {
-    let settled = false;
-    const ended = read?.startGit(() => {
-      if (settled) {
-        return;
-      }
-
-      settled = true;
-      entry.waiters -= 1;
-      if (entry.waiters === 0) {
-        if (inFlightReads.get(key) === entry) {
-          inFlightReads.delete(key);
-        }
-
-        entry.abort?.();
-      }
-
-      reject(new ClientLeftError());
-    });
-
-    entry.promise.then(
-      (result) => {
-        if (!settled) {
-          settled = true;
-          ended?.();
-          resolve(result);
-        }
-      },
-      (error: unknown) => {
-        if (!settled) {
-          settled = true;
-          ended?.();
-          reject(error instanceof Error ? error : new Error(String(error)));
-        }
-      },
-    );
-  });
+  return entry.shared.result().finally(() => done?.());
 }
 
 export async function executeGit(
@@ -156,17 +112,19 @@ export async function executeGit(
   options: GitReadOptions = {},
 ): Promise<GitCommandResult> {
   currentClientRead()?.throwIfLeft();
-  const { env, stdin, hooks, timeoutMs, maxOutputBytes, makesObjects } = options;
+  assertSameRepository(cwd);
+  const { env, stdin, hooks, timeoutMs, maxOutputBytes, makesObjects, coalesce } = options;
   // What it made is gone with the scratch objects, so its answer is not for the next ones.
   const madeIn = makesObjects && currentScratchObjects()?.id;
 
   if (env === undefined && stdin === undefined && hooks === undefined) {
     const key = JSON.stringify([cwd, args, timeoutMs, maxOutputBytes, madeIn]);
-    const canCoalesce = makesObjects !== true && currentScratchObjects() === undefined;
+    const canCoalesce =
+      coalesce === true && makesObjects !== true && currentScratchObjects() === undefined;
 
     return answerOnce(key, () =>
       canCoalesce
-        ? coalesceInFlightRead(key, (onAbort) => runWithObjects(cwd, args, options, onAbort))
+        ? coalesceInFlightRead(key, () => runWithObjects(cwd, args, options))
         : runWithObjects(cwd, args, options),
     );
   }
@@ -178,27 +136,25 @@ async function runWithObjects(
   cwd: string,
   args: readonly string[],
   options: GitReadOptions,
-  onAbort?: (abort: () => void) => void,
 ): Promise<GitCommandResult> {
   const scratch = currentScratchObjects();
   if (scratch === undefined) {
-    return runGitRead(cwd, args, options, onAbort);
+    return runGitRead(cwd, args, options);
   }
 
   const objects = await scratch.environment(options.makesObjects === true);
   // The folder takes a moment, and the client can have left meanwhile.
   currentClientRead()?.throwIfLeft();
 
-  return runGitRead(cwd, args, { ...options, env: { ...objects, ...options.env } }, onAbort);
+  return runGitRead(cwd, args, { ...options, env: { ...objects, ...options.env } });
 }
 
 function runGitRead(
   cwd: string,
   args: readonly string[],
   options: GitReadOptions,
-  onAbort?: (abort: () => void) => void,
 ): Promise<GitCommandResult> {
-  const read = onAbort ? undefined : currentClientRead();
+  const read = currentClientRead();
 
   return new Promise((resolve, reject) => {
     const child = spawnLocalGit(cwd, args, {
@@ -253,7 +209,6 @@ function runGitRead(
     };
 
     const ended = read?.startGit(abortRead);
-    onAbort?.(abortRead);
 
     const collect = (channel: 'stdout' | 'stderr', data: Buffer): void => {
       if (!output.write(channel, data)) {

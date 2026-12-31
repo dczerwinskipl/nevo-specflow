@@ -254,6 +254,25 @@ describe('the facts of a pull request on CI/CD', () => {
       ]);
     });
 
+    it('do not fetch for the commit that this page is pushing', async () => {
+      const there = { git: gitOf(), remote: remoteOf({ unpushed: chain(2, { base: BASE }) }) };
+      const { result, rerender, settled, fetches, client } = factsOf(
+        pullOf({ headCommit: BASE }),
+        there,
+      );
+      await settled();
+      const before = fetches.mock.calls.length;
+
+      // The host has it before the push is answered here.
+      rerender(pullOf({ headCommit: HEAD }));
+      await settled();
+      there.remote = remoteOf();
+      const read = () => client.invalidateQueries({ queryKey: branchUpdateKeys.remote(SPEC) });
+      act(() => readAfterOperation(client, SPEC, read, 'push', HEAD));
+      await waitFor(() => expect(leftOutOf(result.current)).toBeUndefined());
+      expect(fetches).toHaveBeenCalledTimes(before);
+    });
+
     it('do not fetch again for it after one that failed', async () => {
       const { result, rerender, settled, fetches, there, client } = await start();
       there.fetched = { ...there.remote, fetch: { failure: { kind: 'unreachable' } } };

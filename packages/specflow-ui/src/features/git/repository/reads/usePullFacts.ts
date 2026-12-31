@@ -128,7 +128,8 @@ export function usePullFacts(
   };
   const model = modelOf(reads);
   const afterPush = useAfterPush(specId, { model, pull: judged?.changeRequest, afterRemote });
-  // After an own push the host is the one that is late, and before the first fetch nobody knows.
+  // After an own push the host is the one that is late, and before the first fetch nobody knows. A
+  // commit that is here was pushed from here, and the read after the push that still runs has it.
   const isCommitMissing =
     judged?.changeRequest.state === 'open' &&
     !judged.isOld &&
@@ -136,6 +137,7 @@ export function usePullFacts(
     afterPush.pushed === undefined &&
     remote.data?.remote != null &&
     remote.data.can.fetch &&
+    judged.changeRequest.headCommit !== model.head &&
     isOfOtherCommit(model, judged.changeRequest);
   const fetchesCommit = useFetchOfCommit(
     specId,

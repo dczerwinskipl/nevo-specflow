@@ -106,7 +106,8 @@ After somebody else pushed, the remote has a newer commit than the host speaks o
 PR status is for another commit than the one on `origin`.", without **Merge** and with **Branch**, and the
 CI section names the commit that its result is about, without green. The host can also be the first to name
 the new commit, while the page is open. SpecFlow then fetches once for that commit, at the earliest a
-minute after the last fetch, and **Merge** is back when the fetch brought it. After one that failed the line stays, and **Branch** leads to the page with **Fetch**.
+minute after the last fetch, and **Merge** is back when the fetch brought it. For a commit that was pushed from here nothing is
+fetched. After one that failed the line stays, and **Branch** leads to the page with **Fetch**.
 
 "GitHub allows the merge" takes the place of the green line when CI is not all there: with "CI is not
 required." where no check is, "Some optional checks failed.", "Optional checks are still running.", or "Not

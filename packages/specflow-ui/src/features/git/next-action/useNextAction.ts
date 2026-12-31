@@ -26,6 +26,7 @@ import {
   type ActionReads,
   type RepositoryModel,
 } from '../repository/model/model';
+import { useAfterPush } from '../repository/reads/afterPush';
 import { useComparisonWithHost } from '../repository/reads/useComparisonWithHost';
 import { useRepositoryReads, type PageReads } from '../repository/reads/useRepositoryReads';
 import type { NextAction } from './action';
@@ -134,7 +135,9 @@ function useBranchFacts(
   const now = useNow();
   const client = useQueryClient();
   const { reads, unread, isComparingAgain } = page;
-  const mergeRun = useAskedMerge(ref, about ?? integratingPullOf(model, reads), now);
+  const pull = about ?? integratingPullOf(model, reads);
+  const mergeRun = useAskedMerge(ref, pull, now);
+  const afterPush = useAfterPush(ref, { model, pull, afterRemote: page.afterRemote });
   const { isFetching, isError } = useChangeRequests(ref);
   const integration = model.comparison?.integration;
   // The checkout changed after the list was read. A read that nothing asked for, such as on a return
@@ -153,6 +156,7 @@ function useBranchFacts(
     model,
     about,
     mergeRun,
+    afterPush,
     now,
     locale: i18n.language,
   };

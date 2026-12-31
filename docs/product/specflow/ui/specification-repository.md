@@ -236,9 +236,9 @@ outside SpecFlow, another operation of SpecFlow, an agent whose outcome is not k
 only view. While a merge or an update has its own part of the page, that line is not there, and the row says
 what it waits for: "You can push after the merge." A read that is on its way holds the button without a text.
 
-While the Specification is being closed the line says what the closing does or waits for, in the words of
-[Now](specification-overview.md#actions-of-finished-work) ("PR #83 with the archive is waiting for CI."),
-with **Open Overview**. It has a spinner while the closing goes on by itself, a warning icon when it waits
+While the Specification is being closed the same place says "Closing the specification" and under it what the
+closing does or waits for, in the words of [Now](specification-overview.md#actions-of-finished-work) ("PR #83
+with the archive is waiting for CI."), with **Open Overview**. It has a spinner while the closing goes on by itself, a warning icon when it waits
 for somebody, and a red one when something failed. The page offers no action but Fetch, also no merge of an
 open pull request, which is not called ready to merge then: its changes can still be read.
 
@@ -255,8 +255,10 @@ also the push that a new pull request needed.
 Until the new state is read, commits that were just pushed, pulled or merged are not shown as if they
 still waited, and actions that depend on it are held. **Fetch** and the changes stay available; a fetch
 holds nothing back, because it changes neither the branch nor its files. After a push the host still
-answers about the version before it, so the page says "Checking the PR…" until the host knows the pushed
-commit, and after two minutes "This is the PR before the push."
+answers about the version before it, so the page says "Waiting for CI of the new commit" until the host has
+the first check of the pushed commit. After two minutes it says what the host answers, or "This is the PR
+before the push." when the host still has the old one. The Branch and CI/CD pages and Now say the same,
+whichever of them pushed.
 
 When the reader started, finished or aborted an update here, the page leaves the earlier choice and opens
 anew: at the first conflict of a merge that stopped, or at the merge commit. Nothing that happens in the
@@ -342,9 +344,9 @@ Under the title of an open one stands what can be known without opening anything
 | a conflict that is being solved here                  | "The version on GitHub still conflicts with main."                                                                     |
 | everything, ready to merge, and no closing goes on    | "PR ready to merge", the only green one                                                                                |
 | a version ready to merge, while something is outside  | "The version on GitHub is ready to merge."                                                                             |
-| a commit pushed from here, none of its checks started | "Waiting for CI of the new commit", in place of the result                                                             |
+| a commit pushed from here, none of its checks started | "Waiting for CI of the new commit" for two minutes, in place of the result                                             |
 | no result of CI                                       | nothing about CI                                                                                                       |
-| not yet the commit that was just pushed               | "Checking the PR…", then "This is the PR before the push.", in place of CI and of the numbers                          |
+| not yet the commit that was just pushed               | the same, or "Checking the PR…" for one without CI; then "This is the PR before the push."                             |
 | another commit than origin, without a push from here  | "The PR status is about another commit than origin. Fetch to read it again.", or "Checking the PR…" while a fetch runs |
 
 When all of the work is in the integration branch and the open pull request goes there, the second part is "All of

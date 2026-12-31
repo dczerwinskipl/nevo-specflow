@@ -183,13 +183,18 @@ describe('CI/CD page', () => {
     );
   });
 
-  it('fetches once when the last fetch does not have the merge', async () => {
+  it('fetches for the merge once when the last fetch does not have it', async () => {
     const before = fakeChangeRequestsApi('update-first-unfetched');
     const after = fakeChangeRequestsApi('update-first');
     const remote = fakeBranchRemoteApi(remoteScenarios['in-sync']());
     const answer = Promise.withResolvers<undefined>();
     let isFetched = false;
     const fetch = vi.fn<typeof remote.fetch>(async (input) => {
+      // The one of a page that opens, no earlier than a minute after the last, finds nothing new.
+      if (input.ifOlderThanSeconds !== undefined) {
+        return remote.fetch(input);
+      }
+
       await answer.promise;
       isFetched = true;
 
@@ -203,7 +208,9 @@ describe('CI/CD page', () => {
     expect(await screen.findByText('Fetching from origin…')).toBeTruthy();
     answer.resolve(undefined);
     expect(await screen.findByText('The branch is 1 commit behind main')).toBeTruthy();
-    expect(fetch).toHaveBeenCalledOnce();
+    expect(
+      fetch.mock.calls.filter(([{ ifOlderThanSeconds }]) => ifOlderThanSeconds === undefined),
+    ).toHaveLength(1);
   });
 
   it('offers the update also when a fetch did not find the merge', async () => {

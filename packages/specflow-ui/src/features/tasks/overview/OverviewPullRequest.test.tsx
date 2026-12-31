@@ -479,7 +479,7 @@ describe('the same next action on the Branch page', () => {
 
     const overview = await screen.findByRole('button', { name: 'Open Overview' });
     expect(overview.closest('[data-page-cause]')!.textContent).toBe(
-      'PR #83 with the archive is waiting for CI. Open Overview',
+      'Closing the specification PR #83 with the archive is waiting for CI. Open Overview',
     );
     expect(screen.queryByRole('button', { name: /^(Update branch|Next step)/ })).toBeNull();
     // What the pull request brought can still be read.
@@ -512,7 +512,9 @@ describe('the same next action on the Branch page', () => {
 
       // The words and the colour of Now.
       const line = await screen.findByText('PR #83 with the archive: CI failed');
-      expect(line.closest('[data-closing-line="failed"]')).toBeTruthy();
+      expect(line.closest('[data-closing-line="failed"]')!.textContent).toMatch(
+        /^Closing the specification/,
+      );
       expect(await screen.findByRole('button', { name: 'Open Overview' })).toBeTruthy();
       expect(screen.queryByText(/permission/)).toBeNull();
       expect(screen.queryByRole('button', { name: /^(Merge|Mark)/ })).toBeNull();
@@ -524,7 +526,9 @@ describe('the same next action on the Branch page', () => {
 
     const overview = await screen.findByRole('button', { name: 'Open Overview' });
     const cause = overview.closest('[data-page-cause]')!;
-    expect(cause.textContent).toBe('PR #83 with the archive: CI failed. Open Overview');
+    expect(cause.textContent).toBe(
+      'Closing the specification PR #83 with the archive: CI failed. Open Overview',
+    );
     expect(cause.getAttribute('data-page-cause')).toBe('closing-failed');
     fireEvent.click(overview);
     await waitFor(() => expect(next()[0]).toContain('CI failed'));

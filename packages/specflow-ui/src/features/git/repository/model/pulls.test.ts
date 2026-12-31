@@ -295,7 +295,7 @@ describe('a pull request at another commit', () => {
     const before = pullOf({ headCommit: shaOf('older'), ci: ciOf('passed') });
 
     expect(shown(before, waiting, { pushed: 'reading' })).toEqual({
-      outdated: ['reading', 'Sprawdzanie stanu PR…'],
+      outdated: ['reading', 'Oczekiwanie na CI nowego commita'],
     });
     expect(shown(before, {}, { pushed: 'failed' })).toEqual({
       outdated: ['info', 'To stan PR sprzed pusha.'],
@@ -341,7 +341,8 @@ describe('CI of a commit that was just pushed', () => {
     expect(awaited(before)).toEqual([
       'info',
       'Stan PR dotyczy innego commita niż ten na origin.',
-      EARLIER,
+      // It can be the newer one.
+      EARLIER.replace('Poprzedni commit', 'Commit'),
     ]);
     expect(awaited(before, { pushed: 'failed' })).toEqual([
       'info',

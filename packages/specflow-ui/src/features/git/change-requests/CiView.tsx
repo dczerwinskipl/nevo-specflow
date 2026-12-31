@@ -157,8 +157,8 @@ export function CiView({
               read={read}
               can={content.can}
               staysOut={{
-                isKnown: facts?.isLeftOutKnown === true,
-                leftOut: facts?.leftOut,
+                isKnown: facts?.isReading === false && facts.leftOut !== 'unknown',
+                leftOut: facts?.leftOut === 'unknown' ? undefined : facts?.leftOut,
                 onOpenList,
               }}
               next={content.next}

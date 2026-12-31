@@ -5930,7 +5930,6 @@
       "leavesOut_few": "{{request}} {{reference}} leaves out {{count}} commits",
       "leavesOut_many": "{{request}} {{reference}} leaves out {{count}} commits",
       "leavesOut_other": "{{request}} {{reference}} leaves out {{count}} commits",
-      "otherCommit": "{{provider}} has another commit",
       "commitsMissing_one": "{{count}} commit is not in {{target}}",
       "commitsMissing_few": "{{count}} commits are not in {{target}}",
       "commitsMissing_many": "{{count}} commits are not in {{target}}",
@@ -6874,7 +6873,8 @@
           "merge-request": "The MR status is about another commit than {{remote}}. Fetch to read it again."
         },
         "awaitedCi": "Waiting for CI of the new commit",
-        "earlierCi": "Previous commit {{commit}}: {{result}}"
+        "earlierCi": "Previous commit {{commit}}: {{result}}",
+        "commitCi": "Commit {{commit}}: {{result}}"
       },
       "branch": {
         "historyMerged_one": "{{commits}}, {{count}} of them merged with {{references}}",

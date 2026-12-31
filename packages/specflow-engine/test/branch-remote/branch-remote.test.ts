@@ -767,6 +767,29 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
     expect(await inspectCreateOptions(engine)).toMatchObject({ defaultBaseRef: 'HEAD' });
   });
 
+  it('does not move the integration branch under a worktree that Git still keeps for it', async () => {
+    const { engine, work, colleague } = await openProject();
+    const from = git(work, 'rev-parse', 'main');
+    await commit(colleague, 'theirs.txt', 'theirs\n');
+    git(colleague, 'push', 'origin', 'main');
+    git(work, 'switch', '-c', 'elsewhere');
+    const linked = join(work, '../linked');
+    git(work, 'worktree', 'add', linked, 'main');
+    const pull = async () => (await pullIntegrationBranch(engine, { branch: 'main' })).result;
+
+    git(linked, 'bisect', 'start', 'main', 'main~1');
+    expect(await pull()).toEqual({ moved: false, reason: 'dirty' });
+    git(linked, 'bisect', 'reset');
+
+    git(work, 'worktree', 'lock', linked);
+    await rm(linked, { recursive: true });
+    expect(await pull()).toEqual({ moved: false, reason: 'busy' });
+    expect(git(work, 'rev-parse', 'main')).toBe(from);
+
+    git(work, 'worktree', 'unlock', linked);
+    expect(await pull()).toMatchObject({ moved: true, from });
+  });
+
   it('leaves an ignored file alone that the integration branch of the remote now has', async () => {
     const { engine, work, colleague } = await openProject();
     const from = git(work, 'rev-parse', 'main');

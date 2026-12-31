@@ -1,26 +1,36 @@
 import type { SpecFlowEngine } from '../../application';
-import { createLocalGitClient } from '../../version-control/git/client';
+import { bisectIn, readCheckouts } from '../../version-control/git/checkouts';
+import { gitOperationState } from '../branch-update';
 import { assertSharedResourcesAvailable, SharedResourceError } from '../coordination/resources';
 import type { ClaimSelf } from '../durable';
 
 export interface Checkout {
   readonly root: string;
   readonly resources: readonly string[];
+  /** Its folder is gone, but Git keeps it for the branch: it is locked. */
+  readonly missing?: true;
 }
 
-/** The checkout that has `branch`, or `undefined` when none does. */
+/**
+ * The checkout that has `branch`, also in the middle of a rebase or a bisect of it, or `undefined` when
+ * none does. One whose folder is gone counts only while it is locked.
+ */
 export async function checkoutOf(
   engine: SpecFlowEngine,
   branch: string,
 ): Promise<Checkout | undefined> {
-  const worktrees = await createLocalGitClient(engine.context.project.homeRoot).listWorktrees();
-  const root = worktrees.find(
-    (entry) => entry.branch === 'refs/heads/' + branch && !entry.prunable,
-  )?.root;
+  const holders = (await readCheckouts(engine.context.project.homeRoot)).filter(
+    (entry) => entry.branch === branch && (!entry.missing || entry.locked),
+  );
+  const found = holders.find((entry) => !entry.missing) ?? holders[0];
 
-  return root === undefined
-    ? undefined
-    : { root, resources: await resourcesOf(engine, branch, root) };
+  return (
+    found && {
+      root: found.root,
+      resources: await resourcesOf(engine, branch, found.root),
+      ...(found.missing ? { missing: true } : {}),
+    }
+  );
 }
 
 /** What a move of `branch` with the files of the checkout at `root` needs for itself. */
@@ -36,6 +46,21 @@ export async function resourcesOf(
     refResource(branch),
     ...(registered !== undefined ? ['checkout:' + registered.workspaceId] : []),
   ];
+}
+
+/** What Git does in the checkout: an operation that waits for its end, and one that runs right now. */
+export async function gitWorkIn(
+  root: string,
+): Promise<{ readonly isUnfinished: boolean; readonly isIndexLocked: boolean }> {
+  const [operation, bisect] = await Promise.all([gitOperationState(root), bisectIn(root)]);
+
+  return {
+    isUnfinished:
+      operation.mergeHead !== undefined ||
+      operation.otherOperation !== undefined ||
+      bisect !== undefined,
+    isIndexLocked: operation.indexLocked,
+  };
 }
 
 export const samePath = (left: string, right: string): boolean =>

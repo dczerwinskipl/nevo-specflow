@@ -10,7 +10,6 @@ import {
   aheadBehind,
   attachedBranch,
   branchUpdateError,
-  gitOperationState,
   resolveBranchUpdateTarget,
   resolveCommit,
   resourcesForBranchUpdate,
@@ -18,7 +17,7 @@ import {
   type MergedChange,
 } from '../branch-update';
 import { disabledIntegrationHooksDirectory } from '../lifecycle/git/scratch-directories';
-import { checkoutOf, isHeld, refResource, type Checkout } from './checkout';
+import { checkoutOf, gitWorkIn, isHeld, refResource, type Checkout } from './checkout';
 import { BranchRemoteError } from './errors';
 import { enabledGitPolicy, fetchProjectRemote, type RepositoryRemoteState } from './fetch';
 import { readTargetRemoteState, type BranchRemoteState } from './state';
@@ -39,7 +38,10 @@ export type FastForward =
         | 'own-commits'
         /** The checkout has uncommitted files or an unfinished Git operation. */
         | 'dirty'
-        /** An agent or another SpecFlow operation holds the branch or its checkout. */
+        /**
+         * An agent or another SpecFlow operation holds the branch or its checkout, or it is checked out
+         * in a locked worktree whose folder is not there.
+         */
         | 'busy';
     }
   /**
@@ -193,7 +195,7 @@ async function fastForward(
     return { moved: false, reason: 'own-commits' };
   }
 
-  if (await isHeld(engine, checkout?.resources ?? [refResource(branch)])) {
+  if (checkout?.missing || (await isHeld(engine, checkout?.resources ?? [refResource(branch)]))) {
     return { moved: false, reason: 'busy' };
   }
 
@@ -225,13 +227,9 @@ async function fastForward(
 }
 
 async function isDirty(root: string): Promise<boolean> {
-  const [entries, operation] = await Promise.all([statusEntries(root), gitOperationState(root)]);
+  const [entries, { isUnfinished }] = await Promise.all([statusEntries(root), gitWorkIn(root)]);
 
-  return (
-    entries.length > 0 ||
-    operation.mergeHead !== undefined ||
-    operation.otherOperation !== undefined
-  );
+  return entries.length > 0 || isUnfinished;
 }
 
 async function moveRef(home: string, branch: string, from: string, to: string): Promise<void> {

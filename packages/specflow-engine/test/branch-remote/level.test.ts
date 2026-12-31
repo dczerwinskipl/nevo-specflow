@@ -37,6 +37,14 @@ function clone(bare: string, root: string): string {
   return root;
 }
 
+/** `conflicting` and main then have a commit each that change the same file. */
+async function conflictingBranch(root: string): Promise<void> {
+  git(root, 'checkout', '-q', '-b', 'conflicting');
+  await commit(root, 'same.txt', 'theirs\n');
+  git(root, 'checkout', '-q', 'main');
+  await commit(root, 'same.txt', 'ours\n');
+}
+
 beforeAll(async () => {
   directory = await realpath(await mkdtemp(join(tmpdir(), 'nevo-level-')));
   remote = join(directory, 'origin.git');
@@ -230,6 +238,30 @@ describe.concurrent('what stops local main', { timeout: 60_000 }, () => {
       'a merge is not finished',
       { reason: 'unfinished-operation' },
       ({ work }) => writeFile(join(work, '.git', 'MERGE_HEAD'), `${headOf(work)}\n`),
+    ],
+    [
+      'a rebase of main is not finished',
+      { reason: 'unfinished-operation' },
+      async ({ work }) => {
+        await conflictingBranch(work);
+        expect(() => git(work, 'rebase', '-q', 'conflicting')).toThrow();
+      },
+    ],
+    [
+      'a bisect of main is not finished',
+      { reason: 'unfinished-operation' },
+      ({ work }) => Promise.resolve(git(work, 'bisect', 'start', 'main', 'main~1')),
+    ],
+    [
+      'another worktree rebases main',
+      { reason: 'main-folder-elsewhere' },
+      async ({ work }) => {
+        await conflictingBranch(work);
+        git(work, 'checkout', '-q', '-b', 'feature');
+        git(work, 'worktree', 'add', '-q', '../rebasing', 'main');
+        const cwd = join(work, '../rebasing');
+        expect(() => git(cwd, 'rebase', '-q', 'conflicting')).toThrow();
+      },
     ],
     [
       'files are not committed',
@@ -444,6 +476,15 @@ describe.concurrent('local main with commits of its own', { timeout: 60_000 }, (
       'a merge is not finished there',
       'unfinished-operation',
       (work: string) => git(work, 'merge', '-q', '--no-ff', '--no-commit', 'side'),
+    ],
+    [
+      'another worktree is in the middle of a rebase of main',
+      'main-folder-elsewhere',
+      (work: string) => {
+        git(work, 'worktree', 'add', '-q', '../rebasing', 'main');
+        const cwd = join(work, '../rebasing');
+        expect(() => git(cwd, 'rebase', '-q', '--exec', 'false', 'main~1')).toThrow();
+      },
     ],
   ])('does not finish a move when %s', async (_name, reason, meanwhile) => {
     const { work, publish, level } = await open();

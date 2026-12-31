@@ -16,7 +16,6 @@ import {
   aheadBehind,
   attachedBranch,
   containsCommit,
-  gitOperationState,
   hasHead,
   keepCommit,
   resolveCommit,
@@ -25,7 +24,7 @@ import {
 } from '../branch-update';
 import type { ClaimSelf } from '../durable';
 import { disabledIntegrationHooksDirectory } from '../lifecycle/git/scratch-directories';
-import { checkoutOf, isHeld, resourcesOf, samePath } from './checkout';
+import { checkoutOf, gitWorkIn, isHeld, resourcesOf, samePath } from './checkout';
 import { fetchProjectRemote } from './fetch';
 import { fetchHeads } from './merged-heads';
 import { branchesWithOwnCommits, changesIn, countUnprovenCommits } from './own-commits';
@@ -270,12 +269,12 @@ async function useOf(
     return { reason: 'busy' };
   }
 
-  const operation = await gitOperationState(engine.context.project.homeRoot);
-  if (operation.mergeHead !== undefined || operation.otherOperation !== undefined) {
+  const { isUnfinished, isIndexLocked } = await gitWorkIn(engine.context.project.homeRoot);
+  if (isUnfinished) {
     return { reason: 'unfinished-operation' };
   }
 
-  return operation.indexLocked ? { reason: 'busy' } : undefined;
+  return isIndexLocked ? { reason: 'busy' } : undefined;
 }
 
 /** The end of a move that stopped with HEAD detached; `undefined`: the main folder is on its branch. */

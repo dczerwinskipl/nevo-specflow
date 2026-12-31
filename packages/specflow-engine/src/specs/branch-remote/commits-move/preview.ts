@@ -5,10 +5,16 @@ import { aheadBehind, listCommits, resolveCommit, type BranchCommit } from '../.
 import { enabledGitPolicy, projectRemote } from '../fetch';
 import { readProjectIntegrationBranch } from '../pull';
 import { REMOTE_COMMITS_MAX } from '../state';
-import { hasMovedFiles, isIntegrationBranch, isUntouched, type CommitsMoveObstacle } from './move';
+import {
+  hasMovedFiles,
+  isIntegrationBranch,
+  isUntouched,
+  lockOf,
+  type CommitsMoveObstacle,
+} from './move';
 import { proposeName, readBranchNames } from './name';
 import { checkoutAt, placeOf, useHere } from './place';
-import { readCommitsMoveRecord, type CommitsMove } from './record';
+import { readCommitsMoveRecord, type CommitsMove, type CommitsMoveRecord } from './record';
 
 /** What a move of the commits would do now, as of the last fetch. */
 export interface CommitsMovePreview {
@@ -109,11 +115,14 @@ export function previewCommitsMove(engine: SpecFlowEngine): Promise<CommitsMoveP
 async function stateNow(
   engine: SpecFlowEngine,
   move: CommitsMove,
-  record: { readonly root?: string } | undefined,
+  record: CommitsMoveRecord | undefined,
 ): Promise<{ readonly obstacle?: CommitsMoveObstacle; readonly activeAgain?: number }> {
-  // The settings name another integration branch now, and this move waits until they do not.
+  // The settings name another integration branch now, and this move waits until they do not. One that has
+  // touched nothing is forgotten as soon as its lock is gone.
   if (!(await isIntegrationBranch(engine, move.branch))) {
-    return { obstacle: { reason: 'changed-meanwhile' } };
+    return {
+      obstacle: (record && (await lockOf(engine, record))) ?? { reason: 'changed-meanwhile' },
+    };
   }
 
   // Only the rest is to do there: the branch and HEAD.

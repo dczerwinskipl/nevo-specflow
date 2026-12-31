@@ -64,12 +64,11 @@ export async function placeOf(
   { isInterrupted }: { readonly isInterrupted: boolean },
 ): Promise<Place> {
   const home = engine.context.project.homeRoot;
-  const { branch } = move;
-  const holders = (await readCheckouts(home)).filter((entry) => entry.branch === branch);
+  const holders = (await readCheckouts(home)).filter((entry) => entry.branch === move.branch);
   if (holders.length === 0) {
     const obstacle = (await isHeld(engine, resourcesFor(move)))
       ? ({ reason: 'busy' } as const)
-      : await leftLockIn(home, branch);
+      : await leftLockIn(home, move);
 
     return obstacle ? { obstacle } : {};
   }
@@ -88,7 +87,7 @@ export async function placeOf(
 
   const { root } = present[0]!;
   const checkout = await checkoutAt(engine, move, root);
-  const use = (await useHere(engine, move, checkout)) ?? (await leftLockIn(root, branch));
+  const use = (await useHere(engine, move, checkout)) ?? (await leftLockIn(root, move));
   if (use !== undefined) {
     return { obstacle: use };
   }
@@ -126,7 +125,7 @@ export const checkoutAt = async (
 /** Who or what works in the checkout, or a lock that nobody took away there; see `useOf`. */
 export async function useHere(
   engine: SpecFlowEngine,
-  { branch }: CommitsMove,
+  move: CommitsMove,
   { root, resources }: Checkout,
 ): Promise<CheckoutObstacle | LeftLock | undefined> {
   if (await isHeld(engine, resources)) {
@@ -138,7 +137,7 @@ export async function useHere(
     return { reason: 'unfinished-operation' };
   }
 
-  return isIndexLocked ? ((await leftLockIn(root, branch)) ?? { reason: 'busy' }) : undefined;
+  return isIndexLocked ? ((await leftLockIn(root, move)) ?? { reason: 'busy' }) : undefined;
 }
 
 const resourcesFor = ({ branch, name }: CommitsMove): readonly string[] => [

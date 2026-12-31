@@ -168,8 +168,14 @@ know which Git commands move the commits without losing any.
     worktree or checked out nowhere. Nothing is pushed.
 15. **A stop in the middle is finished.** A record in the local state names the move. The next start of the
     Runtime finishes it, or the same request does. When something is in the way by then, the record stays
-    and the preview names the reason. A refused move that touched neither the integration branch nor a file
-    is taken back, with the new branch. While Git cannot delete that branch, the record stays too.
+    and the preview names the reason. A start waits up to 10 seconds for the locks of Git, and nothing
+    tries again after that: the preview shows the move as interrupted until the next start or the same
+    request finishes it.
+
+    A refused move that touched neither the integration branch nor a file is taken back, with the new
+    branch. The record stays while Git holds the `index.lock` of that checkout, whatever its age, because a
+    Git command that outlived SpecFlow has it before it writes the first file. It stays as well when Git
+    cannot delete the new branch, or when the files moved while the move was being taken back.
 
     - **Git goes on when SpecFlow is stopped.** On Windows Node puts its child processes into a job object
       that ends with it, so a stopped Runtime also ended the Git that was moving files. The commands that

@@ -25,13 +25,13 @@ import {
   resolveCommit,
   stageExactly,
 } from '../../branch-update';
-import { checkoutOf, type Checkout } from '../checkout';
+import { checkoutOf, gitWorkIn, type Checkout } from '../checkout';
 import { moveBranchRef, obstacleTo } from '../checkout-move';
 import { enabledGitPolicy, fetchProjectRemote, projectRemote } from '../fetch';
 import { keptMainRef } from '../level';
 import { readProjectIntegrationBranch } from '../pull';
 import { filesLeftBy } from './files-left';
-import { leftLockIn } from './left-lock';
+import { lockIn, type LeftLock } from './left-lock';
 import { nameObstacle, readBranchNames, type NameObstacle } from './name';
 import { checkoutAt, placeOf, useHere, type PlaceObstacle } from './place';
 import {
@@ -100,12 +100,13 @@ export async function moveCommitsToBranch(
   return withProjectControlLock(engine.context, async () => {
     const record = await readCommitsMoveRecord(engine.context);
     if (record !== undefined && !(await isIntegrationBranch(engine, record.branch))) {
-      if (!(await isIntegrationBranch(engine, branch)) || !(await isUntouched(engine, record))) {
+      if (!(await isIntegrationBranch(engine, branch))) {
         return refuse({ reason: 'changed-meanwhile' });
       }
 
-      if (!(await takeBack(engine, record))) {
-        return refuse(await lockOr(engine, record));
+      const kept = await takeBack(engine, record);
+      if (kept !== undefined) {
+        return refuse(kept);
       }
     } else if (record !== undefined) {
       const isThisOne = isSameMove(record, move);
@@ -115,16 +116,13 @@ export async function moveCommitsToBranch(
       }
 
       if (isThisOne) {
-        return end === 'done' ? { moved: true, ...move } : attempt(engine, move, true);
+        return end === 'done' ? { moved: true, ...move } : attempt(engine, record, true);
       }
 
-      // The files are between this move and no other one, so it has to end first.
-      if (end === 'not-begun' && !(await isUntouched(engine, record))) {
-        return refuse({ reason: 'changed-meanwhile' });
-      }
-
-      if (end === 'not-begun' && !(await takeBack(engine, record))) {
-        return refuse(await lockOr(engine, record));
+      // Files that are between this move and no other one keep it: it has to end first.
+      const kept = end === 'not-begun' ? await takeBack(engine, record) : undefined;
+      if (kept !== undefined) {
+        return refuse(kept);
       }
     }
 
@@ -172,11 +170,7 @@ export async function resumeCommitsMove(
         : end === 'done'
           ? undefined
           : await proceed(engine, record, true);
-    if (
-      obstacle?.reason === 'changed-meanwhile' &&
-      end === 'not-begun' &&
-      (await isUntouched(engine, record))
-    ) {
+    if (obstacle?.reason === 'changed-meanwhile' && end === 'not-begun') {
       // The branch has other commits by now: this move can never go on.
       await takeBack(engine, record);
     }
@@ -239,12 +233,12 @@ async function staleOf(
 /** {@link proceed}, and what it began is taken back when it does not come to an end. */
 async function attempt(
   engine: SpecFlowEngine,
-  move: CommitsMove,
+  move: CommitsMoveRecord,
   isResumed: boolean,
 ): Promise<CommitsMoveResult> {
   const obstacle = await proceed(engine, move, isResumed);
   const record = obstacle === undefined ? undefined : await readCommitsMoveRecord(engine.context);
-  if (record !== undefined && (await isUntouched(engine, record))) {
+  if (record !== undefined) {
     await takeBack(engine, record);
   }
 
@@ -254,11 +248,11 @@ async function attempt(
 /** All the steps. `isResumed`: the new branch may be there already. The caller holds the control lock. */
 async function proceed(
   engine: SpecFlowEngine,
-  move: CommitsMove,
+  move: CommitsMoveRecord,
   isResumed: boolean,
 ): Promise<CommitsMoveObstacle | undefined> {
   const home = engine.context.project.homeRoot;
-  const { branch, name, from, to } = move;
+  const { branch, name, from, to, root } = move;
   if ((await resolveCommit(home, HEADS + branch)) !== from) {
     return { reason: 'changed-meanwhile' };
   }
@@ -274,6 +268,11 @@ async function proceed(
   }
 
   const { checkout, toStage = [] } = place;
+  if (checkout === undefined && root !== undefined && (await hasMovedFiles(root, to))) {
+    // The Git command of before a stop came to its end just now: the next request does the rest there.
+    return { reason: 'busy' };
+  }
+
   await writeCommitsMoveRecord(engine.context, {
     branch,
     name,
@@ -324,17 +323,21 @@ async function whileOnBranch(
     await removeCommitsMoveRecord(engine.context);
   }
 
-  return obstacle?.reason === 'busy' ? lockOr(engine, move) : obstacle;
+  return obstacle?.reason === 'busy' ? ((await lockOf(engine, move)) ?? obstacle) : obstacle;
 }
 
-/** What holds a Git command that waited for it: a lock that nobody takes away, or somebody's work. */
-async function lockOr(
+/** The lock of a Git command that this move meets where it works: an old one, or `busy`. */
+export async function lockOf(
   engine: SpecFlowEngine,
-  { branch }: CommitsMove,
-): Promise<CommitsMoveObstacle> {
-  const root = (await checkoutOf(engine, branch))?.root ?? engine.context.project.homeRoot;
+  move: CommitsMoveRecord,
+): Promise<LeftLock | { readonly reason: 'busy' } | undefined> {
+  const checkout = move.root === undefined ? await checkoutOf(engine, move.branch) : undefined;
+  const root = move.root ?? checkout?.root;
 
-  return (await leftLockIn(root, branch)) ?? { reason: 'busy' };
+  return lockIn(
+    root !== undefined && isCheckout(root) ? root : engine.context.project.homeRoot,
+    move,
+  );
 }
 
 async function putOnBranch(
@@ -406,26 +409,34 @@ async function createBranch(home: string, name: string, commit: string): Promise
   return exitCode === 0;
 }
 
-/** Whether the move has touched neither the integration branch nor the files, so it can be forgotten. */
+/**
+ * Whether the move has touched neither the integration branch nor the files, so it can be forgotten. Not
+ * while Git has the lock of the index there, of any age: a checkout that outlived SpecFlow has it before
+ * its first file. Asked in the order in which Git goes on, so one that ends meanwhile is seen further on.
+ */
 export async function isUntouched(
   engine: SpecFlowEngine,
   record: CommitsMoveRecord,
 ): Promise<boolean> {
   const { branch, to, root } = record;
-  if ((await resolveCommit(engine.context.project.homeRoot, HEADS + branch)) === to) {
+  if (
+    root !== undefined &&
+    isCheckout(root) &&
+    ((await gitWorkIn(root)).isIndexLocked ||
+      (await filesLeftBy(root, record)).moved.length > 0 ||
+      (await hasMovedFiles(root, to)))
+  ) {
     return false;
   }
 
-  return (
-    root === undefined ||
-    !existsSync(join(root, '.git')) ||
-    (!(await hasMovedFiles(root, to)) && (await filesLeftBy(root, record)).moved.length === 0)
-  );
+  return (await resolveCommit(engine.context.project.homeRoot, HEADS + branch)) !== to;
 }
+
+const isCheckout = (root: string): boolean => existsSync(join(root, '.git'));
 
 /** Whether the checkout at `root` is where a move leaves it before its last steps. */
 export const hasMovedFiles = async (root: string, to: string): Promise<boolean> =>
-  existsSync(join(root, '.git')) && (await isDetachedAt(root, to));
+  isCheckout(root) && (await isDetachedAt(root, to));
 
 /**
  * The rest of a move that stopped with the files on `to` and HEAD on no branch, or after that.
@@ -465,14 +476,20 @@ async function finishFiles(
 }
 
 /**
- * Forgets a move that did not touch the integration branch. The new branch goes only while it is as it
- * was made, nobody has it checked out, and the integration branch has its commits. `false`: Git did not
- * delete it, for example because of a lock, and the move stays on record.
+ * Forgets a move that {@link isUntouched}. The new branch goes only while it is as it was made, nobody
+ * has it checked out, and the integration branch has its commits. What is returned keeps the move on
+ * record: a lock of Git, or something has moved. A new branch that is gone by then is made again by
+ * {@link whileOnBranch}.
  */
 async function takeBack(
   engine: SpecFlowEngine,
-  { branch, name, from }: CommitsMoveRecord,
-): Promise<boolean> {
+  record: CommitsMoveRecord,
+): Promise<CommitsMoveObstacle | undefined> {
+  const { branch, name, from } = record;
+  if (!(await isUntouched(engine, record))) {
+    return (await lockOf(engine, record)) ?? { reason: 'changed-meanwhile' };
+  }
+
   const home = engine.context.project.homeRoot;
   const [main, made] = await Promise.all([
     resolveCommit(home, HEADS + branch),
@@ -492,11 +509,16 @@ async function takeBack(
       { isContention: isGitLockFileHeld },
     );
     if ((await resolveCommit(home, HEADS + name)) === from) {
-      return false;
+      return (await lockOf(engine, record)) ?? { reason: 'busy' };
     }
+  }
+
+  // Git can have begun or ended a checkout since the first look.
+  if (!(await isUntouched(engine, record))) {
+    return (await lockOf(engine, record)) ?? { reason: 'busy' };
   }
 
   await removeCommitsMoveRecord(engine.context);
 
-  return true;
+  return undefined;
 }

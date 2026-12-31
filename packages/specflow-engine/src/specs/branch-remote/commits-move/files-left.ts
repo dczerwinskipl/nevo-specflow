@@ -35,9 +35,10 @@ export async function filesLeftBy(
     return NOTHING;
   }
 
-  const [sides, staged, onDisk] = await Promise.all([
+  const [sides, staged, inFolder, onDisk] = await Promise.all([
     changes(root, ['diff-tree', '-r', from, to]),
     changes(root, ['diff-index', '--cached', from]),
+    changes(root, ['diff-index', from]),
     contentsOf(
       root,
       paths.filter((path) => !path.includes('\n')),
@@ -46,13 +47,23 @@ export async function filesLeftBy(
   const isMoved = (path: string): boolean => {
     const side = sides.get(path);
     const content = onDisk.get(path);
+    if (side === undefined || content === undefined) {
+      return false;
+    }
+
     const inIndex = staged.get(path);
+    if (inIndex !== undefined && !isSame(inIndex.after, side.after)) {
+      return false;
+    }
+
+    // Where the files have no modes (`core.fileMode`) Git shows the one of its index, so either will do.
+    const mode = inFolder.get(path)?.after?.mode;
+    const both = [side.before, side.after];
 
     return (
-      side !== undefined &&
-      content !== undefined &&
-      (content === GONE || content === side.before || content === side.after) &&
-      (inIndex === undefined || inIndex.after === side.after)
+      content === GONE ||
+      (both.some((blob) => blob?.object === content) &&
+        (mode === undefined || both.some((blob) => blob?.mode === mode)))
     );
   };
 
@@ -65,30 +76,41 @@ export async function filesLeftBy(
   };
 }
 
-/** The object of each path that a raw diff names; `undefined`: that side does not have the path. */
+interface Blob {
+  /** `100644`, `100755` for a file that can be run, `120000`. */
+  readonly mode: string;
+  /** Only zeros for a file in the folder that Git has not read. */
+  readonly object: string;
+}
+
+const isSame = (a: Blob | undefined, b: Blob | undefined): boolean =>
+  a?.mode === b?.mode && a?.object === b?.object;
+
+/** Both sides of each path that a raw diff names; `undefined`: that side does not have the path. */
 async function changes(
   root: string,
   [command, ...args]: readonly [string, ...string[]],
-): Promise<ReadonlyMap<string, { readonly before?: string; readonly after?: string }>> {
+): Promise<ReadonlyMap<string, { readonly before?: Blob; readonly after?: Blob }>> {
   const fields = (
     await gitRead(root, [command, '--raw', '--no-abbrev', '--no-renames', '-z', ...args], {
       maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES,
     })
   ).split('\0');
-  const found = new Map<string, { before?: string; after?: string }>();
+  const found = new Map<string, { before?: Blob; after?: Blob }>();
   // `:<mode> <mode> <object> <object> <letter>`, then the path.
   for (let at = 0; at + 1 < fields.length; at += 2) {
-    const [, , before = '', after = ''] = fields[at]!.split(' ');
+    const [modeBefore = '', modeAfter = '', before = '', after = ''] =
+      fields[at]!.slice(1).split(' ');
     found.set(fields[at + 1]!, {
-      ...(isObject(before) ? { before } : {}),
-      ...(isObject(after) ? { after } : {}),
+      ...(isThere(modeBefore) ? { before: { mode: modeBefore, object: before } } : {}),
+      ...(isThere(modeAfter) ? { after: { mode: modeAfter, object: after } } : {}),
     });
   }
 
   return found;
 }
 
-const isObject = (id: string): boolean => /[^0]/u.test(id);
+const isThere = (mode: string): boolean => /[^0]/u.test(mode);
 
 const GONE = Symbol('not there');
 

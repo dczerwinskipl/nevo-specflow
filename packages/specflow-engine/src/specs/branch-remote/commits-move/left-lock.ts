@@ -1,4 +1,6 @@
 import { gitLocks } from '../../../version-control/git/ref-locks';
+import { keptMainRef } from '../level';
+import type { CommitsMove } from './record';
 
 /**
  * A lock file that Git left when it was stopped. No Git command that needs it runs until somebody deletes
@@ -13,9 +15,24 @@ export interface LeftLock {
 /** As long as a move waits for the lock of another Git command. */
 const LEFT_AFTER_MS = 10_000;
 
-/** The first old lock of the ones that a move of `branch` in the checkout `root` takes. */
-export async function leftLockIn(root: string, branch: string): Promise<LeftLock | undefined> {
-  const left = (await gitLocks(root, branch)).find(({ ageMs }) => ageMs >= LEFT_AFTER_MS);
+/** The first old lock of the ones that `move` takes in the checkout `root`. */
+export async function leftLockIn(root: string, move: CommitsMove): Promise<LeftLock | undefined> {
+  const found = await lockIn(root, move);
 
-  return left && { reason: 'git-lock', file: left.file };
+  return found?.reason === 'git-lock' ? found : undefined;
+}
+
+/** {@link leftLockIn}, or `busy` for a lock that is there and not old. */
+export async function lockIn(
+  root: string,
+  { branch, name, from }: CommitsMove,
+): Promise<LeftLock | { readonly reason: 'busy' } | undefined> {
+  const refs = [`refs/heads/${branch}`, `refs/heads/${name}`, keptMainRef(from)];
+  const locks = await gitLocks(root, refs);
+  const left = locks.find(({ ageMs }) => ageMs >= LEFT_AFTER_MS);
+  if (left !== undefined) {
+    return { reason: 'git-lock', file: left.file };
+  }
+
+  return locks.length > 0 ? { reason: 'busy' } : undefined;
 }

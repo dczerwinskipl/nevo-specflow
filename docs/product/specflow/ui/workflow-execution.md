@@ -772,7 +772,10 @@ the archived Specification:
   - no `mergeState`: "The merge cannot be confirmed".
 - After a Close through a pull request the local integration branch can stay behind, for example "The local copy
   of main has 2 unpushed commits". The line under it says what to do, the files are behind **Show files**, and the
-  action is **Check again**. SpecFlow also looks again by itself.
+  action is **Check again**. SpecFlow also looks again by itself. For unpushed commits the line reads "Move them to
+  another branch.", and **Open Repository** stands first: they are
+  [moved there](project-repository.md#moving-unpushed-commits-to-a-new-branch). A user without `repository.view` has
+  only **Check again**.
 - On the Overview an agent that stopped the action is a note under the message. The note goes when the
   Overview's own read of its Sessions shows that the agent ended.
 

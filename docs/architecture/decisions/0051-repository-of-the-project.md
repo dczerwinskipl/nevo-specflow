@@ -25,13 +25,15 @@ related:
   - architecture.runtime.authorization
   - architecture.runtime.specflow-project-home
   - reference.api.change-requests
+  - product.specflow.ui.project-repository
 ---
 
 # 0051 — The Repository of the project reads Git and the Git host apart, and a branch is read and written by its name
 
 ## Status
 
-Current. It covers the Engine and the Runtime. What is still open is under
+Current. It covers the Engine and the Runtime, and one decision about the screens. What the screens show is in
+[Repository of the project](../../product/specflow/ui/project-repository.md). What is still open is under
 [Not decided yet](#not-decided-yet).
 
 It **extends**:
@@ -191,6 +193,14 @@ know which Git commands move the commits without losing any.
     `git switch main`. Before the pull `main` lacks the files, and the list of Specifications would break.
     Until then add no commits in that folder, or push and merge them as well.
 
+### The screens
+
+18. **A branch has one page.** A branch that belongs to an active Specification with its worktree opens the Branch
+    page of that Specification, also from an address with its name. Every other branch opens by its name, with the
+    same parts. Both reads answer for the first kind too, and they can say different things about it: by name the
+    records of the Specification count as files. The integration branch always opens by its name, because work of a
+    Specification in the main folder does not make it that Specification's branch.
+
 ## Cost
 
 Measured on Windows.
@@ -217,8 +227,9 @@ Measured on Windows.
   ones, and the client has to say so.
 - A project-wide `repository.view` reads the commits of every branch, records of Specifications included,
   also without `spec.view` ([ADR 0039](0039-branch-commits-readable-with-repository-view.md), point 3).
-- One branch can be opened through its Specification and by its name. By name its records count as files, so
-  the two can say different things about what is left to merge.
+- The API answers for one branch through its Specification and by its name. By name its records count as
+  files, so the two can say different things about what is left to merge. The screens use one of them (decision
+  18).
 - After a move the commits are still only on this computer until the new branch is pushed.
 
 ### Known limitations

@@ -105,8 +105,10 @@ request goes to another branch than the integration one, as the update would mer
 
 A user without `spec.merge-change-request` sees "You do not have permission to merge in SpecFlow" in
 place of a line with **Merge**. Without `spec.push-branch` a draft has no button, and the line says so.
-While the Specification is being closed an open pull request has only "The specification is being closed."
-in this place, without an action. **Mark as ready** asks nothing. When it did not work, the reason stands under "Draft" and the button
+While the Specification is being closed an open pull request has only the line of the closing in this
+place, as [Now has it](specification-overview.md#actions-of-finished-work) ("PR #83 with the archive is
+waiting for CI"), and **Open Overview**, where the closing is followed. A spinner means that it goes on by
+itself, amber that it waits for somebody, red that something failed. **Mark as ready** asks nothing. When it did not work, the reason stands under "Draft" and the button
 stays.
 
 When required CI is the only thing missing the line is absent, because the result above says it. It
@@ -169,17 +171,22 @@ Everything else stays in the dialog, or in the line of the page when the dialog 
 
 A lost answer is never told as a merge that failed. **Check again** opens the confirmation as the pull
 request is now, so the user decides again; when it cannot be read, the dialog says why. **Retry** on
-the page needs the right to merge. A refusal that came after the dialog was closed stands in the place of
-"Ready to merge", and always has one of the two buttons: **Check again** where the table has none. When
+the page needs the right to merge. After its dialog is closed a refusal stands in the place of
+"Ready to merge", until the pull request is read again or another merge is asked for, and always has one
+of the two buttons: **Check again** where the table has none. When
 something else is against a merge by then, that is the line, with the refusal under it. When another commit was merged than the confirmed one, a plain line
 under the result names it.
+
+A closed dialog gives the focus back to **Merge**, and to the heading of the result when that button is
+gone.
 
 ## After a merge
 
 The Specification's current pull request, merged into its integration branch, has one line about what
 is next. When the workflow ended, it is the line and the action that
-[Now has](specification-overview.md#actions-of-finished-work); with everything integrated there is none,
-as Close is on the Overview. While the workflow goes on:
+[Now has](specification-overview.md#actions-of-finished-work). With everything integrated it is "Next
+step: Close specification", a link to the Overview, and while the Specification is being closed the line
+of the closing with **Open Overview**. While the workflow goes on:
 
 | Branch                                                 | Says                                   | Action                         |
 | ------------------------------------------------------ | -------------------------------------- | ------------------------------ |

@@ -236,9 +236,11 @@ outside SpecFlow, another operation of SpecFlow, an agent whose outcome is not k
 only view. While a merge or an update has its own part of the page, that line is not there, and the row says
 what it waits for: "You can push after the merge." A read that is on its way holds the button without a text.
 
-While the Specification is being closed the line is "The specification is being closed." with **Open Overview**,
-and the page offers no action but Fetch, also no merge of an open pull request: its changes can still be read. A closing that waits for somebody is
-"The closing needs attention.", with the warning icon and the same link.
+While the Specification is being closed the line says what the closing does or waits for, in the words of
+[Now](specification-overview.md#actions-of-finished-work) ("PR #83 with the archive is waiting for CI."),
+with **Open Overview**. It has a spinner while the closing goes on by itself, a warning icon when it waits
+for somebody, and a red one when something failed. The page offers no action but Fetch, also no merge of an
+open pull request, which is not called ready to merge then: its changes can still be read.
 
 The Engine and the Runtime decide what can start and check it again when it does; the page only says it.
 
@@ -326,22 +328,24 @@ Under the title of an open one stands what can be known without opening anything
    - "The PR leaves out 2 commits and 3 files.": the commits that its branch on the remote does not have,
      also when another branch of the remote does, and without the ones of `main`; with a note when all those
      commits have only SpecFlow's own files. That can be more than the unpushed commits of
-     [Branch status](#branch-status), whose row then says where the others are. It has a warning, and comes with nothing green;
+     [Branch status](#branch-status), whose row then says where the others are. It has a warning, for
+     commits with SpecFlow's own files alone a neutral icon, and comes with nothing green;
    - the host's reason against a merge, the first one it gives, also while CI runs. A conflict, requested
      changes, open conversations and the host's rules come before what is left out; a missing review, a branch
      behind `main` and the queue after it.
 
-| The host has                                         | The page says                                                                                                          |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| failed checks                                        | "CI failed · 1 of 5 checks failed" when only one check has not passed, else "CI failed"                                |
-| running checks                                       | "CI running · 3 of 5 checks"                                                                                           |
-| a conflict                                           | "Can't merge: conflict with main"                                                                                      |
-| a conflict that is being solved here                 | "The version on GitHub still conflicts with main."                                                                     |
-| everything, ready to merge                           | "PR ready to merge", the only green one                                                                                |
-| a version ready to merge, while something is outside | "The version on GitHub is ready to merge."                                                                             |
-| no result of CI                                      | nothing about CI                                                                                                       |
-| not yet the commit that was just pushed              | "Checking the PR…", then "This is the PR before the push.", in place of CI and of the numbers                          |
-| another commit than origin, without a push from here | "The PR status is about another commit than origin. Fetch to read it again.", or "Checking the PR…" while a fetch runs |
+| The host has                                          | The page says                                                                                                          |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| failed checks                                         | "CI failed · 1 of 5 checks failed" when only one check has not passed, else "CI failed"                                |
+| running checks                                        | "CI running · 3 of 5 checks"                                                                                           |
+| a conflict                                            | "Can't merge: conflict with main"                                                                                      |
+| a conflict that is being solved here                  | "The version on GitHub still conflicts with main."                                                                     |
+| everything, ready to merge, and no closing goes on    | "PR ready to merge", the only green one                                                                                |
+| a version ready to merge, while something is outside  | "The version on GitHub is ready to merge."                                                                             |
+| a commit pushed from here, none of its checks started | "Waiting for CI of the new commit", in place of the result                                                             |
+| no result of CI                                       | nothing about CI                                                                                                       |
+| not yet the commit that was just pushed               | "Checking the PR…", then "This is the PR before the push.", in place of CI and of the numbers                          |
+| another commit than origin, without a push from here  | "The PR status is about another commit than origin. Fetch to read it again.", or "Checking the PR…" while a fetch runs |
 
 When all of the work is in the integration branch and the open pull request goes there, the second part is "All of
 the work is already in main", whatever the host says against a merge. One into another branch keeps its own
@@ -443,7 +447,7 @@ as draft**. The description is Markdown: a field with highlighting, and one butt
 preview (**Show preview**) and back (**Edit the description**). The title grows with its lines: Enter
 sends the form, and pasted line breaks become spaces. A line says what the push sends ("The push sends
 5 commits" or "… a new branch, 5 commits"), with the commits on request. Files without a commit are a
-warning in one line, "Not in the PR: 2 uncommitted files", with the files on request. The button says
+warning in one line, "The PR leaves out 2 uncommitted files", with the files on request. The button says
 what it does: **Push and create PR**, or **Create PR** when nothing is left to push, also after a
 refusal.
 

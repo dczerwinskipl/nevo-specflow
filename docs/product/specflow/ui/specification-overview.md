@@ -270,6 +270,11 @@ dashboard configuration). The Overview renders what the reads deliver.
   | not integrated, and the branch has to be updated first      | "7 commits are not in main ›"                                                                 | Update branch                                        |
   | not integrated, and a pull request can be created           | "7 commits are not in main ›"                                                                 | Create pull request                                  |
   | a host that SpecFlow cannot ask                             | "Merge the branch into main on the Git host ›"                                                | Push first, then Check again, which fetches          |
+  - A merge that was asked for in this browser comes before what the open pull request waits for, until the
+    list shows it: "Pull request #82 · Merging…" and "Checking whether #82 is merged…" without a button, and
+    "Pull request #82 · GitHub did not confirm the merge ›" or "… · It is not known whether it was merged ›"
+    with **Check again**. Here that only reads. The merge is sent again only from the
+    [CI/CD page](specification-ci.md#merging), where the line leads; one that was refused is said there too.
   - Whether everything is integrated is the [comparison](specification-repository.md) of the branch
     with the integration branch, never the identity of a commit. When it cannot tell, the line says why
     and the button is Update branch: Close is not the next action.

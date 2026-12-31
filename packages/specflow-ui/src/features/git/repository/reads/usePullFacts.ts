@@ -50,9 +50,9 @@ export interface PullFacts extends MergeJudge {
   readonly conflictHere: 'merging' | 'merged' | undefined;
   /** Update branch, with a reason of its own when it waits. */
   readonly update: ActionState;
-  /** Absent also while HEAD is on none. */
+  /** Absent also while HEAD is on none, and after a Close. */
   readonly branch: string | undefined;
-  /** Whether this person may open the changes. */
+  /** Whether this person may open the changes, and there is a Branch page with them. */
   readonly canViewChanges: boolean;
 }
 
@@ -81,7 +81,9 @@ export function usePullFacts(
   specId: string,
   judged: JudgedPull | undefined,
 ): PullFacts | undefined {
-  const { closing, closedAt } = useSpecificationWorkspace(specId).data ?? {};
+  const { closing, closedAt, hasCheckout } = useSpecificationWorkspace(specId).data ?? {};
+  // Without a worktree of its own, as after a Close, what is read here is of the main folder.
+  const hasBranch = hasCheckout !== false;
   const remote = useRemoteRead(specId);
   const git = useCheckoutGitState(specId, {
     onlyDuringOperation: true,
@@ -146,7 +148,7 @@ export function usePullFacts(
     ...afterPush,
     fetch: refreshing || fetchesCommit ? ('running' as const) : undefined,
   };
-  const saysOutside = isOpen || judged.isCurrent;
+  const saysOutside = hasBranch && (isOpen || judged.isCurrent);
   // One that failed is not on its way: what it would say is not known.
   const isReading =
     files.isUnread ||
@@ -187,7 +189,7 @@ export function usePullFacts(
       isUpdateOffered && (files.isUnread || (isUpdateRead && status.isPending))
         ? { kind: 'held' }
         : updateState(model, reads),
-    branch: checkout?.branch,
-    canViewChanges: checkout?.canViewWorktree === true,
+    branch: hasBranch ? checkout?.branch : undefined,
+    canViewChanges: hasBranch && checkout?.canViewWorktree === true,
   };
 }

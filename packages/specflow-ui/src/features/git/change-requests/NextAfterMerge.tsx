@@ -3,6 +3,7 @@ import type { HostingProvider } from '@nevo/specflow-contracts/specs';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../i18n/message';
 import { useSpecificationWorkspace } from '../../specs/read-model';
+import { useSpecificationActions } from '../../tasks/read-model';
 import { NamedStep } from '../next-action/NamedStep';
 import { NextStepButton } from '../next-action/NextStepButton';
 import { useIsWorkFinished, useNextAction } from '../next-action/useNextAction';
@@ -22,13 +23,20 @@ interface AfterMergeProps {
   readonly onOpenRepository: () => void;
 }
 
-/** What is next after the merge: what Now says of finished work, or what goes on with the rest. */
+/**
+ * What is next after the merge: what Now says of finished work, or what goes on with the rest. Of a
+ * closed Specification nothing is, and until it is known which of these it is, nothing is said.
+ */
 export function NextAfterMerge(props: AfterMergeProps) {
-  return useIsWorkFinished(props.specId) ? (
-    <NextOfFinishedWork specId={props.specId} />
-  ) : (
-    <NextOfOpenWork {...props} />
-  );
+  const { data: workspace, isPending } = useSpecificationWorkspace(props.specId);
+  const isPositionPending = useSpecificationActions(props.specId).isPending;
+  const isFinished = useIsWorkFinished(props.specId) || workspace?.closing !== undefined;
+  const isClosed = workspace?.closedAt !== undefined || workspace?.hasCheckout === false;
+  if (!isFinished && (isPending || isPositionPending || isClosed)) {
+    return null;
+  }
+
+  return isFinished ? <NextOfFinishedWork specId={props.specId} /> : <NextOfOpenWork {...props} />;
 }
 
 /** Close is on the Overview, and so is what a closing asks for: here is the way to it. */

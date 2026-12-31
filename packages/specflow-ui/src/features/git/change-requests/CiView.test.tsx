@@ -3,11 +3,15 @@ import { focusManager, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import { createSpecificationWorkspaceFixture } from '../../../../test-support/specs/workspace/fixtures';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { createSpecFlowI18n, LocalizationProvider } from '../../../i18n';
 import { createSpecFlowAppServices } from '../../../services';
+import { specificationKeys, type SpecificationWorkspaceData } from '../../specs/read-model';
+import { fakeTaskAuthoringApi } from '../../tasks/authoring/authoring.test-support';
 import {
   branchUpdateScenarios,
   fakeBranchUpdateApi,
@@ -71,11 +75,29 @@ function Page() {
   );
 }
 
+/** What is read of the Specification itself; without it those reads fail. */
+interface Known {
+  readonly workspace?: Partial<SpecificationWorkspaceData>;
+  readonly actions?: () => Promise<WorkflowActionProjection>;
+}
+
 function show(
   api: ChangeRequestsApi,
   branchRemoteApi = fakeBranchRemoteApi(remoteScenarios['in-sync']()),
+  { workspace, actions }: Known = {},
 ) {
+  const queryClient = createSpecFlowQueryClient();
+  if (workspace) {
+    queryClient.setQueryData(specificationKeys.detail('nevo-6'), {
+      ...createSpecificationWorkspaceFixture('working', 'nevo-6'),
+      ...workspace,
+    });
+  }
+
   const services = createSpecFlowAppServices({
+    ...(actions
+      ? { taskAuthoringApi: fakeTaskAuthoringApi({ specificationActions: actions }) }
+      : {}),
     changeRequestsApi: api,
     branchRemoteApi,
     branchUpdateApi: fakeBranchUpdateApi(branchUpdateScenarios.behind()),
@@ -86,7 +108,7 @@ function show(
     workspaceApi: { list: () => Promise.resolve({ projectFolderId: 'project', workspaces: [] }) },
   });
   render(
-    <QueryClientProvider client={createSpecFlowQueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <TestServicesRouterContext services={services}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
           <Page />
@@ -205,6 +227,32 @@ describe('CI/CD page', () => {
     await waitFor(() =>
       expect(document.querySelector('[data-next-after-merge]')?.textContent).toBe(text),
     );
+  });
+
+  it('offers nothing of the branch when the Specification is closed', async () => {
+    show(fakeChangeRequestsApi('merged-behind'), undefined, {
+      workspace: { hasCheckout: false, closedAt: '2026-12-31T17:27:00.000Z' },
+    });
+    await screen.findByText(/^Merged today at /);
+    await waitFor(() => expect(mergeRows()).toHaveLength(2));
+
+    // The branch and the changes that are left are those of the main folder.
+    expect(document.querySelector('[data-next-after-merge]')).toBeNull();
+    expect(screen.queryByText(gitOf().branch)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'View changes' })).toBeNull();
+  });
+
+  it('waits with what is next until it is known whether the work is finished', async () => {
+    const answer = Promise.withResolvers<WorkflowActionProjection>();
+    show(fakeChangeRequestsApi('merged-behind'), undefined, {
+      workspace: { hasCheckout: true },
+      actions: () => answer.promise,
+    });
+    await screen.findByRole('button', { name: 'View changes' });
+    expect(document.querySelector('[data-next-after-merge]')).toBeNull();
+
+    answer.resolve({ position: { kind: 'active' } } as WorkflowActionProjection);
+    expect(await screen.findByRole('button', { name: 'Update branch' })).toBeTruthy();
   });
 
   it('fetches for the merge once when the last fetch does not have it', async () => {

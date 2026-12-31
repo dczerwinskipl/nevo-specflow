@@ -9,6 +9,9 @@ export interface WalkedFile {
   readonly link: boolean;
 }
 
+/** Whether a file or a folder (`path` then ends with `/`) below a walked path is left out. */
+export type LeftOut = (path: string) => boolean;
+
 const CONCURRENCY = 16;
 
 /** Symbolic links, and on Windows junctions, which Node reports the same way. */
@@ -42,8 +45,14 @@ export function codeOf(error: unknown): string | undefined {
     : undefined;
 }
 
-/** The files and links below `root`, or `root` itself when it is one. Links are not followed. */
-export async function* walk(root: string): AsyncGenerator<WalkedFile> {
+/**
+ * The files and links below `root`, or `root` itself when it is one. Links are not followed and never
+ * left out; nothing in a folder that is left out is read.
+ */
+export async function* walk(
+  root: string,
+  isLeftOut: LeftOut = () => false,
+): AsyncGenerator<WalkedFile> {
   const top = await lstat(root);
   if (isLink(top) || !top.isDirectory()) {
     yield { path: '', link: isLink(top) };
@@ -58,8 +67,10 @@ export async function* walk(root: string): AsyncGenerator<WalkedFile> {
       if (isLink(entry)) {
         yield { path, link: true };
       } else if (entry.isDirectory()) {
-        folders.push(path);
-      } else if (entry.isFile()) {
+        if (!isLeftOut(path + '/')) {
+          folders.push(path);
+        }
+      } else if (entry.isFile() && !isLeftOut(path)) {
         yield { path, link: false };
       }
     }
@@ -67,10 +78,14 @@ export async function* walk(root: string): AsyncGenerator<WalkedFile> {
 }
 
 /** Counts what `path` holds and takes it from `budget`; stops when the budget is used up. */
-export async function measure(path: string, budget: FolderSize): Promise<MeasuredSize> {
+export async function measure(
+  path: string,
+  budget: FolderSize,
+  isLeftOut?: LeftOut,
+): Promise<MeasuredSize> {
   const size = { files: 0, bytes: 0 };
   let partial = false;
-  await inParallel(walk(path), async (file) => {
+  await inParallel(walk(path, isLeftOut), async (file) => {
     if (budget.files <= 0 || budget.bytes <= 0) {
       partial = true;
 
@@ -98,20 +113,28 @@ const MEASURED: FolderSize = { files: 10_000, bytes: Number.MAX_SAFE_INTEGER };
 export async function measureAll<T extends { readonly path: string }>(
   root: string,
   entries: readonly T[],
+  leftOutOf?: (path: string) => LeftOut,
 ): Promise<(T & MeasuredSize)[]> {
   const budget = { ...MEASURED };
   const measured: (T & MeasuredSize)[] = [];
   for (const entry of entries) {
-    measured.push({ ...entry, ...(await measure(join(root, entry.path), budget)) });
+    measured.push({
+      ...entry,
+      ...(await measure(join(root, entry.path), budget, leftOutOf?.(entry.path))),
+    });
   }
 
   return measured;
 }
 
 /** The files below `path`, counted up to `limit` by name alone. */
-export async function countFiles(path: string, limit: number): Promise<number> {
+export async function countFiles(
+  path: string,
+  limit: number,
+  isLeftOut?: LeftOut,
+): Promise<number> {
   let files = 0;
-  for await (const _file of walk(path)) {
+  for await (const _file of walk(path, isLeftOut)) {
     files += 1;
     if (files >= limit) {
       break;

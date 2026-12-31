@@ -40,6 +40,7 @@ import {
   keepOnlyWorktree,
   longWorktree,
   quietWorktree,
+  scratchWorktree,
 } from './specification/close/close.stories-support';
 import {
   AGENT_FILES,
@@ -113,6 +114,7 @@ export type CloseStoryScenario =
   | 'close-files'
   | 'close-files-long'
   | 'close-keep-only'
+  | 'close-scratch'
   | 'close-repository-branch'
   | 'close-integrates'
   | 'close-nothing-to-merge'
@@ -186,6 +188,7 @@ const closeScenarios: readonly string[] = [
   'close-files',
   'close-files-long',
   'close-keep-only',
+  'close-scratch',
   'close-repository-branch',
   'close-integrates',
   'close-nothing-to-merge',
@@ -384,6 +387,8 @@ function worktreeOf(scenario: WorkflowStoryScenario): WorktreeFiles | undefined 
       return longWorktree;
     case 'close-keep-only':
       return keepOnlyWorktree;
+    case 'close-scratch':
+      return scratchWorktree;
     case 'close-primary':
     case 'close-git-off':
       return undefined;
@@ -534,6 +539,7 @@ function closePreviewOf(scenario: WorkflowStoryScenario) {
     case 'close-files':
     case 'close-files-long':
     case 'close-keep-only':
+    case 'close-scratch':
     case 'close-integrates':
     case 'close-nothing-to-merge':
     case 'close-primary':

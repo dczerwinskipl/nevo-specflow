@@ -35,7 +35,10 @@ export const interruptedClose: CloseResult = {
 };
 
 const quiet: WorktreeFiles = {
-  remove: { entries: ['node_modules/', 'apps/portal/dist/', '.turbo/'], count: 3 },
+  remove: {
+    entries: ['node_modules/', 'apps/portal/dist/', '.turbo/'].map((path) => ({ path })),
+    count: 3,
+  },
   copy: {
     entries: [
       { path: '.nevo/local/notes/', files: 1201, bytes: 8_400_000 },
@@ -45,6 +48,34 @@ const quiet: WorktreeFiles = {
     destination: '.nevo/local/closed/nevo-1',
   },
   ask: { entries: [], count: 0, seen: '0'.repeat(64) },
+};
+
+/** Agents tried things out: the build output of the scratch folder is deleted, the rest is copied. */
+export const scratchWorktree: WorktreeFiles = {
+  ...quiet,
+  remove: {
+    entries: [
+      {
+        path: '.nevo/local/scratch/portal-prototype/',
+        buildOutput: {
+          names: ['*.tsbuildinfo', '.turbo', 'coverage', 'dist', 'node_modules'],
+          count: 34,
+        },
+      },
+      {
+        path: '.nevo/local/scratch/token-refresh/',
+        buildOutput: { names: ['bin', 'dist', 'obj'], count: 13 },
+      },
+      { path: '.nevo/local/scratch/import-check/node_modules/' },
+      ...quiet.remove.entries,
+    ],
+    count: 6,
+  },
+  copy: {
+    ...quiet.copy,
+    entries: [{ path: '.nevo/local/scratch', files: 320, bytes: 6_400_000 }, ...quiet.copy.entries],
+    count: 3,
+  },
 };
 
 /** Only build output and agent notes: nothing to decide. */
@@ -78,7 +109,9 @@ export const changedWorktree: WorktreeFiles = {
 /** Long paths, a size that was not counted to its end, a link, and more rows than fit. */
 export const longWorktree: WorktreeFiles = {
   remove: {
-    entries: Array.from({ length: 40 }, (_, index) => `packages/module-${index + 1}/dist/`),
+    entries: Array.from({ length: 40 }, (_, index) => ({
+      path: `packages/module-${index + 1}/dist/`,
+    })),
     count: 64,
   },
   copy: quiet.copy,

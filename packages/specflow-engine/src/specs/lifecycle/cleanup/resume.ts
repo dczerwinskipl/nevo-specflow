@@ -284,6 +284,7 @@ function removalPort(engine: SpecFlowEngine, journal: CloseJournal): RemovalPort
         root: folder,
         destination: join(project.homeRoot, closedFolder(cleanupOf(journal).folder)),
         copy: contents.copy,
+        remove: contents.remove,
         chosen: chosenCopies(contents, journal.cleanup?.files),
         operationId: plan.operationId,
       }),

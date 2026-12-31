@@ -32,7 +32,7 @@ afterEach(async () => {
 
 const inspect = () =>
   inspectWorktree(worktree, join(root, '.git'), {
-    isBuildOutput: () => false,
+    matchBuildOutput: () => undefined,
     specificationFolders: [],
   });
 

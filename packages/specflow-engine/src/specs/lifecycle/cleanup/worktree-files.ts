@@ -1,11 +1,19 @@
 import { join, posix } from 'node:path';
 
-import { ASKED_FILES_MAX, LOCAL_FOLDER, type WorktreeContents } from './classify';
+import {
+  ASKED_FILES_MAX,
+  LOCAL_FOLDER,
+  removedIn,
+  SCRATCH_FOLDER,
+  type WorktreeContents,
+} from './classify';
 import { countFiles, measureAll } from './files';
 import { COPY_LIMIT } from './inspect';
-import type { WorktreeFiles } from './model';
+import type { RemovedPath, WorktreeFiles } from './model';
 
 const ENTRIES_MAX = ASKED_FILES_MAX;
+/** Above it, build output in the scratch folder is listed by the folder at its top. */
+const SCRATCH_PATHS_MAX = 10;
 
 export function closedFolder(folder: string): string {
   return LOCAL_FOLDER + 'closed/' + folder;
@@ -19,13 +27,15 @@ export async function describeWorktreeFiles(
 ): Promise<WorktreeFiles> {
   const mostFilesIn =
     contents.keepOnly === 'too-many-files' ? await fullestFolder(root, contents) : undefined;
+  const removed = describeRemoved(contents);
 
   return {
-    remove: { entries: contents.remove.slice(0, ENTRIES_MAX), count: contents.remove.length },
+    remove: { entries: removed.slice(0, ENTRIES_MAX), count: removed.length },
     copy: {
       entries: await measureAll(
         root,
         contents.copy.slice(0, ENTRIES_MAX).map((path) => ({ path })),
+        removedIn(contents),
       ),
       count: contents.copy.length,
       destination: closedFolder(folder),
@@ -40,11 +50,42 @@ export async function describeWorktreeFiles(
   };
 }
 
+function describeRemoved({
+  remove,
+  scratchBuildOutput = new Map(),
+}: WorktreeContents): readonly RemovedPath[] {
+  if (scratchBuildOutput.size <= SCRATCH_PATHS_MAX) {
+    return remove.map((path) => ({ path }));
+  }
+
+  const folders = new Map<string, string[]>();
+  for (const path of scratchBuildOutput.keys()) {
+    const end = path.indexOf('/', SCRATCH_FOLDER.length);
+    const folder = end < 0 ? path : path.slice(0, end + 1);
+    const paths = folders.get(folder) ?? [];
+    paths.push(path);
+    folders.set(folder, paths);
+  }
+
+  return [
+    ...[...folders].map(([folder, paths]) => {
+      const names = new Set(paths.map((path) => scratchBuildOutput.get(path)!));
+
+      return paths.length > 1
+        ? { path: folder, buildOutput: { names: [...names].sort(), count: paths.length } }
+        : { path: paths[0]! };
+    }),
+    ...remove.filter((path) => !scratchBuildOutput.has(path)).map((path) => ({ path })),
+  ];
+}
+
 /** The folder with the most files of the list that is too long; none when no folder stands out. */
 async function fullestFolder(
   root: string,
-  { ask, copy }: WorktreeContents,
+  contents: WorktreeContents,
 ): Promise<string | undefined> {
+  const { ask, copy } = contents;
+  const leftOutOf = removedIn(contents);
   const counts = new Map<string, number>();
   if (ask.length > ASKED_FILES_MAX) {
     for (const { path } of ask) {
@@ -55,7 +96,7 @@ async function fullestFolder(
     counts.delete('.');
   } else {
     for (const path of copy) {
-      counts.set(path, await countFiles(join(root, path), COPY_LIMIT.files));
+      counts.set(path, await countFiles(join(root, path), COPY_LIMIT.files, leftOutOf(path)));
     }
   }
 

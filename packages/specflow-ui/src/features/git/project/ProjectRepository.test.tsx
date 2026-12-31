@@ -222,7 +222,9 @@ describe('the Repository of the project', () => {
     open({ state: 'main-dirty' });
     fireEvent.click(await screen.findByRole('button', { name: 'Pull' }));
     expect(
-      await screen.findByText('Local main has uncommitted changes. Stash them and pull again.'),
+      await screen.findByText(
+        'Local main has uncommitted changes. Stash them, new files too, and pull again.',
+      ),
     ).toBeTruthy();
     cleanup();
 

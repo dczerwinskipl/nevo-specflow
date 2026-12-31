@@ -71,6 +71,10 @@ const moves = {
   interrupted: { preview: interrupted },
   'interrupted-dirty': {
     preview: { ...interrupted, obstacle: { reason: 'dirty', paths: files, count: 2 } },
+    refused: { reason: 'dirty', paths: files, count: 2 },
+  },
+  'interrupted-dirty-one': {
+    preview: { ...interrupted, obstacle: { reason: 'dirty', paths: files.slice(0, 1), count: 1 } },
   },
   'interrupted-other-branch': {
     preview: { ...interrupted, obstacle: { reason: 'changed-meanwhile' } },
@@ -118,7 +122,7 @@ const moves = {
     preview: { ...withoutName, obstacle: { reason: 'archived-specifications', count: 1 } },
   },
   loading: {},
-  unread: { preview: 'unread' },
+  unread: { preview: 'unread', refused: { reason: 'busy' } },
   failed: { preview, fails: 'not-applied' },
   unknown: { preview, fails: 'unknown' },
 } satisfies Record<string, Move>;

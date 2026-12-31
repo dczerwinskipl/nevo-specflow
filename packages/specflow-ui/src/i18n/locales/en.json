@@ -6454,7 +6454,7 @@
       "pushForbidden": "You may not push this branch.",
       "pullForbidden": "You may not pull this branch.",
       "pullDirty": "There are uncommitted changes. Commit or discard them.",
-      "pullLocalDirty": "Local {{branch}} has uncommitted changes. Stash them and pull again.",
+      "pullLocalDirty": "Local {{branch}} has uncommitted changes. Stash them, new files too, and pull again.",
       "pullOverwrites_one": "Pull would overwrite {{path}}. Move or rename it.",
       "pullOverwrites_few": "Pull would overwrite {{count}} files. Move or rename them.",
       "pullOverwrites_many": "Pull would overwrite {{count}} files. Move or rename them.",
@@ -7131,12 +7131,18 @@
             "title_few": "{{count}} files in the folder with the {{branch}} branch are not committed",
             "title_many": "{{count}} files in the folder with the {{branch}} branch are not committed",
             "title_other": "{{count}} files in the folder with the {{branch}} branch are not committed",
-            "text": "Stash them and check again.",
-            "interrupted": "Copy them somewhere else, restore their Git versions in this folder and check again."
+            "text_one": "Stash it, also if it is new, and check again.",
+            "text_few": "Stash them, new files too, and check again.",
+            "text_many": "Stash them, new files too, and check again.",
+            "text_other": "Stash them, new files too, and check again.",
+            "interrupted_one": "Move it somewhere else, restore its Git version in this folder and check again.",
+            "interrupted_few": "Move them somewhere else, restore their Git versions in this folder and check again.",
+            "interrupted_many": "Move them somewhere else, restore their Git versions in this folder and check again.",
+            "interrupted_other": "Move them somewhere else, restore their Git versions in this folder and check again."
           },
           "git-lock": {
-            "title": "Git left the lock file .git/{{file}}",
-            "text": "Delete it only when no Git command is running in this repository. Then check again."
+            "title": "Git lock file: .git/{{file}}",
+            "text": "It is in the main folder of the repository. Delete it only when no Git command is running in the repository, then check again."
           },
           "ignored-file-in-the-way": {
             "title_one": "{{count}} ignored file is in the place of a file from {{target}}",

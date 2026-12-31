@@ -323,7 +323,8 @@ export function MoveCommitsDialog({
       {/* 24 px between the groups of the dialog. */}
       <div className="grid min-w-0 gap-6" data-move-dialog={view.kind}>
         {status ? (
-          <div id={statusId} className="min-w-0">
+          // On a phone the disclosure stands under the text, however short the text is.
+          <div id={statusId} className="min-w-0 max-sm:[&_[aria-expanded]]:basis-full">
             <StatusFact {...status} />
           </div>
         ) : (

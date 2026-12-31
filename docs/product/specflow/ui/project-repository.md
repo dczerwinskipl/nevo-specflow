@@ -296,9 +296,9 @@ Nothing is moved while one of these is there. The dialog names it, and **Check a
 
 | In the way                                                           | What to do                                                          |
 | -------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Files in the folder with `main` are not committed                    | stash them. **Show files** lists them                               |
-| The same in an unfinished move                                       | copy them elsewhere and restore their Git versions in the folder    |
-| Git left a lock file, such as `.git/index.lock`                      | delete it, only when no Git command runs in this repository         |
+| Files in the folder with `main` are not committed                    | stash them, new files too. **Show files** lists them                |
+| The same in an unfinished move                                       | move them elsewhere and restore their Git versions in the folder    |
+| A lock file of Git, such as `.git/index.lock` in the main folder     | delete it, only when no Git command runs in the repository          |
 | A file that Git ignores is in the place of a file from `origin/main` | move or rename it. **Show files** lists it                          |
 | A merge or rebase is unfinished there                                | finish or abort it                                                  |
 | An agent, SpecFlow or Git uses `main`                                | wait                                                                |

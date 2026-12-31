@@ -6454,7 +6454,7 @@
       "pushForbidden": "Nie masz uprawnień do pusha tego brancha.",
       "pullForbidden": "Nie masz uprawnień do pulla tego brancha.",
       "pullDirty": "Są niezacommitowane zmiany. Zrób commit albo je cofnij.",
-      "pullLocalDirty": "Lokalny {{branch}} ma niezacommitowane zmiany. Zrób stash i ponów pull.",
+      "pullLocalDirty": "Lokalny {{branch}} ma niezacommitowane zmiany. Zrób stash, także nowych plików, i ponów pull.",
       "pullOverwrites_one": "Pull nadpisałby plik {{path}}. Przenieś go albo zmień mu nazwę.",
       "pullOverwrites_few": "Pull nadpisałby {{count}} pliki. Przenieś je albo zmień im nazwy.",
       "pullOverwrites_many": "Pull nadpisałby {{count}} plików. Przenieś je albo zmień im nazwy.",
@@ -7131,12 +7131,18 @@
             "title_few": "{{count}} pliki w folderze z branchem {{branch}} nie są zacommitowane",
             "title_many": "{{count}} plików w folderze z branchem {{branch}} nie jest zacommitowanych",
             "title_other": "{{count}} pliku w folderze z branchem {{branch}} nie jest zacommitowane",
-            "text": "Zrób stash i sprawdź ponownie.",
-            "interrupted": "Skopiuj je w inne miejsce, przywróć w tym folderze ich wersje z Gita i sprawdź ponownie."
+            "text_one": "Zrób stash, także jeśli to nowy plik, i sprawdź ponownie.",
+            "text_few": "Zrób stash, także nowych plików, i sprawdź ponownie.",
+            "text_many": "Zrób stash, także nowych plików, i sprawdź ponownie.",
+            "text_other": "Zrób stash, także nowych plików, i sprawdź ponownie.",
+            "interrupted_one": "Przenieś go w inne miejsce, przywróć w tym folderze wersję z Gita i sprawdź ponownie.",
+            "interrupted_few": "Przenieś je w inne miejsce, przywróć w tym folderze wersje z Gita i sprawdź ponownie.",
+            "interrupted_many": "Przenieś je w inne miejsce, przywróć w tym folderze wersje z Gita i sprawdź ponownie.",
+            "interrupted_other": "Przenieś je w inne miejsce, przywróć w tym folderze wersje z Gita i sprawdź ponownie."
           },
           "git-lock": {
-            "title": "Git zostawił plik blokady .git/{{file}}",
-            "text": "Usuń go tylko wtedy, gdy w tym repozytorium nie działa żadne polecenie Git. Potem sprawdź ponownie."
+            "title": "Plik blokady Git: .git/{{file}}",
+            "text": "Jest w głównym folderze repozytorium. Usuń go tylko wtedy, gdy w repozytorium nie działa żadne polecenie Git, i sprawdź ponownie."
           },
           "ignored-file-in-the-way": {
             "title_one": "{{count}} ignorowany plik jest w miejscu pliku z {{target}}",

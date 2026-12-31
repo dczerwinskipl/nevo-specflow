@@ -148,10 +148,11 @@ describe('moving the unpushed commits of main', () => {
   it.each<[MoveStateName, string]>([
     ['interrupted-other-branch', 'The integration branch in the settings is no longer main'],
     ['interrupted-dirty', '2 files in the folder with the main branch are not committed'],
-    ['interrupted-dirty', 'Copy them somewhere else, restore their Git versions in this folder'],
-    ['git-lock', 'Git left the lock file .git/index.lock'],
-    ['git-lock', 'Delete it only when no Git command is running in this repository.'],
-    ['interrupted-git-lock', 'Git left the lock file .git/worktrees/main/index.lock'],
+    ['interrupted-dirty', 'Move them somewhere else, restore their Git versions in this folder'],
+    ['interrupted-dirty-one', 'Move it somewhere else, restore its Git version in this folder'],
+    ['git-lock', 'Git lock file: .git/index.lock'],
+    ['git-lock', 'Delete it only when no Git command is running in the repository'],
+    ['interrupted-git-lock', 'Git lock file: .git/worktrees/main/index.lock'],
     ['not-on-remote', 'origin has no main branch'],
     ['no-local-branch', 'There is no local main branch'],
     ['busy', 'The main branch is in use'],
@@ -160,7 +161,7 @@ describe('moving the unpushed commits of main', () => {
     ['checkout-locked', 'and the worktree is locked'],
     ['checkout-several', 'main is checked out in more than one worktree'],
     ['dirty', '53 files in the folder with the main branch are not committed'],
-    ['dirty', 'Stash them and check again.'],
+    ['dirty', 'Stash them, new files too, and check again.'],
   ])('says what is in the way, and looks again: %s', async (name, said) => {
     const move = { name };
     const requests: string[] = [];
@@ -301,6 +302,27 @@ describe('moving the unpushed commits of main', () => {
     await within(dialog).findByText('The commits are on docs/readme');
     expect(moved).toHaveLength(2);
     expect(moved[1]).toEqual(moved[0]);
+  });
+
+  it.each<[MoveStateName, string]>([
+    ['interrupted-dirty', 'Move them somewhere else, restore their Git versions'],
+    ['unread', 'Could not check what can be moved'],
+  ])('looks again when a retry finds something in the way: %s', async (found, said) => {
+    const move: { name: MoveStateName } = { name: 'unknown' };
+    open({ move });
+    const dialog = await start();
+    await nameOf(dialog);
+    press(dialog, 'Move 2 commits');
+    await within(dialog).findByText('It is not known whether the commits were moved');
+
+    move.name = found;
+    press(dialog, 'Retry');
+    await waitFor(() => expect(textOf(dialog)).toContain(said));
+    expect(textOf(dialog)).not.toContain('Stash');
+
+    move.name = 'usual';
+    press(dialog, 'Check again');
+    await nameOf(dialog);
   });
 
   it('says that nothing moved when the Runtime refused, and that it could not look', async () => {

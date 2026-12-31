@@ -64,7 +64,14 @@ export function useMoveCommits({ onMoved }: { readonly onMoved: () => Promise<vo
     staleTime: Infinity,
   });
   const move = useMutation({
-    mutationFn: (request: CommitsMoveRequest) => projectRepositoryApi.moveCommits(request),
+    mutationFn: ({ request }: { request: CommitsMoveRequest; isRetry: boolean }) =>
+      projectRepositoryApi.moveCommits(request),
+    // The request before it may have moved some files: what is in the way is read again.
+    onSuccess: async ({ moved }, { isRetry }) => {
+      if (isRetry && !moved) {
+        await read.refetch();
+      }
+    },
     // Also after an error: the branch may have moved before it.
     onSettled: () => void onMoved(),
   });
@@ -82,6 +89,14 @@ export function useMoveCommits({ onMoved }: { readonly onMoved: () => Promise<vo
         return { kind: 'moved', preview, name: move.data.name };
       }
 
+      if (move.variables?.isRetry && read.isError) {
+        return { kind: 'unread', error: read.error };
+      }
+
+      if (move.variables?.isRetry && preview.obstacle) {
+        return { kind: 'stopped', preview, obstacle: preview.obstacle, isAnswer: false };
+      }
+
       const { obstacle } = move.data;
       if (preview.interrupted || !isOfName(obstacle)) {
         return { kind: 'stopped', preview, obstacle, isAnswer: true };
@@ -91,7 +106,7 @@ export function useMoveCommits({ onMoved }: { readonly onMoved: () => Promise<vo
         kind: 'form',
         preview,
         // Another name is another try.
-        ...(name.trim() === move.variables?.name ? { problem: obstacle } : {}),
+        ...(name.trim() === move.variables?.request.name ? { problem: obstacle } : {}),
       };
     }
 
@@ -145,11 +160,14 @@ export function useMoveCommits({ onMoved }: { readonly onMoved: () => Promise<vo
     send: () => {
       if (preview?.head && preview.target) {
         const { branch, head, target } = preview;
-        move.mutate({ branch, head, target: target.head, name: name.trim() });
+        move.mutate({
+          request: { branch, head, target: target.head, name: name.trim() },
+          isRetry: false,
+        });
       }
     },
     /** The same request. */
-    retry: () => move.variables && move.mutate(move.variables),
+    retry: () => move.variables && move.mutate({ ...move.variables, isRetry: true }),
     checkAgain: () => void read.refetch().then(() => move.reset()),
   };
 }

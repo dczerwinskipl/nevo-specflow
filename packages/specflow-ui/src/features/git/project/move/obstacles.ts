@@ -83,7 +83,7 @@ export function obstacleText(
         title: message(`git.project.move.obstacle.${reason}.title`, { ...values, count }),
         detail:
           reason === 'dirty' && isInterrupted
-            ? message('git.project.move.obstacle.dirty.interrupted', values)
+            ? message('git.project.move.obstacle.dirty.interrupted', { ...values, count })
             : message(`git.project.move.obstacle.${reason}.text`, { ...values, count }),
         ...(paths.length > 0 ? { paths: { shown: paths, more: count - paths.length } } : {}),
       };

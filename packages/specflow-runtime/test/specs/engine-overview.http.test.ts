@@ -339,8 +339,18 @@ describe('E2.T06 — production Engine-backed specification reads', () => {
     const unrestricted = await createRuntimeApp(trustedLocalConfig(), { specs: { engine } });
     try {
       const result = await unrestricted.inject('/api/specs/overview');
-      expect(result.statusCode, result.body).toBe(503);
-      expect(result.json()).toMatchObject({ code: 'SPEC_SOURCE_UNAVAILABLE' });
+      expect(result.statusCode, result.body).toBe(200);
+      const { items } = result.json<CurrentSpecsOverview>();
+      expect(items).toHaveLength(2);
+      expect(items.find(({ id }) => id === visible.specId)).not.toHaveProperty('unreadable');
+      expect(items.find(({ id }) => id === deniedSpecId)).toMatchObject({
+        unreadable: { reason: 'manifest-invalid' },
+      });
+      const page = await unrestricted.inject('/api/specs/' + deniedSpecId + '/workspace');
+      expect([page.statusCode, page.json()]).toEqual([
+        503,
+        { error: 'specification_source_unavailable', code: 'SPEC_MANIFEST_INVALID' },
+      ]);
     } finally {
       await unrestricted.close();
     }

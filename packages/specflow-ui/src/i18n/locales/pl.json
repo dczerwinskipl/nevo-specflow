@@ -1892,6 +1892,10 @@
       "title": "Brak plików tej specyfikacji w jej checkoucie",
       "description": "Przywróć je z Gita albo przełącz checkout na jej branch."
     },
+    "manifestInvalid": {
+      "title": "Błąd w pliku specification.yaml",
+      "description": "Popraw albo przywróć ten plik w worktree, na przykład usuń znaczniki konfliktu. Błędy pokaże tam polecenie nevo-specflow specs validate."
+    },
     "busy": {
       "title": "SpecFlow jest zajęty",
       "description": "SpecFlow jest zajęty albo wznawia pracę po zatrzymaniu, więc nie można tego teraz odczytać. Spróbuj ponownie za chwilę. Jeśli to się powtarza, uruchom SpecFlow ponownie."

@@ -29,8 +29,8 @@ export type SpecificationErrorCode =
 export class SpecificationError extends Error {
   readonly code: SpecificationErrorCode;
 
-  constructor(code: SpecificationErrorCode, message: string) {
-    super(message);
+  constructor(code: SpecificationErrorCode, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'SpecificationError';
     this.code = code;
   }

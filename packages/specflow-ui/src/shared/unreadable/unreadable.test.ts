@@ -59,6 +59,11 @@ describe('why a read failed', () => {
       http(503, { error: 'specification_source_unavailable', code: 'SPEC_MANIFEST_MISSING' }),
       'manifestMissing',
     ],
+    [
+      'an invalid specification.yaml',
+      http(503, { error: 'specification_source_unavailable', code: 'SPEC_MANIFEST_INVALID' }),
+      'manifestInvalid',
+    ],
     ['no answer', new HttpClientError('offline', { kind: 'network' }), 'unreachable'],
     ['an unexpected server error', http(500), 'failed'],
     ['not an HTTP failure', new Error('boom'), 'failed'],
@@ -75,6 +80,7 @@ describe('why a read failed', () => {
       'worktreeMissing',
       'worktreeMismatch',
       'manifestMissing',
+      'manifestInvalid',
       'unreachable',
       'failed',
     ] as UnreadableCause[]) {

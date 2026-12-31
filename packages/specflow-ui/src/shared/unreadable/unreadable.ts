@@ -15,6 +15,7 @@ import type { MessageKey } from '../../i18n/message';
  * - `worktreeMissing`, `worktreeMismatch`, `manifestMissing`: the folder of the worktree is not at its
  *   place, is another one than SpecFlow registered, or has no files of the Specification: a person
  *   puts them back;
+ * - `manifestInvalid`: a `specification.yaml` in the worktree is not valid: a person corrects it;
  * - `unreachable`: no answer from the Runtime (offline, timeout);
  * - `failed`: anything else (an unexpected server error or answer).
  */
@@ -26,6 +27,7 @@ export type UnreadableCause =
   | 'worktreeMissing'
   | 'worktreeMismatch'
   | 'manifestMissing'
+  | 'manifestInvalid'
   | 'unreachable'
   | 'failed';
 
@@ -51,9 +53,11 @@ export function unreadableCauseOf(error: unknown): UnreadableCause {
               ? 'worktreeMismatch'
               : failure.code === 'SPEC_MANIFEST_MISSING'
                 ? 'manifestMissing'
-                : isReplacedRepository(failure)
-                  ? 'replaced'
-                  : 'source';
+                : failure.code === 'SPEC_MANIFEST_INVALID'
+                  ? 'manifestInvalid'
+                  : isReplacedRepository(failure)
+                    ? 'replaced'
+                    : 'source';
     default:
       return 'failed';
   }

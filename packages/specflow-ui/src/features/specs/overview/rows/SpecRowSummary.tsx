@@ -11,6 +11,7 @@ const checkoutCause = {
   'worktree-missing': 'worktreeMissing',
   'worktree-mismatch': 'worktreeMismatch',
   'manifest-missing': 'manifestMissing',
+  'manifest-invalid': 'manifestInvalid',
 } as const satisfies Partial<Record<CurrentSpecUnreadableReason, UnreadableCause>>;
 
 /**
@@ -30,6 +31,7 @@ function unreadableLine(reason: CurrentSpecUnreadableReason) {
     case 'worktree-missing':
     case 'worktree-mismatch':
     case 'manifest-missing':
+    case 'manifest-invalid':
       return {
         icon: 'triangle-alert',
         tone: 'text-status-attention',

@@ -639,6 +639,7 @@ export const SpecificationReadErrorSchema = Type.Object(
         Type.Literal('SPEC_WORKSPACE_UNAVAILABLE'),
         Type.Literal('SPEC_WORKSPACE_MISMATCH'),
         Type.Literal('SPEC_MANIFEST_MISSING'),
+        Type.Literal('SPEC_MANIFEST_INVALID'),
       ]),
     ),
   },

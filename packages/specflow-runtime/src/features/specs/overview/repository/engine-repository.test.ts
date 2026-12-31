@@ -46,6 +46,7 @@ it('names a Specification whose checkout cannot be read by what Git still knows,
     missing('branch', { committed: { branch } }),
     missing('nothing', { status: 'manifest_missing' }),
     missing('replaced', { status: 'workspace_unusable', cause: 'mismatch' }),
+    missing('invalid', { status: 'workspace_unusable', cause: 'invalid' }),
     missing('locked', { status: 'workspace_unusable', cause: 'unreadable' }),
     missing('archived', {
       committed: { branch, specification: { title: 'Cart', location: 'archive' } },
@@ -65,6 +66,7 @@ it('names a Specification whose checkout cannot be read by what Git still knows,
     { id: 'branch', title: branch, ...worktree },
     { id: 'nothing', title: 'nothing', unreadable: { reason: 'manifest-missing' } },
     { id: 'replaced', unreadable: { reason: 'worktree-mismatch' } },
+    { id: 'invalid', unreadable: { reason: 'manifest-invalid' } },
     { id: 'locked', unreadable: { reason: 'filesystem' } },
   ]);
   expect(items[1]).not.toHaveProperty('updatedAt');

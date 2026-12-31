@@ -53,7 +53,8 @@ interface UnusableSpecification {
   readonly specId: string;
   readonly workspaceId: string;
   readonly binding: 'explicit';
-  readonly cause: UnusableCheckout;
+  /** `invalid`: a `specification.yaml` in the checkout is not valid, so none of its files are read. */
+  readonly cause: UnusableCheckout | 'invalid';
 }
 
 type FoundSpecification =
@@ -247,7 +248,7 @@ async function discoverInScope(
     if (!inspection) {
       const outcome = prefetched.get(binding.workspaceId)!;
       if ('error' in outcome) {
-        const cause = unusableCheckout(outcome.error);
+        const cause = unusableCauseOf(outcome.error);
         if (cause === undefined) {
           throw outcome.error;
         }
@@ -355,6 +356,14 @@ export function resolveSpecificationForRead(
   specId: string,
 ): Promise<DiscoveredSpecification> {
   return runReadRequest(() => resolveSpecification(engine, specId));
+}
+
+/** Why a failure to verify or list one linked checkout is about it alone; `undefined` when it is not. */
+function unusableCauseOf(error: unknown): UnusableSpecification['cause'] | undefined {
+  // Only the listing of its manifests refuses with this one; the system can be the cause of that too.
+  return error instanceof SpecificationError
+    ? (unusableCheckout(error.cause) ?? 'invalid')
+    : unusableCheckout(error);
 }
 
 function assertCanonicalSlugs(found: ReadonlyMap<string, FoundSpecification>): void {

@@ -164,7 +164,10 @@ than falling back to primary or to an index: its content is not read and every c
 refused. It does not take the others with it. The Specs list and the archive answer with every other
 Specification and keep the affected one as a row, `unreadable: worktree-missing` (the folder is gone),
 `worktree-mismatch` (the folder there is not the registered checkout), `filesystem` (the system does
-not let SpecFlow read it) or `manifest-missing` (the checkout is there, the manifest is not). Only a
+not let SpecFlow read it), `manifest-missing` (neither the manifest nor its folder is in the checkout) or
+`manifest-invalid` (a `specification.yaml` in it is not valid, a Specification folder has none, or two have the same id). A
+checkout is read as a whole, so an invalid manifest holds for every Specification bound to it. In the
+primary checkout, where nothing else names an unbound Specification, it fails the whole list. Only a
 failure about that one checkout becomes a row: an unreadable registry, a replaced repository or a Git
 that does not answer fails the whole list, and a Git that does not answer is never a mismatch.
 

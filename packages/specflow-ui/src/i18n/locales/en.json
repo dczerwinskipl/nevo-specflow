@@ -1892,6 +1892,10 @@
       "title": "The files of this Specification are missing from its checkout",
       "description": "Restore them from Git, or switch the checkout to its branch."
     },
+    "manifestInvalid": {
+      "title": "Problem with specification.yaml",
+      "description": "Correct or restore the file in the worktree, for example remove the conflict markers. Run nevo-specflow specs validate there to see the errors."
+    },
     "busy": {
       "title": "SpecFlow is busy",
       "description": "SpecFlow is busy or recovering from a stop, so this can't be read right now. Try again in a moment. If it keeps happening, restart SpecFlow."

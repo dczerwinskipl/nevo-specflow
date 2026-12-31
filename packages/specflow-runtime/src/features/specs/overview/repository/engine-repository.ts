@@ -136,12 +136,18 @@ interface Closes {
 
 type UnreadableSource = Exclude<CanonicalSpecSource, AvailableSource>;
 
+const UNUSABLE = {
+  mismatch: 'worktree-mismatch',
+  invalid: 'manifest-invalid',
+  unreadable: 'filesystem',
+} as const;
+
 function unreadableReasonOf(item: UnreadableSource) {
   switch (item.status) {
     case 'workspace_unavailable':
       return 'worktree-missing';
     case 'workspace_unusable':
-      return item.cause === 'mismatch' ? 'worktree-mismatch' : 'filesystem';
+      return UNUSABLE[item.cause];
     case 'manifest_missing':
       return 'manifest-missing';
   }

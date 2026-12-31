@@ -86,7 +86,9 @@ process of the project).
 A Specification whose checkout cannot be used keeps its row, and the other rows are as always:
 `worktree-missing` when the folder of its worktree was deleted or moved, `worktree-mismatch` when the
 folder there is not the worktree SpecFlow registered (for example made again with `git worktree add`),
-`manifest-missing` when the checkout is there without the files of the Specification. The row has the tone of attention, not of
+`manifest-missing` when the checkout is there without the files of the Specification,
+`manifest-invalid` when a `specification.yaml` in its worktree is not valid or gone while its folder
+stays, as with the conflict markers of a merge. The row has the tone of attention, not of
 danger, and says what to do in the words its own page uses; in the archive the line stands under
 **Closed**, without a date. Title and key come from the last commit of its branch. A Specification
 that no commit has is named by its branch, or by its id when the branch is not known either. A folder the system does not let SpecFlow read is

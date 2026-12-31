@@ -294,6 +294,50 @@ describe('E2.T03 — canonical Specification binding and discovery (real Git)', 
     );
   });
 
+  it('lists an invalid manifest of a linked checkout as unusable, and refuses to act on it', async () => {
+    const { root, engine } = await project();
+    const linked = await linkedWorkspace(engine);
+    const other = randomUUID();
+    const specId = randomUUID();
+    const primary = await persist(root, scaffold(other, 'Other source'));
+    const manifest = await persist(linked.root, scaffold(specId, 'Merged source'));
+    await updateWorkspaceRegistry(engine.context, (registry) =>
+      bindSpecToWorkspace(registry, specId, linked.workspaceId),
+    );
+    const conflict = '<<<<<<< HEAD\npriority: 10\n=======\npriority: 20\n>>>>>>> main';
+    const inConflict = async (path: string) =>
+      writeFile(path, (await readFile(path, 'utf8')).replace('priority: 10', conflict));
+    await inConflict(manifest);
+
+    const listed = await discoverSpecifications(engine);
+    expect(listed).toHaveLength(2);
+    expect(listed.find((item) => item.specId === other)?.status).toBe('available');
+    expect(listed.find((item) => item.specId === specId)).toMatchObject({
+      status: 'workspace_unusable',
+      cause: 'invalid',
+    });
+    const invalid = { code: 'SPEC_SOURCE_INVALID' };
+    await expect(resolveSpecification(engine, specId)).rejects.toMatchObject(invalid);
+    await expect(discoverSpecificationsForCreateAdmission(engine, new Map())).rejects.toMatchObject(
+      invalid,
+    );
+
+    // Its folder without the file, and an empty folder left behind beside a good one.
+    const unusable = async () =>
+      (await discoverSpecifications(engine)).find((item) => item.specId === specId);
+    const content = await readFile(manifest, 'utf8');
+    await rm(manifest);
+    expect(await unusable()).toMatchObject({ cause: 'invalid' });
+    await writeFile(manifest, content.replace(conflict, 'priority: 10'));
+    expect(await unusable()).toMatchObject({ status: 'available' });
+    await mkdir(join(linked.root, 'specs/active/left-behind'));
+    expect(await unusable()).toMatchObject({ cause: 'invalid' });
+
+    // In the primary checkout nothing tells which Specification it is: a failure of the project.
+    await inConflict(primary);
+    await expect(discoverSpecifications(engine)).rejects.toMatchObject(invalid);
+  });
+
   it('refreshes manifest edits between reads, without relying on an index or cache', async () => {
     const { root, engine } = await project();
     const specId = randomUUID();

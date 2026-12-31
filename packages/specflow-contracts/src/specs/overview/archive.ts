@@ -23,6 +23,7 @@ export const ArchivedSpecOverviewItemSchema = Type.Object(
             Type.Literal('worktree-missing'),
             Type.Literal('worktree-mismatch'),
             Type.Literal('manifest-missing'),
+            Type.Literal('manifest-invalid'),
             Type.Literal('filesystem'),
           ]),
         },

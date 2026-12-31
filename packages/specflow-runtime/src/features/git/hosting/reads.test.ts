@@ -41,12 +41,27 @@ function setUp(options: HostingReadsOptions = {}) {
     Promise.resolve({ ok: true, value: undefined }),
   );
   const squashMessage = vi.fn<GitHostingProvider['squashMessage']>();
-  const provider: GitHostingProvider = { ...HOSTING_PROVIDERS[0]!, list, read, squashMessage };
+  const project = vi.fn<GitHostingProvider['project']>(() =>
+    Promise.resolve({ ok: true, value: { changes: [], more: false, fork: false } }),
+  );
+  const merged = vi.fn<GitHostingProvider['merged']>((_, branches) =>
+    Promise.resolve({ ok: true, value: new Map(branches.map((name) => [name, []])) }),
+  );
+  const provider: GitHostingProvider = {
+    ...HOSTING_PROVIDERS[0]!,
+    list,
+    read,
+    squashMessage,
+    project,
+    merged,
+  };
 
   return {
     squashMessage,
     list,
     read,
+    project,
+    merged,
     target: { provider, repository: { host: 'github.com', path: 'team/app' }, settings: {} },
     pass: (seconds: number) => {
       time += seconds * 1000;
@@ -166,6 +181,109 @@ describe('the text of a squash commit', () => {
     expect(list).not.toHaveBeenCalled();
     pass(61);
     expect(await reads.ofBranch(target, 'a')).toHaveProperty('value');
+  });
+});
+
+describe('the reads of a project', () => {
+  it('are each one request in a minute, for every client and in any order of the branches', async () => {
+    const { reads, target, project, merged, pass } = setUp();
+    const all = () =>
+      Promise.all([
+        reads.project(target, 'main'),
+        reads.project(target, 'main'),
+        reads.merged(target, ['b', 'a', 'b']),
+        reads.merged(target, ['a', 'b']),
+      ]);
+    const [open, , of] = await all();
+    pass(59);
+    await all();
+
+    expect(open).toEqual({
+      value: { changes: [], more: false, fork: false },
+      readAt: '2026-12-26T12:00:00.000Z',
+    });
+    expect([...of.value!.keys()]).toEqual(['a', 'b']);
+    expect(project).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      integration: 'main',
+      limit: 200,
+    });
+    expect(merged).toHaveBeenCalledExactlyOnceWith(expect.anything(), ['a', 'b'], 5);
+
+    // As after a fetch that moved the integration branch.
+    reads.expire();
+    await all();
+    expect([project, merged].map(({ mock }) => mock.calls.length)).toEqual([2, 2]);
+  });
+
+  it('say how to sign in, and send nothing', async () => {
+    const { reads, target, project, merged } = setUp({
+      credential: () => Promise.resolve({ kind: 'program' }),
+    });
+    const failure = {
+      kind: 'no-credentials',
+      signIn: { command: 'gh auth login --hostname github.com' },
+    };
+
+    expect(await reads.project(target, 'main')).toEqual({ failure });
+    expect(await reads.merged(target, ['a'])).toEqual({ failure });
+    expect(project).not.toHaveBeenCalled();
+    expect(merged).not.toHaveBeenCalled();
+  });
+
+  it('keep what is known without a network, and send nothing to a host that said to wait', async () => {
+    const { reads, target, project, merged, pass } = setUp();
+    const known = await reads.project(target, 'main');
+    pass(60);
+    project.mockResolvedValueOnce(failing({ kind: 'unreachable' }));
+    expect(await reads.project(target, 'main')).toEqual({
+      ...known,
+      failure: { kind: 'unreachable' },
+    });
+
+    pass(3);
+    project.mockResolvedValueOnce(failing({ kind: 'rate-limited', retryAt: START + 120_000 }));
+    const failure = { kind: 'rate-limited', retryAt: '2026-12-26T12:02:00.000Z' };
+    expect(await reads.project(target, 'main')).toEqual({ ...known, failure });
+    expect(await reads.merged(target, ['a'])).toEqual({ failure });
+    expect(await reads.ofBranch(target, 'a')).toEqual({ failure });
+    expect(merged).not.toHaveBeenCalled();
+  });
+
+  it('keep what is merged when a branch is new and the host is not reached', async () => {
+    const credential = vi
+      .fn<NonNullable<HostingReadsOptions['credential']>>()
+      .mockResolvedValue({ kind: 'program', token: 'token' });
+    const { reads, target, merged, pass } = setUp({ credential });
+    const fact = { ...change('a'), base: 'main' };
+    merged.mockResolvedValueOnce({
+      ok: true,
+      value: new Map([
+        ['a', [fact]],
+        ['old', []],
+      ]),
+    });
+    await reads.merged(target, ['a', 'old']);
+    pass(20);
+    const failure = { kind: 'unreachable' } as const;
+    merged.mockResolvedValue(failing(failure));
+
+    // Of `new` nothing is known, and `old` was not asked about.
+    const answer = await reads.merged(target, ['a', 'new']);
+    expect(answer).toEqual({
+      value: new Map([['a', [fact]]]),
+      readAt: '2026-12-26T12:00:00.000Z',
+      failure,
+    });
+
+    const other = { ...target, repository: { host: 'github.com', path: 'team/b' } };
+    expect(await reads.merged(other, ['a', 'new'])).toEqual({ failure });
+
+    credential.mockResolvedValue({ kind: 'program' });
+    expect(await reads.merged(target, ['a', 'newer'])).toMatchObject({
+      value: new Map([['a', [fact]]]),
+      readAt: '2026-12-26T12:00:00.000Z',
+      failure: { kind: 'no-credentials' },
+    });
   });
 });
 

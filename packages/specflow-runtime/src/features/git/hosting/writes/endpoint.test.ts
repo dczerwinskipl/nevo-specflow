@@ -56,6 +56,8 @@ function setUp(granted: readonly string[] = DEVELOPER) {
     details: vi.fn<ChangeRequestHost['details']>(),
     squashMessage: vi.fn(),
     current: vi.fn(),
+    project: vi.fn(),
+    merged: vi.fn(),
     ofBranch: vi.fn<ChangeRequestHost['ofBranch']>(() =>
       Promise.resolve({ value: { changes: [], fork: false }, readAt }),
     ),

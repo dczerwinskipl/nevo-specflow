@@ -33,6 +33,8 @@ import type {
   HostedClosing,
   HostedDetails,
   HostedMerge,
+  HostedMerges,
+  HostedProject,
   HostedRepository,
   HostedSquashMessage,
   HostWrite,
@@ -74,6 +76,10 @@ export interface ChangeRequestHost {
   current(
     branches: readonly string[],
   ): Promise<HostingRead<ReadonlyMap<string, HostedChangeRequest>>>;
+  /** All open change requests, and CI of the branch `integration`. */
+  project(integration: string): Promise<HostingRead<HostedProject>>;
+  /** What was merged from each of `branches`. */
+  merged(branches: readonly string[]): Promise<HostingRead<HostedMerges>>;
   /** `readAt` without a `value`: the repository has no template. */
   template(): Promise<HostingRead<string | undefined>>;
   /** See `GitHostingProvider`; each is sent once. */
@@ -210,6 +216,8 @@ export function createEngineChangeRequestSource(
         details: (number, branch, options) => reads.details(target, number, branch, options),
         squashMessage: (number, branch) => reads.squashMessage(target, number, branch),
         current: (branches) => reads.current(target, branches),
+        project: (integration) => reads.project(target, integration),
+        merged: (branches) => reads.merged(target, branches),
         template: () => reads.template(target),
         create: (input) =>
           reads.write(target, (provider, request) => provider.create(request, input)),

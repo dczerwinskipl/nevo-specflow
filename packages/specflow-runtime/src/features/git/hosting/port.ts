@@ -2,6 +2,7 @@ import type {
   ChangeRequest,
   ChangeRequestCheck,
   ChangeRequestReference,
+  CiSummary,
   HostingFailure,
   HostingProvider,
   HostRefusal,
@@ -84,6 +85,63 @@ export interface HostedList {
   /** The repository has another address now, and the host takes no write at this one. */
   readonly moved: boolean;
 }
+
+/**
+ * One of all open change requests of the repository, with what a line about it says. The checks, the
+ * rules and the reasons are for the read of one. `branch` and `base` are the names as the host has
+ * them, to compare with others: whoever shows one cleans it (`plainLine`).
+ */
+export interface HostedOpenChange extends ChangeRequestReference {
+  readonly draft: boolean;
+  /** With `fork` it is a branch of another repository, also when this one has the same name. */
+  readonly branch: string;
+  readonly fork: boolean;
+  /** The branch it is merged into. */
+  readonly base: string;
+  readonly headCommit: string;
+  /** The login at the host; absent when the account was deleted. */
+  readonly author?: string;
+  readonly openedAt: string;
+  /** Absent: its checks, or which of them are required, could not be read whole. */
+  readonly ci?: CiSummary;
+  /** With a `ci` that is passed by the required checks: another one failed or has not ended. */
+  readonly othersCi?: 'failed' | 'unfinished';
+  /** The host's own answer to "can it be merged now?"; `unknown`: it still works it out. */
+  readonly merge: 'allowed' | 'conflict' | 'refused' | 'unknown';
+}
+
+/** What the host knows of the whole project. */
+export interface HostedProject {
+  /** The open change requests, newest first. */
+  readonly changes: readonly HostedOpenChange[];
+  /** There are others: past the limit, or one that the host could not read. */
+  readonly more: boolean;
+  /** See `HostedList`: the change requests of its branches are in the original repository. */
+  readonly fork: boolean;
+  /** Absent: the host has or shows no such branch. */
+  readonly integration?: {
+    readonly headCommit: string;
+    /**
+     * Of its newest commit, by every check: the required ones are about a merge into it, and some of
+     * them never run after one. Absent: the checks could not be read whole.
+     */
+    readonly ci?: CiSummary;
+  };
+}
+
+/**
+ * A change request that was merged. That says nothing about commits made after it: the work of a branch
+ * is merged only when `headCommit` contains the commit the branch is at, and then into `base`, which is
+ * the name as the host has it: whoever shows it cleans it (`plainLine`).
+ */
+export type HostedMergedChange = ChangeRequestReference &
+  Pick<HostedChangeRequest, 'base' | 'headCommit' | 'headRef' | 'mergeCommit'>;
+
+/**
+ * Of each branch the newest merged ones, the newest first, and none of a fork; an empty list when the
+ * host has none. A branch of which the host could not say it is left out: nothing is known of it then.
+ */
+export type HostedMerges = ReadonlyMap<string, readonly HostedMergedChange[]>;
 
 export interface HostedDetails {
   readonly change: HostedChangeRequest;
@@ -192,6 +250,20 @@ export interface GitHostingProvider extends RecognisedHost {
     branches: readonly string[],
     limit: number,
   ): Promise<HostingResult<HostedList>>;
+  /**
+   * All open change requests, at most `limit`, and CI of the branch `integration`. With forks. A light
+   * read: nothing in it is enough to decide a merge.
+   */
+  project(
+    request: HostingRequest,
+    input: { readonly integration: string; readonly limit: number },
+  ): Promise<HostingResult<HostedProject>>;
+  /** What was merged from each of `branches`, at most `limit` of each one, forks included. */
+  merged(
+    request: HostingRequest,
+    branches: readonly string[],
+    limit: number,
+  ): Promise<HostingResult<HostedMerges>>;
   /** One change request with its checks; `undefined` when `branch` of this repository brings none. */
   read(
     request: HostingRequest,

@@ -23,7 +23,7 @@ export function OwnCommits({ repository: { integration } }: ShownRepository) {
         {commits.map(({ sha, subject, author, authoredAt }) => (
           <li key={sha} className="grid min-w-0">
             <span
-              className="truncate text-body-sm text-content-primary pointer-coarse:text-body-md"
+              className="line-clamp-2 text-body-sm wrap-anywhere text-content-primary pointer-coarse:text-body-md"
               title={subject}
             >
               {subject}

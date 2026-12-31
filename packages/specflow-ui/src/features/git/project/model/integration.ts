@@ -54,7 +54,8 @@ export interface IntegrationCi {
 }
 
 /**
- * CI of the integration branch at the host. Every check counts, and one of another service may never
+ * CI of the integration branch at the host, of the commit that the page shows it at: of another one it
+ * says nothing. Every check counts, and one of another service may never
  * end, so the numbers are said until all of them passed.
  */
 export function integrationCi(
@@ -62,7 +63,11 @@ export function integrationCi(
   host: ProjectChangeRequests | undefined,
 ): IntegrationCi | undefined {
   const read = host?.status === 'available' ? host.integration : undefined;
-  if (!read || read.branch !== integration?.branch) {
+  if (
+    !read ||
+    read.branch !== integration?.branch ||
+    read.headCommit !== integration.remote?.head
+  ) {
     return undefined;
   }
 

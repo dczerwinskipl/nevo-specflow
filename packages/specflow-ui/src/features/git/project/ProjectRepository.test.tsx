@@ -102,7 +102,7 @@ describe('the Repository of the project', () => {
     ['ci-running', 'main', 'CI running. Checks passed: 12 of 20.'],
     ['ci-waiting', 'main', 'CI: 19 of 20 checks passed, 1 is waiting.'],
     ['no-remote', 'main', 'This repository has no remote.'],
-    ['offline', 'main', /Cannot reach origin\. Data from .+\.Refresh/],
+    ['offline', 'main', /Cannot reach origin\. Data from .+\.Refresh.*CI passed\.$/],
     ['offline', 'pulls', /Cannot reach GitHub\. Data from .+Refresh/],
     ['main-ahead', 'own-commits', 'Unpushed commits in main2'],
     ['main-diverged', 'main', 'You cannot pull while main has unpushed commits.'],
@@ -112,12 +112,16 @@ describe('the Repository of the project', () => {
     ['host-never-read', 'pulls', "Couldn't check the pull requests."],
     ['host-unread', 'pulls', "Couldn't check the pull requests."],
     ['host-loading', 'branches', 'Checking what is already in main…'],
-    ['merges-unread', 'branches', 'Could not check what is already in main.'],
+    ['merges-unread', 'branches', 'Some of them may already be in main.Refresh'],
+    ['signed-out', 'branches', 'Some of them may already be in main.'],
+    ['no-host', 'branches', 'Some of them may already be in main.'],
+    ['host-unread', 'branches', 'Some of them may already be in main.'],
+    ['host-never-read', 'branches', 'Some of them may already be in main.'],
     ['no-host', 'pulls', 'SpecFlow cannot read pull requests from origin.'],
     ['fork', 'pulls', 'This repository is a fork.'],
     ['empty', 'pulls', 'No open pull requests.'],
     ['empty', 'branches', 'There are no other branches.'],
-    ['pushed', 'branches', 'There are no unpushed commits.'],
+    ['pushed', 'branches', 'No other branch has unpushed commits.'],
     ['uncounted', 'branches', 'The commits of 1 branch could not be counted.'],
     ['uncounted', 'branches', 'Some specifications could not be read'],
     ['detached', 'detached', 'agent-a92d58ec4 commits · worktree'],
@@ -144,6 +148,47 @@ describe('the Repository of the project', () => {
     open({ state: 'ci-waiting' });
     const waits = await screen.findByText(/19 of 20/);
     expect(waits.parentElement!.querySelector('.text-status-success')).toBeNull();
+  });
+
+  it('says nothing for all where the list is cut, and counts at least so many', async () => {
+    const cut = (name: ProjectState) => {
+      const { repository } = name;
+
+      return typeof repository === 'object'
+        ? {
+            ...name,
+            repository: { ...repository, branches: { ...repository.branches, total: 1240 } },
+          }
+        : name;
+    };
+
+    open({ state: 'pushed', answers: { current: cut(projectState('pushed')) } });
+    await waitFor(async () =>
+      expect(textOf(await section('branches'))).toContain('All branches (1240)'),
+    );
+    expect(textOf(await section('branches'))).not.toContain('No other branch');
+    cleanup();
+
+    open({ state: 'thousand' });
+    expect((await section('branches')).querySelector('h2 + span')?.textContent).toMatch(/^\d+\+$/);
+  });
+
+  it('keeps the focus on the branch after Fetch and Pull', async () => {
+    const isOnBranch = () =>
+      expect(document.activeElement?.hasAttribute('data-branch-line')).toBe(true);
+    const press = async (name: string) => {
+      const button = await screen.findByRole('button', { name });
+      button.focus();
+      fireEvent.click(button);
+    };
+
+    open({ state: 'main-behind', latency: 20 });
+    await press('Fetch');
+    await waitFor(isOnBranch);
+    await screen.findByRole('button', { name: 'Fetch' });
+    await press('Pull');
+    await waitFor(async () => expect(textOf(await main())).toContain('In sync with'));
+    isOnBranch();
   });
 
   it('pulls main when it is only behind, and says why it could not', async () => {
@@ -215,6 +260,30 @@ describe('the way to it', () => {
     expect(requests).toHaveLength(3);
   });
 
+  it('says on the page of all branches what is old and what is not known', async () => {
+    const page = () => textOf(document.querySelector<HTMLElement>('[data-project-branches]')!);
+
+    open({ state: 'signed-out', screen: 'branches' });
+    await screen.findByText('Some of them may already be in main.');
+    // "To see them" would be the pull requests, which are not on this page.
+    expect(page()).not.toContain('Sign in');
+    cleanup();
+
+    open({ state: 'uncounted', screen: 'branches' });
+    await screen.findByText(/Some specifications could not be read/);
+    cleanup();
+
+    open({ state: 'git-old', screen: 'branches', latency: 20 });
+    await screen.findByText(/^Couldn.t refresh|^Could not refresh/);
+    expect(page()).toContain('fix/slot-picker-keyboard');
+    const refresh = screen.getByRole('button', { name: 'Refresh' });
+    refresh.focus();
+    fireEvent.click(refresh);
+    await waitFor(() =>
+      expect(document.activeElement?.hasAttribute('data-branch-line')).toBe(true),
+    );
+  });
+
   it('keeps few of a thousand branches mounted, and says that there are more', async () => {
     open({ state: 'thousand', screen: 'branches' });
     await screen.findByText(/Showing 1000 of 1240 branches/);
@@ -238,8 +307,9 @@ describe('the way to it', () => {
     open({ state: 'usual' });
     const row = (await screen.findByText('fix/slot-picker-keyboard')).closest('li')!;
 
+    // As long as nothing wraps.
     expect(row.style.height).toBe('48px');
-    expect(textOf(row)).toMatch(/1 unpushed commit·(yesterday|today)/);
+    expect(textOf(row)).toMatch(/1 unpushed commit · (yesterday|today)/);
   });
 });
 

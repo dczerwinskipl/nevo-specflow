@@ -16,10 +16,14 @@ export function ProjectRepositoryPage({
   readonly onToggle: () => void;
 }) {
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)]" data-project-repository="">
+    <div
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)]"
+      data-repository-page=""
+      data-project-repository=""
+    >
       <MainBranch page={page} />
       <OwnCommits {...page} />
-      <PullRequests {...page} />
+      <PullRequests page={page} />
       <Branches page={page} isOpen={isOpen} onToggle={onToggle} />
       <DetachedWork {...page} />
     </div>

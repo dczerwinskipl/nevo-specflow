@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type Query } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   ProjectChangeRequests,
   ProjectRepository,
@@ -12,6 +12,7 @@ import {
   readAnew,
   useRemoteFetch,
 } from '../read-model';
+import { integrationCi } from './model/integration';
 import { pullErrorNotice, pullNotice, type RemoteNotice } from '../remote/outcomes';
 
 /** Everything but the fetch: when it changed, what the host was asked about is another state. */
@@ -25,15 +26,20 @@ const fetchOf = ({ fetch }: Extract<RepositoryRemoteState, { fetch?: unknown }>)
 const isSame = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
 
 /** Read again once a minute while a check that the page shows runs, and only then. */
-function followCi({ state: { data } }: Query<ProjectChangeRequests>): number | false {
+function followCi(
+  repository: ProjectRepository | undefined,
+  data: ProjectChangeRequests | undefined,
+): number | false {
   if (data?.status !== 'available') {
     return false;
   }
 
-  const shown = [data.integration?.ci, ...data.changeRequests.map(({ ci }) => ci)];
+  const isRunning =
+    integrationCi(repository?.integration, data)?.state === 'running' ||
+    data.changeRequests.some(({ ci }) => ci?.result === 'running');
 
   return nextRefresh({
-    activity: shown.some((ci) => ci?.result === 'running') ? 'running' : 'settled',
+    activity: isRunning ? 'running' : 'settled',
     failure: data.failure,
     waitingSince: undefined,
     now: Date.now(),
@@ -54,14 +60,13 @@ export function useProjectRepository() {
     queryFn: ({ signal }) => projectRepositoryApi.repository(signal),
     ...whenShown,
   });
+  const shown = () => queryClient.getQueryData<ProjectRepository>(projectRepositoryKeys.repository);
   const host = useQuery<ProjectChangeRequests>({
     queryKey: projectRepositoryKeys.changeRequests,
     queryFn: ({ signal }) => projectRepositoryApi.changeRequests(signal),
     ...whenShown,
-    refetchInterval: followCi,
+    refetchInterval: ({ state }) => followCi(shown(), state.data),
   });
-
-  const shown = () => queryClient.getQueryData<ProjectRepository>(projectRepositoryKeys.repository);
 
   /** The host is asked again only when Git has something else than it was asked about. */
   async function readAgain(): Promise<void> {

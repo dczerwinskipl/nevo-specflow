@@ -55,7 +55,7 @@ export interface BranchEntry {
   readonly branch: ProjectBranch;
   readonly work: BranchWork;
   readonly isIntegration: boolean;
-  /** The active Specification whose Branch page is the page of this branch. */
+  /** The active Specification whose Branch page is the page of this branch; none of the integration branch. */
   readonly specId?: string;
 }
 
@@ -78,7 +78,8 @@ export function branchEntries(
     const isIntegration = branch.name === integration?.branch;
     const found = merges.get(branch.name);
     const merge = found?.head === branch.head ? found : undefined;
-    const specId = activeSpecification(branch);
+    // Everybody's: work of a Specification that is on it does not make it that Specification's.
+    const specId = isIntegration ? undefined : activeSpecification(branch);
 
     return {
       branch,
@@ -99,7 +100,9 @@ export interface BranchSummary {
   /** With commits that may be nowhere else, the newest first. */
   readonly waiting: readonly BranchEntry[];
   /** Of `waiting`, the host said of at least one that it was not merged. */
-  readonly areMergesKnown: boolean;
+  readonly isSomeUnmerged: boolean;
+  /** Of `waiting`, nobody could say of at least one whether it was merged. */
+  readonly mayBeMerged: boolean;
   /** Their commits were not counted. */
   readonly uncounted: number;
   /** Besides the integration branch. */
@@ -114,7 +117,8 @@ export function summaryOf(entries: readonly BranchEntry[], total: number): Branc
 
   return {
     waiting,
-    areMergesKnown: waiting.length === 0 || waiting.some(({ work }) => work.kind === 'unpushed'),
+    isSomeUnmerged: waiting.some(({ work }) => work.kind === 'unpushed'),
+    mayBeMerged: waiting.some(({ work }) => work.kind === 'not-on-remote'),
     uncounted: others.filter(({ work }) => work.kind === 'unknown').length,
     others: total - (entries.length - others.length),
   };

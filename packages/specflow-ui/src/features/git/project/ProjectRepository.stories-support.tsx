@@ -62,6 +62,8 @@ export interface ProjectRepositoryStoryProps {
   readonly requests?: ProjectRequest[];
   /** In place of the state's answers: a test can change them between two reads. */
   readonly answers?: { current: ProjectState };
+  /** How long a Fetch, a Pull and a read of Git take, in ms. */
+  readonly latency?: number;
   /** What a fetch brings: the answers after it. */
   readonly onFetch?: (answers: { current: ProjectState }) => RepositoryRemoteState;
 }
@@ -74,6 +76,7 @@ function createApplication({
   history,
   requests = [],
   answers = { current: projectState(name) },
+  latency = 0,
   onFetch,
 }: ProjectRepositoryStoryProps) {
   const queryClient = createSpecFlowQueryClient();
@@ -85,6 +88,9 @@ function createApplication({
       title: 'Kalendarz rezerwacji',
     });
   }
+
+  const wait = () =>
+    latency > 0 ? new Promise((resolve) => setTimeout(resolve, latency)) : Promise.resolve();
 
   /** The fetch that the page shows: nothing new. */
   const lastFetch = (): RepositoryRemoteState => {
@@ -115,7 +121,7 @@ function createApplication({
       repository: () => {
         requests.push('repository');
 
-        return answer(answers.current.repository);
+        return wait().then(() => answer(answers.current.repository));
       },
       changeRequests: () => {
         requests.push('change-requests');
@@ -125,20 +131,33 @@ function createApplication({
     },
     branchRemoteApi: {
       ...fakeBranchRemoteApi(undefined),
-      fetch: () => {
+      fetch: async () => {
         requests.push('fetch');
+        await wait();
 
-        return Promise.resolve(onFetch ? onFetch(answers) : lastFetch());
+        if (onFetch) {
+          return onFetch(answers);
+        }
+
+        const answered = lastFetch();
+        if (!answers.current.isUnreadAfterFetch || !answered.remote) {
+          return answered;
+        }
+
+        answers.current = { ...answers.current, repository: 'failed' };
+
+        return { ...answered, fetch: { at: new Date().toISOString() } };
       },
-      pullIntegration: ({ branch }) => {
+      pullIntegration: async ({ branch }) => {
         requests.push('pull');
+        await wait();
         const { repository, pull } = answers.current;
         if (pull !== 'moves' || typeof repository !== 'object') {
-          return Promise.resolve({
+          return {
             branch,
             result: { moved: false, reason: 'dirty' },
             state: lastFetch(),
-          });
+          };
         }
 
         answers.current = {
@@ -152,11 +171,11 @@ function createApplication({
           },
         };
 
-        return Promise.resolve({
+        return {
           branch,
           result: { moved: true, from: 'a', to: 'b' },
           state: lastFetch(),
-        });
+        };
       },
     },
   });

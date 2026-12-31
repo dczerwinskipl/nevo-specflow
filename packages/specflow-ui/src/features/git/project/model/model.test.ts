@@ -78,7 +78,49 @@ describe('what is not pushed', () => {
       'fix/deleted',
       'fix/never-pushed',
     ]);
-    expect(summary).toMatchObject({ areMergesKnown: false, uncounted: 1, others: 4 });
+    expect(summary).toMatchObject({
+      isSomeUnmerged: false,
+      mayBeMerged: true,
+      uncounted: 1,
+      others: 4,
+    });
+  });
+
+  it('says that some may be merged also when the host knows of the others', () => {
+    const repository = repositoryOf([
+      branchOf('fix/a', { ahead: 2 }),
+      branchOf('fix/b', { ahead: 2 }),
+    ]);
+    const merges = repository.branches.entries.map(({ name, head }) => ({
+      name,
+      head,
+      state: name === 'fix/a' ? ('unknown' as const) : ('not-merged' as const),
+    }));
+    const host = hostOf(repository, { merges: { branches: merges } });
+
+    expect(summaryOf(branchEntries(repository, host), 3)).toMatchObject({
+      isSomeUnmerged: true,
+      mayBeMerged: true,
+    });
+  });
+
+  it('leads from the integration branch to no Specification', () => {
+    const specifications = [
+      { specId: 'nevo-6', record: { slug: 'nevo-6', title: 'Kalendarz', location: 'active' } },
+    ] as const;
+    const { branches, integration } = repositoryOf([
+      branchOf('fix/a', { specifications: [...specifications] }),
+    ]);
+    const entries = branches.entries.map((branch) => ({
+      ...branch,
+      specifications: [...specifications],
+    }));
+    const specIds = branchEntries(
+      { integration: integration!, branches: { ...branches, entries } },
+      undefined,
+    ).map(({ branch, specId }) => [branch.name, specId]);
+
+    expect(Object.fromEntries(specIds)).toEqual({ main: undefined, 'fix/a': 'nevo-6' });
   });
 
   it('says of a row the commits, the deleted branch and the worktree, and nothing of a pushed one', () => {
@@ -91,7 +133,7 @@ describe('what is not pushed', () => {
         },
         'origin',
       ).map(({ key }) => key.replace('git.project.fact.', ''));
-    const gone = { ref: 'origin/x', gone: true } as const;
+    const gone = { ref: 'origin/a', gone: true } as const;
     const worktree = { name: 'x', kind: 'linked', managed: false } as const;
 
     expect(keys(branchOf('a', { ahead: 2, upstream: gone, worktree }), 'not-merged')).toEqual([
@@ -100,6 +142,11 @@ describe('what is not pushed', () => {
       'worktree',
     ]);
     expect(keys(branchOf('a', { ahead: 2, upstream: gone }), 'merged')).toEqual(['merged']);
+    // Made from another branch and pushed under its own name; only the other one was deleted.
+    const madeFrom = { ref: 'origin/feature/b', gone: true } as const;
+    expect(keys(branchOf('a', { ahead: 2, upstream: madeFrom }), 'not-merged')).toEqual([
+      'unpushed',
+    ]);
     expect(keys(branchOf('a', { notOnRemote: { count: 9, partial: true } }))).toEqual(['atLeast']);
     expect(keys(branchOf('a', { notOnRemote: { unknown: true } }))).toEqual(['unknown']);
     expect(keys(branchOf('a'))).toEqual([]);
@@ -138,6 +185,18 @@ describe('the integration branch', () => {
 
     expect(said?.state).toBe(state);
     expect(said?.text.values ?? {}).toEqual(values);
+  });
+
+  it('says nothing of CI at another commit than the one that was fetched', () => {
+    const at = (headCommit: string) =>
+      integrationCi(
+        level.integration,
+        hostOf(level, { integration: { branch: 'main', headCommit, ci: ciOf('failed', 17) } }),
+      );
+    const fetched = level.integration!.remote!.head;
+
+    expect(at(fetched)?.state).toBe('failed');
+    expect(at(branchOf('newer').head)).toBeUndefined();
   });
 
   it('says that CI is not known, and nothing where there are no checks or another branch', () => {

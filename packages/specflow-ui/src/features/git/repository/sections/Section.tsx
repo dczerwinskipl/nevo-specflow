@@ -31,7 +31,7 @@ export interface SectionAction {
  * Focus does not fall out of the page with what held it: the button gives way to its progress, and
  * the section goes once nothing waits in it.
  */
-function useFocusPassedOn(next: (from: HTMLElement) => HTMLElement | null | undefined) {
+export function useFocusPassedOn(next: (from: HTMLElement) => HTMLElement | null | undefined) {
   const own = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const place = own.current;
@@ -47,7 +47,7 @@ function useFocusPassedOn(next: (from: HTMLElement) => HTMLElement | null | unde
 }
 
 const toHeading = (from: HTMLElement) => from.closest<HTMLElement>('[data-section-action]');
-const toBranch = (from: HTMLElement) =>
+export const toBranch = (from: HTMLElement) =>
   from.closest('[data-repository-page]')?.querySelector<HTMLElement>('[data-branch-line]');
 
 /** Holds the place of an action, also while there is no button to press in it. */

@@ -79,7 +79,10 @@ const NEWEST: readonly ProjectBranch[] = [
   branchOf('feature/nevo-1-persistence-rework-and-transactional-consistency', {
     age: 28 * HOUR,
     ahead: 11,
-    upstream: { ref: 'origin/x', gone: true },
+    upstream: {
+      ref: 'origin/feature/nevo-1-persistence-rework-and-transactional-consistency',
+      gone: true,
+    },
     worktree: worktree('nevo-1'),
   }),
   branchOf('docs/booking-readme', { age: 30 * HOUR }),
@@ -105,16 +108,16 @@ const KINDS = ['feature', 'fix', 'chore', 'mock'];
 
 /** Ordinary older ones: of every three one is pushed, one is merged, and one is only here. */
 const ORDINARY = (count: number): readonly ProjectBranch[] =>
-  Array.from({ length: count }, (_, index) =>
-    branchOf(`${KINDS[index % 4]!}/${TOPICS[index % 7]!}-${String(index + 1)}`, {
+  Array.from({ length: count }, (_, index) => {
+    const name = `${KINDS[index % 4]!}/${TOPICS[index % 7]!}-${String(index + 1)}`;
+
+    return branchOf(name, {
       age: (4 + index / 3) * DAY,
       ahead: index % 3 === 0 ? 0 : (index % 5) + 1,
-      ...(index % 3 === 1
-        ? { upstream: { ref: `origin/${String(index)}`, gone: true as const } }
-        : {}),
+      ...(index % 3 === 1 ? { upstream: { ref: `origin/${name}`, gone: true as const } } : {}),
       ...(index % 4 === 1 ? { worktree: worktree(`agent-${String(index)}`) } : {}),
-    }),
-  );
+    });
+  });
 
 const byDate = (branches: readonly ProjectBranch[]) =>
   [...branches].sort((a, b) => b.committedAt.localeCompare(a.committedAt));
@@ -241,6 +244,8 @@ export interface ProjectState {
   readonly host?: ProjectChangeRequests | 'failed';
   /** What a Pull of the integration branch says. */
   readonly pull?: 'moves' | 'dirty';
+  /** The page's fetch brings something, and Git cannot be read after it. */
+  readonly isUnreadAfterFetch?: boolean;
 }
 
 const state = (
@@ -399,6 +404,7 @@ const make = {
       ...withMain({ behind: 5, ahead: 0 }),
       can: { fetch: false, pullIntegration: false },
     }),
+  'git-old': () => ({ ...state(usual), isUnreadAfterFetch: true }),
   failed: () => ({ repository: 'failed' as const, host: 'failed' as const }),
   forbidden: () => ({ repository: 'forbidden' as const, host: 'failed' as const }),
 } satisfies Record<string, () => ProjectState>;

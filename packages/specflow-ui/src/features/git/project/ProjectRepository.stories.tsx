@@ -45,6 +45,9 @@ export const FromASpecification: Story = { args: { fromSpecification: true } };
 /** Nobody can say what was merged, so the counts are of commits the remote does not have. */
 export const SignedOut: Story = { args: { state: 'signed-out' } };
 /** The last data, with its time beside each failure. */
+export const AllBranchesSignedOut: Story = { args: { state: 'signed-out', screen: 'branches' } };
+/** Git could not be read again: the list stays, and says how old it is. */
+export const AllBranchesNotReadAgain: Story = { args: { state: 'git-old', screen: 'branches' } };
 export const NoNetwork: Story = { args: { state: 'offline' } };
 export const HostStillRead: Story = { args: { state: 'host-loading' } };
 export const MainBehind: Story = { args: { state: 'main-behind' } };

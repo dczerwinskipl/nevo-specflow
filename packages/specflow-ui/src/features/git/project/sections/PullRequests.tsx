@@ -13,10 +13,10 @@ import { HostNotice } from '../../change-requests/HostNotice';
 import { ChangeRequestIcon, HeadlineIcon } from '../../change-requests/stateIcons';
 import { Note, Section } from '../../repository/sections/Section';
 import { dayText } from '../../repository/times';
-import { activeSpecification } from '../model/branchWork';
 import { pullState } from '../model/pullState';
 import type { ShownRepository } from '../useProjectRepository';
 import { ListRow } from './ListRow';
+import { useBranchEntries } from './useBranchEntries';
 
 const LOADING_ROWS = ['w-3/5', 'w-4/5', 'w-1/2'];
 
@@ -49,7 +49,7 @@ function PullRow({
   const now = useNow();
   const { number, reference, title, url, draft, base, intoIntegration, openedAt } = pull;
   const { headline, text } = pullState(pull, provider);
-  const state = [
+  const facts = [
     say(text),
     // A conflict names the base itself.
     ...(intoIntegration || headline === 'conflict'
@@ -59,22 +59,16 @@ function PullRow({
 
   return (
     <ListRow
-      title={`${reference} ${title}\n${state.join(' · ')}`}
-      name={
-        <>
-          <span className="text-content-muted">{reference}</span> {title}
-        </>
+      reference={reference}
+      name={title}
+      icon={
+        headline ? (
+          <HeadlineIcon headline={headline} />
+        ) : (
+          <ChangeRequestIcon changeRequest={{ state: 'open', draft }} size="sm" />
+        )
       }
-      state={
-        <span className="flex min-w-0 items-center gap-1.5">
-          {headline ? (
-            <HeadlineIcon headline={headline} />
-          ) : (
-            <ChangeRequestIcon changeRequest={{ state: 'open', draft }} size="sm" />
-          )}
-          <span className="truncate">{state.join(' · ')}</span>
-        </span>
-      }
+      facts={facts}
       date={dayText(openedAt, now, i18n.language)}
       {...(specId === undefined
         ? { href: url }
@@ -90,7 +84,9 @@ function PullRow({
 }
 
 /** The open pull requests of the project, or why they are not known. */
-export function PullRequests({ repository, host }: ShownRepository) {
+export function PullRequests({ page }: { readonly page: ShownRepository }) {
+  const { repository, host } = page;
+  const entries = useBranchEntries(page);
   const { t, i18n } = useTranslation();
   const say = useMessage();
   const now = useNow();
@@ -137,9 +133,7 @@ export function PullRequests({ repository, host }: ShownRepository) {
   }
 
   const { provider, changeRequests, more, readAt, failure, fork } = data;
-  const specOf = new Map(
-    repository.branches.entries.map((branch) => [branch.name, activeSpecification(branch)]),
-  );
+  const specOf = new Map(entries.map(({ branch, specId }) => [branch.name, specId]));
   const notice = failure ? (
     <HostNotice
       failure={failure}

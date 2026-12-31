@@ -40,12 +40,14 @@ export const worktreeFact = ({ kind, missing, rebasing }: RepositoryWorktree): M
 
 /** What a row says of a branch beside its name, the commits first. */
 export function branchFacts({ branch, work }: BranchEntry, remote: string): readonly Message[] {
-  const { upstream, worktree } = branch;
+  const { name, upstream, worktree } = branch;
+  // Git may pull from another branch, the one this was made from; that one tells nothing of this.
+  const isDeleted = upstream?.gone === true && upstream.ref === `${remote}/${name}`;
 
   return [
     workFact(work, remote),
     // A branch that was merged is usually deleted there: nothing to look into.
-    upstream?.gone && work.kind !== 'merged'
+    isDeleted && work.kind !== 'merged'
       ? message('git.project.fact.deleted', { remote })
       : undefined,
     worktree && worktreeFact(worktree),

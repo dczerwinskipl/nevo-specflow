@@ -116,8 +116,8 @@ export function fileDecisionLines(files: WorktreeFiles, again: string): string[]
   }
 
   return [
-    ...askedLines(files),
     ...removedLines(files),
+    ...askedLines(files),
     `Copy them to ${files.copy.destination} and remove the worktree: ${again} --copy-files`,
     `Delete some and copy the others: ${again} --delete-file <path> --seen ${files.ask.seen}`,
     keep,
@@ -126,7 +126,7 @@ export function fileDecisionLines(files: WorktreeFiles, again: string): string[]
 
 /** What a Close does with the files of the worktree, for a preview. */
 export function worktreeFilesLines(files: WorktreeFiles): string[] {
-  const { copy, ask } = files;
+  const { copy } = files;
 
   return [
     ...removedLines(files),
@@ -139,7 +139,7 @@ export function worktreeFilesLines(files: WorktreeFiles): string[] {
             ),
         ]
       : []),
-    ...(ask.count > 0 ? ['Files not in Git:', ...askedLines(files)] : []),
+    ...askedLines(files),
   ];
 }
 
@@ -160,9 +160,14 @@ function removedLines({ remove: { entries, count } }: WorktreeFiles): string[] {
 }
 
 function askedLines({ ask }: WorktreeFiles): string[] {
+  if (ask.count === 0) {
+    return [];
+  }
+
   const more = ask.count - ask.entries.length;
 
   return [
+    'Files not in Git:',
     ...ask.entries.map(
       (file) => `  ${[file.path, sizeText(file), KIND[file.kind]].filter(Boolean).join('  ')}`,
     ),

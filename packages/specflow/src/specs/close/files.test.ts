@@ -111,8 +111,9 @@ describe('What the CLI prints about a worktree', () => {
 
   it('lists the files with the commands that decide', () => {
     expect(fileDecisionLines(files, again)).toEqual([
-      ...list,
       deleted,
+      'Files not in Git:',
+      ...list,
       `Copy them to .nevo/local/closed/sso and remove the worktree: ${again} --copy-files`,
       `Delete some and copy the others: ${again} --delete-file <path> --seen ${seen}`,
       `Keep the worktree: ${again} --keep-worktree`,
@@ -129,6 +130,13 @@ describe('What the CLI prints about a worktree', () => {
       'Files not in Git:',
       ...list,
     ]);
+  });
+
+  it('has no heading without files to decide about', () => {
+    const none = { ...files, ask: { ...files.ask, entries: [], count: 0 } };
+
+    expect(fileDecisionLines(none, again)).not.toContain('Files not in Git:');
+    expect(worktreeFilesLines(none)).not.toContain('Files not in Git:');
   });
 
   it('names everything it deletes of the scratch folder, and five of the rest', () => {

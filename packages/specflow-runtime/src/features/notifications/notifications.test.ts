@@ -53,7 +53,51 @@ describe('Notification policy', () => {
       specId: 'SPEC-1',
     });
 
+    const q1b = classifyInteractionNotification({
+      sessionId: 's1',
+      turnId: 't1',
+      interactionId: 'i3',
+      kind: 'question',
+      specId: 'SPEC-1',
+    });
+    const qNextTurn = classifyInteractionNotification({
+      sessionId: 's1',
+      turnId: 't2',
+      interactionId: 'i4',
+      kind: 'question',
+      specId: 'SPEC-1',
+    });
+    const qOtherSession = classifyInteractionNotification({
+      sessionId: 's2',
+      turnId: 't1',
+      interactionId: 'i5',
+      kind: 'question',
+      specId: 'SPEC-1',
+    });
+
     expect(q1.logicalId).not.toBe(q2.logicalId);
+    expect(q1.logicalId).not.toBe(q1b.logicalId);
+    expect(q1.payload.tag).toBe(q1b.payload.tag);
+    expect(q1.payload.tag).not.toBe(q2.payload.tag);
+    expect(q1.payload.tag).not.toBe(qNextTurn.payload.tag);
+    expect(q1.payload.tag).not.toBe(qOtherSession.payload.tag);
+
+    const longId = 'x'.repeat(80);
+    const longQ = classifyInteractionNotification({
+      sessionId: longId,
+      turnId: longId,
+      interactionId: 'i6',
+      kind: 'question',
+    });
+    const longPerm = classifyInteractionNotification({
+      sessionId: longId,
+      turnId: longId,
+      interactionId: 'i7',
+      kind: 'permission',
+    });
+    expect(longQ.payload.tag.length).toBeLessThanOrEqual(120);
+    expect(longPerm.payload.tag.length).toBeLessThanOrEqual(120);
+    expect(longQ.payload.tag).not.toBe(longPerm.payload.tag);
     expect(q1.payload.title).toBe('Agent has a question');
     expect(q2.payload.title).toBe('Agent needs permission');
     expect(q1.payload.body).not.toContain('SPEC-1');

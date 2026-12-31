@@ -27,7 +27,12 @@ const closing = (overrides: Partial<SpecificationClosing> = {}): SpecificationCl
 });
 
 function said(one: SpecificationClosing) {
-  const { line, action } = closingAction(one, { host: 'GitHub', target: 'main', now: NOW });
+  const { line, action } = closingAction(one, {
+    host: 'GitHub',
+    target: 'main',
+    now: NOW,
+    locale: 'pl',
+  });
 
   return [
     translateMessage(pl.t, line!.text, 'pl').replaceAll('\u00a0', ' '),
@@ -67,6 +72,26 @@ describe('what a closing waits for', () => {
       expect(action === '–').toBe(kind === 'ci-running' || kind === 'host-silent');
     },
   );
+
+  it('waits for the first check until the time the Engine names, and then for CI as before', () => {
+    const until = (seconds: number) => new Date(NOW + seconds * 1000).toISOString();
+    const line = (firstCheckUntil?: string) =>
+      said(
+        closing({
+          standing: { kind: 'ci-running', at: ago(1) },
+          ...(firstCheckUntil !== undefined ? { firstCheckUntil } : {}),
+        }),
+      )[0];
+    const time = new Intl.DateTimeFormat('pl', { timeStyle: 'short' }).format(NOW);
+    const waits = `PR #81 z archiwum: czekam do ${time}, czy ruszy CI`;
+
+    expect(line(until(10))).toBe(waits);
+    // The look that goes on without a check is under way.
+    expect(line(until(0))).toBe(waits);
+    // The host still works out the merge.
+    expect(line(until(-90))).toBe('PR #81 z archiwum czeka na CI');
+    expect(line()).toBe('PR #81 z archiwum czeka na CI');
+  });
 
   it.each(CLOSING_STANDING_REASONS)('has a text for the reason %s', (reason) => {
     for (const kind of ['request-refused', 'merge-refused', 'main-not-level'] as const) {

@@ -7,7 +7,8 @@ export { type SpecificationApi, createRuntimeSpecificationApi } from './api';
 export { invalidateSpecificationWorkspace, specificationKeys, specsOverviewKeys } from './queries';
 export { mapAttentionItem } from './mapWorkspaceResponse';
 export { sessionActivityLabel } from './status-labels';
-export { CLOSING_REFRESH_MS, useSpecificationWorkspace } from './useSpecificationWorkspace';
+export { CLOSING_REFRESH_MS, closingRefresh, hasClosingEnded, isClosingUnderWay } from './closing';
+export { useSpecificationWorkspace } from './useSpecificationWorkspace';
 export { useRefreshFailed } from './staleness';
 export type { UseSpecificationWorkspaceResult } from './useSpecificationWorkspace';
 export type {

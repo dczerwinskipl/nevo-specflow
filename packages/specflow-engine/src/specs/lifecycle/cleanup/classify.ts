@@ -42,7 +42,7 @@ export interface WorktreeFacts {
   /** The entries of `.nevo/local/`, those of its `state/` one by one. */
   readonly local: readonly { readonly path: string; readonly link?: true }[];
   readonly localConfig: LocalConfigCopyState | 'tracked';
-  readonly keepOnly?: Exclude<KeepOnlyReason, 'too-many-files'>;
+  readonly keepOnly?: Exclude<KeepOnlyReason, 'too-many-files' | 'too-large'>;
 }
 
 export interface ClassifyOptions {

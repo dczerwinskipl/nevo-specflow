@@ -3747,6 +3747,15 @@
       "worktree": {
         "isRemoved": "Worktree zostanie usunięty",
         "stays": "Worktree zostanie na dysku",
+        "staysFor": {
+          "too-many-files": "Za dużo plików. Usuniesz go ręcznie.",
+          "too-large": "Pliki zajmują za dużo miejsca. Usuniesz go ręcznie.",
+          "nested-repository": "Zawiera inne repozytorium. Usuniesz go ręcznie.",
+          "locked": "Jest zablokowany w Git. Usuniesz go ręcznie."
+        },
+        "copyLimit": "SpecFlow kopiuje najwyżej 10 000 plików lub 1 GB.",
+        "askLimit": "SpecFlow pyta najwyżej o {{limit}} plików, a jest ich {{total}}.",
+        "mostFilesIn": "Najwięcej plików jest w <code>{{path}}</code>.",
         "removed": "Do usunięcia",
         "copied": "Do skopiowania"
       },
@@ -3767,7 +3776,8 @@
         "changed": "Zmienił się po merge'u, SpecFlow go nie usunie.",
         "stillInUse": "Nadal w użyciu. Zamknij ten program.",
         "keepOnly": {
-          "too-many-files": "Ma za dużo plików spoza Gita.",
+          "too-many-files": "Ma za dużo plików do skopiowania.",
+          "too-large": "Pliki do skopiowania zajmują za dużo miejsca.",
           "nested-repository": "Zawiera inne repozytorium Git.",
           "locked": "Jest zablokowany w Git."
         },
@@ -5855,6 +5865,7 @@
         "not-fetched": "Fetch się nie udał",
         "push-refused": "Push archiwum się nie udał",
         "request-refused": "{{host}} nie utworzył pull requestu z archiwum",
+        "first-check": "{{request}}: czekam do {{time}}, czy ruszy CI",
         "ci-running": "{{request}} czeka na CI",
         "ci-silent": "{{request}} nie ma wyników CI",
         "ci-failed": "CI w {{request}} nie przeszło",

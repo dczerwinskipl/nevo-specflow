@@ -12,6 +12,7 @@ import { describeWorktreeFiles } from './worktree-files';
 /** Why the Close cannot remove the worktree, for the person who closes. */
 export const KEEP_ONLY: Readonly<Record<KeepOnlyReason, string>> = {
   'too-many-files': 'The worktree has too many files to copy. Keep the worktree.',
+  'too-large': 'The files to copy take too much space. Keep the worktree.',
   'nested-repository': 'The worktree contains another Git repository. Keep the worktree.',
   locked: 'The worktree is locked in Git. Unlock it or keep it.',
 };

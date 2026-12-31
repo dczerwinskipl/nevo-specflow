@@ -1,6 +1,7 @@
 import type { PublicClosing } from '@nevo/specflow-engine';
 
 import { createHoldTimer } from '../../hold-timer';
+import { createAlarms } from './alarms';
 
 /** The Engine ends a cancel at the first look 15 s after the host closed the pull request. */
 const AFTER_CANCEL_MS = 16_000;
@@ -33,7 +34,7 @@ export type ClosingLoop = ReturnType<typeof createClosingLoop>;
 
 /**
  * Goes on with the closings that wait for a pull request: a look at each one a minute, one after
- * another. It reads which ones there are every time, because the CLI or another Runtime can start
+ * another, and one more when the Engine stops waiting for a first check. It reads which ones there are every time, because the CLI or another Runtime can start
  * one; without any that is a look into an empty folder. What only a person can settle is left alone.
  */
 export function createClosingLoop({ closings, look, onFailure }: ClosingLoopOptions) {
@@ -48,6 +49,9 @@ export function createClosingLoop({ closings, look, onFailure }: ClosingLoopOpti
 
   const everyMinute = createHoldTimer(lookLater);
   const afterCancel = createHoldTimer(lookLater, AFTER_CANCEL_MS);
+  const firstChecks = createAlarms(lookLater);
+  const lookInTime = (operationId: string, closing: PublicClosing | undefined) =>
+    firstChecks.set(operationId, closing?.firstCheckUntil);
 
   /** Runs `action` when nothing else in this Runtime goes on with the same closing. */
   function alone<T>(operationId: string, action: () => Promise<T>): Promise<T> {
@@ -93,6 +97,7 @@ export function createClosingLoop({ closings, look, onFailure }: ClosingLoopOpti
             ? known
             : await look(operationId, (closing) => !needsDecision(closing) && mayRemove(closing));
         failures.delete(operationId);
+        lookInTime(operationId, now);
         if (now === undefined) {
           removals.delete(operationId);
         }
@@ -112,7 +117,10 @@ export function createClosingLoop({ closings, look, onFailure }: ClosingLoopOpti
 
     everyMinute.hold(EVERY_ONE, true);
     try {
-      (await closings()).forEach(({ operationId }) => lookLater(operationId));
+      for (const closing of await closings()) {
+        lookInTime(closing.operationId, closing);
+        lookLater(closing.operationId);
+      }
     } catch (error) {
       onFailure(error);
     }
@@ -140,6 +148,7 @@ export function createClosingLoop({ closings, look, onFailure }: ClosingLoopOpti
       state = 'stopped';
       everyMinute.stop();
       afterCancel.stop();
+      firstChecks.stop();
     },
   };
 }

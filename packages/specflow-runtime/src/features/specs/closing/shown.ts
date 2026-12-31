@@ -10,7 +10,7 @@ export function shownClosing(
   { operationId, step, isCancelling, startedAt, closedAt, ...closing }: PublicClosing,
   { seesRepository, failedAt }: { readonly seesRepository: boolean; readonly failedAt?: string },
 ): SpecificationClosing {
-  const { changeRequest, branchRequest, standing, removal } = closing;
+  const { changeRequest, branchRequest, standing, firstCheckUntil, removal } = closing;
 
   return {
     operationId,
@@ -25,6 +25,7 @@ export function shownClosing(
       ? { branchChangeRequest: branchRequest }
       : {}),
     ...(standing !== undefined ? { standing: shownStanding(standing) } : {}),
+    ...(firstCheckUntil !== undefined ? { firstCheckUntil } : {}),
     ...(removal?.reason !== undefined ? { cleanup: removal.reason } : {}),
     ...(failedAt !== undefined ? { failedAt } : {}),
   };

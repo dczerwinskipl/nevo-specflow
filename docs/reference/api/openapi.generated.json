@@ -11343,6 +11343,12 @@
                   {
                     "type": "string",
                     "enum": [
+                      "too-large"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
                       "nested-repository"
                     ]
                   },
@@ -11353,6 +11359,10 @@
                     ]
                   }
                 ]
+              },
+              "mostFilesIn": {
+                "type": "string",
+                "maxLength": 4096
               }
             },
             "additionalProperties": false
@@ -12285,6 +12295,12 @@
                   {
                     "type": "string",
                     "enum": [
+                      "too-large"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
                       "nested-repository"
                     ]
                   },
@@ -12295,6 +12311,10 @@
                     ]
                   }
                 ]
+              },
+              "mostFilesIn": {
+                "type": "string",
+                "maxLength": 4096
               }
             },
             "additionalProperties": false
@@ -12669,6 +12689,12 @@
                       {
                         "type": "string",
                         "enum": [
+                          "too-large"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
                           "nested-repository"
                         ]
                       },
@@ -12679,6 +12705,10 @@
                         ]
                       }
                     ]
+                  },
+                  "mostFilesIn": {
+                    "type": "string",
+                    "maxLength": 4096
                   }
                 },
                 "additionalProperties": false
@@ -13836,6 +13866,9 @@
                 },
                 "additionalProperties": false
               },
+              "firstCheckUntil": {
+                "type": "string"
+              },
               "cleanup": {
                 "anyOf": [
                   {
@@ -14242,6 +14275,12 @@
                       {
                         "type": "string",
                         "enum": [
+                          "too-large"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
                           "nested-repository"
                         ]
                       },
@@ -14252,6 +14291,10 @@
                         ]
                       }
                     ]
+                  },
+                  "mostFilesIn": {
+                    "type": "string",
+                    "maxLength": 4096
                   }
                 },
                 "additionalProperties": false
@@ -75532,6 +75575,9 @@
                                     },
                                     "additionalProperties": false
                                   },
+                                  "firstCheckUntil": {
+                                    "type": "string"
+                                  },
                                   "cleanup": {
                                     "anyOf": [
                                       {
@@ -77580,6 +77626,9 @@
                                       }
                                     },
                                     "additionalProperties": false
+                                  },
+                                  "firstCheckUntil": {
+                                    "type": "string"
                                   },
                                   "cleanup": {
                                     "anyOf": [
@@ -98502,6 +98551,12 @@
                                         {
                                           "type": "string",
                                           "enum": [
+                                            "too-large"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
                                             "nested-repository"
                                           ]
                                         },
@@ -98512,6 +98567,10 @@
                                           ]
                                         }
                                       ]
+                                    },
+                                    "mostFilesIn": {
+                                      "type": "string",
+                                      "maxLength": 4096
                                     }
                                   },
                                   "additionalProperties": false
@@ -99669,6 +99728,9 @@
                                   },
                                   "additionalProperties": false
                                 },
+                                "firstCheckUntil": {
+                                  "type": "string"
+                                },
                                 "cleanup": {
                                   "anyOf": [
                                     {
@@ -100075,6 +100137,12 @@
                                         {
                                           "type": "string",
                                           "enum": [
+                                            "too-large"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
                                             "nested-repository"
                                           ]
                                         },
@@ -100085,6 +100153,10 @@
                                           ]
                                         }
                                       ]
+                                    },
+                                    "mostFilesIn": {
+                                      "type": "string",
+                                      "maxLength": 4096
                                     }
                                   },
                                   "additionalProperties": false
@@ -100890,6 +100962,9 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "firstCheckUntil": {
+                          "type": "string"
                         },
                         "cleanup": {
                           "anyOf": [
@@ -169824,6 +169899,9 @@
                           },
                           "additionalProperties": false
                         },
+                        "firstCheckUntil": {
+                          "type": "string"
+                        },
                         "cleanup": {
                           "anyOf": [
                             {
@@ -182059,6 +182137,12 @@
                             {
                               "type": "string",
                               "enum": [
+                                "too-large"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
                                 "nested-repository"
                               ]
                             },
@@ -182069,6 +182153,10 @@
                               ]
                             }
                           ]
+                        },
+                        "mostFilesIn": {
+                          "type": "string",
+                          "maxLength": 4096
                         }
                       },
                       "additionalProperties": false

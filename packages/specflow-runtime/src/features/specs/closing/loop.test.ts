@@ -80,6 +80,55 @@ describe('the closing loop', () => {
     expect(looks).toHaveLength(5);
   });
 
+  it('looks at each one exactly when its wait for a first check ends, never before', async () => {
+    const until = (ms: number) => ({ firstCheckUntil: new Date(Date.now() + ms).toISOString() });
+    const { closings, looks, loop } = project(
+      closing('a', until(3 * MINUTE - 20_000)),
+      closing('b', until(3 * MINUTE - 5_000)),
+    );
+    loop.start();
+    await pass(2 * MINUTE);
+    looks.length = 0;
+
+    await pass(40_000 - 1);
+    expect(looks).toEqual([]);
+    await pass(1);
+    expect(looks).toEqual(['a']);
+    await pass(15_000);
+    expect(looks).toEqual(['a', 'b']);
+    // The time is over, and the host still works it out: once a minute as before.
+    await pass(5_000);
+    expect(looks).toEqual(['a', 'b', 'a', 'b']);
+    await pass(MINUTE);
+    expect(looks).toHaveLength(6);
+
+    // A new commit starts it anew, and a check that appears ends it.
+    closings.set('a', closing('a', until(150_000)));
+    closings.set('b', closing('b', until(150_000)));
+    await pass(MINUTE);
+    closings.set('b', closing('b'));
+    await pass(MINUTE);
+    looks.length = 0;
+    await pass(30_000);
+    expect(looks).toEqual(['a']);
+    loop.stop();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('looks in time after a restart, and not before when the clock is set back', async () => {
+    const at = new Date(Date.now() + 90_000).toISOString();
+    const { looks, loop } = project(closing('a', { firstCheckUntil: at }));
+    loop.start();
+    await pass(MINUTE);
+    expect(looks).toEqual(['a', 'a']);
+    vi.setSystemTime(Date.now() - 10_000);
+    await pass(30_000);
+    expect(looks).toHaveLength(2);
+    await pass(10_000);
+    expect(looks).toHaveLength(3);
+    loop.stop();
+  });
+
   it('looks 16 s after a cancel', async () => {
     const { looks, loop } = project(closing('a', { isCancelling: true }));
     loop.start();

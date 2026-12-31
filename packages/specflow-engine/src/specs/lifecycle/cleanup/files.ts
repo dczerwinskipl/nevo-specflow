@@ -108,6 +108,19 @@ export async function measureAll<T extends { readonly path: string }>(
   return measured;
 }
 
+/** The files below `path`, counted up to `limit` by name alone. */
+export async function countFiles(path: string, limit: number): Promise<number> {
+  let files = 0;
+  for await (const _file of walk(path)) {
+    files += 1;
+    if (files >= limit) {
+      break;
+    }
+  }
+
+  return files;
+}
+
 /** Runs `action` for every item, a bounded number at a time, until one returns `false` or fails. */
 export async function inParallel<T>(
   items: AsyncIterable<T> | Iterable<T>,

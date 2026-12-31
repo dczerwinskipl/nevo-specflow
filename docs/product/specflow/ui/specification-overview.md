@@ -294,13 +294,16 @@ dashboard configuration). The Overview renders what the reads deliver.
   [how it works](../../../architecture/runtime/specification-close-through-pull-request.md)). Now reads
   "Closing the specification", then a bar with its five parts: the pull request with the archive, CI and the
   rules of the repository, the merge, the local integration branch, the worktree. Under it stands one line:
-  what it does or waits for. The line is a link only when it names the pull request with the archive.
+  what it does or waits for. While the pull request has no check yet, it says until when SpecFlow waits for one:
+  "PR #83 with the archive: waiting until 23:17 for CI to start". The line is a link only when it names the
+  pull request with the archive.
   - Now has only this, also when the workflow has not ended: no step, no Tasks and no Last completed. The
     Runtime refuses every change of the workflow and its Tasks and every start of a Session, so nothing of it
     is offered: New task, New session, automation and the actions of a Task are gone, and the Task's Now reads
     "Closing the specification". They are back once the Close is cancelled: every visible page of the
-    Specification reads it again every 10 s until the archive is merged. The workflow, the Tasks and the
-    documents can be read.
+    Specification reads it again every 10 s until the last step is done or held up, and at once on a return to
+    the page. When it ends, the lists of Specifications and worktrees are read again. The workflow, the Tasks
+    and the documents can be read.
   - SpecFlow goes on by itself, and nobody has to keep the page open. There is a button only when somebody has
     to act. Where only that is missing (a review, CI results, a merge by hand, a sign-in, a permission) the icon of
     the line is amber and the bar stays as it was. Where something went wrong (failed CI, a refused push or

@@ -112,7 +112,8 @@ export const longWorktree: WorktreeFiles = {
 
 export const keepOnlyWorktree: WorktreeFiles = {
   ...askingWorktree,
-  keepOnly: 'nested-repository',
+  keepOnly: 'too-many-files',
+  mostFilesIn: '.nevo/local/scratch',
 };
 
 /** What the branch itself makes the Close wait for. */

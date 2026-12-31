@@ -3,12 +3,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CloseFilesChoice, CloseResult, PendingClose } from '@nevo/specflow-contracts/specs';
 import { isApiError } from '../../../../../api';
 import { useAppServices } from '../../../../../app/useAppServices';
+import { closingRefresh } from '../../../../specs/read-model';
 import type { CloseOperation } from '../../api';
 import { workflowRefusalOf, type WorkflowRefusal } from '../../refusal';
 import { closeKeys, invalidateAfterClose } from './closeQueries';
 
-/** How often a Close that SpecFlow goes on with by itself is read again on an open page. */
-const GOING_ON_REFRESH_MS = 10_000;
+/** Whether SpecFlow goes on with it by itself. */
+const goesOn = (data: PendingClose | undefined) =>
+  data?.operation !== undefined && 'closing' in data.operation && Boolean(data.operation.closing);
 
 /** The Close of the Specification that is to be finished. A person who cannot close it has none. */
 export function usePendingClose(
@@ -22,10 +24,8 @@ export function usePendingClose(
     queryFn: ({ signal }) => workflowExecutionApi.pendingClose(specId, signal),
     enabled,
     retry: false,
-    refetchInterval: ({ state: { data } }) =>
-      data?.operation && 'closing' in data.operation && data.operation.closing
-        ? GOING_ON_REFRESH_MS
-        : false,
+    refetchInterval: ({ state }) => closingRefresh(goesOn(state.data)).interval,
+    refetchOnWindowFocus: ({ state }) => closingRefresh(goesOn(state.data)).onReturn,
   });
 }
 

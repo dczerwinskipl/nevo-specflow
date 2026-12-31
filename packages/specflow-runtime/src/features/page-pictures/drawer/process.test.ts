@@ -7,7 +7,7 @@ import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { framedHtml, type HtmlAnswer } from '../../agent-html';
 import { usualBrowsers } from '../browser/find';
@@ -70,6 +70,14 @@ describe.skipIf(!installed && !process.env.CI)(
   { timeout: 60_000 },
   () => {
     const pictures = service();
+
+    // The first start on a machine reads the whole browser from the disk, which took CI past the
+    // limit of a call when two browsers did it at once. It is no part of what is tested here.
+    beforeAll(async () => {
+      const first = service({}, 100_000);
+      await first.take(request(html('<h1>Rooms</h1>')), running);
+      await first.close();
+    }, 120_000);
 
     afterAll(async () => {
       await pictures.close();

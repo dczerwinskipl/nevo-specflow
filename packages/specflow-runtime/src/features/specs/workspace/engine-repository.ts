@@ -12,7 +12,7 @@ const notImplemented = {
 const UNUSABLE = {
   mismatch: 'SPEC_WORKSPACE_MISMATCH',
   invalid: 'SPEC_MANIFEST_INVALID',
-  unreadable: 'SPEC_SOURCE_UNAVAILABLE',
+  unreadable: 'SPEC_WORKSPACE_UNREADABLE',
 } as const;
 
 /**

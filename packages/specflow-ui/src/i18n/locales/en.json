@@ -1882,11 +1882,15 @@
   "unreadable": {
     "worktreeMissing": {
       "title": "The worktree folder is missing",
-      "description": "It was deleted or moved. Put it back in the same place."
+      "description": "It was deleted or moved. Restore the same folder; a new worktree does not replace it."
     },
     "worktreeMismatch": {
       "title": "SpecFlow does not recognize this worktree",
       "description": "Its folder was created again or changed outside SpecFlow. Restore the previous one from the trash or a backup."
+    },
+    "worktreeUnreadable": {
+      "title": "The worktree folder cannot be read",
+      "description": "Check its permissions, or close the program that is using it."
     },
     "manifestMissing": {
       "title": "The files of this Specification are missing from its checkout",

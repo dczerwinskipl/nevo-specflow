@@ -67,7 +67,7 @@ it('names a Specification whose checkout cannot be read by what Git still knows,
     { id: 'nothing', title: 'nothing', unreadable: { reason: 'manifest-missing' } },
     { id: 'replaced', unreadable: { reason: 'worktree-mismatch' } },
     { id: 'invalid', unreadable: { reason: 'manifest-invalid' } },
-    { id: 'locked', unreadable: { reason: 'filesystem' } },
+    { id: 'locked', unreadable: { reason: 'worktree-unreadable' } },
   ]);
   expect(items[1]).not.toHaveProperty('updatedAt');
 

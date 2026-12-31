@@ -36,10 +36,21 @@ it('takes a failure for one checkout only when it is about that checkout', () =>
     [
       new WorkspaceRegistryError('REGISTRY_WORKSPACE_MISMATCH', ''),
       system('EACCES'),
+      system('ENOENT'),
+      system('ENOTDIR'),
       system('EMFILE'),
       new WorkspaceRegistryError('REGISTRY_CORRUPT', ''),
       new GitCapabilityError('GIT_UNAVAILABLE', ''),
       undefined,
     ].map(unusableCheckout),
-  ).toEqual(['mismatch', 'unreadable', undefined, undefined, undefined, undefined]);
+  ).toEqual([
+    'mismatch',
+    'unreadable',
+    'mismatch',
+    'mismatch',
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ]);
 });

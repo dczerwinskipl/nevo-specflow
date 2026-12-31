@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HttpClientError } from '@nevo/http-client';
 import type { AuthSessionResponse } from '@nevo/specflow-contracts/authentication';
 import {
   ACTIVE_WORK_STATES,
@@ -435,11 +436,17 @@ describe('Specification control center', () => {
   it('re-reads quietly in the background and says only a persistent failure', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     try {
-      let next: 'ok' | 'pending' | 'fail' = 'ok';
+      let next: 'ok' | 'pending' | 'fail' | 'gone' = 'ok';
       let release: () => void = () => undefined;
       const workspace = () => {
         if (next === 'fail') {
           return Promise.reject(new Error('429'));
+        }
+
+        if (next === 'gone') {
+          const data = { code: 'SPEC_WORKSPACE_UNAVAILABLE' };
+
+          return Promise.reject(new HttpClientError('503', { kind: 'http', status: 503, data }));
         }
 
         const read = controlCenterWorkspace('waiting');
@@ -494,6 +501,14 @@ describe('Specification control center', () => {
       expect(
         screen.getAllByRole('link', { name: /Token exchange endpoint/ }).length,
       ).toBeGreaterThan(0);
+
+      // A cause that no later read removes is named.
+      next = 'gone';
+      await tick();
+      expect(
+        await screen.findByText(/^The worktree folder is missing\. It was deleted/),
+      ).toBeTruthy();
+      expect(screen.queryByText(/did not answer the last refresh/)).toBeNull();
 
       // The next good read clears it.
       next = 'ok';

@@ -11,6 +11,7 @@ import { isReplacedRepository } from '../../../server/replaced-repository';
 const CHECKOUT_PROBLEMS = [
   'SPEC_WORKSPACE_UNAVAILABLE',
   'SPEC_WORKSPACE_MISMATCH',
+  'SPEC_WORKSPACE_UNREADABLE',
   'SPEC_MANIFEST_MISSING',
   'SPEC_MANIFEST_INVALID',
 ] as const;

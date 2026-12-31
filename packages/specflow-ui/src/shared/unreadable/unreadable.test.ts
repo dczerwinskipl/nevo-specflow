@@ -55,6 +55,11 @@ describe('why a read failed', () => {
       'worktreeMismatch',
     ],
     [
+      'a folder the system does not let SpecFlow read',
+      http(503, { error: 'specification_source_unavailable', code: 'SPEC_WORKSPACE_UNREADABLE' }),
+      'worktreeUnreadable',
+    ],
+    [
       'a checkout without the files of the Specification',
       http(503, { error: 'specification_source_unavailable', code: 'SPEC_MANIFEST_MISSING' }),
       'manifestMissing',
@@ -79,6 +84,7 @@ describe('why a read failed', () => {
       'replaced',
       'worktreeMissing',
       'worktreeMismatch',
+      'worktreeUnreadable',
       'manifestMissing',
       'manifestInvalid',
       'unreachable',

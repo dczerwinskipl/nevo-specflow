@@ -360,10 +360,12 @@ export function resolveSpecificationForRead(
 
 /** Why a failure to verify or list one linked checkout is about it alone; `undefined` when it is not. */
 function unusableCauseOf(error: unknown): UnusableSpecification['cause'] | undefined {
+  if (!(error instanceof SpecificationError)) {
+    return unusableCheckout(error);
+  }
+
   // Only the listing of its manifests refuses with this one; the system can be the cause of that too.
-  return error instanceof SpecificationError
-    ? (unusableCheckout(error.cause) ?? 'invalid')
-    : unusableCheckout(error);
+  return unusableCheckout(error.cause) === 'unreadable' ? 'unreadable' : 'invalid';
 }
 
 function assertCanonicalSlugs(found: ReadonlyMap<string, FoundSpecification>): void {

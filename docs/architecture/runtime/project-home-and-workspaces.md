@@ -163,13 +163,14 @@ and redirected source paths fail closed. A bound unavailable checkout stays unav
 than falling back to primary or to an index: its content is not read and every change of it is
 refused. It does not take the others with it. The Specs list and the archive answer with every other
 Specification and keep the affected one as a row, `unreadable: worktree-missing` (the folder is gone),
-`worktree-mismatch` (the folder there is not the registered checkout), `filesystem` (the system does
-not let SpecFlow read it), `manifest-missing` (neither the manifest nor its folder is in the checkout) or
+`worktree-mismatch` (the folder there is not the registered checkout), `worktree-unreadable` (the
+system does not let SpecFlow read it), `manifest-missing` (neither the manifest nor its folder is in the checkout) or
 `manifest-invalid` (a `specification.yaml` in it is not valid, a Specification folder has none, or two have the same id). A
 checkout is read as a whole, so an invalid manifest holds for every Specification bound to it. In the
 primary checkout, where nothing else names an unbound Specification, it fails the whole list. Only a
-failure about that one checkout becomes a row: an unreadable registry, a replaced repository or a Git
-that does not answer fails the whole list, and a Git that does not answer is never a mismatch.
+failure about that one checkout becomes a row: an unreadable registry or a replaced repository fails the
+whole list. The list of the Runtime checks the checkouts on disk, without Git. `nevo-specflow specs list`
+checks them with Git, and fails when Git does not answer: that is never a mismatch.
 
 Only for such a row the list asks Git, with two processes, for the title, the key and the active or
 archived location in the last commit of the registered branch; without a commit, or with Git off, the

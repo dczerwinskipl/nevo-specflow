@@ -54,6 +54,8 @@ async function manifestAt(
 ): Promise<CommittedSpecification['specification']> {
   const found = await executeGit(root, [
     'grep',
+    // The names are parsed, also where the configuration of the person colours every output.
+    '--no-color',
     '-l',
     '-z',
     '-F',

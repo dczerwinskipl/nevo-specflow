@@ -579,8 +579,8 @@ interface ScenarioFacts {
   readonly tasks?: readonly ScenarioTask[];
   /** No Tasks at all: the Specification at an ordinary step before its breakdown (accepted shot 17-no-tasks). */
   readonly noTasks?: boolean;
-  /** Every workspace read after the first fails (Refresh then says the data is stale). */
-  readonly failsAfterFirst?: boolean;
+  /** Every workspace read after the first fails with it (Refresh then says the data is stale). */
+  readonly failsAfterFirst?: Error;
   /** Workspace sections the Runtime could not read (or the viewer may not), the rest as usual. */
   readonly sections?: Partial<Record<'tasks' | 'sessions', UnreadSection>>;
   /**
@@ -877,7 +877,18 @@ export const SCENARIOS = {
     results: 'continuations',
     extra: [EXTRA.banner, EXTRA.signOut],
   },
-  stale: { works: () => [W.token(), W.button()], failsAfterFirst: true },
+  stale: {
+    works: () => [W.token(), W.button()],
+    failsAfterFirst: new Error('The Runtime did not answer'),
+  },
+  worktreeGone: {
+    works: () => [W.token(), W.button()],
+    failsAfterFirst: new HttpClientError('unavailable', {
+      kind: 'http',
+      status: 503,
+      data: { error: 'specification_source_unavailable', code: 'SPEC_WORKSPACE_UNAVAILABLE' },
+    }),
+  },
   noTasks: { works: () => [], noTasks: true, results: 'noTasks' },
   // Partial reads: the Sessions could not be read, the Tasks may not be read by this viewer.
   sessionsUnreadable: {
@@ -1946,7 +1957,7 @@ export function SpecificationNowScreen({
         reads += 1;
 
         return counts.failsAfterFirst && reads > 1
-          ? Promise.reject(new Error('The Runtime did not answer'))
+          ? Promise.reject(counts.failsAfterFirst)
           : workspaceOf(scenario);
       },
       projection: () => {

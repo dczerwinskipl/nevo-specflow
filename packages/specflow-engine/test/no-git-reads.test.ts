@@ -1,6 +1,6 @@
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { randomUUID } from 'node:crypto';
-import { rename, rm, writeFile } from 'node:fs/promises';
+import { readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -289,7 +289,24 @@ describe('filesystem-only availability on reads', () => {
       status: 'workspace_unavailable',
       committed: { branch, specification: { title: 'Linked gone', location: 'active' } },
     });
-    git(engine.context.project.homeRoot, 'update-ref', '-d', `refs/heads/${branch}`);
+    // Also where the person has every output of Git coloured.
+    const home = engine.context.project.homeRoot;
+    git(home, 'config', 'color.ui', 'always');
+    expect((await committed())[1]).toHaveProperty('committed.specification.title', 'Linked gone');
+
+    // The branch now has another Specification, which only names this one: no title of it.
+    const active = join(root + '-moved', 'specs/active');
+    const [folder] = await readdir(active);
+    const manifest = join(active, folder!, 'specification.yaml');
+    const reused = (await readFile(manifest, 'utf8'))
+      .replaceAll(linked.specId, randomUUID())
+      .replace('Linked gone', `After ${linked.specId}`);
+    await writeFile(manifest, reused);
+    git(root + '-moved', 'add', '-A');
+    commitStaged(root + '-moved', 'Another Specification');
+    expect((await committed())[1]).toMatchObject({ committed: { branch } });
+    expect((await committed())[1]).not.toHaveProperty('committed.specification');
+    git(home, 'update-ref', '-d', `refs/heads/${branch}`);
     expect((await committed())[1]).toMatchObject({ committed: { branch } });
     expect((await committed())[1]).not.toHaveProperty('committed.specification');
   }, 240000);

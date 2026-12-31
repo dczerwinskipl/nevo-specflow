@@ -139,7 +139,7 @@ type UnreadableSource = Exclude<CanonicalSpecSource, AvailableSource>;
 const UNUSABLE = {
   mismatch: 'worktree-mismatch',
   invalid: 'manifest-invalid',
-  unreadable: 'filesystem',
+  unreadable: 'worktree-unreadable',
 } as const;
 
 function unreadableReasonOf(item: UnreadableSource) {

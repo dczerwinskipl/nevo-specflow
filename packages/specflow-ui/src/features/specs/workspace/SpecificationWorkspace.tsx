@@ -54,6 +54,7 @@ import {
 } from '../../tasks';
 import { productIcons } from '../../../shared/product-icons';
 import { formatRelativeTime, useNow } from '../../../shared/operations/panel/relativeTime';
+import { lastingCauseText, type UnreadableCause } from '../../../shared/unreadable/unreadable';
 
 function fullTaskHref(specId: string, taskId: string, collection: 'current' | 'archive'): string {
   const search = collection === 'archive' ? '?collection=archive' : '';
@@ -98,6 +99,8 @@ export interface SpecificationWorkspaceProps {
   /** Opens the Specification's New Session (`/specs/$specId/sessions/new`). */
   readonly onNewSession?: () => void;
   readonly refreshFailed?: boolean;
+  /** Why it failed: the notice names a cause that only a person can remove. */
+  readonly refreshCause?: UnreadableCause;
   /** When the data shown was read (the stale notice says it). */
   readonly readAt?: number;
   readonly refreshing?: boolean;
@@ -131,6 +134,7 @@ function SpecificationWorkspaceInner({
   onOpenSession,
   onNewSession,
   refreshFailed,
+  refreshCause,
   readAt,
   refreshing = false,
 }: SpecificationWorkspaceProps) {
@@ -404,6 +408,7 @@ function SpecificationWorkspaceInner({
                     {refreshFailed ? (
                       <StaleNotice
                         readAt={readAt}
+                        cause={refreshCause}
                         refreshing={refreshing}
                         {...(onRefresh ? { onRefresh } : {})}
                       />
@@ -462,15 +467,18 @@ function SpecificationWorkspaceInner({
  */
 function StaleNotice({
   readAt,
+  cause,
   refreshing,
   onRefresh,
 }: {
   readonly readAt: number | undefined;
+  readonly cause: UnreadableCause | undefined;
   readonly refreshing: boolean;
   readonly onRefresh?: () => void | Promise<void>;
 }) {
   const { t, i18n } = useTranslation();
   const now = useNow();
+  const lastingCause = cause && lastingCauseText(cause);
   const read = readAt !== undefined && readAt > 0 ? readAt : undefined;
   // A read under a minute old is "moments ago", not "now": the page is stale, not current.
   const title =
@@ -506,7 +514,10 @@ function StaleNotice({
         : {})}
     >
       <span id={NOW_STALE_REASON_ID}>
-        {t('specification.staleReadBody')} {t('specification.staleCommandsOff')}
+        {lastingCause
+          ? lastingCause.map((key) => t(key)).join('. ')
+          : t('specification.staleReadBody')}{' '}
+        {t('specification.staleCommandsOff')}
       </span>
     </Alert>
   );

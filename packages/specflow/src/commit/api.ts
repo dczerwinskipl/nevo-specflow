@@ -3,6 +3,7 @@ import {
   discoverSpecifications,
   manualCommit,
   readUncommittedScope,
+  resolveSpecification,
   type ManualCommitCommand,
   type ManualCommitCommandResult,
   type SpecFlowEngine,
@@ -39,6 +40,11 @@ export const engineCommitApi: CommitEngineApi = {
     const lowered = reference.toLowerCase();
     for (const found of await discoverSpecifications(engine)) {
       if (found.status !== 'available') {
+        if (found.status === 'workspace_unusable' && found.specId.toLowerCase() === lowered) {
+          // Refuses with what is wrong with its checkout.
+          await resolveSpecification(engine, found.specId);
+        }
+
         continue;
       }
 

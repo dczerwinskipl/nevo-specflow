@@ -848,16 +848,26 @@ const workflowPhasesState: CurrentState = {
         progress: null,
         signals: null,
       }),
-      createSpecItem({
-        id: 'worktree-missing',
-        key: 'SAVED-4',
-        title: 'Saved filters',
-        workflow: null,
-        classification: { section: 'unknown' },
-        unreadable: { reason: 'worktree-missing' },
-        progress: null,
-        signals: null,
-      }),
+      ...(
+        [
+          ['worktree-missing', 'Saved filters'],
+          ['worktree-mismatch', 'Report export'],
+          ['worktree-unreadable', 'Team invitations'],
+          ['manifest-missing', 'Price history'],
+          ['manifest-invalid', 'Order notes'],
+        ] as const
+      ).map(([reason, title], index) =>
+        createSpecItem({
+          id: reason,
+          key: `SHOP-${index + 4}`,
+          title,
+          workflow: null,
+          classification: { section: 'unknown' },
+          unreadable: { reason },
+          progress: null,
+          signals: null,
+        }),
+      ),
       phase('next', 'Usage reports', workflowFixtures.readyForNextStep, 'in-progress'),
       phase('new', 'Single sign-on', workflowFixtures.notStarted, 'not-started'),
       phase('done', 'Release checklist', workflowFixtures.completed, 'ended', {
@@ -916,8 +926,12 @@ export const WorkflowPhases: Story = {
       ['unreadable', 'Could not read this Specification | Its workflow files are not valid.'],
       [
         'worktree-missing',
-        'The worktree folder is missing | It was deleted or moved. Put it back in the same place.',
+        'The worktree folder is missing | It was deleted or moved. Restore the same folder; a new worktree does not replace it.',
       ],
+      ['worktree-mismatch', /^SpecFlow does not recognize this worktree \| /],
+      ['worktree-unreadable', /^The worktree folder cannot be read \| /],
+      ['manifest-missing', /^The files of this Specification are missing from its checkout \| /],
+      ['manifest-invalid', /^Problem with specification\.yaml \| /],
       ['dropped', /^Abandoned \| \S/],
     ] as const) {
       await (typeof situation === 'string'
@@ -1640,6 +1654,12 @@ export const ArchiveLifecycle: Story = {
             title: 'Imported historical specification',
             updatedAt: '2099-01-01T00:00:00Z',
           }),
+          createArchiveItem({
+            id: 'worktree-mismatch',
+            title: 'Archived in a worktree made again',
+            archivedAt: '2026-09-20T09:00:00Z',
+            unreadable: { reason: 'worktree-mismatch' },
+          }),
         ],
       },
     },
@@ -1658,7 +1678,12 @@ export const ArchiveLifecycle: Story = {
       throw new Error('Authoritative lifecycle timestamps must drive Archive history.');
     }
 
-    if (rows[3]?.querySelector('time') || !rows[3]?.textContent?.includes('Closed')) {
+    const unread = history('worktree-mismatch')?.textContent;
+    if (!unread?.includes('Sep 20, 2026') || !unread.includes('does not recognize')) {
+      throw new Error('A checkout that cannot be used keeps the date it was closed.');
+    }
+
+    if (rows[4]?.querySelector('time') || !rows[4]?.textContent?.includes('Closed')) {
       throw new Error('Undated Archive membership must not invent completion/date.');
     }
 
@@ -1669,6 +1694,11 @@ export const ArchiveLifecycle: Story = {
       throw new Error('Archive must not use update timestamps or Current sections.');
     }
   },
+};
+
+export const ArchiveLifecycleMobile: Story = {
+  ...ArchiveLifecycle,
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
 };
 
 export const Dense: Story = {

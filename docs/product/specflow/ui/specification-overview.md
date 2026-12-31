@@ -347,7 +347,8 @@ dashboard configuration). The Overview renders what the reads deliver.
   an agent that finishes or moves the step by itself, reach the groups and the Task progress
   without a reload. These reads are quiet: only the owner's own Refresh shows
   "Refreshing…", and only reads that keep failing (two in a row) say so: one notice, "Shown as read
-  ‹time ago›" ("moments ago" under a minute), that the Runtime did not answer the last refresh, and "Commands are off until the page
+  ‹time ago›" ("moments ago" under a minute), that the Runtime did not answer the last refresh (or what is wrong with
+  the checkout, such as the missing worktree folder, and what to do), and "Commands are off until the page
   is read again", with Retry; a failed Refresh says it at once. While it says so, and while
   Now's own workflow read fails twice in a row, every state-changing Now command is disabled in
   place, points at that notice as its reason (`aria-describedby`), none is the primary, and

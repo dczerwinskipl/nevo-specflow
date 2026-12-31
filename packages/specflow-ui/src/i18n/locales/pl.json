@@ -1882,11 +1882,15 @@
   "unreadable": {
     "worktreeMissing": {
       "title": "Brak folderu worktree",
-      "description": "Usunięto go albo przeniesiono. Przywróć go w to samo miejsce."
+      "description": "Usunięto go albo przeniesiono. Przywróć ten sam folder, nowy worktree go nie zastąpi."
     },
     "worktreeMismatch": {
       "title": "SpecFlow nie rozpoznaje tego worktree",
       "description": "Folder utworzono na nowo albo zmieniono poza SpecFlow. Przywróć poprzedni z kosza albo z kopii zapasowej."
+    },
+    "worktreeUnreadable": {
+      "title": "Nie można odczytać folderu worktree",
+      "description": "Sprawdź jego uprawnienia albo zamknij program, który go używa."
     },
     "manifestMissing": {
       "title": "Brak plików tej specyfikacji w jej checkoucie",

@@ -42,6 +42,7 @@ and contribute through narrow ports. Project mode never falls back to demo fixtu
   checkout, manifest, registry or source returns 503 `specification_source_unavailable`, with the
   code `SPEC_WORKSPACE_UNAVAILABLE` when the folder of its worktree is gone,
   `SPEC_WORKSPACE_MISMATCH` when the folder is not the registered worktree,
+  `SPEC_WORKSPACE_UNREADABLE` when the system does not let SpecFlow read it,
   `SPEC_MANIFEST_MISSING` when the checkout has no manifest of it and `SPEC_MANIFEST_INVALID` when a
   manifest in it is not valid.
   The latter cannot distinguish an outage from an unconfigured source. No mock data is substituted.

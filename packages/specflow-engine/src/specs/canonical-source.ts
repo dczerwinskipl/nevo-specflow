@@ -3,6 +3,7 @@ import { lstat, open, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { SpecFlowEngine } from '../application';
+import { mapBounded, READ_GIT_CONCURRENCY } from '../concurrency';
 import type { WorkspaceRegistry } from '../project/workspace/registry/types';
 import { readProjectGitPolicy } from '../version-control/worktrees/config';
 import type { GitWorktreePolicy } from '../version-control/worktrees/policy';
@@ -112,8 +113,10 @@ async function readSourcesInRequest(
     discoverSpecifications(engine, isIncluded),
     options?.checkout || options?.committed ? readGitPolicyForCheckout(engine) : undefined,
   ]);
-  const sources = await Promise.all(
-    discovered.map(async (item): Promise<CanonicalSpecSource> => {
+  const sources = await mapBounded(
+    discovered,
+    READ_GIT_CONCURRENCY,
+    async (item): Promise<CanonicalSpecSource> => {
       if (item.status !== 'available') {
         return options?.committed && policy?.enabled !== false
           ? {
@@ -179,7 +182,7 @@ async function readSourcesInRequest(
         ...(overviewPrefix !== undefined ? { overviewPrefix } : {}),
         ...(checkout ? { checkout } : {}),
       };
-    }),
+    },
   );
   // The checkouts were described from this registry: it is still the current one.
   await assertRegistryRevision(engine, registry.revision);

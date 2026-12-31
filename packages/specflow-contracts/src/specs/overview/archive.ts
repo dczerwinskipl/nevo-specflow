@@ -22,9 +22,9 @@ export const ArchivedSpecOverviewItemSchema = Type.Object(
           reason: Type.Union([
             Type.Literal('worktree-missing'),
             Type.Literal('worktree-mismatch'),
+            Type.Literal('worktree-unreadable'),
             Type.Literal('manifest-missing'),
             Type.Literal('manifest-invalid'),
-            Type.Literal('filesystem'),
           ]),
         },
         {

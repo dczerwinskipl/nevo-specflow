@@ -225,6 +225,7 @@ function SpecificationSurfaceConnected({
       onOpenSession={onOpenSession}
       onNewSession={onNewSession}
       refreshFailed={refreshFailed}
+      {...(refreshFailed ? { refreshCause: unreadableCauseOf(error) } : {})}
       readAt={dataUpdatedAt}
       refreshing={refreshing}
     />

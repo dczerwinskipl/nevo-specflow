@@ -20,6 +20,7 @@ import {
   unreadableCauseOf,
   unreadableCauseOfSection,
   unreadableCopy,
+  lastingCauseText,
 } from '../../../shared/unreadable/unreadable';
 import type { SpecificationSectionId, SpecificationWorkspaceData } from '../read-model/model';
 import {
@@ -111,6 +112,7 @@ export function SpecificationAggregatePage({
   // Why the read failed, in plain words; a section the Runtime could not read is `source`.
   const failedCause = unreadableCauseOf(query.error);
   const failedCopy = unreadableCopy(failedCause);
+  const lastingCause = lastingCauseText(failedCause);
   const unavailableCopy = { title: t(failedCopy.title), message: t(failedCopy.description) };
   const sourceCopy = unreadableCopy(
     unreadableCauseOfSection(section && query.data?.sectionUnavailableReason?.[section]),
@@ -206,8 +208,8 @@ export function SpecificationAggregatePage({
                   {showingStaleData ? (
                     <Alert role="status" tone="attention" title={t('specification.staleDataTitle')}>
                       <Typography variant="body-sm">
-                        {failedCause === 'replaced'
-                          ? unavailableCopy.message
+                        {lastingCause
+                          ? lastingCause.map((key) => t(key)).join('. ')
                           : t('specification.staleDataDescription')}
                       </Typography>
                       {retry}

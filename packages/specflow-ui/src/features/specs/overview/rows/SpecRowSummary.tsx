@@ -10,6 +10,7 @@ import { unreadableCopy, type UnreadableCause } from '../../../../shared/unreada
 const checkoutCause = {
   'worktree-missing': 'worktreeMissing',
   'worktree-mismatch': 'worktreeMismatch',
+  'worktree-unreadable': 'worktreeUnreadable',
   'manifest-missing': 'manifestMissing',
   'manifest-invalid': 'manifestInvalid',
 } as const satisfies Partial<Record<CurrentSpecUnreadableReason, UnreadableCause>>;
@@ -30,6 +31,7 @@ function unreadableLine(reason: CurrentSpecUnreadableReason) {
       } as const;
     case 'worktree-missing':
     case 'worktree-mismatch':
+    case 'worktree-unreadable':
     case 'manifest-missing':
     case 'manifest-invalid':
       return {
@@ -65,17 +67,9 @@ function Unreadable({ reason }: { readonly reason: CurrentSpecUnreadableReason }
 export function SpecRowSummary({ item }: { readonly item: SpecRowModel }) {
   const { t, i18n } = useTranslation();
   if (item.collection === 'archive') {
-    if (item.unreadable) {
-      // When it was closed is in the files that cannot be read too: no line of its own.
-      return (
-        <span className="flex min-w-0 flex-col gap-1">
-          <span>{t('specifications.closed')}</span>
-          <Unreadable reason={item.unreadable.reason} />
-        </span>
-      );
-    }
-
-    const { closedAt } = item;
+    const { closedAt, closing } = item;
+    // What is left of a Close needs no file of the worktree: it alone says what comes next.
+    const unreadable = closing ? undefined : item.unreadable;
     const date =
       closedAt !== undefined && Number.isFinite(Date.parse(closedAt))
         ? formatSpecDate(closedAt, i18n.resolvedLanguage)
@@ -85,16 +79,25 @@ export function SpecRowSummary({ item }: { readonly item: SpecRowModel }) {
       <>
         <span className={cn('flex flex-wrap gap-x-1', collectionWide.flexColumn)}>
           <span className={collectionWide.order2}>{t('specifications.closed')}</span>
-          <span aria-hidden="true" className={collectionWide.hidden}>
-            ·
-          </span>
-          {date ? (
-            <time dateTime={closedAt}>{date}</time>
-          ) : (
-            <span>{t('specifications.dateUnavailable')}</span>
-          )}
+          {date || !unreadable ? (
+            <>
+              <span aria-hidden="true" className={collectionWide.hidden}>
+                ·
+              </span>
+              {date ? (
+                <time dateTime={closedAt}>{date}</time>
+              ) : (
+                <span>{t('specifications.dateUnavailable')}</span>
+              )}
+            </>
+          ) : null}
         </span>
-        {item.closing ? <ClosingLeft closing={item.closing} /> : null}
+        {closing ? <ClosingLeft closing={closing} /> : null}
+        {unreadable ? (
+          <div className="mt-4">
+            <Unreadable reason={unreadable.reason} />
+          </div>
+        ) : null}
       </>
     );
   }

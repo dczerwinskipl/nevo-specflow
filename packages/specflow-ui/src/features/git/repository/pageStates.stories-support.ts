@@ -454,6 +454,33 @@ function endedElsewhere(
     : state;
 }
 
+/** For somebody who may not read the uncommitted files: the Runtime names no content of a merge either. */
+function withoutContents(state: PageState): PageState {
+  const { status } = state;
+  const named = status?.kind === 'operation' ? status.readiness : undefined;
+  const nameless = <File extends { readonly content?: string }>({
+    content: _content,
+    ...file
+  }: File) => file;
+
+  return {
+    ...state,
+    git: { ...state.git!, canViewWorktree: false },
+    ...(status?.kind === 'operation' && named
+      ? {
+          status: {
+            ...status,
+            readiness: {
+              ...named,
+              conflicts: named.conflicts.map(nameless),
+              outsideChanges: named.outsideChanges.map(nameless),
+            },
+          },
+        }
+      : {}),
+  };
+}
+
 const NO_REMOTE_RIGHTS = { fetch: false, push: false, pull: false, pullIntegration: false };
 const NO_HOST_RIGHTS = { push: false, merge: false };
 
@@ -707,27 +734,16 @@ export const pageStates = {
 
     return { ...state, git: { ...state.git!, canViewWorktree: false } };
   },
-  'conflict-closed-files': () => {
-    const state = mergeState();
-    const { status } = state;
-    const named = status?.kind === 'operation' ? status.readiness : undefined;
-
-    return {
-      ...state,
-      git: { ...state.git!, canViewWorktree: false },
-      ...(status?.kind === 'operation' && named
-        ? {
-            status: {
-              ...status,
-              readiness: {
-                ...named,
-                conflicts: named.conflicts.map(({ content: _content, ...file }) => file),
-              },
-            },
-          }
-        : {}),
-    };
-  },
+  'conflict-closed-files': () => withoutContents(mergeState()),
+  /** The same with everything to answer about: a version of each file, and one more file. */
+  'conflict-choice-closed-files': () =>
+    withoutContents(
+      mergeState({
+        conflicts: [...WITHOUT_MARKERS],
+        resolved: [],
+        outside: [{ path: 'src/booking/week.ts' }],
+      }),
+    ),
   /** May see the Specification, and nothing of its repository. */
   viewer: () => {
     const state = stateOf({ ...everything, requests: { ...without(), can: NO_HOST_RIGHTS } });

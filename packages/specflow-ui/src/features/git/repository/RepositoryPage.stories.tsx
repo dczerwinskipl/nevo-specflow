@@ -88,6 +88,14 @@ export const VersionsToChooseBesideTheDiffOnPhone: Story = {
   ...VersionsToChooseBesideTheDiff,
   ...onPhone,
 };
+/** Without the right to see the files there is no diff: the versions are chosen on the page. */
+export const VersionsToChooseWithoutTheDiff: Story = {
+  args: { state: 'conflict-choice-closed-files' },
+};
+export const VersionsToChooseWithoutTheDiffOnPhone: Story = {
+  ...VersionsToChooseWithoutTheDiff,
+  ...onPhone,
+};
 /** Right after the conflict: Git leaves the branch's own picture in the checkout. */
 export const PictureOfTheBranchToChoose: Story = { args: { state: 'conflict-binary' } };
 export const PictureOfTheBranchToChooseOnPhone: Story = {

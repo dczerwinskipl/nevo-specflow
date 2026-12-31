@@ -3,6 +3,7 @@ import type { ConflictFile } from '../../branch-update/statusView';
 import type { OutsideFile } from './model';
 import {
   firstOfMerge,
+  firstToAnswer,
   listProgress,
   nextToReview,
   reviewFiles,
@@ -69,15 +70,14 @@ describe('the files of a merge on their way into its commit', () => {
 });
 
 describe('the next file to answer for', () => {
-  const next = (states: readonly ReviewState[], after?: number) =>
+  const next = (states: readonly ReviewState[], after: number) =>
     nextToReview(
       states.map((state, index) => file(String(index), state)),
       () => 'code',
-      after === undefined ? undefined : { show: 'conflict', item: String(after) },
+      { show: 'conflict', item: String(after) },
     )?.item;
 
   it.each([
-    ['the first one at the beginning', ['reviewed', 'ready', 'ready'], undefined, '1'],
     ['the one after it', ['ready', 'ready', 'ready'], 1, '2'],
     ['over what waits for somebody else', ['ready', 'open', 'staged', 'ready'], 0, '3'],
     ['also one with a choice', ['ready', 'choice', 'ready'], 0, '1'],
@@ -99,9 +99,24 @@ describe('the next file to answer for', () => {
     const kindOf = (path: string) => (path.startsWith('.nevo/') ? 'specflow-record' : undefined);
     const after = (item: string) => nextToReview(files, kindOf, { show: 'conflict', item })?.item;
 
-    expect(nextToReview(files, kindOf)?.item).toBe('src/a.ts');
+    expect(firstToAnswer(files, kindOf)?.item).toBe('src/a.ts');
     expect(after('src/b.ts')).toBe('.nevo/specs/a.json');
     expect(after('.nevo/specs/a.json')).toBe('src/a.ts');
+  });
+});
+
+describe('where the button of a merge leads', () => {
+  const lead = (...files: readonly ReviewFile[]) => firstToAnswer(files, () => 'code');
+  const week = file('src/week.ts', 'left', 'outside');
+
+  it('is what its line asks for, before what is only to be read', () => {
+    expect(lead(file('a', 'ready'), file('b', 'choice'), week)?.item).toBe('b');
+    expect(lead(file('a', 'ready'), file('b', 'reviewed'), week)).toEqual({
+      show: 'outside',
+      item: 'src/week.ts',
+    });
+    expect(lead(file('a', 'reviewed'), file('b', 'ready'))?.item).toBe('b');
+    expect(lead(file('a', 'reviewed'), file('b', 'open'))).toBeUndefined();
   });
 });
 

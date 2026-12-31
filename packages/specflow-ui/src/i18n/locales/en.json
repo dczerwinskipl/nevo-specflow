@@ -6134,7 +6134,7 @@
         "specification-branch": "This branch belongs to a specification, so SpecFlow changes it only through that specification.",
         "specifications-unknown": "Can't check whether the branch belongs to a specification. Use Git.",
         "worktree-missing": "The worktree folder was deleted from the disk. Bring it back, or remove the worktree in Git.",
-        "worktree-unmanaged": "SpecFlow does not manage this worktree. Use Git there.",
+        "worktree-unmanaged": "SpecFlow does not manage this worktree. Pull and update it in Git.",
         "spec-records-changed": "SpecFlow's files of this specification changed in {{integration}}. Merge with Git.",
         "spec-records-unknown": "SpecFlow's files of this specification changed in {{integration}}, perhaps by its own merge. Fetch to check, or merge with Git.",
         "git-too-old": "The update needs Git 2.41 or newer.",
@@ -6609,6 +6609,7 @@
       "cause": {
         "access": "You can only view this page. The project owner grants the right to change things.",
         "access-merge": "You can only merge the PR. The project owner grants the right to change anything else.",
+        "access-merge-close": "You can only merge or close the PR. The project owner grants the right to change anything else.",
         "operation": "{{operation}}. {{will}} after you finish it in Git.",
         "operation-alone": "{{operation}}. Finish it in Git.",
         "agent": "The agent is working. {{will}} when it finishes.",

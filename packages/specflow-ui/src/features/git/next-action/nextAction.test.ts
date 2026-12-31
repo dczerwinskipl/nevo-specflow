@@ -585,9 +585,9 @@ describe('the next action of a branch by its name', () => {
     return [kind, waitsFor];
   }
 
-  const use = (kind: 'agent-turn' | 'operation-in-progress') => ({
+  const use = (kind: 'agent-turn' | 'operation-in-progress', unpushed = own) => ({
     remote: remoteOf({
-      unpushed: own,
+      unpushed,
       blockers: [{ kind, summary: '-', reason: '-', remedy: '-' }],
     }),
   });
@@ -607,6 +607,17 @@ describe('the next action of a branch by its name', () => {
       'request-integrated',
       'close-request',
     ]);
+
+    // The host closes it, whatever works in the folder.
+    for (const busy of [
+      use('agent-turn', []),
+      { git: { operation: { kind: 'rebase', startedBy: 'git' } } } as const,
+    ]) {
+      expect(step({ ...busy, ...open({ integrated }) })).toEqual([
+        'request-integrated',
+        'close-request',
+      ]);
+    }
 
     const requests = requestsOf([pullOf({ integrated })], { can: { push: true, merge: false } });
     expect(step({ requests })).toEqual(['request-integrated', undefined]);

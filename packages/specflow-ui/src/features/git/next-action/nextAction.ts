@@ -83,7 +83,13 @@ export function nextAction(facts: NextFacts): NextAction {
     return { kind: 'reading' };
   }
 
-  const checkout = isNamed(reads.ref) ? worksOn(reads) : checkoutAction(reads.git);
+  // Closing the pull request of a branch by its name happens on the host: what works in the folder
+  // does not hold it.
+  const checkout = isNamed(reads.ref)
+    ? integratedRequest(facts)
+      ? undefined
+      : worksOn(reads)
+    : checkoutAction(reads.git);
   if (checkout) {
     return checkout;
   }

@@ -3,7 +3,8 @@ import { Icon, InlineNote, Skeleton, cn } from '@nevo/ui';
 import { Link } from '@tanstack/react-router';
 import { Trans, useTranslation } from 'react-i18next';
 import { useMessage, type MessageKey } from '../../../../i18n/message';
-import { textActionClassName } from '../../../../shared/actions';
+import { Details, textActionClassName } from '../../../../shared/actions';
+import { SettingList } from '../../branch-update/paths';
 import { FileRow } from '../../changes/list/FileRow';
 import { isNamed } from '../../read-model';
 import { GitNotice } from '../../remote/GitNotice';
@@ -210,6 +211,7 @@ function Incoming({ page, navigation, rows }: BranchPart) {
   const { t } = useTranslation();
   const say = useMessage();
   const { model, update, namedUpdate } = page;
+  const { updateInGit } = page.actions;
   const isUpdating = update?.isRunning === true;
   const { incoming, willConflict, target = '' } = model;
   const action = isUpdating ? undefined : actionOf(page, 'update', t('git.page.action.update'));
@@ -237,6 +239,16 @@ function Incoming({ page, navigation, rows }: BranchPart) {
                 { count: willConflict.length },
               )}
             </Said>
+          ) : null}
+          {updateInGit ? (
+            <>
+              <Note>{say(updateInGit.reason)}</Note>
+              {updateInGit.settings ? (
+                <Details label={t('git.branchUpdate.blocker.showSettings')}>
+                  <SettingList names={updateInGit.settings} />
+                </Details>
+              ) : null}
+            </>
           ) : null}
           {/* What holds the next one says by itself why the last one did nothing. */}
           <Failed notice={action?.state.kind === 'ready' ? namedUpdate?.notice : undefined} />

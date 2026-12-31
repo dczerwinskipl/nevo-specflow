@@ -21,6 +21,7 @@ import {
 import { branchOf, hostOf, repositoryOf } from './projectReads.stories-support';
 import { says } from './movingBranch.stories-support';
 import { forgetMerge } from '../change-requests/merge/mergeRun';
+import { refKey } from '../read-model';
 import { remoteRefusal } from '../remote/remote.stories-support';
 
 const layOut = (width: number) => {
@@ -125,7 +126,7 @@ const COMMANDS: Record<Exclude<NamedBranchStateName, 'unknown'>, string> = {
   'update-conflict': '',
   'update-unsure': 'Merge… Update branch',
   'update-taken-back': 'Merge… Update branch',
-  'update-settings': 'Merge… (Update branch)',
+  'update-settings': 'Merge…',
   ready: 'Merge…',
   'in-main': 'Close PR…',
   'in-main-local': 'Close PR… Push Update branch',
@@ -200,7 +201,7 @@ describe('the page of a branch by its name', () => {
     ],
     ['main-diverged', 'You cannot pull while main has unpushed commits.'],
     ['merge-only', 'You can only merge the PR.'],
-    ['to-pull-elsewhere', 'SpecFlow does not manage this worktree. Use Git there.'],
+    ['to-pull-elsewhere', 'SpecFlow does not manage this worktree. Pull and update it in Git.'],
     ['diverged', 'The branch and origin have different commits. Merge them in Git.'],
     ['update-first', 'Update the branch first.'],
     ['update-conflict', 'Conflict in 2 files. Resolve it in Git.'],
@@ -578,9 +579,10 @@ describe('the update of a branch by its name', () => {
     await saying(/1 unpushed commit/);
   });
 
-  it('names the settings that hold it behind a disclosure', async () => {
+  it('is not offered where settings of Git would change it, and names them', async () => {
     open({ branch: 'update-settings' });
     const shown = await saying(/Git settings can change/);
+    expect(within(shown).queryByRole('button', { name: 'Update branch' })).toBeNull();
     expect(textOf(shown)).toContain('merge.verifysignatures');
     const names = within(shown).getByRole('button', { name: 'Show settings' });
     expect(names.getAttribute('aria-expanded')).toBe('false');
@@ -736,6 +738,37 @@ describe('closing a pull request whose work is in main', () => {
     // It can be asked for again.
     await pressed('Close PR…');
   });
+
+  it('drops the reason with the next read of the pull requests', async () => {
+    const answer = says({ result: 'not-closed', reason: 'work-missing' });
+    const { send } = await close({ refusals: { close: answer } });
+    send();
+    await saying(/main does not have all of the work/);
+    fireEvent.click(screen.getByRole('button', { name: 'Fetch' }));
+    await waitFor(async () => expect(textOf(await page())).not.toMatch(/does not have all/));
+    await pressed('Close PR…');
+  });
+
+  it.each(['blocked', 'not-permitted'] as const)(
+    'offers no merge again after one that was refused: %s',
+    async (reason) => {
+      const now = Date.now();
+      const run = {
+        request: { method: 'merge', headCommit: 'a'.repeat(40) },
+        startedAt: now,
+        until: now,
+        refusal: { reason },
+      };
+      localStorage.setItem(
+        'nevo-specflow.merge-runs',
+        JSON.stringify({ [`${refKey({ branch: NAME })}/80`]: run }),
+      );
+      open({ branch: 'in-main' });
+      await pressed('Close PR…');
+      expect(textOf(await page())).not.toMatch(/Merge…|Check again|Retry/);
+      localStorage.removeItem('nevo-specflow.merge-runs');
+    },
+  );
 
   it('says how it ended when the answer was lost', async () => {
     const { send } = await close({

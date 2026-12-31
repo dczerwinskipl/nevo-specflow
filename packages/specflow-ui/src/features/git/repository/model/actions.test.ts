@@ -395,6 +395,14 @@ describe('what the page of a branch by its name can change', () => {
       cause: undefined,
       create: 'Najpierw zaktualizuj branch w Gicie.',
     });
+    // Neither ends by waiting.
+    for (const kind of ['merge-settings', 'git-too-old'] as const) {
+      expect(namedOf({ status: behind({ blockers: [blocker(kind)] }), requests })).toEqual({
+        cause: undefined,
+        create: 'Najpierw zaktualizuj branch w Gicie.',
+      });
+    }
+
     // Which merge it is depends on the answer about the work that was taken back.
     const takenBack = {
       references: ['#80'],
@@ -467,7 +475,8 @@ describe('what the page of a branch by its name can change', () => {
   it('only moves forward, and only where it knows the worktree', () => {
     expect(namedOf(toPull())).toEqual({ cause: undefined, pull: 'ready' });
     expect(namedOf({ ...toPull(), git: { isForeign: true } })).toEqual({
-      cause: 'Ten worktree nie jest zarządzany przez SpecFlow. Użyj w nim Gita.',
+      cause:
+        'Ten worktree nie jest zarządzany przez SpecFlow. Pull i aktualizację zrób w nim w Gicie.',
     });
     // Neither does an update move its files; a push does not touch them.
     expect(
@@ -478,7 +487,8 @@ describe('what the page of a branch by its name can change', () => {
         git: { isForeign: true },
       }),
     ).toEqual({
-      cause: 'Ten worktree nie jest zarządzany przez SpecFlow. Użyj w nim Gita.',
+      cause:
+        'Ten worktree nie jest zarządzany przez SpecFlow. Pull i aktualizację zrób w nim w Gicie.',
       push: 'ready',
     });
     expect(namedOf({ git: { isForeign: true } }).cause).toBeUndefined();
@@ -547,6 +557,10 @@ describe('what the page of a branch by its name can change', () => {
 
     expect(namedOf(only(true, [pullOf()]))).toEqual({ cause: merges });
     expect(namedOf(only(false, [pullOf()])).cause).toMatch(/^Możesz tylko przeglądać/);
+    // Closing needs the same right.
+    const headCommit = remoteOf({ unpushed: chain(1) }).branch!.remoteHead!;
+    const inMain = pullOf({ headCommit, integrated: { headCommit } });
+    expect(namedOf(only(true, [inMain])).cause).toMatch(/^Możesz tylko zmergować lub zamknąć PR\./);
     // Without a pull request there is nothing to merge.
     expect(namedOf(only(true, [])).cause).toMatch(/^Możesz tylko przeglądać/);
   });

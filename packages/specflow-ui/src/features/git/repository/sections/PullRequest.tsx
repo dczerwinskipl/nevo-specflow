@@ -266,10 +266,14 @@ function OpenPull({
   const said = allIn ? { icon: 'passed' as const, first: allIn } : ofPull;
   // Merged a moment ago: the list says it with its next read.
   const isEnded = pull.state !== 'open';
-  const step = merge.line || isEnded ? undefined : stepOf(page);
   // Its work is in the integration branch: there is nothing to merge, and nothing to get ready for it.
-  const isIn = isIntegrated(model, pull);
-  const mayMerge = isOffered(pull) && actions.mayMerge && !isStale && !merge.line && !isIn;
+  // Only the list knows, not the read that follows a merge.
+  const listed = openPullOf(model);
+  const isIn = listed?.number === pull.number && isIntegrated(model, listed);
+  // Why a merge was refused does not matter any more either.
+  const mergeLine = isIn && merge.line === 'refusal' ? undefined : merge.line;
+  const step = mergeLine || isEnded ? undefined : stepOf(page);
+  const mayMerge = isOffered(pull) && actions.mayMerge && !isStale && !mergeLine && !isIn;
   const mergeLabel = t(
     pull.merge?.via === 'queue' ? 'git.changeRequests.mergeDialog.queue' : 'git.page.action.merge',
   );
@@ -279,7 +283,7 @@ function OpenPull({
   const aboutHost = t(`git.page.action.openPullAt.${provider.id}`, { reference: pull.reference });
   // The CI/CD page is a Specification's, and has this action. Of a branch by its name it is here.
   const mayMarkReady =
-    !links && !isEnded && pull.draft && list.can.push && !isStale && !merge.line && !isIn;
+    !links && !isEnded && pull.draft && list.can.push && !isStale && !mergeLine && !isIn;
   const isReadyNext =
     mayMarkReady &&
     step === 'host' &&
@@ -339,7 +343,7 @@ function OpenPull({
         ) : (
           <QuickSummary ci={ci} pull={pull} totals={page.pullTotals} />
         )}
-        {merge.line ? (
+        {mergeLine ? (
           <div data-merge-state={merge.progress?.kind}>
             <MergeRunLine merge={merge} />
           </div>

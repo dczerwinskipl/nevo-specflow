@@ -238,16 +238,26 @@ Uncommitted files are shown and have no action. Commit them in Git.
 
 ### Updating from main
 
-**Update branch** stands at "3 new commits in main". It fetches and opens
-[the same dialog](specification-repository.md#updating-the-branch) as for a Specification: what merges into what, how many
-commits come, and whether there is a conflict. When `main` took back work that was merged from the branch,
-the dialog asks whether to keep that work.
+**Update branch** stands at "3 new commits in main". It fetches and opens [the same
+dialog](specification-repository.md#updating-the-branch) as for a Specification: what merges into what, how
+many commits come, and whether there is a conflict. When `main` took back work that was merged from the
+branch, the dialog asks whether to keep that work.
 
 The update makes a merge commit on this computer. Then the page has one more unpushed commit and **Push**.
 
 SpecFlow resolves no conflict on this page. When Git finds one before the update, the row says "Conflict in 2
-files. Resolve it in Git." in place of the button, and lists the files. When nobody knows, for example with
-an older Git, the button stays. If there is a conflict, the branch does not change.
+files. Resolve it in Git." in place of the button, and lists the files. When nobody knows, because Git could
+not compare the two, the button stays. If there is a conflict, the branch does not change.
+
+Two more reasons take the button away, because waiting changes neither of them. The row says which one it is:
+
+| Reason                                             | What to do                         |
+| -------------------------------------------------- | ---------------------------------- |
+| The installed Git is older than 2.41               | update Git, or merge `main` in Git |
+| Settings of Git can change the result of the merge | merge `main` in Git                |
+
+**Show settings** lists these settings by name. A new pull request that needs the update first then says
+"Update the branch in Git first."
 
 An update that did nothing says why under the row:
 
@@ -270,15 +280,20 @@ The work of an open pull request can be in `main` already, for example when anot
 there. The section then says "All of the work of this PR is already in main" and has **Close PR…**. A merge
 would bring nothing, so **Merge…** is not there. Without the right to merge there is only the sentence.
 
-It is said only when SpecFlow has confirmed it, by the rules of
-[ADR 0051](../../../architecture/decisions/0051-repository-of-the-project.md#closing-a-pull-request-whose-work-is-in-the-integration-branch).
-Else the section stays as for any other pull request, and says nothing about it.
+It is said only when SpecFlow has confirmed it, by the rules of [ADR
+0051](../../../architecture/decisions/0051-repository-of-the-project.md#closing-a-pull-request-whose-work-is-in-the-integration-branch).
+Else **Merge…** stays, and nothing says why **Close PR…** is not there. The section can still say "All of the
+work is already in main". That comes from the comparison of the branch with `main`, and closing asks for more
+proof than that.
+
+**Close PR…** does not wait for an agent or a rebase in the folder of the branch, because it changes only
+the host.
 
 The dialog says that the pull request is closed on the host without a merge and that the branch stays. When
 the branch has commits that are only on this computer, it says how many. **Close PR** fetches and checks
 everything again before it closes. Then the page lists the pull request as closed.
 
-When it was not closed, the section says why:
+When it was not closed, the section says why, until the pull requests are read once more:
 
 | The page says                                              | What to do                                             |
 | ---------------------------------------------------------- | ------------------------------------------------------ |
@@ -308,11 +323,12 @@ are no buttons for it:
 | The worktree was made outside SpecFlow                         | pull and update there in Git. A push works here |
 | The user has no right to change anything                       | ask the project owner                           |
 
-A user who can only merge reads that instead, while the branch has an open pull request.
+A user who can only merge reads that instead, while the branch has an open pull request. The same right
+closes one whose work is in `main`, and then the line names both.
 
 The line is there only when something waits for a push, a pull or an update. The first five do not stop a
-merge or closing a pull request, which happen on the host. A merge is refused only while a Close of the branch's Specification is not finished, or
-when that Specification can merge the branch on its own page.
+merge or closing a pull request, which happen on the host. A merge is refused only while a Close of the
+branch's Specification is not finished, or when that Specification can merge the branch on its own page.
 
 When the action has to wait, its button stays and is held, with the reason under it:
 
@@ -322,12 +338,8 @@ When the action has to wait, its button stays and is held, with the reason under
 | A rebase is in progress                                     | finish or abort it in Git                    |
 | The branch and `origin` have different commits              | merge them in Git                            |
 | The folder of the worktree was deleted                      | bring it back, or remove the worktree in Git |
-| The branch has to be updated before a new pull request      | update it first                              |
-| An update needs Git 2.41 or newer                           | update Git, or merge `main` in Git           |
-| Settings of Git can change the result of an update          | merge `main` in Git                          |
+| The branch has to be updated before a new pull request      | update it first, in Git where it is not here |
 | One right is missing, such as the one to push               | ask the project owner                        |
-
-**Show settings** lists the settings of the last one by name.
 
 ### Page of the integration branch
 

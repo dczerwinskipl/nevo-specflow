@@ -6134,7 +6134,7 @@
         "specification-branch": "Ten branch należy do specyfikacji, więc SpecFlow zmienia go tylko przez nią.",
         "specifications-unknown": "Nie da się sprawdzić, czy branch należy do specyfikacji. Użyj Gita.",
         "worktree-missing": "Folder worktree usunięto z dysku. Przywróć go albo usuń ten worktree w Gicie.",
-        "worktree-unmanaged": "Ten worktree nie jest zarządzany przez SpecFlow. Użyj w nim Gita.",
+        "worktree-unmanaged": "Ten worktree nie jest zarządzany przez SpecFlow. Pull i aktualizację zrób w nim w Gicie.",
         "spec-records-changed": "W {{integration}} zmieniły się pliki SpecFlow tej specyfikacji. Zrób merge w Gicie.",
         "spec-records-unknown": "W {{integration}} zmieniły się pliki SpecFlow tej specyfikacji, być może przez jej merge. Zrób fetch, żeby to sprawdzić, albo zrób merge w Gicie.",
         "git-too-old": "Aktualizacja wymaga Gita 2.41 lub nowszego.",
@@ -6609,6 +6609,7 @@
       "cause": {
         "access": "Możesz tylko przeglądać. Uprawnienia do zmian nadaje właściciel projektu.",
         "access-merge": "Możesz tylko zmergować PR. Uprawnienia do innych zmian nadaje właściciel projektu.",
+        "access-merge-close": "Możesz tylko zmergować lub zamknąć PR. Uprawnienia do innych zmian nadaje właściciel projektu.",
         "operation": "{{operation}}. {{will}}, gdy zakończysz to w Gicie.",
         "operation-alone": "{{operation}}. Zakończ to w Gicie.",
         "agent": "Agent pracuje. {{will}}, gdy skończy.",

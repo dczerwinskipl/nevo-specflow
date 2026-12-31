@@ -160,6 +160,18 @@ export function useLastAnswer(ref: BranchRef, ...operations: readonly OwnOperati
   return useSyncExternalStore(subscribe, read, read);
 }
 
+/** When what is at `queryKey` was read; 0: it was not. Also a read that brought the same counts. */
+export function useReadAt(queryKey: QueryKey): number {
+  const client = useQueryClient();
+  const subscribe = useCallback(
+    (changed: () => void) => client.getQueryCache().subscribe(notifyManager.batchCalls(changed)),
+    [client],
+  );
+  const read = () => client.getQueryState(queryKey)?.dataUpdatedAt ?? 0;
+
+  return useSyncExternalStore(subscribe, read, read);
+}
+
 /** The operation that ran in this place succeeded, and the read that shows what it did is on. */
 export const isReadAfter = (awaited: AwaitedRead | undefined, ...operations: OwnOperation[]) =>
   awaited?.state === 'reading' && operations.some((one) => awaited.after.includes(one));

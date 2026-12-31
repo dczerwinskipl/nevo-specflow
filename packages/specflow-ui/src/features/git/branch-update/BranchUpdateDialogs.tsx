@@ -423,7 +423,10 @@ export function BranchUpdatePreviewDialog({
   const summaryId = useId();
   // Kept work that the integration branch took back is merged in another way than the one Git tried:
   // where the dialog asks about it, nobody knows yet whether that one stops.
-  const known = upstream || takenBack ? undefined : willConflict;
+  const documents = consequences.find(({ kind }) => kind === 'documents-pending');
+  // Changes of documents are committed first, and Git has not tried the merge with them.
+  const known =
+    upstream || takenBack || (documents && willConflict === 0) ? undefined : willConflict;
   const blocked =
     pending ||
     outdated !== undefined ||
@@ -451,7 +454,6 @@ export function BranchUpdatePreviewDialog({
     </InlineNote>
   ) : undefined;
   const shared = consequences.filter(({ kind }) => kind === 'shared-checkout');
-  const documents = consequences.find(({ kind }) => kind === 'documents-pending');
   // A merge of the branch's own upstream says only what comes.
   const commits = !upstream;
   const commitIsStatus = commits && !status && !conflictStatus && warnings.length === 0;
@@ -459,7 +461,7 @@ export function BranchUpdatePreviewDialog({
     commits && !commitIsStatus && !conflictStatus && !takenBack
       ? t('git.branchUpdate.previewCommit')
       : undefined,
-    commits && (takenBack || (known === undefined && bothSides > 0))
+    commits && (takenBack || (known === undefined && (bothSides > 0 || documents)))
       ? t(
           changesNothing
             ? 'git.branchUpdate.byName.previewConflicts'
@@ -565,7 +567,7 @@ export function BranchUpdatePreviewDialog({
                         : 'git.branchUpdate.newCommitsClean',
                     { count: preview.relation?.behind ?? 0, integration },
                   )}
-                  {known === undefined
+                  {known === undefined && bothSides > 0
                     ? ` · ${t('git.branchUpdate.bothSides', { count: bothSides })}`
                     : null}
                 </p>

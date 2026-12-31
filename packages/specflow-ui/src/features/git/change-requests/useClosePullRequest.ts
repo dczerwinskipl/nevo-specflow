@@ -4,7 +4,14 @@ import type { ChangeRequest, HostingProvider } from '@nevo/specflow-contracts/sp
 import { useTranslation } from 'react-i18next';
 import { useAppServices } from '../../../app/useAppServices';
 import { useNow } from '../../../shared/operations/panel/relativeTime';
-import { readAfterOperation, readChangeRequestsAgain, type NamedBranch } from '../read-model';
+import {
+  changeRequestKeys,
+  readAfterOperation,
+  readChangeRequestsAgain,
+  useAwaitedRead,
+  useReadAt,
+  type NamedBranch,
+} from '../read-model';
 import type { RemoteNotice } from '../remote/outcomes';
 import { closeErrorNotice, closeNotice } from './closeNotice';
 
@@ -19,7 +26,7 @@ export interface ClosePullRequest {
       }
     | undefined;
   readonly isPending: boolean;
-  /** Why the open one was not closed. */
+  /** Why the open one was not closed, until the pull requests are read once more. */
   readonly notice: RemoteNotice | undefined;
   readonly open: () => void;
   readonly onCancel: () => void;
@@ -54,13 +61,24 @@ export function useClosePullRequest(
       readAfterOperation(client, ref, () => readChangeRequestsAgain(client, ref));
     },
   });
+  // The answer is about the list that is read right after it. A later one, also after a fetch or with
+  // another commit, can have what was missing.
+  const list = changeRequestKeys.list(ref);
+  const isListAwaited = useAwaitedRead(ref, list) !== undefined;
+  const readAt = useReadAt(list);
+  const [answeredIn, setAnsweredIn] = useState<number | undefined>(undefined);
+  if ((close.isSuccess || close.isError) && !isListAwaited && answeredIn === undefined) {
+    setAnsweredIn(readAt);
+  }
+
   const integrated = pull?.integrated;
   // It ended, or got new commits: there is nothing left to ask.
   if (asked !== undefined && !close.isPending && (asked !== pull?.number || !integrated)) {
     setAsked(undefined);
   }
 
-  const isAnswered = pull !== undefined && close.variables?.number === pull.number;
+  const isAnswered =
+    pull !== undefined && close.variables?.number === pull.number && answeredIn === readAt;
   const about = provider && pull && { pull, provider, target, now, locale: i18n.language };
 
   return {
@@ -77,6 +95,7 @@ export function useClosePullRequest(
           : close.data && closeNotice(close.data, about),
     open: () => {
       close.reset();
+      setAnsweredIn(undefined);
       setAsked(pull?.number);
     },
     onCancel: () => setAsked(undefined),

@@ -13,6 +13,7 @@ import {
   type BranchModel,
   type BranchPreview,
 } from './model';
+import { isIntegrated } from './pulls';
 
 /** What the page can change. Everything that only shows something is a link or a row. */
 export const ACTIONS = ['commit', 'push', 'pull', 'update', 'create'] as const;
@@ -34,8 +35,6 @@ export type ActionState =
   | {
       readonly kind: 'held';
       readonly reason?: Message | undefined;
-      /** What the reason is about, as Git names it: the settings that would change a merge. */
-      readonly settings?: readonly string[] | undefined;
       readonly wayOut?: WayOut | undefined;
     }
   /** In place of the button while its operation runs. */
@@ -62,8 +61,16 @@ export interface PageProgress {
   readonly isOld?: boolean | undefined;
 }
 
+/** Why SpecFlow never makes this update, so it is not offered and Git is the way. */
+export interface UpdateInGit {
+  readonly reason: Message;
+  /** What the reason is about, as Git names it: the settings that would change the merge. */
+  readonly settings?: readonly string[] | undefined;
+}
+
 export interface PageActions {
   readonly cause: PageCause | undefined;
+  readonly updateInGit?: UpdateInGit | undefined;
   /** Of the actions the page shows. */
   readonly states: Partial<Record<ActionId, ActionState>>;
   /** Whether an open pull request can be merged from here; what the host says of it comes on top. */
@@ -98,11 +105,7 @@ const causeOf = (ref: BranchRef, kind: PageCauseKind): PageCauseKind =>
 
 type Hold =
   | { readonly page: PageCauseKind }
-  | {
-      readonly reason: Message;
-      readonly settings?: readonly string[] | undefined;
-      readonly wayOut?: WayOut | undefined;
-    }
+  | { readonly reason: Message; readonly wayOut?: WayOut | undefined }
   /** A read that is on its way. */
   | 'waits'
   /** The row next to it says why. */
@@ -165,7 +168,10 @@ export function shownActions(model: BranchModel, reads: ActionReads): readonly A
     ...(!isNamed(model.ref) && model.files.length > 0 ? (['commit'] as const) : []),
     ...(isPushShown(model, reads) ? (['push'] as const) : []),
     ...(isPullShown(model, reads) && !isUnmanaged(reads) ? (['pull'] as const) : []),
-    ...(isUpdateShown(model) && !isUnmanaged(reads) && !isStoppedByConflict(model)
+    ...(isUpdateShown(model) &&
+    !isUnmanaged(reads) &&
+    !isStoppedByConflict(model) &&
+    !updateInGit(model, reads)
       ? (['update'] as const)
       : []),
     ...(isCreateShown(model, requests) ? (['create'] as const) : []),
@@ -202,6 +208,33 @@ const isUnmanaged = ({ git }: ActionReads): boolean => git?.isForeign === true;
  */
 export const isStoppedByConflict = ({ ref, willConflict, preview }: BranchModel): boolean =>
   isNamed(ref) && willConflict.length > 0 && !preview?.merged?.takenBack;
+
+/**
+ * The installed Git, or its settings, keep SpecFlow from updating a branch by its name, and waiting
+ * changes neither. Said only where nothing before it does: whose the branch and its worktree are, a
+ * conflict, or a missing right.
+ */
+function updateInGit(model: BranchModel, reads: ActionReads): UpdateInGit | undefined {
+  const { preview } = model;
+  if (
+    !isNamed(model.ref) ||
+    !preview ||
+    reads.status?.canUpdate === false ||
+    !isUpdateShown(model) ||
+    isUnmanaged(reads) ||
+    isStoppedByConflict(model) ||
+    offLimitsOf(model, reads)
+  ) {
+    return undefined;
+  }
+
+  const blocker = preview.blockers.find(
+    ({ kind }) => kind === 'merge-settings' || kind === 'git-too-old',
+  );
+  const reason = blocker && blockerText(blocker, preview)?.[0];
+
+  return reason && { reason, settings: blocker.settings };
+}
 
 const isCreateShown = (model: BranchModel, requests: SpecChangeRequests | undefined) =>
   requests !== undefined &&
@@ -370,7 +403,6 @@ function updateBlockerHold(preview: BranchPreview, model: BranchModel): Hold | u
           text.length === 1
             ? text[0]!
             : message('git.page.sentences', { first: text[0]!, second: text[1]! }),
-        settings: blocker.settings,
         wayOut: blocker.kind === 'document-commits-failed' ? DOCUMENTS : undefined,
       }
     : because('git.page.sentences', { first: blocker.summary, second: blocker.remedy });
@@ -574,6 +606,7 @@ export function pageActions(
   // The integration branch is pulled with a right of its own.
   if (isReadOnly(reads) && !model.isIntegration) {
     const isOwn = !isNamed(model.ref);
+    const open = openPullOf(model);
 
     return {
       cause:
@@ -581,9 +614,11 @@ export function pageActions(
           ? {
               kind: 'access',
               text: message(
-                mayMerge && openPullOf(model)
-                  ? 'git.page.cause.access-merge'
-                  : 'git.page.cause.access',
+                !mayMerge || !open
+                  ? 'git.page.cause.access'
+                  : isIntegrated(model, open)
+                    ? 'git.page.cause.access-merge-close'
+                    : 'git.page.cause.access-merge',
               ),
             }
           : undefined,
@@ -635,12 +670,7 @@ export function pageActions(
     if (running === id) {
       states[id] = { kind: 'running', label: message(`git.page.running.${id}`) };
     } else if (typeof hold === 'object' && 'reason' in hold) {
-      states[id] = {
-        kind: 'held',
-        reason: hold.reason,
-        ...(hold.settings ? { settings: hold.settings } : {}),
-        wayOut: hold.wayOut,
-      };
+      states[id] = { kind: 'held', reason: hold.reason, wayOut: hold.wayOut };
     } else if (hold) {
       states[id] = { kind: 'held' };
     } else if (running === 'push' || running === 'pull') {
@@ -667,6 +697,7 @@ export function pageActions(
       text: causeText(kind, onPage, reads),
       ...(wayOut ? { wayOut } : {}),
     },
+    updateInGit: updateInGit(model, reads),
     states,
     mayMerge,
   };

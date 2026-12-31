@@ -268,13 +268,14 @@ export function movingBranch(name: string, start: BranchNow, refusals: Refusals 
   const host = {
     details: (_ref, number) => {
       const { status, provider } = requests();
-      const found = one(number);
+      // Only the list says that it is in the integration branch.
+      const { integrated: _integrated, ...found } = one(number) ?? {};
 
       return Promise.resolve({
         status,
         provider,
         readAt: minutesAgo(0),
-        ...(found ? { changeRequest: found } : {}),
+        ...('number' in found ? { changeRequest: found } : {}),
       });
     },
     form: () => {

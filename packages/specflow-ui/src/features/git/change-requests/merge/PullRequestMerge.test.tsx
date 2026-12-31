@@ -512,6 +512,19 @@ describe('the text of a squash commit', () => {
     expect(document.activeElement).toBe(screen.getByRole('dialog'));
   });
 
+  it('leaves no wait for a second click behind once the page is gone', async () => {
+    const { unmount } = await openMerge('passed', 'text-host-silent');
+    const again = await inDialog().findByRole('button', { name: 'Check again' });
+    const started = vi.spyOn(window, 'setTimeout');
+    const cleared = vi.spyOn(window, 'clearTimeout');
+    fireEvent.click(again);
+    const wait = started.mock.calls.findIndex(([, after]) => after === 600);
+    unmount();
+
+    expect(wait).toBeGreaterThan(-1);
+    expect(cleared).toHaveBeenCalledWith(started.mock.results[wait]!.value);
+  });
+
   it.each<[ChangeRequestAnswer, string]>([
     ['text-forbidden', 'You do not have permission to view this resource.'],
     ['text-not-found', 'This branch has no #82.'],

@@ -1,4 +1,4 @@
-import { useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Button, cn, DialogDismiss, RadioGroup, RadioGroupOption } from '@nevo/ui';
 import type {
   ChangeRequest,
@@ -280,6 +280,8 @@ export function MergeDialog({
     renew: onRenew,
   });
   const [justPressed, setJustPressed] = useState(false);
+  const secondClick = useRef<number>(undefined);
+  useEffect(() => () => window.clearTimeout(secondClick.current), []);
   const isLoadingText = isAsking && (read.isPending || read.isFetching || justPressed);
   const answer =
     read.data?.status === 'available' && !isLoadingText ? read.data.message : undefined;
@@ -490,7 +492,8 @@ export function MergeDialog({
   const press = ({ currentTarget }: MouseEvent<HTMLElement>, start: () => void) => {
     currentTarget.closest<HTMLElement>('[role="dialog"]')?.focus();
     setJustPressed(true);
-    setTimeout(() => setJustPressed(false), SECOND_CLICK_MS);
+    window.clearTimeout(secondClick.current);
+    secondClick.current = window.setTimeout(() => setJustPressed(false), SECOND_CLICK_MS);
     start();
   };
 

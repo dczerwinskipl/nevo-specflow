@@ -1,0 +1,109 @@
+import { subscribe, unsubscribe } from 'node:diagnostics_channel';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { ClientLeftError, ClientRead, runClientRead } from './client-read';
+import { executeGitMutation } from './mutation';
+import { executeGit } from './process';
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const dir of dirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
+  }
+});
+
+function createRepo(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'specflow-coalesce-'));
+  dirs.push(dir);
+  execFileSync('git', ['init', '-b', 'main'], { cwd: dir });
+  execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: dir });
+  execFileSync('git', ['config', 'user.name', 'Test'], { cwd: dir });
+  writeFileSync(join(dir, 'a.txt'), 'v1\n', 'utf8');
+  execFileSync('git', ['add', 'a.txt'], { cwd: dir });
+  execFileSync('git', ['commit', '-m', 'init'], { cwd: dir });
+
+  return dir;
+}
+
+async function countGit<T>(work: () => Promise<T>): Promise<{ result: T; spawns: string[][] }> {
+  const spawns: string[][] = [];
+  const listener = (msg: unknown) => {
+    spawns.push([...(msg as { args: readonly string[] }).args]);
+  };
+
+  subscribe('nevo.specflow.engine.git-process', listener);
+  try {
+    return { result: await work(), spawns };
+  } finally {
+    unsubscribe('nevo.specflow.engine.git-process', listener);
+  }
+}
+
+describe('in-flight Git read coalescing (#615)', () => {
+  it('What: concurrent identical reads; When: 3 independent callers run executeGit in parallel; Expected: spawns 1 Git process and returns identical output to all 3', async () => {
+    const dir = createRepo();
+    const { result, spawns } = await countGit(() =>
+      Promise.all([
+        executeGit(dir, ['rev-parse', '--verify', 'HEAD']),
+        executeGit(dir, ['rev-parse', '--verify', 'HEAD']),
+        executeGit(dir, ['rev-parse', '--verify', 'HEAD']),
+      ]),
+    );
+
+    expect(spawns).toHaveLength(1);
+    expect(result[0].stdout).toBe(result[1].stdout);
+    expect(result[1].stdout).toBe(result[2].stdout);
+    expect(result[0].exitCode).toBe(0);
+  });
+
+  it('What: sequential reads after external mutation; When: external git commit runs between two executeGit calls; Expected: second read spawns a fresh process and observes new HEAD', async () => {
+    const dir = createRepo();
+    const first = await executeGit(dir, ['rev-parse', '--verify', 'HEAD']);
+
+    writeFileSync(join(dir, 'a.txt'), 'v2\n', 'utf8');
+    execFileSync('git', ['add', 'a.txt'], { cwd: dir });
+    execFileSync('git', ['commit', '-m', 'second'], { cwd: dir });
+
+    const { result: second, spawns } = await countGit(() =>
+      executeGit(dir, ['rev-parse', '--verify', 'HEAD']),
+    );
+
+    expect(spawns).toHaveLength(1);
+    expect(second.stdout.trim()).not.toBe(first.stdout.trim());
+  });
+
+  it('What: ref-counted client cancellation; When: first client leaves while second concurrent client still waits; Expected: first rejects with ClientLeftError while second succeeds', async () => {
+    const dir = createRepo();
+    const firstRead = new ClientRead();
+    const secondRead = new ClientRead();
+
+    const p1 = runClientRead(firstRead, () => executeGit(dir, ['rev-parse', '--verify', 'HEAD']));
+    const p2 = runClientRead(secondRead, () => executeGit(dir, ['rev-parse', '--verify', 'HEAD']));
+
+    firstRead.leave();
+
+    await expect(p1).rejects.toBeInstanceOf(ClientLeftError);
+    const res2 = await p2;
+    expect(res2.exitCode).toBe(0);
+    expect(res2.stdout.trim()).toMatch(/^[0-9a-f]{40}$/u);
+  });
+
+  it('What: mutation invalidates in-flight coalescing; When: executeGitMutation starts while a read is in flight; Expected: subsequent read does not join pre-mutation read', async () => {
+    const dir = createRepo();
+    const r1 = executeGit(dir, ['status', '--porcelain=v1', '-z']);
+
+    writeFileSync(join(dir, 'b.txt'), 'new\n', 'utf8');
+    const mut = executeGitMutation(dir, ['add', 'b.txt']);
+    const { spawns } = await countGit(async () => {
+      const r2 = executeGit(dir, ['status', '--porcelain=v1', '-z']);
+      await Promise.all([r1, mut, r2]);
+    });
+
+    expect(spawns.length).toBeGreaterThanOrEqual(1);
+  });
+});

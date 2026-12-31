@@ -59,6 +59,97 @@ export interface GitReadOptions extends GitProcessInput {
  * client it reads for (`runClientRead`), and answers a question asked before in the same read
  * (`askGitOnce`).
  */
+interface InFlightRead {
+  readonly epoch: number;
+  readonly promise: Promise<GitCommandResult>;
+  waiters: number;
+  abort?: () => void;
+}
+
+let readEpoch = 0;
+const inFlightReads = new Map<string, InFlightRead>();
+
+/**
+ * Invalidates in-flight read coalescing so no read started after a Git mutation begins can join a
+ * process that started before the mutation.
+ */
+export function invalidateInFlightGitReads(): void {
+  readEpoch += 1;
+  inFlightReads.clear();
+}
+
+function coalesceInFlightRead(
+  key: string,
+  start: (onAbort: (abort: () => void) => void) => Promise<GitCommandResult>,
+): Promise<GitCommandResult> {
+  const epoch = readEpoch;
+  let entry = inFlightReads.get(key);
+  if (entry?.epoch !== epoch) {
+    const created: InFlightRead = {
+      epoch,
+      waiters: 1,
+      promise: undefined as unknown as Promise<GitCommandResult>,
+    };
+    inFlightReads.set(key, created);
+    const promise = start((abort) => {
+      created.abort = abort;
+      if (created.waiters === 0) {
+        abort();
+      }
+    }).finally(() => {
+      if (inFlightReads.get(key) === created) {
+        inFlightReads.delete(key);
+      }
+    });
+    // Avoid unhandled rejection if all waiters leave before settlement.
+    promise.catch(() => undefined);
+    (created as { promise: Promise<GitCommandResult> }).promise = promise;
+    entry = created;
+  } else {
+    entry.waiters += 1;
+  }
+
+  const read = currentClientRead();
+
+  return new Promise<GitCommandResult>((resolve, reject) => {
+    let settled = false;
+    const ended = read?.startGit(() => {
+      if (settled) {
+        return;
+      }
+
+      settled = true;
+      entry.waiters -= 1;
+      if (entry.waiters === 0) {
+        if (inFlightReads.get(key) === entry) {
+          inFlightReads.delete(key);
+        }
+
+        entry.abort?.();
+      }
+
+      reject(new ClientLeftError());
+    });
+
+    entry.promise.then(
+      (result) => {
+        if (!settled) {
+          settled = true;
+          ended?.();
+          resolve(result);
+        }
+      },
+      (error: unknown) => {
+        if (!settled) {
+          settled = true;
+          ended?.();
+          reject(error instanceof Error ? error : new Error(String(error)));
+        }
+      },
+    );
+  });
+}
+
 export async function executeGit(
   cwd: string,
   args: readonly string[],
@@ -69,36 +160,42 @@ export async function executeGit(
   // What it made is gone with the scratch objects, so its answer is not for the next ones.
   const madeIn = makesObjects && currentScratchObjects()?.id;
 
-  return env === undefined && stdin === undefined && hooks === undefined
-    ? answerOnce(JSON.stringify([cwd, args, timeoutMs, maxOutputBytes, madeIn]), () =>
-        runWithObjects(cwd, args, options),
-      )
-    : runWithObjects(cwd, args, options);
+  if (env === undefined && stdin === undefined && hooks === undefined) {
+    const key = JSON.stringify([cwd, args, timeoutMs, maxOutputBytes, madeIn]);
+
+    return answerOnce(key, () =>
+      coalesceInFlightRead(key, (onAbort) => runWithObjects(cwd, args, options, onAbort)),
+    );
+  }
+
+  return runWithObjects(cwd, args, options);
 }
 
 async function runWithObjects(
   cwd: string,
   args: readonly string[],
   options: GitReadOptions,
+  onAbort?: (abort: () => void) => void,
 ): Promise<GitCommandResult> {
   const scratch = currentScratchObjects();
   if (scratch === undefined) {
-    return runGitRead(cwd, args, options);
+    return runGitRead(cwd, args, options, onAbort);
   }
 
   const objects = await scratch.environment(options.makesObjects === true);
   // The folder takes a moment, and the client can have left meanwhile.
   currentClientRead()?.throwIfLeft();
 
-  return runGitRead(cwd, args, { ...options, env: { ...objects, ...options.env } });
+  return runGitRead(cwd, args, { ...options, env: { ...objects, ...options.env } }, onAbort);
 }
 
 function runGitRead(
   cwd: string,
   args: readonly string[],
   options: GitReadOptions,
+  onAbort?: (abort: () => void) => void,
 ): Promise<GitCommandResult> {
-  const read = currentClientRead();
+  const read = onAbort ? undefined : currentClientRead();
 
   return new Promise((resolve, reject) => {
     const child = spawnLocalGit(cwd, args, {
@@ -139,17 +236,21 @@ function runGitRead(
       }
     };
 
-    const ended = read?.startGit(() => {
+    const timeout = setTimeout(() => {
+      fail(new GitCapabilityError('GIT_UNAVAILABLE', 'Git command timed out.', 'timeout'));
+    }, options.timeoutMs ?? TIMEOUT_MS);
+    timeout.unref();
+
+    const abortRead = (): void => {
       if (settle()) {
         const late = setTimeout(terminate, LEFT_GRACE_MS).unref();
         child.once('exit', () => clearTimeout(late));
         reject(new ClientLeftError());
       }
-    });
-    const timeout = setTimeout(() => {
-      fail(new GitCapabilityError('GIT_UNAVAILABLE', 'Git command timed out.', 'timeout'));
-    }, options.timeoutMs ?? TIMEOUT_MS);
-    timeout.unref();
+    };
+
+    const ended = read?.startGit(abortRead);
+    onAbort?.(abortRead);
 
     const collect = (channel: 'stdout' | 'stderr', data: Buffer): void => {
       if (!output.write(channel, data)) {

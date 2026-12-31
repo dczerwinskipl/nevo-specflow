@@ -14,6 +14,8 @@ import { SecuredWorkDeleted } from './SecuredWork';
 import { WorktreeFileLists } from './WorktreeFileLists';
 
 const CODE = <span className="font-mono" />;
+/** On the edge of the name of a row with the attention icon. */
+const UNDER_NAME = 'pl-5.5';
 
 function effectOf(merge: CloseMerge, archives: boolean) {
   if (merge.status === 'integrates') {
@@ -224,19 +226,28 @@ export function ReadyRows({
 const filesOf = (files: WorktreeFiles) =>
   files.remove.count + files.copy.count > 0 ? <WorktreeFileLists files={files} /> : null;
 
-/** What the Close does with the worktree: removes it, or leaves it on disk and why. */
+/**
+ * What the Close does with the worktree: removes it, or leaves it on disk. When that is the only way,
+ * a line under it says why and what is left to the person.
+ */
 function WorktreeRow({ files, keeps }: { readonly files: WorktreeFiles; readonly keeps: boolean }) {
   const { t } = useTranslation();
   if (files.keepOnly !== undefined) {
     return (
       <Row
+        attention
         name={t('workflowExecution.close.worktree.stays')}
         show={t('workflowExecution.close.why')}
+        outcome={
+          // As near to the name as the line under the status above.
+          <p className={`${UNDER_NAME} -mt-2 text-body-sm text-content-secondary`}>
+            {t(`workflowExecution.close.worktree.staysFor.${files.keepOnly}`)}
+          </p>
+        }
       >
-        <p>
-          {t(`workflowExecution.close.pending.keepOnly.${files.keepOnly}`)}{' '}
-          {t('workflowExecution.close.files.keepConsequence')}
-        </p>
+        {files.keepOnly === 'too-many-files' || files.keepOnly === 'too-large' ? (
+          <OverLimit files={files} />
+        ) : null}
       </Row>
     );
   }
@@ -250,5 +261,29 @@ function WorktreeRow({ files, keeps }: { readonly files: WorktreeFiles; readonly
     >
       {filesOf(files)}
     </Row>
+  );
+}
+
+/** The limit the worktree is over, and where most of its files are. */
+function OverLimit({ files: { ask, mostFilesIn } }: { readonly files: WorktreeFiles }) {
+  const { t } = useTranslation();
+
+  return (
+    <p className={`${UNDER_NAME} [overflow-wrap:anywhere]`}>
+      {/* The list to decide about has all of its files unless they are over its own limit. */}
+      {ask.count > ask.entries.length
+        ? t('workflowExecution.close.worktree.askLimit', {
+            limit: ask.entries.length,
+            total: ask.count,
+          })
+        : t('workflowExecution.close.worktree.copyLimit')}{' '}
+      {mostFilesIn === undefined ? null : (
+        <Trans
+          i18nKey="workflowExecution.close.worktree.mostFilesIn"
+          values={{ path: mostFilesIn }}
+          components={{ code: CODE }}
+        />
+      )}
+    </p>
   );
 }

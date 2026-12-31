@@ -113,6 +113,9 @@ A path filter that leaves out `specs/**` is the usual reason for the first row. 
 `quiet`, so a restart does not start it again. A check that is queued or running, a new commit and the change
 from a waiting check to none do. With `ci-silent` the looks go on as before.
 
+While no check exists, the closing has `firstCheckUntil`, the end of the 3 minutes, beside `standing`. A page
+shows that time in place of the wait for CI. It is a fact and no `standing` of its own, so it calls for nobody.
+
 For GitHub "surely" means that all of this was read:
 
 - `mergeStateStatus` is `CLEAN`, or `HAS_HOOKS` on a server with pre-receive hooks. A run that waits for an
@@ -167,7 +170,8 @@ look tries again, as long as the local integration branch is not up to date. The
 
 ## Who goes on with it
 
-- **The Runtime** that has the project looks at each open Close about once a minute, also after a restart.
+- **The Runtime** that has the project looks at each open Close about once a minute, and once more exactly when
+  the 3 minutes without any check end, which the Engine tells (`firstCheckUntil`). Both hold after a restart.
   Each look fetches from the remote and asks the host on its own.
 - **A request to resume** looks at once, but not before `retryAt`. Until the
   archive is merged, the caller becomes the person the Close is for. The Runtime refuses it while an agent works in the worktree.

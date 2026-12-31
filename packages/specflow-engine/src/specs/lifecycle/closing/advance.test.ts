@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { CloseStanding } from '../model';
 import type { ClosingRequest, MergeBlockerKind } from './host';
 import { advance } from './advance';
-import { mergeWaitsFor } from './merge-gate';
+import { firstCheckUntil, mergeWaitsFor } from './merge-gate';
 import { ClosingInMemory, Stopped } from './remote.test-support';
 import { JournalMovedError } from './step';
 
@@ -290,6 +290,32 @@ describe('while the change request waits', () => {
       expect(closing.journal?.request).not.toHaveProperty('quiet');
     },
   );
+
+  it('says until when it waits for a first check, as long as there is none', async () => {
+    const closing = await waiting();
+    const until = () => firstCheckUntil(closing.journal!);
+    expect(until()).toBeUndefined();
+
+    closing.host.change(80, { ci: 'waiting' });
+    await closing.look({ after: MINUTE });
+    expect(until()).toBeUndefined();
+    closing.host.change(80, { ci: 'not-started' });
+    await closing.look({ after: MINUTE });
+    const since = Date.parse(closing.journal!.request!.quiet!.since);
+    expect(until()).toBe(new Date(since + 3 * MINUTE).toISOString());
+
+    // A millisecond before it nothing is decided.
+    await closing.look({ after: 3 * MINUTE - 1 });
+    expect(closing.standing?.kind).toBe('ci-running');
+    await closing.look({ after: 1 });
+    expect(closing.standing?.kind).toBe('ci-silent');
+    expect(until()).toBeUndefined();
+
+    closing.host.change(80, { ci: 'running' });
+    await closing.look({ after: MINUTE });
+    expect(closing.standing?.kind).toBe('ci-running');
+    expect(until()).toBeUndefined();
+  });
 
   it('a new commit gets its own time for the checks to start', async () => {
     const closing = await waiting();

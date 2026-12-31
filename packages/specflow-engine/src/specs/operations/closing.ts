@@ -1,6 +1,7 @@
 import type { SpecFlowEngine } from '../../application';
 import { resolveSpecificationForRead } from '../discovery';
 import {
+  firstCheckUntil,
   isCleanupPending,
   isCloseEffective,
   listCloseJournals,
@@ -39,6 +40,11 @@ export interface PublicClosing {
   readonly branchRequest?: PublicBranchRequest;
   /** What it waits for. `paths` and `detail` are for a person who may close. */
   readonly standing?: CloseStanding;
+  /**
+   * With the standing `ci-running`, while no check exists: the time of the look that goes on without
+   * one. It is in the past while the host still works out the merge.
+   */
+  readonly firstCheckUntil?: string;
   /** With the step `worktree`: the last try to remove it; without a `reason` it runs or was cut off. */
   readonly removal?: {
     readonly attempt?: string;
@@ -56,6 +62,7 @@ export function projectClosing(journal: CloseJournal): PublicClosing | undefined
   }
 
   const { startedAt, startedBy, changeRequest, standing, merged } = request;
+  const until = firstCheckUntil(journal);
 
   return {
     operationId: plan.operationId,
@@ -68,6 +75,7 @@ export function projectClosing(journal: CloseJournal): PublicClosing | undefined
     ...(changeRequest !== undefined ? { changeRequest } : {}),
     ...branchRequestOf(request),
     ...(standing !== undefined ? { standing } : {}),
+    ...(until !== undefined ? { firstCheckUntil: until } : {}),
     ...(isCleanupPending(stage)
       ? {
           removal: {

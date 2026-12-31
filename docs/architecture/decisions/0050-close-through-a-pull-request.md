@@ -100,7 +100,8 @@ survive a restart, a lost answer and two programs that work on it.
    written before the call it announces, and a call without an answer is followed by a look at the host or
    the remote, never by a guess. So each stage can be repeated, also by two processes at once. The host
    process supplies a port for the host and for the rights of the person. The Runtime that has the project
-   goes on about once a minute, also after a restart, and the CLI makes one pass.
+   goes on about once a minute, and exactly when the wait for a first check ends, also after a restart. The
+   CLI makes one pass.
 7. **It holds only what it uses.** While it waits, a Close holds the Specification, its worktree and its
    branch, and neither the main folder nor the integration branch. Other Specifications can be created
    and closed meanwhile.

@@ -22,6 +22,12 @@ const waiting = (more: Partial<SpecificationClosing> = {}): SpecificationClosing
 /** A Close through a pull request, by what it waits for. */
 export const closings = {
   'ci-running': () => waiting({ standing: { kind: 'ci-running', at: beforeClosing(3) } }),
+  /** The first minutes: no check exists yet. */
+  'first-check': () =>
+    waiting({
+      standing: { kind: 'ci-running', at: beforeClosing(1) },
+      firstCheckUntil: beforeClosing(-2),
+    }),
   'ci-silent': () => waiting({ standing: { kind: 'ci-silent', at: beforeClosing(1) } }),
   'ci-failed': () => waiting({ standing: { kind: 'ci-failed', at: beforeClosing(1) } }),
   review: () => waiting({ standing: { kind: 'review', at: beforeClosing(1) } }),

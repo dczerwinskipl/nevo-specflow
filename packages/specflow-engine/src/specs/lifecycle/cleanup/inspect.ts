@@ -13,11 +13,11 @@ import {
   type WorktreeContents,
   type WorktreeFacts,
 } from './classify';
-import { inParallel, isLink, isMissing, measure, measureAll } from './files';
+import { countFiles, inParallel, isLink, isMissing, measure, measureAll } from './files';
 import type { FolderSize } from './model';
 
 /** What the copies of one Close may take; above it the worktree can only be left where it is. */
-const COPY_LIMIT: FolderSize = { files: 10_000, bytes: 1024 ** 3 };
+export const COPY_LIMIT: FolderSize = { files: 10_000, bytes: 1024 ** 3 };
 
 /** The worktree at a folder, also at the name a Close renamed it to. */
 export interface InspectedWorktree {
@@ -84,27 +84,42 @@ export async function inspectWorktree(
   };
   const classified = classifyWorktree(facts, options);
   const contents = withSizes(classified, await measureAll(root, classified.ask));
+  const kept = contents.keepOnly ?? (await overCopyLimit(root, contents.copy));
   const [commit, ref] = head.trim().split('\n');
 
   return {
     head: commit ?? '',
     branch: ref?.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : '',
-    contents:
-      contents.keepOnly || (await fitsCopyLimit(root, contents.copy))
-        ? contents
-        : { ...contents, keepOnly: 'too-many-files' },
+    contents: kept ? { ...contents, keepOnly: kept } : contents,
   };
 }
 
-async function fitsCopyLimit(root: string, copy: readonly string[]): Promise<boolean> {
-  const budget = { ...COPY_LIMIT };
+/** Which part of the limit `copy` is over; `too-many-files` when it is over both. */
+export async function overCopyLimit(
+  root: string,
+  copy: readonly string[],
+  limit: FolderSize = COPY_LIMIT,
+): Promise<'too-many-files' | 'too-large' | undefined> {
+  const budget = { ...limit };
+  let over = false;
   for (const path of copy) {
-    if ((await measure(join(root, path), budget)).partial) {
-      return false;
+    over ||= (await measure(join(root, path), budget)).partial === true;
+  }
+
+  if (!over && budget.bytes >= 0) {
+    return undefined;
+  }
+
+  // Measuring stops at the part that ends first, so the files are counted on their own.
+  let files = 0;
+  for (const path of copy) {
+    files += await countFiles(join(root, path), limit.files + 1 - files);
+    if (files > limit.files) {
+      return 'too-many-files';
     }
   }
 
-  return budget.bytes >= 0;
+  return 'too-large';
 }
 
 /** `.git` of a linked worktree is a file that names its folder in the common Git directory. */

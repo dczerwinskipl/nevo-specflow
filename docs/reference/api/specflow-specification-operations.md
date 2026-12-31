@@ -87,8 +87,9 @@ rules of the repository, merges it, brings the merge into the local integration 
 worktree. The preview says so with `via: "pull-request"`.
 
 - The Close answers 202 while it waits, and the Runtime that has the project goes on with it: it looks
-  about once a minute, also after a restart, and never before `standing.retryAt`. Before each write it
-  checks that the person who started the Close still may.
+  about once a minute, also after a restart, and never before `standing.retryAt`. While the pull request has
+  no check, `firstCheckUntil` says until when it waits for the first one, and it looks again exactly then.
+  Before each write it checks that the person who started the Close still may.
 - `closing` says how it stands: its `step`, what it waits for (`standing`), and `closedAt` once the
   integration branch has the archive. It is in the answers of Close, in the Specifications list, in the
   workspace view and in `GET /api/specs/{specId}/closing`, which needs only `spec.view`. The pull request

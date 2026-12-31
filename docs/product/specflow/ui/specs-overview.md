@@ -216,6 +216,9 @@ It reads when the list opens, when its window gets the focus back and with **Ref
 reads once a minute, only while the page is visible and CI runs for one of the listed pull requests
 (or for 2 minutes while CI has not started or the host is about to merge one).
 
+While a row shows a Close that goes on by itself, the list of Specifications is read again every 10 s, and at
+once on a return to the page.
+
 ## Archive
 
 Archive is historical browsing, not steering. Every row says **Closed**, the last closed first (a note

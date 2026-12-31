@@ -3,18 +3,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import type { SpecFlowAppServices } from '../../../services';
 import { specsWorkspaceOperation, type SpecificationApi } from './api';
-import { specificationKeys } from './queries';
+import { workspaceKeys } from '../../workspaces/read-model';
+import { closingRefresh, hasClosingEnded, isClosingUnderWay } from './closing';
+import { specificationKeys, specsOverviewKeys } from './queries';
 import { asApiError } from '../../../api';
 import { liveReadNetwork } from '../../../shared/http/liveReads';
 import type { SpecificationWorkspaceData } from './model';
 import { mapWorkspaceResponse } from './mapWorkspaceResponse';
-
-/** How often a Specification that is being closed is read again. */
-export const CLOSING_REFRESH_MS = 10_000;
-
-/** Once it is closed, only the cleanup of its worktree can be left, which can wait for days. */
-const closingRefresh = (data: SpecificationWorkspaceData | undefined) =>
-  data?.closing !== undefined && data.closing.closedAt === undefined ? CLOSING_REFRESH_MS : false;
 
 export interface UseSpecificationWorkspaceResult {
   readonly data: SpecificationWorkspaceData | undefined;
@@ -49,16 +44,25 @@ export function useSpecificationWorkspace(
 
   const query = useQuery({
     queryKey,
-    queryFn: async ({ signal }) =>
-      mapWorkspaceResponse(
+    queryFn: async ({ signal }) => {
+      const read = mapWorkspaceResponse(
         await (api ?? requireServices(router).specificationApi).getSpecificationWorkspace(
           specId,
           signal,
         ),
-      ),
+      );
+      const before = queryClient.getQueryData<SpecificationWorkspaceData>(queryKey)?.closing;
+      if (hasClosingEnded(before, read.closing)) {
+        void queryClient.invalidateQueries({ queryKey: specsOverviewKeys.all });
+        void queryClient.invalidateQueries({ queryKey: workspaceKeys.list });
+      }
+
+      return read;
+    },
     enabled: Boolean(specId),
     // Every page takes its actions back until the closing ends or is cancelled, which nobody tells it.
-    refetchInterval: ({ state }) => closingRefresh(state.data),
+    refetchInterval: ({ state }) => refreshOf(state.data).interval,
+    refetchOnWindowFocus: ({ state }) => refreshOf(state.data).onReturn,
     ...liveReadNetwork(queryClient, queryKey),
   });
 
@@ -83,6 +87,9 @@ export function useSpecificationWorkspace(
     refetch: query.refetch,
   };
 }
+
+const refreshOf = (data: SpecificationWorkspaceData | undefined) =>
+  closingRefresh(isClosingUnderWay(data?.closing));
 
 function requireServices(router: ReturnType<typeof useRouter> | undefined): SpecFlowAppServices {
   const services = (

@@ -165,7 +165,7 @@ function MainBehind({
   readonly closing: SpecificationClosing;
   readonly continued: ContinuedClose;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const say = useMessage();
   const now = useNow();
   if (closing.closedAt === undefined || !isClosingStopped(closing, now)) {
@@ -173,7 +173,12 @@ function MainBehind({
   }
 
   const target = integrationBranch ?? t('git.next.target');
-  const { line } = closingAction(closing, { host: message('git.next.host'), target, now });
+  const { line } = closingAction(closing, {
+    host: message('git.next.host'),
+    target,
+    now,
+    locale: i18n.language,
+  });
   const help =
     closing.standing?.kind === 'main-not-level' && mainNotLevelHelp(closing.standing, target);
   const paths = 'obstacle' in operation ? operation.obstacle?.paths : undefined;

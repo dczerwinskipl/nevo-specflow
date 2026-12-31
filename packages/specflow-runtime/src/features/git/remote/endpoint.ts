@@ -22,7 +22,6 @@ import {
   pullBranch,
   pullIntegrationBranch,
   type BranchRemoteState,
-  type RepositoryRemoteState,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
@@ -40,6 +39,7 @@ import {
 import { createMergedChanges } from '../hosting/merged-changes';
 import type { ChangeRequestSource } from '../hosting/source';
 import { branchRemoteRefusal } from './errors';
+import { presentRemote, withoutFailureDetail } from './present';
 import { engineRemoteReads, type RemoteReads } from './reads';
 
 export interface RemoteEndpointOptions {
@@ -62,13 +62,6 @@ const errors = {
 
 /** Also for an id of no Specification. */
 const specErrors = { ...errors, 404: contractRef(BranchRemoteErrorSchema) } as const;
-
-/** What Git printed can name paths of the workstation: only who may fetch reads it. */
-function withoutFailureDetail<T extends RepositoryRemoteState>(state: T) {
-  return state.remote === null || state.fetch?.failure === undefined
-    ? state
-    : { ...state, fetch: { ...state.fetch, failure: { kind: state.fetch.failure.kind } } };
-}
 
 const specIdOf = (request: FastifyRequest) => (request.params as { specId: string }).specId;
 
@@ -119,30 +112,11 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
     });
 
   /** A branch's state with what this caller may do, and without what they may not read. */
-  const present = (request: FastifyRequest, state: BranchRemoteState) => {
-    if (state.remote === null) {
-      return state;
-    }
-
-    const fetch = can(request, 'Fetch');
-
-    return {
-      ...(fetch ? state : withoutFailureDetail(state)),
-      can: {
-        fetch,
-        push: canSpec(request, 'PushBranch'),
-        pull: canSpec(request, 'UpdateBranch'),
-        pullIntegration:
-          state.integration?.pinned !== true &&
-          projectId() !== undefined &&
-          request.authz.can({
-            resource: ProjectGitCapabilities,
-            capability: ProjectGitCapabilities.capabilities.Integrate,
-            scope: projectScope(),
-          }),
-      },
-    };
-  };
+  const present = (request: FastifyRequest, state: BranchRemoteState) =>
+    presentRemote(request.authz, projectId(), state, {
+      push: canSpec(request, 'PushBranch'),
+      pull: canSpec(request, 'UpdateBranch'),
+    });
 
   /** With the Engine, for what changes a branch. */
   const answer = <T>(

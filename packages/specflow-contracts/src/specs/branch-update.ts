@@ -789,6 +789,7 @@ export const BranchCommitsQuerySchema = Type.Object(
   },
   closed,
 );
+export type BranchCommitsQuery = Static<typeof BranchCommitsQuerySchema>;
 
 const TrailerAgentSchema = Type.Object(
   { provider: Type.Optional(Type.String()), model: Type.Optional(Type.String()) },

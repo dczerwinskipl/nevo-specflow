@@ -3,10 +3,8 @@ import { createHash } from 'node:crypto';
 import { BranchUpdateError } from '@nevo/specflow-engine';
 
 import type { BranchReads } from '../branch-update/reads';
-import { demoBranch } from './branch-history';
+import { demoBranch, shownDemoCommits } from './branch-history';
 import type { DemoSpecCheckout } from './checkout';
-
-const HOUR = 60 * 60_000;
 
 const digest = (text: string) => createHash('sha256').update(text).digest('hex');
 
@@ -29,25 +27,16 @@ export function createDemoBranchReads(
     }
 
     const { branch, registered } = checkout;
-    const { base, head, commits: own } = demoBranch(branch, integration.branch);
-    const at = now();
-    const commits = own.map(({ sha, subject, age }, index) => ({
-      sha,
-      shortSha: sha.slice(0, 7),
-      subject,
-      author: { name: 'Ann', email: 'ann@example.com' },
-      authoredAt: new Date(at - age * HOUR).toISOString(),
-      parents: [own[index + 1]?.sha ?? base],
-      merge: false,
-    }));
+    const own = demoBranch(branch, integration.branch);
+    const { base, head } = own;
 
     return {
       kind: registered.kind,
       branch,
       head,
       integration: { ...integration, commit: base },
-      commits,
-      paths: own.flatMap(({ changes }) => changes.map(({ file }) => file.path)).sort(),
+      commits: shownDemoCommits(own, now()),
+      paths: own.commits.flatMap(({ changes }) => changes.map(({ file }) => file.path)).sort(),
     };
   }
 

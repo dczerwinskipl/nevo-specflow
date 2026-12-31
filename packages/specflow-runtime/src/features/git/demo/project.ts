@@ -1,11 +1,29 @@
 import type { BranchSpecification } from '@nevo/specflow-contracts/specs';
 import { BranchUpdateError, type ProjectRepository } from '@nevo/specflow-engine';
 
-import { demoBranch } from '../../specs';
-import type { HostedMerges, HostedOpenChange, HostedProject } from '../hosting/port';
+import { demoBranch, shownDemoCommits } from '../../specs';
+import { missingCi } from '../hosting/merge-rule';
+import type { HostedOpenChange, HostedProject } from '../hosting/port';
 import type { ProjectRepositoryReads } from '../project/reads';
 import { commitId, DEMO_PROJECT_BRANCHES, type DemoProjectBranch } from './project-branches';
-import { DEMO_REPOSITORY } from './pull-requests';
+import {
+  demoLocalIntegration,
+  demoProjectBranch,
+  headOf,
+  mergeCommitOf,
+  mergedAgo,
+  mergedHeadOf,
+  remoteHeadOf,
+} from './project-history';
+import {
+  allPassed,
+  DEMO_REPOSITORY,
+  hostedDetails,
+  passed,
+  type DemoCheck,
+  type DemoHostedDetails,
+  type DemoPullRequest,
+} from './pull-requests';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -29,16 +47,6 @@ export interface DemoProjectDeps {
   readonly now: () => number;
 }
 
-/** Of commits somebody made on the integration branch here, and never pushed. */
-const OWN_COMMITS = [
-  { subject: 'fix: a typing mistake in the start page', age: 3 },
-  { subject: 'archive(spec): help-center', age: 5 },
-];
-
-const headOf = ({ name, subject }: Pick<DemoProjectBranch, 'name' | 'subject'>) =>
-  commitId(`${name} ${subject}`);
-const mergedHeadOf = (branch: DemoProjectBranch) =>
-  branch.merged?.head === 'same' ? headOf(branch) : commitId(`${branch.name} merged`);
 const MERGED_ELSEWHERE: ReadonlySet<string> = new Set(
   DEMO_PROJECT_BRANCHES.filter(({ merged }) => merged?.head === 'not-here').map(mergedHeadOf),
 );
@@ -56,28 +64,15 @@ export function createDemoProjectReads({
       return undefined;
     }
 
-    const remoteHead = demoBranch(branch, branch).head;
-    const shas = OWN_COMMITS.map(({ subject }) => commitId(`${branch} ${subject}`));
-    const commits = OWN_COMMITS.map(({ subject, age }, index) => {
-      const sha = shas[index]!;
-
-      return {
-        sha,
-        shortSha: sha.slice(0, 7),
-        subject,
-        author: { name: 'Ann', email: 'ann@example.com' },
-        authoredAt: at(age),
-        parents: [shas[index + 1] ?? remoteHead],
-        merge: false,
-      };
-    });
+    const local = demoLocalIntegration(branch);
+    const commits = shownDemoCommits(local, now());
     const worktree = checkouts.find((checkout) => checkout.branch === branch)?.worktree;
 
     return {
       branch,
-      head: commits[0]!.sha,
+      head: local.head,
       ...(worktree ? { worktree } : {}),
-      remote: { ref: `origin/${branch}`, head: remoteHead },
+      remote: { ref: `origin/${branch}`, head: local.base },
       comparison: { behind: 0, ahead: commits.length, commits },
     };
   }
@@ -100,7 +95,7 @@ export function createDemoProjectReads({
           head: own?.sha ?? head,
           committedAt: own?.authoredAt ?? at(commits[0]?.age ?? 48),
           subject: own?.subject ?? commits[0]?.subject ?? 'chore: start the branch',
-          notOnRemote: { count: own ? OWN_COMMITS.length : 0 },
+          notOnRemote: { count: own ? integration!.comparison.ahead : 0 },
           remoteHead: head,
           upstream: { ref: `origin/${branch}` },
           worktree,
@@ -134,20 +129,17 @@ export function createDemoProjectReads({
 
   function branchOf(branch: DemoProjectBranch) {
     const { name, subject, age, unpushed, remote: state, worktree, specifications = [] } = branch;
-    const head = headOf(branch);
-    const isPushed = 'count' in unpushed && unpushed.count === 0;
+    const remoteHead = remoteHeadOf(branch);
 
     return {
       name,
       // Not ASCII.
       ...(/[^\u0020-\u007e]/u.test(name) ? { nameRefused: true as const } : {}),
-      head,
+      head: headOf(branch),
       committedAt: at(age),
       subject,
       notOnRemote: unpushed,
-      ...(state === 'published'
-        ? { remoteHead: isPushed ? head : commitId(`${name} published`) }
-        : {}),
+      ...(remoteHead !== undefined ? { remoteHead } : {}),
       ...(state ? { upstream: { ref: `origin/${name}`, ...goneIf(state === 'deleted') } } : {}),
       ...(worktree ? { worktree: { managed: false, ...worktree, kind: 'linked' as const } } : {}),
       specifications,
@@ -199,24 +191,6 @@ export function createDemoProjectReads({
 
 const goneIf = (isGone: boolean) => (isGone ? { gone: true as const } : {});
 
-/** What was merged from the branches of this project that no active Specification has. */
-export const demoMerged = (integration: string): HostedMerges =>
-  new Map(
-    DEMO_PROJECT_BRANCHES.map((branch) => [
-      branch.name,
-      branch.merged
-        ? [
-            {
-              ...referenceOf(branch.merged.number, branch.subject),
-              base: branch.merged.base ?? integration,
-              headCommit: mergedHeadOf(branch),
-              mergeCommit: commitId(`${branch.name} in ${integration}`),
-            },
-          ]
-        : [],
-    ]),
-  );
-
 const referenceOf = (number: number, title: string) => ({
   number,
   reference: `#${number}`,
@@ -224,39 +198,70 @@ const referenceOf = (number: number, title: string) => ({
   url: `${DEMO_REPOSITORY}/pull/${number}`,
 });
 
-type OpenChange = Omit<HostedOpenChange, 'openedAt' | 'headCommit' | 'reference' | 'url'> & {
+type Opened<T> = Omit<T, 'openedAt'> & {
   /** Minutes before now. */
   readonly opened: number;
 };
 
-const passed = { result: 'passed', required: true, passed: 4, total: 4, seconds: 372 } as const;
+const running: readonly DemoCheck[] = [
+  passed('Lint', 0, 1),
+  { name: 'Typecheck', state: 'running', run: { from: 0 } },
+  { name: 'Unit tests', state: 'running', run: { from: 0 } },
+  { name: 'Build', state: 'queued' },
+];
+const previewFailed: readonly DemoCheck[] = [
+  ...allPassed.filter(({ state }) => state === 'passed'),
+  {
+    name: 'Deploy preview',
+    group: 'Preview',
+    state: 'failed',
+    run: { from: 5, took: 1 },
+    optional: true,
+    notes: [{ message: 'The preview did not answer within 60 seconds.' }],
+  },
+];
 
-/** One for each state a line about a pull request tells apart. */
-const OPEN = (integration: string): readonly OpenChange[] => [
+/** Of the branches here that no active Specification has. Every state of a line about one is there. */
+const OPEN = (integration: string): readonly DemoPullRequest[] => [
   {
     number: 90,
     title: 'feat: move through the list with the arrow keys',
     draft: true,
     branch: 'feature/keyboard-navigation',
-    fork: false,
     base: integration,
-    author: 'ann',
+    state: 'open',
     opened: 25,
-    ci: { result: 'running', required: true, passed: 1, total: 4, seconds: 140 },
-    merge: 'refused',
+    ciStarted: 2,
+    checks: running,
   },
   {
     number: 89,
     title: 'docs: how to write a message of an error',
-    draft: false,
+    conflict: true,
     branch: 'docs/style-guide',
-    fork: false,
     base: integration,
-    author: 'ann',
+    state: 'open',
     opened: 20 * 60,
-    ci: passed,
-    merge: 'conflict',
+    ciStarted: 19 * 60,
+    checks: allPassed,
   },
+  {
+    number: 87,
+    title: 'feat: no notification while the page is open',
+    branch: 'feature/quiet-notifications',
+    base: 'feature/platform',
+    author: 'ben',
+    state: 'open',
+    opened: 30 * 60,
+    ciStarted: 8 * 60,
+    checks: previewFailed,
+  },
+];
+
+/** Of branches that are not here. */
+const ELSEWHERE = (
+  integration: string,
+): readonly Opened<Omit<HostedOpenChange, 'headCommit' | 'reference' | 'url'>>[] => [
   {
     // Of a branch with the name of one that is here.
     number: 88,
@@ -271,19 +276,6 @@ const OPEN = (integration: string): readonly OpenChange[] => [
     merge: 'refused',
   },
   {
-    number: 87,
-    title: 'feat: no notification while the page is open',
-    draft: false,
-    branch: 'feature/quiet-notifications',
-    fork: false,
-    base: 'feature/platform',
-    author: 'ben',
-    opened: 30 * 60,
-    ci: passed,
-    othersCi: 'failed',
-    merge: 'allowed',
-  },
-  {
     number: 86,
     title: 'chore: update the build tools',
     draft: false,
@@ -296,27 +288,86 @@ const OPEN = (integration: string): readonly OpenChange[] => [
   },
 ];
 
-/** The host's side; `changes`: the open ones of the Specifications' branches. */
+/** The pull requests of the branches here that no active Specification has. */
+export const demoProjectPullRequests = (
+  integration: string,
+  now: number,
+): readonly DemoHostedDetails[] =>
+  [
+    ...OPEN(integration),
+    ...DEMO_PROJECT_BRANCHES.flatMap((branch) => {
+      const { name, subject, merged } = branch;
+
+      return merged ? [mergedPull(name, subject, merged, mergedAgo(branch) * 60, integration)] : [];
+    }),
+  ].map((pull) => {
+    const branch = DEMO_PROJECT_BRANCHES.find(({ name }) => name === pull.branch)!;
+    const { base, commits } = demoProjectBranch(branch.name, branch, integration);
+    const isMerged = pull.state === 'merged';
+    const head = isMerged ? mergedHeadOf(branch) : remoteHeadOf(branch)!;
+    const at = commits.findIndex(({ sha }) => sha === head);
+
+    return hostedDetails(
+      pull,
+      {
+        base: at < 0 ? '' : base,
+        head,
+        count: at < 0 ? commits.length : commits.length - at,
+        ...(isMerged ? { mergeCommit: mergeCommitOf(branch, pull.base) } : {}),
+      },
+      now,
+    );
+  });
+
+const mergedPull = (
+  branch: string,
+  title: string,
+  { number, base }: NonNullable<DemoProjectBranch['merged']>,
+  ended: number,
+  integration: string,
+): DemoPullRequest => ({
+  number,
+  title,
+  branch,
+  base: base ?? integration,
+  state: 'merged',
+  opened: ended + 20 * 60,
+  ended,
+  ciStarted: ended + 30,
+  checks: allPassed,
+});
+
+const openChangeOf = ({ change, checks, author }: DemoHostedDetails): HostedOpenChange => {
+  const { number, reference, title, url, draft, base, branch, headCommit, openedAt, ci } = change;
+  const others = ci?.result === 'passed' ? missingCi(ci, checks)?.ci : undefined;
+
+  return {
+    ...{ number, reference, title, url, draft, base, branch, headCommit, author, openedAt },
+    fork: false,
+    ...(ci ? { ci } : {}),
+    ...(others ? { othersCi: others } : {}),
+    merge: change.merge?.blockers.some(({ kind }) => kind === 'conflict')
+      ? 'conflict'
+      : change.merge?.state === 'ready' || change.merge?.state === 'allowed-without-ci'
+        ? 'allowed'
+        : 'refused',
+  };
+};
+
+/** The host's side; `all`: every pull request of the branches here. */
 export const demoHostedProject = (
   integration: string | undefined,
-  changes: readonly HostedOpenChange[],
+  all: readonly DemoHostedDetails[],
   now: number,
 ): HostedProject => ({
   changes: [
-    ...OPEN(integration ?? 'main').map(({ number, title, opened, ...change }) => {
-      const local = DEMO_PROJECT_BRANCHES.find(({ name }) => name === change.branch);
-
-      return {
-        ...change,
-        ...referenceOf(number, title),
-        headCommit:
-          local && !change.fork && 'count' in local.unpushed && local.unpushed.count === 0
-            ? headOf(local)
-            : commitId(`${change.branch} published`),
-        openedAt: new Date(now - opened * MINUTE).toISOString(),
-      };
-    }),
-    ...changes,
+    ...ELSEWHERE(integration ?? 'main').map(({ number, title, opened, ...change }) => ({
+      ...change,
+      ...referenceOf(number, title),
+      headCommit: commitId(`${change.branch} published`),
+      openedAt: new Date(now - opened * MINUTE).toISOString(),
+    })),
+    ...all.filter(({ change }) => change.state === 'open').map(openChangeOf),
   ].sort((a, b) => b.number - a.number),
   more: false,
   fork: false,

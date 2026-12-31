@@ -110,6 +110,11 @@ branch changes, View incoming changes) and its pull requests with their checks
 ([ADR 0046](../../architecture/decisions/0046-pull-requests-of-the-git-host.md)), while a Specification- or Session-scoped assignment keeps
 the attempt-only rule, its agent attempt commits, and compares nothing
 ([ADR 0039](../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
+It also opens every branch of the repository by its name, without `spec.view`. The records of a
+Specification (`specs/`) in the commits of a branch are files as any other, so a role with
+project-wide `repository.view` and without `spec.view` on a Specification can read the records
+committed on its branch, also before it is merged. Do not grant `repository.view` to somebody who
+must not read them.
 Pull requests are read with the Git host account of the computer that runs SpecFlow, not with one of
 the reader: whoever has the capability sees what that account may read.
 `repository.view` does not cover uncommitted files. `repository.view-worktree` (read their contents

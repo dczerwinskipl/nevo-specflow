@@ -4,6 +4,8 @@ import { openAgentAttempts, type SpecFlowEngine } from '@nevo/specflow-engine';
 import type { RuntimeEnvironment } from '../../config/local-environment';
 import type { RuntimeFeature } from '../runtime-feature';
 import type { ProjectIdSource } from '../specs';
+import { repositoryBranchEndpoints } from './branch/endpoints';
+import type { RepositoryBranchReads } from './branch/reads';
 import { commitChangesEndpoint } from './commit-changes/endpoint';
 import { hostingEndpoint } from './hosting/endpoint';
 import { createEngineChangeRequestSource, type ChangeRequestSource } from './hosting/source';
@@ -37,6 +39,8 @@ export interface GitFeatureDependencies {
   readonly remote?: RemoteReads;
   /** Explicit reads of the whole project (the demo). Win over the Engine. */
   readonly project?: ProjectRepositoryReads;
+  /** Explicit reads of a branch by its name (the demo). Win over the Engine. */
+  readonly branch?: RepositoryBranchReads;
   readonly projectId?: ProjectIdSource;
   /** Where the token variables of the Git host are looked up (default `process.env`). */
   readonly environment?: RuntimeEnvironment;
@@ -90,6 +94,12 @@ export function createGitFeature(dependencies: GitFeatureDependencies = {}): Run
       app.register(commitsMoveEndpoint, {
         ...(engine ? { engine } : {}),
         ...(project ? { reads: project } : {}),
+        projectId,
+      });
+      app.register(repositoryBranchEndpoints, {
+        ...(engine ? { engine } : {}),
+        ...(dependencies.branch ? { reads: dependencies.branch } : {}),
+        ...(changeRequests?.named ? { host: changeRequests.named } : {}),
         projectId,
       });
       app.register(changeRequestWritesEndpoint, {

@@ -111,12 +111,12 @@ function heldOnDisk(change: DiffTreeChange, held: HeldNow): HeldSides {
 /**
  * The manifest of the uncommitted files of the checkout at `root`: the last commit compared with the
  * files as they are, staged or not, and the files Git does not know yet. The Specification folder
- * `directory` tells SpecFlow's records. A hidden file is listed as a commit's, and nothing of it is
+ * `directory` tells SpecFlow's records (without one no file is). A hidden file is listed as a commit's, and nothing of it is
  * read. Reads only: no lock, no object and no index is written.
  */
 export async function readWorktreeManifest(
   root: string,
-  directory: string,
+  directory: string | undefined,
   isHidden: (path: string) => boolean,
 ): Promise<WorktreeChanges> {
   const readAt = new Date().toISOString();

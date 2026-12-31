@@ -1,7 +1,7 @@
 import { lstat, open, type FileHandle } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 
-const MAX_NEVOIGNORE_BYTES = 64 * 1024;
+export const MAX_NEVOIGNORE_BYTES = 64 * 1024;
 
 const BUILTIN_EXACT_FILENAMES = new Set([
   'secrets.json',

@@ -53,7 +53,17 @@ describe('Notification policy', () => {
       specId: 'SPEC-1',
     });
 
+    const q1b = classifyInteractionNotification({
+      sessionId: 's1',
+      turnId: 't1',
+      interactionId: 'i3',
+      kind: 'question',
+      specId: 'SPEC-1',
+    });
+
     expect(q1.logicalId).not.toBe(q2.logicalId);
+    expect(q1.payload.tag).toBe(q1b.payload.tag);
+    expect(q1.payload.tag).not.toBe(q2.payload.tag);
     expect(q1.payload.title).toBe('Agent has a question');
     expect(q2.payload.title).toBe('Agent needs permission');
     expect(q1.payload.body).not.toContain('SPEC-1');

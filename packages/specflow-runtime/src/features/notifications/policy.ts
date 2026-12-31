@@ -92,7 +92,7 @@ export function classifyInteractionNotification(input: {
       category: 'agent-attention',
       title: rendered.title,
       body: rendered.body,
-      tag: `interaction:${input.interactionId}`,
+      tag: `interaction:${input.sessionId}:${input.turnId}:${input.kind}`.slice(0, 120),
       url: `/sessions/${encodeURIComponent(input.sessionId)}`,
     },
   };

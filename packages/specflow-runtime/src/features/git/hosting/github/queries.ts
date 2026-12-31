@@ -235,7 +235,7 @@ export function mergedQuery(count: number, limit: number): string {
 
   return `query(${each((i) => `$b${i}: String!`)} $owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
-    ${each((i) => `b${i}: pullRequests(headRefName: $b${i}, states: MERGED, first: ${String(limit)}, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { ...Merged } }`)}
+    ${each((i) => `b${i}: pullRequests(headRefName: $b${i}, states: MERGED, first: ${String(limit)}, orderBy: { field: CREATED_AT, direction: DESC }) { pageInfo { hasNextPage } nodes { ...Merged } }`)}
   }
 }
 fragment Merged on PullRequest {

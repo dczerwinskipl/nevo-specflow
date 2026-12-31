@@ -1,4 +1,5 @@
 import type { SpecFlowEngine } from '../../application';
+import { isShallow } from '../../version-control/git/fixed-answers';
 import { remoteBranchRef } from '../../version-control/git/refs';
 import { enabledGitPolicy, projectRemote } from '../branch-remote/fetch';
 import { gitRead, isObjectId } from '../branch-update';
@@ -43,7 +44,10 @@ export interface ContainmentQuestion {
   readonly head: string;
 }
 
-/** `unknown`: one of the two is not in this repository, or its history was not read to the end. */
+/**
+ * `unknown`: one of the two is not in this repository, or a part of the history that could tell is
+ * missing or was not read.
+ */
 export type Containment = 'contained' | 'not-contained' | 'unknown';
 
 /**
@@ -73,12 +77,15 @@ export async function readContainment(
   );
   // No path to a commit that `shared` does not hold leads through one that it holds.
   const old = readable.filter(({ commit, head }) => !own.commits.has(commit) && head !== shared);
-  const whole = await readCommitGraph(
-    root,
-    old.map(({ head }) => head),
-    [],
-    max,
-  );
+  const [whole, isCut] = await Promise.all([
+    readCommitGraph(
+      root,
+      old.map(({ head }) => head),
+      [],
+      max,
+    ),
+    isShallow(root),
+  ]);
 
   return questions.map((question) => {
     const { commit, head } = question;
@@ -91,7 +98,12 @@ export async function readContainment(
     }
 
     if (own.commits.has(commit)) {
-      return head === shared ? 'not-contained' : contains(own, head, commit);
+      const answer = head === shared ? 'not-contained' : contains(own, head, commit);
+
+      // The missing part of a shallow history can hold it, unless `commit` itself comes after `head`.
+      return answer === 'not-contained' && isCut && contains(own, commit, head) !== 'contained'
+        ? 'unknown'
+        : answer;
     }
 
     // Git listed everything `shared` does not hold, and this commit is not among it.
@@ -99,7 +111,7 @@ export async function readContainment(
       ? own.partial
         ? 'unknown'
         : 'contained'
-      : contains(whole, head, commit);
+      : contains(whole, head, commit, isCut);
   });
 }
 
@@ -125,7 +137,13 @@ async function presentCommits(
   );
 }
 
-function contains({ commits, partial }: CommitGraph, head: string, commit: string): Containment {
+/** `isCut`: more commits are missing than the graph itself knows of. */
+function contains(
+  { commits, partial }: CommitGraph,
+  head: string,
+  commit: string,
+  isCut = false,
+): Containment {
   // The nearest ones first, and a set visits what is added to it meanwhile: along the first parents the
   // walk would go through all of an old history before it looks at what a merge brought.
   const reached = new Set([head]);
@@ -139,5 +157,5 @@ function contains({ commits, partial }: CommitGraph, head: string, commit: strin
     }
   }
 
-  return partial ? 'unknown' : 'not-contained';
+  return partial || isCut ? 'unknown' : 'not-contained';
 }

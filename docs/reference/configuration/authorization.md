@@ -136,8 +136,8 @@ only does not reach such a branch. The branch of an active Specification is refu
 caller has. What the host
 allows is decided by the rights of the same Git host account.
 `project-git.integrate` (pull the local integration branch, and move the commits that only it has to a new
-branch) is checked at `{projectId}`. Its preview lists these commits, so it shows them without
-`repository.view` ([ADR 0051](../../architecture/decisions/0051-repository-of-the-project.md)).
+branch) is checked at `{projectId}`. The move and its preview also need `repository.view`, because they show
+these commits ([ADR 0051](../../architecture/decisions/0051-repository-of-the-project.md)).
 
 Two Session capabilities gate provider authority rather than Session access:
 `session.execute-write` admits write-mode create, Turn start and interaction responses (denial,

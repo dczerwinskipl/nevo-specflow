@@ -85,8 +85,10 @@ know which Git commands move the commits without losing any.
    count.
 5. **What cannot be compared is unknown, never "not merged".** That is so when one of the commits is not
    here, as after a merge that was not fetched yet, when the host did not answer for the branch, and in a
-   repository that is a fork, whose pull requests are in the original one. "Merged" is about the past: a
-   later commit can have reverted the work. The comparison of one branch
+   repository that is a fork, whose pull requests are in the original one. It is so in a shallow clone when
+   the missing history could hold the commit, and when the host has more merged pull requests of the branch
+   name than the five newest, which are read, and none of these brought the commit. "Merged" is about the
+   past: a later commit can have reverted the work. The comparison of one branch
    ([ADR 0048](0048-what-the-git-host-merges.md), decision 21) looks at the content and sees that. It takes
    too long for a list.
 6. **The two parts of the host read fail on their own.** The open pull requests and the merged facts each
@@ -117,11 +119,11 @@ know which Git commands move the commits without losing any.
 
 9. **A merge is never stricter than the host.** Merging and marking a draft as ready send nothing from this
    computer. SpecFlow refuses them only where another page does the same: when the branch has an active
-   Specification whose files can be read and its folder is there, and while a Close of its Specification has
-   still something to do. When the folder was deleted or is on no branch, or the files of the Specification
-   cannot be read, its page cannot merge, so the merge is made by the name of the branch. For the
-   integration branch, a protected branch and a name SpecFlow does not take only the host decides. Nothing
-   is deleted after a merge.
+   Specification whose files can be read, with its folder there and on the branch or rebasing it, and while
+   a Close of its Specification has still something to do. When the folder was deleted or is on no branch,
+   also during a bisect, or the files of the Specification cannot be read, its page cannot merge, so the
+   merge is made by the name of the branch. For the integration branch, a protected branch and a name
+   SpecFlow does not take only the host decides. Nothing is deleted after a merge.
 10. **Decided again at the write.** A request names the branch and the commit the user saw. Under the
     control lock SpecFlow resolves the name anew, compares the commit and asks again whose branch it is. No
     page's answer admits a write.
@@ -135,14 +137,15 @@ know which Git commands move the commits without losing any.
 12. **Every right is asked for at the project.** A branch by its name belongs to no Specification, so a
     right that somebody has on some Specifications gives nothing here.
 
-    | What                                                         | Capabilities at `{projectId}`                  |
-    | ------------------------------------------------------------ | ---------------------------------------------- |
-    | List the branches and pull requests, read a branch           | `repository.view`                              |
-    | Read what the uncommitted files of its folder hold           | also `repository.view-worktree`                |
-    | Push, create a pull request, mark it as ready                | `repository.view`, `spec.push-branch`          |
-    | Pull                                                         | `repository.view`, `spec.update-branch`        |
-    | Merge a pull request                                         | `repository.view`, `spec.merge-change-request` |
-    | Pull the integration branch, move its commits, or preview it | `project-git.integrate`                        |
+    | What                                               | Capabilities at `{projectId}`                  |
+    | -------------------------------------------------- | ---------------------------------------------- |
+    | List the branches and pull requests, read a branch | `repository.view`                              |
+    | Read what the uncommitted files of its folder hold | also `repository.view-worktree`                |
+    | Push, create a pull request, mark it as ready      | `repository.view`, `spec.push-branch`          |
+    | Pull                                               | `repository.view`, `spec.update-branch`        |
+    | Merge a pull request                               | `repository.view`, `spec.merge-change-request` |
+    | Pull the integration branch                        | `project-git.integrate`                        |
+    | Move its unpushed commits, or preview the move     | `repository.view`, `project-git.integrate`     |
 
     The uncommitted files also need `spec.view` on every Specification in that folder (ADR 0039, point 8).
     The list leaves out Specifications the caller may not view and says that there are others. A refusal
@@ -220,19 +223,11 @@ Measured on Windows.
 
 ### Known limitations
 
-- **A shallow clone can say "not merged" for a merged branch**, because the history ends before the commit
-  that is looked for.
-- **Only the five newest merged pull requests of a branch name are read.** Work that an older one merged
-  under the same name is "not merged".
 - **Whether the host would merge is often `unknown` on the first read.** GitHub works it out after it was
   asked. A pull request with more than 100 checks has no CI result in the list.
 - **A Specification in the main folder can be missing from its branch.** That happens when the folder was
   switched to a branch without its files. The writes of decision 8 look at the commits of the branch for
   this reason.
-- **`git bisect` in the folder of a Specification's branch** leaves neither page able to merge until it
-  ends: the folder is there, but on no branch.
-- **The preview of a move lists commits without `repository.view`.** It needs only `project-git.integrate`.
-  Of the built-in roles only `admin` has that one, and it has both.
 - **A move is finished without asking for the right again**, also when the person who started it has lost it
   since.
 - **On Windows a file that another program holds open** can stay in the folder as an untracked one after a
@@ -256,7 +251,7 @@ Measured on Windows.
 - **One Git process for each branch.** On Windows starting a process costs more than the count itself.
 - **Checking the branch of a Specification by its name with fewer rules.** Its page knows the Close and the
   agents; a second set of rules would drift from the first.
-- **`git reset --hard` or `git checkout -B` for the integration branch.** Both can overwrite files
-  without asking.
+- **`git reset --hard` or `git checkout -B` for the integration branch.** Both can overwrite files without
+  asking.
 - **Moving the integration branch first and creating the branch after it.** A stop in between would leave
   the commits on no branch.

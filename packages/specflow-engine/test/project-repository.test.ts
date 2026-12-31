@@ -579,6 +579,21 @@ describe('whether a commit of the host holds the one of a branch', () => {
     expect(await readContainment(engine, [held[1]!], shared, 1)).toEqual(['contained']);
     expect(await readContainment(engine, [])).toEqual([]);
 
+    // Without the commits before `main`, only what comes after a head is certain not to be in it.
+    await writeFile(join(work, '.git/shallow'), git(work, 'rev-parse', 'main') + '\n');
+    const cut = [
+      { commit: tip, head: further },
+      { commit: further, head: tip },
+      { commit: tip, head: landed },
+      { commit: landed, head: shared },
+      { commit: beyond, head: shared },
+      { commit: landed, head: old },
+    ];
+    expect(await readContainment(engine, cut, shared)).toEqual([
+      ...['contained', 'not-contained', 'unknown', 'contained', 'unknown', 'unknown'],
+    ]);
+    await rm(join(work, '.git/shallow'));
+
     git(work, 'branch', 'feature', tip);
     git(work, 'branch', '-f', 'elsewhere', landed);
     git(work, 'update-ref', 'refs/remotes/origin/main', shared);

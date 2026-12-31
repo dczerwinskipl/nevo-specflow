@@ -147,7 +147,7 @@ async function fixedRepositoryOf(root: string): Promise<FixedRepository | undefi
     const directory = await commonDirectoryOf(gitDirectory);
     const [stat, ...changing] = await Promise.all([
       lstat(directory, { bigint: true }),
-      statOf(join(directory, 'shallow')),
+      isShallowAt(directory),
       statOf(join(directory, 'info', 'grafts')),
       statOf(join(directory, 'reftable')),
       hasReplacedObjects(directory),
@@ -164,6 +164,16 @@ async function fixedRepositoryOf(root: string): Promise<FixedRepository | undefi
   } catch {
     return undefined;
   }
+}
+
+const isShallowAt = async (commonDirectory: string): Promise<boolean> =>
+  (await statOf(join(commonDirectory, 'shallow'))) !== undefined;
+
+/** Whether the history here ends before its beginning, as after `git clone --depth`. */
+export async function isShallow(root: string): Promise<boolean> {
+  const gitDirectory = await gitDirectoryOf(root);
+
+  return gitDirectory !== undefined && isShallowAt(await commonDirectoryOf(gitDirectory));
 }
 
 const statOf = (path: string): Promise<BigIntStats | undefined> =>

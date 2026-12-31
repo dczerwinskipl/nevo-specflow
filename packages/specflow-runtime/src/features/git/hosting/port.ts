@@ -137,11 +137,15 @@ export interface HostedProject {
 export type HostedMergedChange = ChangeRequestReference &
   Pick<HostedChangeRequest, 'base' | 'headCommit' | 'headRef' | 'mergeCommit'>;
 
-/**
- * Of each branch the newest merged ones, the newest first, and none of a fork; an empty list when the
- * host has none. A branch of which the host could not say it is left out: nothing is known of it then.
- */
-export type HostedMerges = ReadonlyMap<string, readonly HostedMergedChange[]>;
+export interface HostedBranchMerges {
+  /** The newest ones, the newest first, and none of a fork. */
+  readonly changes: readonly HostedMergedChange[];
+  /** The host has older ones that were not read, so not finding one says nothing. */
+  readonly more: boolean;
+}
+
+/** A branch of which the host could not say it is left out: nothing is known of it then. */
+export type HostedMerges = ReadonlyMap<string, HostedBranchMerges>;
 
 export interface HostedDetails {
   readonly change: HostedChangeRequest;

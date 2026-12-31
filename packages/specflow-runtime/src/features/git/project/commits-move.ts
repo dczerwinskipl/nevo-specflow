@@ -4,6 +4,7 @@ import {
   AuthenticationRequiredErrorResponseSchema,
   AuthorizationForbiddenErrorResponseSchema,
 } from '@nevo/specflow-contracts/authorization';
+import { RepositoryCapabilities } from '@nevo/specflow-contracts/documents';
 import {
   ChangeRequestErrorSchema,
   CommitsMovePreviewSchema,
@@ -56,15 +57,25 @@ export const commitsMoveEndpoint: FastifyPluginCallback<CommitsMoveEndpointOptio
   done,
 ) => {
   const typed = app.withTypeProvider<TypeBoxTypeProvider>();
-  const preHandler = requireCapability({
-    resource: ProjectGitCapabilities,
-    capability: ProjectGitCapabilities.capabilities.Integrate,
-    scope: (): Scope => {
-      const project = projectId();
+  const scope = (): Scope => {
+    const project = projectId();
 
-      return project === undefined ? {} : { projectId: project };
-    },
-  });
+    return project === undefined ? {} : { projectId: project };
+  };
+
+  const preHandler = [
+    // The preview lists commits.
+    requireCapability({
+      resource: RepositoryCapabilities,
+      capability: RepositoryCapabilities.capabilities.View,
+      scope,
+    }),
+    requireCapability({
+      resource: ProjectGitCapabilities,
+      capability: ProjectGitCapabilities.capabilities.Integrate,
+      scope,
+    }),
+  ];
 
   // A move that a stop left in the middle is finished once the server listens.
   if (engine) {
@@ -92,7 +103,7 @@ export const commitsMoveEndpoint: FastifyPluginCallback<CommitsMoveEndpointOptio
         tags: ['Repository'],
         summary: 'Preview moving the unpushed commits of the integration branch to a new branch',
         description:
-          'The commits that only the local integration branch has, against the branch of the remote as of the last fetch (`target`), a free name for the new branch made from the newest of them, and what stops the move now (`obstacle`). A read without network. With `activeAgain` that many Specifications which the commits archive are active again in the checkout until the new branch is merged and pulled. With `interrupted` an earlier move to `name` stopped before its end: `head` and `target` are the ones it began with, and the same request finishes it; SpecFlow tries that itself when it starts. While a move runs it is shown like that too. Needs `project-git.integrate` at the project scope `{projectId}`. Git off is 422 `BRANCH_UPDATE_GIT_OFF`, and a project without an integration branch 422 `BRANCH_UPDATE_UNAVAILABLE`.',
+          'The commits that only the local integration branch has, against the branch of the remote as of the last fetch (`target`), a free name for the new branch made from the newest of them, and what stops the move now (`obstacle`). A read without network. With `activeAgain` that many Specifications which the commits archive are active again in the checkout until the new branch is merged and pulled. With `interrupted` an earlier move to `name` stopped before its end: `head` and `target` are the ones it began with, and the same request finishes it; SpecFlow tries that itself when it starts. While a move runs it is shown like that too. Needs `project-git.integrate` and `repository.view` at the project scope `{projectId}`. Git off is 422 `BRANCH_UPDATE_GIT_OFF`, and a project without an integration branch 422 `BRANCH_UPDATE_UNAVAILABLE`.',
         response: { 200: CommitsMovePreviewSchema, ...errors },
       },
     },
@@ -111,7 +122,7 @@ export const commitsMoveEndpoint: FastifyPluginCallback<CommitsMoveEndpointOptio
         tags: ['Repository'],
         summary: 'Move the unpushed commits of the integration branch to a new branch',
         description:
-          "Fetches, creates the branch `name` at `head`, the commit of the local integration branch, keeps that commit under `refs/nevo/main-before/` too, and then moves the integration branch to `target`, the commit of the remote's, with the files of the worktree that has it, or the branch alone when none does. The commits are on a branch at every moment, no file is overwritten, and nothing is pushed. `head` and `target` are what the caller saw: with others now nothing moves (`changed-meanwhile`). `moved: false` names the `obstacle`, and no branch or file has changed then, unless the move had been interrupted before. When the fetch fails the last fetched state counts. After a lost answer the same request is safe: it finishes the move or says that it was made. Needs `project-git.integrate` at the project scope `{projectId}`. An error of Git in the middle is 503; the preview says then whether the move is `interrupted`.",
+          "Fetches, creates the branch `name` at `head`, the commit of the local integration branch, keeps that commit under `refs/nevo/main-before/` too, and then moves the integration branch to `target`, the commit of the remote's, with the files of the worktree that has it, or the branch alone when none does. The commits are on a branch at every moment, no file is overwritten, and nothing is pushed. `head` and `target` are what the caller saw: with others now nothing moves (`changed-meanwhile`). `moved: false` names the `obstacle`, and no branch or file has changed then, unless the move had been interrupted before. When the fetch fails the last fetched state counts. After a lost answer the same request is safe: it finishes the move or says that it was made. Needs `project-git.integrate` and `repository.view` at the project scope `{projectId}`. An error of Git in the middle is 503; the preview says then whether the move is `interrupted`.",
         body: CommitsMoveRequestSchema,
         response: { 200: CommitsMoveResultSchema, ...errors },
       },

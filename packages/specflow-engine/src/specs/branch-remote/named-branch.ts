@@ -132,7 +132,7 @@ export async function assertBranchWritable(engine: SpecFlowEngine, ref: BranchRe
 
 /**
  * Refuses (`BRANCH_BLOCKED`) to merge a change request of the branch, or to end its draft, when the page of
- * a Specification does that: an active one that can be read, with the folder of the branch there. Also
+ * a Specification does that: an active one that can be read, with the folder on the branch or rebasing it. Also
  * while a Close of one has still something to do. Nothing is sent from here, so in every other case the
  * host alone decides, or nothing in SpecFlow could merge what the host allows. The change requests of
  * the integration branch and of a protected one belong to no Specification.
@@ -147,7 +147,9 @@ export async function assertNoSpecificationHere(
   }
 
   const { registry, named } = target;
-  const isThere = named.checkout !== undefined && !named.checkout.worktree.missing;
+  const { worktree, head } = named.checkout ?? {};
+  // In the middle of a bisect HEAD is on no branch, and the page of the Specification finds none.
+  const isThere = !worktree?.missing && (head !== undefined || worktree?.rebasing === true);
   const isSettledThere = await runReadRequest(async () => {
     const found = await readSpecificationsHere(engine, target);
 

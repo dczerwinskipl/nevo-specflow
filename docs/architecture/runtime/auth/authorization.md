@@ -95,7 +95,7 @@ The current feature-owned resources are:
   three also need `repository.view`. For a branch by its name, which belongs to no Specification, these
   three capabilities and `repository.view` are needed at `{projectId}`. Pulling the local
   integration branch needs `project-git.integrate`, and so does moving the commits that only it has to a
-  new branch, the preview included ([ADR 0051](../../decisions/0051-repository-of-the-project.md)). A
+  new branch, together with `repository.view` because the preview lists them ([ADR 0051](../../decisions/0051-repository-of-the-project.md)). A
   Specification Close that integrates needs
   `spec.close-specification` and `project-git.integrate`. Through a pull request these two also cover the
   merge of the archive and closing a pull request of the branch that is still open. The Runtime checks them

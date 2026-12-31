@@ -82,7 +82,8 @@ A branch that belongs to no Specification has the same reads and writes by its n
   absent then.
 - Ending a draft and merging send nothing from this computer, so the host decides, also for these branches.
   They are 409 `BRANCH_BLOCKED` in two cases. The branch has an active Specification of this computer whose
-  files can be read, and its folder is there: then the page of the Specification does both. Or a Close of
+  files can be read, and its folder is there and on the branch or rebasing it: then the page of the
+  Specification does both. Or a Close of
   such a Specification has still something to do. `can` offers nothing then. Where the folder was deleted or
   is on no branch, or the files of the Specification cannot be read, its page cannot merge, so this one does.
   In every other case `can.push` and `can.merge` are the rights of the caller, and `can.push` without

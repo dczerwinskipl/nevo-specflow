@@ -160,7 +160,12 @@ const gitLab: GitHostingProvider = {
   merged: ({ repository }, branches) =>
     Promise.resolve({
       ok: true,
-      value: new Map(branches.map((branch) => [branch, [mergeRequest(repository, branch)]])),
+      value: new Map(
+        branches.map((branch) => [
+          branch,
+          { changes: [mergeRequest(repository, branch)], more: false },
+        ]),
+      ),
     }),
   read: ({ repository }) =>
     Promise.resolve({
@@ -256,5 +261,7 @@ it('a provider for GitLab fits the port', async () => {
     changes: [{ reference: '!12', merge: 'refused' }],
     integration: { ci: { result: 'passed' } },
   });
-  expect((await reads.merged(target, ['feature/a'])).value?.get('feature/a')).toHaveLength(1);
+  expect((await reads.merged(target, ['feature/a'])).value?.get('feature/a')?.changes).toHaveLength(
+    1,
+  );
 });

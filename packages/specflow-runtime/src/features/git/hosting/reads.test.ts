@@ -45,7 +45,10 @@ function setUp(options: HostingReadsOptions = {}) {
     Promise.resolve({ ok: true, value: { changes: [], more: false, fork: false } }),
   );
   const merged = vi.fn<GitHostingProvider['merged']>((_, branches) =>
-    Promise.resolve({ ok: true, value: new Map(branches.map((name) => [name, []])) }),
+    Promise.resolve({
+      ok: true,
+      value: new Map(branches.map((name) => [name, { changes: [], more: false }])),
+    }),
   );
   const provider: GitHostingProvider = {
     ...HOSTING_PROVIDERS[0]!,
@@ -254,12 +257,12 @@ describe('the reads of a project', () => {
       .fn<NonNullable<HostingReadsOptions['credential']>>()
       .mockResolvedValue({ kind: 'program', token: 'token' });
     const { reads, target, merged, pass } = setUp({ credential });
-    const fact = { ...change('a'), base: 'main' };
+    const fact = { changes: [{ ...change('a'), base: 'main' }], more: false };
     merged.mockResolvedValueOnce({
       ok: true,
       value: new Map([
-        ['a', [fact]],
-        ['old', []],
+        ['a', fact],
+        ['old', { changes: [], more: false }],
       ]),
     });
     await reads.merged(target, ['a', 'old']);
@@ -270,7 +273,7 @@ describe('the reads of a project', () => {
     // Of `new` nothing is known, and `old` was not asked about.
     const answer = await reads.merged(target, ['a', 'new']);
     expect(answer).toEqual({
-      value: new Map([['a', [fact]]]),
+      value: new Map([['a', fact]]),
       readAt: '2026-12-26T12:00:00.000Z',
       failure,
     });
@@ -280,7 +283,7 @@ describe('the reads of a project', () => {
 
     credential.mockResolvedValue({ kind: 'program' });
     expect(await reads.merged(target, ['a', 'newer'])).toMatchObject({
-      value: new Map([['a', [fact]]]),
+      value: new Map([['a', fact]]),
       readAt: '2026-12-26T12:00:00.000Z',
       failure: { kind: 'no-credentials' },
     });

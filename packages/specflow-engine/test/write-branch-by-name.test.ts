@@ -460,6 +460,11 @@ it('leaves a merge to the host when the folder of a Specification is gone or on 
   expect(await settle(branch)).toEqual(['done']);
   git(workspaceRoot, 'checkout', '-q', branch);
   expect(await settle(branch)).toEqual(refusal);
+  git(workspaceRoot, 'bisect', 'start', 'HEAD', 'main~1');
+  expect(git(workspaceRoot, 'branch', '--show-current')).toBe('');
+  expect(await settle(branch)).toEqual(['done']);
+  git(workspaceRoot, 'bisect', 'reset');
+  expect(await settle(branch)).toEqual(refusal);
 
   await rm(workspaceRoot, { recursive: true, maxRetries: 6, retryDelay: 100 });
   expect(await settle(branch)).toEqual(['done']);

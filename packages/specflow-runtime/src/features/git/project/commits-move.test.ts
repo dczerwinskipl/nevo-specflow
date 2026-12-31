@@ -22,7 +22,7 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
 }));
 
 const URL = '/api/repository/integration-branch/commits-move';
-const INTEGRATE = ['project-git.integrate'];
+const INTEGRATE = ['project-git.integrate', 'repository.view'];
 const [HEAD, TARGET] = ['a'.repeat(40), 'b'.repeat(40)];
 const preview: CommitsMovePreview = {
   branch: 'main',
@@ -109,11 +109,13 @@ it.each<[CommitsMoveObstacle, object?]>([
   expect(Value.Check(CommitsMovePreviewSchema, read)).toBe(true);
 });
 
-it('needs `project-git.integrate`, commits in full and an Engine', async () => {
+it('needs both rights, commits in full and an Engine', async () => {
   const post = { method: 'POST', url: URL, payload: request } as const;
-  const viewer = appFor(['repository.view', 'repository.fetch']);
-  expect((await viewer.inject(URL)).statusCode).toBe(403);
-  expect((await viewer.inject(post)).statusCode).toBe(403);
+  for (const granted of [['repository.view', 'repository.fetch'], ['project-git.integrate']]) {
+    const lacking = appFor(granted);
+    expect((await lacking.inject(URL)).statusCode).toBe(403);
+    expect((await lacking.inject(post)).statusCode).toBe(403);
+  }
 
   const app = appFor(INTEGRATE);
   const short = await app.inject({ ...post, payload: { ...request, head: HEAD.slice(0, 7) } });

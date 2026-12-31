@@ -1,7 +1,7 @@
 import { summarizeChecks } from '../ci-summary';
 import type {
   HostedCheck,
-  HostedMergedChange,
+  HostedBranchMerges,
   HostedMerges,
   HostedProject,
   HostingRequest,
@@ -194,7 +194,7 @@ export async function readMergedOf(
   limit: number,
   now: () => number,
 ): Promise<HostingResult<HostedMerges>> {
-  const merged = new Map<string, readonly HostedMergedChange[]>();
+  const merged = new Map<string, HostedBranchMerges>();
   for (let start = 0; start < branches.length; start += PAGE) {
     const asked = branches.slice(start, start + PAGE);
     const answer = await askGitHub(
@@ -217,21 +217,18 @@ export async function readMergedOf(
     }
 
     for (const [index, branch] of asked.entries()) {
-      const nodes = data.repository[`b${String(index)}`]?.nodes;
-      if (!nodes || nodes.includes(null)) {
+      const found = data.repository[`b${String(index)}`];
+      if (!found || found.nodes.includes(null)) {
         continue;
       }
 
       // A fork can have a branch of the same name.
-      const own = nodes.flatMap((pull) =>
+      const changes = found.nodes.flatMap((pull) =>
         pull && !pull.isCrossRepository && pull.headRefName === branch
           ? [mergedChangeOf(pull, request.repository)]
           : [],
       );
-      // Behind so many of forks there can be an older one of the branch itself.
-      if (own.length > 0 || nodes.length < limit) {
-        merged.set(branch, own);
-      }
+      merged.set(branch, { changes, more: found.pageInfo.hasNextPage });
     }
   }
 

@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installWorkspaceWidth } from '../../../test-support/workspaceWidth.test-support';
 import { openSpecificationStore } from '../../../app/navigation/specification-context/openSpecificationStore';
+import { heldAnswers } from './heldAnswers.test-support';
 import { projectState, type ProjectState } from './projectReads.stories-support';
 import {
   ProjectRepositoryStory,
@@ -55,20 +56,6 @@ const main = () =>
 /** A number and its noun never stand on two lines. */
 const textOf = (element: HTMLElement) => element.textContent.replaceAll('\u00a0', ' ');
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
-/** Answers wait from `hold` until `release`, so what the page shows meanwhile is there to look at. */
-const heldAnswers = () => {
-  let answer = Promise.withResolvers<void>();
-  answer.resolve();
-
-  return {
-    latency: () => answer.promise,
-    hold: () => {
-      answer = Promise.withResolvers<void>();
-    },
-    release: () => answer.resolve(),
-  };
-};
-
 const pressFocused = async (name: string) => {
   const button = await screen.findByRole('button', { name });
   button.focus();

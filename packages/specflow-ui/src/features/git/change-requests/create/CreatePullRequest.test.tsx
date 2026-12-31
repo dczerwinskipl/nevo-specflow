@@ -138,6 +138,9 @@ describe('the form of a new pull request', () => {
     expect(row.getByRole('button', { name: 'Hide' })).toBeTruthy();
     const files = () => document.querySelectorAll('[role="dialog"] [data-full-path]');
     expect(files()).toHaveLength(5);
+    // As the row of a file on the Branch page has it.
+    const [first] = files();
+    expect(first!.textContent).toBe(first!.getAttribute('title'));
     fireEvent.click(row.getByRole('button', { name: 'Show 15 more' }));
     expect(files()).toHaveLength(20);
     expect(row.getByText('and 14 more')).toBeTruthy();

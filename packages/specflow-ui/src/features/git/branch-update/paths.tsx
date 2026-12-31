@@ -1,8 +1,8 @@
-import { pathParts } from '../../../shared/paths/pathParts';
+import { folderOf, nameOf } from '../changes/list/pathShortening';
 
 /**
- * A path as the app shows it (the file name, its folder muted), whole: the folder wraps instead of
- * being cut, so the full path is readable on touch devices too, not only in a tooltip (8.2).
+ * A path in the form of the row of a file (`FileRow`: the folder muted, then the name), whole: it wraps
+ * instead of being cut, so the full path is readable on touch devices too, not only in a tooltip (8.2).
  */
 export function FullPath({
   path,
@@ -11,18 +11,22 @@ export function FullPath({
   readonly path: string;
   readonly className?: string;
 }) {
-  const { name, folder } = pathParts(path, undefined);
+  const folder = folderOf(path);
 
   return (
     <span
-      className={`flex min-w-0 flex-wrap items-baseline gap-x-2 ${className}`}
+      className={`flex min-w-0 flex-wrap items-baseline gap-x-1.5 ${className}`}
       title={path}
       data-full-path=""
     >
-      <span className="text-content-primary [overflow-wrap:anywhere]">{name}</span>
       {folder ? (
-        <span className="min-w-0 text-content-muted [overflow-wrap:anywhere]">{folder}</span>
+        <span className="min-w-0 font-mono text-content-muted [overflow-wrap:anywhere]">
+          {folder}
+        </span>
       ) : null}
+      <span className="text-label-md text-content-primary [overflow-wrap:anywhere]">
+        {nameOf(path)}
+      </span>
     </span>
   );
 }

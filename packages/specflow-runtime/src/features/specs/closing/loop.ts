@@ -2,15 +2,10 @@ import type { PublicClosing } from '@nevo/specflow-engine';
 
 import { createHoldTimer } from '../../hold-timer';
 import { createAlarms } from './alarms';
+import { createRemovals } from './removals';
 
 /** The Engine ends a cancel at the first look 15 s after the host closed the pull request. */
 const AFTER_CANCEL_MS = 16_000;
-
-/**
- * How long the same try to remove the worktree has to stand still before the next one. A removal that
- * the CLI runs now looks like one whose process ended, and a new try would take it over.
- */
-const REMOVAL_RESTS_MS = 5 * 60_000;
 
 /** The id of a look at every closing. */
 const EVERY_ONE = 'every-one';
@@ -42,7 +37,7 @@ export function createClosingLoop({ closings, look, onFailure }: ClosingLoopOpti
   let turn: Promise<unknown> = Promise.resolve();
   const running = new Map<string, Promise<unknown>>();
   const failures = new Map<string, { readonly at: string; readonly inARow: number }>();
-  const removals = new Map<string, { readonly attempt: string; readonly since: number }>();
+  const removals = createRemovals();
   const lookLater = (id: string) => {
     turn = turn.then(() => (id === EVERY_ONE ? lookAtAll() : lookAt(id)));
   };
@@ -68,38 +63,33 @@ export function createClosingLoop({ closings, look, onFailure }: ClosingLoopOpti
     return result;
   }
 
-  function mayRemove({ operationId, removal }: PublicClosing): boolean {
-    if (removal?.attempt === undefined) {
-      return true;
-    }
-
-    const seen = removals.get(operationId);
-    if (seen?.attempt === removal.attempt) {
-      return Date.now() - seen.since >= REMOVAL_RESTS_MS;
-    }
-
-    removals.set(operationId, { attempt: removal.attempt, since: Date.now() });
-
-    return false;
-  }
-
   const lookAt = (operationId: string) =>
     alone(operationId, async () => {
       if (state !== 'runs') {
         return;
       }
 
+      // A look that removes nothing is not said to work on the worktree.
+      let ended: (() => void) | undefined;
+      const mayRemove = (closing: PublicClosing) => {
+        if (needsDecision(closing) || !removals.mayStart(closing)) {
+          return false;
+        }
+
+        ended ??= removals.starts(operationId);
+
+        return true;
+      };
+
       try {
         // It may have ended or got a decision to wait for since: in a request, or in the CLI.
         const known = (await closings()).find((closing) => closing.operationId === operationId);
         const now =
-          known === undefined || needsDecision(known)
-            ? known
-            : await look(operationId, (closing) => !needsDecision(closing) && mayRemove(closing));
+          known === undefined || needsDecision(known) ? known : await look(operationId, mayRemove);
         failures.delete(operationId);
         lookInTime(operationId, now);
         if (now === undefined) {
-          removals.delete(operationId);
+          removals.forget(operationId);
         }
       } catch (error) {
         failures.set(operationId, {
@@ -107,6 +97,8 @@ export function createClosingLoop({ closings, look, onFailure }: ClosingLoopOpti
           inARow: (failures.get(operationId)?.inARow ?? 0) + 1,
         });
         onFailure(error, operationId);
+      } finally {
+        ended?.();
       }
     });
 
@@ -127,7 +119,14 @@ export function createClosingLoop({ closings, look, onFailure }: ClosingLoopOpti
   }
 
   return {
-    alone,
+    /** For a request: {@link alone}, and it can remove the worktree from the moment it waits. */
+    alone<T>(operationId: string, action: () => Promise<T>): Promise<T> {
+      const ended = removals.starts(operationId);
+
+      return alone(operationId, action).finally(ended);
+    },
+    /** Whether the removal of the worktree was cut off, as when the Runtime stopped. */
+    isInterrupted: (closing: PublicClosing): boolean => removals.isInterrupted(closing),
     /** When the last look at it ended in an error, and not for the first time in a row. */
     failedAt(operationId: string): string | undefined {
       const failure = failures.get(operationId);

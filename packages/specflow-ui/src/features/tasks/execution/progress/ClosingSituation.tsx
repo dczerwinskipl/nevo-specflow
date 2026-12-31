@@ -7,13 +7,6 @@ import { closingAction, isClosingStopped } from '../../../git';
 import { positionTrack } from '../presentation';
 import { StepProgress } from './StepProgress';
 
-const LEFT = {
-  'files-in-use': 'workflowExecution.close.pending.inUse',
-  'files-need-decision': 'workflowExecution.close.pending.worktreeLeft',
-  interrupted: 'workflowExecution.close.pending.worktreeLeft',
-  'worktree-changed': 'workflowExecution.close.pending.onDisk',
-} as const satisfies Record<NonNullable<SpecificationClosing['cleanup']>, string>;
-
 /** What a closing waits for; a list does not know the names of the host and of the branch. */
 function useClosingLine(closing: SpecificationClosing) {
   const say = useMessage();
@@ -67,11 +60,7 @@ export function ClosingSituation({ closing }: { readonly closing: SpecificationC
 
 /** What is left to do of a closed Specification; nothing while SpecFlow does it by itself. */
 export function ClosingLeft({ closing }: { readonly closing: SpecificationClosing }) {
-  const { t } = useTranslation();
   const { text, isStopped } = useClosingLine(closing);
-  if (closing.cleanup !== undefined) {
-    return <Stopped text={t(LEFT[closing.cleanup])} />;
-  }
 
   return isStopped ? <Stopped text={text} /> : null;
 }

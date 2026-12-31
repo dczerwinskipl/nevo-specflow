@@ -264,6 +264,14 @@ Measured on Windows.
   since.
 - **On Windows a file that another program holds open** can stay in the folder as an untracked one after a
   move.
+- **A refused move can be finished later.** One that was refused because another Git process took
+  `index.lock` at that moment stays on record, and the next start of the Runtime or the same request
+  finishes it, although the person was told that nothing moved.
+- **After a loss of power on Windows** a new executable file that the remote brought can be named as the
+  person's own (`dirty`).
+- **An agent can start in the main folder before an interrupted move is finished**, because its admission
+  does not look at the record. While `HEAD` is on no branch there, SpecFlow refuses its own commits, and
+  commits made by hand are listed under "Commits on no branch" of the Repository.
 
 ## Not decided yet
 

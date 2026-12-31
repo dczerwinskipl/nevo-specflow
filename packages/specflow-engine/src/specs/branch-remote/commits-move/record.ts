@@ -4,6 +4,7 @@ import { readFileWindowsSafe } from '../../../project/fs';
 import { writeJsonAtomically } from '../../../project/fs/atomic-json';
 import { removeFileWindowsSafe } from '../../../project/fs/windows-safe-fs';
 import type { ResolvedProjectHome } from '../../../project/home/home';
+import { readCheckouts, samePath } from '../../../version-control/git/checkouts';
 import { isObjectId } from '../../branch-update';
 
 /** The commits of `branch` that are moved: it was at `from`, and goes to `to` of the remote. */
@@ -17,7 +18,7 @@ export interface CommitsMove {
 
 /** A move that has begun. It is there until the last step is done, so a stop in between is known. */
 export interface CommitsMoveRecord extends CommitsMove {
-  /** The checkout that has `branch`; absent: none had it. */
+  /** The checkout that has `branch`; absent: none had it, or it is no worktree of Git any more. */
   readonly root?: string;
 }
 
@@ -53,7 +54,14 @@ export async function readCommitsMoveRecord(
     throw new Error('The record of the moved commits is not valid.');
   }
 
-  return { branch, name, from, to, ...(root !== undefined ? { root } : {}) };
+  const isThere =
+    root !== undefined &&
+    (await readCheckouts(context.project.homeRoot)).some(
+      (entry) => !entry.missing && samePath(entry.root, root),
+    );
+
+  // A folder that Git does not know any more can still be there, with a `.git` that leads nowhere.
+  return { branch, name, from, to, ...(isThere ? { root } : {}) };
 }
 
 export const writeCommitsMoveRecord = (

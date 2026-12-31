@@ -87,7 +87,7 @@ export async function placeOf(
 
   const { root } = present[0]!;
   const checkout = await checkoutAt(engine, move, root);
-  const use = (await useHere(engine, move, checkout)) ?? (await leftLockIn(root, move));
+  const use = await useHere(engine, move, checkout);
   if (use !== undefined) {
     return { obstacle: use };
   }
@@ -137,7 +137,7 @@ export async function useHere(
     return { reason: 'unfinished-operation' };
   }
 
-  return isIndexLocked ? ((await leftLockIn(root, move)) ?? { reason: 'busy' }) : undefined;
+  return (await leftLockIn(root, move)) ?? (isIndexLocked ? { reason: 'busy' } : undefined);
 }
 
 const resourcesFor = ({ branch, name }: CommitsMove): readonly string[] => [

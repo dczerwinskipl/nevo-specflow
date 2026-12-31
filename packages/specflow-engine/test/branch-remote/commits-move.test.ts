@@ -821,6 +821,21 @@ describe.concurrent('a move that stops in the middle', { timeout: 60_000 }, () =
     expect(heads()).toBe(`develop ${target}\ndocs/ours ${head}\nmain ${from}`);
   });
 
+  it('gives way to another name when Git does not know the worktree any more', async () => {
+    const project = await open();
+    const { work, linked, from, to, move, preview, resume, heads } = project;
+    elsewhere(project);
+    at('moveCheckedOutBranch', linked, stop);
+    await expect(move()).rejects.toThrow('SpecFlow was stopped');
+    // Its folder stays, with a `.git` that leads nowhere.
+    await rm(join(work, '.git/worktrees/linked'), { recursive: true });
+
+    expect(await preview()).toMatchObject({ interrupted: true, name: 'docs/mine' });
+    expect(await move({ name: 'docs/other' })).toMatchObject({ moved: true });
+    expect(heads()).toBe(`docs/other ${from}\nfeature ${from}\nmain ${to}`);
+    expect(await resume()).toBeUndefined();
+  });
+
   describe('while its Git command goes on', () => {
     /** SpecFlow was stopped, and Git has not moved a file yet. `end`: Git comes to its end. */
     async function outlived() {
@@ -858,6 +873,21 @@ describe.concurrent('a move that stops in the middle', { timeout: 60_000 }, () =
       await rm(join(work, '.git/index.lock'));
       end();
       expect(await preview()).toMatchObject({ interrupted: true });
+      expect(await move()).toMatchObject({ moved: true });
+      expect(stateOf(work)).toEqual(['main', to, '']);
+      expect(heads()).toBe(done);
+    });
+
+    it('names the lock of HEAD that it left after the files', async () => {
+      const { work, to, move, preview, done, heads, end } = await outlived();
+      end();
+      const lock = await leaveLock(work, 'HEAD.lock');
+
+      const obstacle = { reason: 'git-lock', file: 'HEAD.lock' };
+      expect(await preview()).toMatchObject({ interrupted: true, obstacle });
+      expect(await move()).toEqual({ moved: false, obstacle });
+
+      await rm(lock);
       expect(await move()).toMatchObject({ moved: true });
       expect(stateOf(work)).toEqual(['main', to, '']);
       expect(heads()).toBe(done);

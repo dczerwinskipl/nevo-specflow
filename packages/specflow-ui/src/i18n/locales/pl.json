@@ -3757,6 +3757,7 @@
         "askLimit": "SpecFlow pyta najwyżej o {{limit}} plików, a jest ich {{total}}.",
         "mostFilesIn": "Najwięcej plików jest w <code>{{path}}</code>.",
         "removed": "Do usunięcia",
+        "buildOutputIn": "{{names}} w {{total}} miejscach",
         "copied": "Do skopiowania"
       },
       "files": {

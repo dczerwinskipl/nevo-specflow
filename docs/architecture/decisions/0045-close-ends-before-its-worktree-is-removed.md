@@ -55,7 +55,9 @@ delete.
    registry.
 3. **Files that are not in Git.** Build output (`git.worktrees.buildOutput`) and SpecFlow's own state
    are deleted. The other files of `.nevo/local/` are copied to `.nevo/local/closed/` of the Project
-   Home. Everything else is the person's decision, and a file is deleted only when they named it from
+   Home. Build output in `.nevo/local/scratch/` is deleted too, by its name alone, because Git ignores the
+   whole folder; the person sees it in the list before they confirm (owner decision 2026-12-31).
+   Everything else is the person's decision, and a file is deleted only when they named it from
    the list they were shown. The decision names that list by its digest, in the API and in the CLI. When
    the list changed, they are asked again.
 4. **How it is removed.** The folder is renamed, listed again, copied from and then deleted. Git's own

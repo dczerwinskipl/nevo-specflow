@@ -431,6 +431,21 @@ export const ReadyIntegrates: Story = {
   },
 };
 
+/** Agents tried things out: the build output of their folder is named before it is deleted. */
+export const ScratchBuildOutput: Story = {
+  args: { scenario: 'close-scratch' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openFromNow(canvasElement);
+    const row = await openRow(dialog, 'The worktree will be removed');
+    const deleted = within(row.getByRole('list', { name: 'To be deleted' }));
+    await expect(deleted.getByText('.nevo/local/scratch/portal-prototype/')).toBeVisible();
+    await expect(deleted.getByText('bin, dist, obj in 13 places')).toBeVisible();
+    await expect(
+      within(row.getByRole('list', { name: 'To be copied' })).getByText('.nevo/local/scratch'),
+    ).toBeVisible();
+  },
+};
+
 /** Files that are not in Git: all kept, and the counts warn once one is deselected. */
 export const FilesToDecide: Story = {
   args: { scenario: 'close-files' },

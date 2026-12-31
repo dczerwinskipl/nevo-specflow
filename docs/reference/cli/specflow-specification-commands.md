@@ -150,10 +150,12 @@ host. The CLI does **not** call Runtime HTTP and its local OS-account trust is d
 
 A Close that removes a worktree with files that are not in Git asks what to do with them
 ([files of the worktree](../../architecture/runtime/specification-close-admission.md#files-of-the-worktree)).
-Without an answer it lists the files, prints the commands that answer, and changes nothing. `specs close`,
+Without an answer it lists the files, says what is deleted with the worktree, prints the commands that
+answer, and changes nothing. That line leaves out nothing in `.nevo/local/scratch/`; it counts much build
+output there by folder. `specs close`,
 `specs worktree close`, `specs workspace close` and `specs close-resume` take:
 
-- `--copy-files`: copy all of them to `.nevo/local/closed/` and remove the worktree;
+- `--copy-files`: copy all listed files to `.nevo/local/closed/` and remove the worktree;
 - `--delete-file <path>` with `--seen <digest>`: delete this one and copy the others (repeat
   `--delete-file` for each). `--seen` is the list the decision is about; the printed command has it. When
   the files changed since, nothing is deleted and the new list is printed. A path that is not in the list

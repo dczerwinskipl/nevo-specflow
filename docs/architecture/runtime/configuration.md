@@ -300,7 +300,7 @@ subdirectory is always safe and costs only the rebuild. Data that cannot be rebu
 ([agent step execution](agent-step-execution.md)).
 
 `.nevo/local/closed/<key>/` of the Project Home holds what a Close copied from the worktree it removed:
-the scratch files, and below `files/` the files a person decided to keep
+the scratch files without build output, and below `files/` the files a person decided to keep
 ([files of the worktree](specification-close-admission.md#files-of-the-worktree)). SpecFlow does not
 read or delete them.
 

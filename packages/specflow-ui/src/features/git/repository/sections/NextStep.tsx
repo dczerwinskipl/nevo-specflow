@@ -7,7 +7,7 @@ import { isNamed } from '../../read-model';
 import { leftOutOf, type LeftOut } from '../../remote/leftOut';
 import type { ActionId } from '../model/actions';
 import { openPullOf } from '../model/model';
-import { bringsNothing } from '../model/pulls';
+import { bringsNothing, isIntegrated } from '../model/pulls';
 import type { BranchPageState } from '../page/branchPageState';
 
 /**
@@ -39,9 +39,11 @@ export function allInText({
   if (isNamed(model.ref)) {
     const open = openPullOf(model);
 
-    return open && bringsNothing(model, open)
-      ? message('git.next.allIn', { target: model.target ?? '' })
-      : undefined;
+    return open && isIntegrated(model, open)
+      ? message('git.next.requestIn', { target: model.target ?? open.base })
+      : open && bringsNothing(model, open)
+        ? message('git.next.allIn', { target: model.target ?? '' })
+        : undefined;
   }
 
   return next.kind === 'integrated' && openPullOf(model)?.base === (integration ?? model.target)
@@ -54,12 +56,14 @@ export function stepOf({
   next,
   isWorkFinished,
   update,
+  namedUpdate,
   upstream,
   remote,
 }: BranchPageState): BranchStep | undefined {
   const isBusy =
     update?.view !== undefined ||
     update?.isRunning === true ||
+    namedUpdate?.isRunning === true ||
     upstream?.isRunning === true ||
     remote?.running !== undefined;
 

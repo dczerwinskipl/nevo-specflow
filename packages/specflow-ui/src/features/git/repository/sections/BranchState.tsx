@@ -9,7 +9,7 @@ import { isNamed } from '../../read-model';
 import { GitNotice } from '../../remote/GitNotice';
 import { leftOutOf } from '../../remote/leftOut';
 import type { RemoteNotice } from '../../remote/outcomes';
-import type { ActionId } from '../model/actions';
+import { isStoppedByConflict, type ActionId } from '../model/actions';
 import { inOrder, type InOrder } from '../model/inOrder';
 import { branchState } from '../model/integration';
 import { isFolded } from '../model/lists';
@@ -71,7 +71,7 @@ function actionOf(page: BranchPageState, id: ActionId, label: string): SectionAc
   );
 }
 
-/** Why the last push or pull did nothing: what it is about stands above it. */
+/** Why the last push, pull or update did nothing: what it is about stands above it. */
 const Failed = ({ notice }: { readonly notice: RemoteNotice | undefined }) =>
   notice ? <GitNotice tone={notice.tone} text={notice.text} detail={notice.detail} /> : null;
 
@@ -209,16 +209,17 @@ function OnRemote({ page, navigation, rows }: BranchPart) {
 function Incoming({ page, navigation, rows }: BranchPart) {
   const { t } = useTranslation();
   const say = useMessage();
-  const { model, update } = page;
+  const { model, update, namedUpdate } = page;
   const isUpdating = update?.isRunning === true;
   const { incoming, willConflict, target = '' } = model;
+  const action = isUpdating ? undefined : actionOf(page, 'update', t('git.page.action.update'));
 
   return (
     <StateRow
       marker="incoming"
       label={<Counted i18nKey="git.page.row.incoming" count={incoming.total} values={{ target }} />}
       // While it runs its own section says so, not a button that waits.
-      action={isUpdating ? undefined : actionOf(page, 'update', t('git.page.action.update'))}
+      action={action}
       lead={
         <>
           {/* Of an open merge its own section says it. */}
@@ -229,9 +230,16 @@ function Incoming({ page, navigation, rows }: BranchPart) {
           ) : null}
           {willConflict.length > 0 && !isUpdating ? (
             <Said isInSection icon="triangle-alert" tone="text-status-attention">
-              {t('git.page.incoming.conflict', { count: willConflict.length })}
+              {t(
+                isStoppedByConflict(model)
+                  ? 'git.page.incoming.conflictInGit'
+                  : 'git.page.incoming.conflict',
+                { count: willConflict.length },
+              )}
             </Said>
           ) : null}
+          {/* What holds the next one says by itself why the last one did nothing. */}
+          <Failed notice={action?.state.kind === 'ready' ? namedUpdate?.notice : undefined} />
           {/* They do not wait for one more merge after this one. */}
           {model.merge || isUpdating ? (
             <Note>{t('git.page.incoming.merging', { count: incoming.total })}</Note>

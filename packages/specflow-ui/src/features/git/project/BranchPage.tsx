@@ -9,7 +9,7 @@ import { productIcons } from '../../../shared/product-icons';
 import type { NamedBranch } from '../read-model';
 import {
   BranchContent,
-  BranchDialogs,
+  NamedBranchDialogs,
   Details,
   DetailBody,
   DetailHeader,
@@ -206,7 +206,7 @@ function ShownBranch({
           details: <Details page={page} registered={{}} folder={folderOf(page.checkout)} />,
         }}
         dialogs={(onCloseAutoFocus) => (
-          <BranchDialogs page={page} onCloseAutoFocus={onCloseAutoFocus} />
+          <NamedBranchDialogs page={page} onCloseAutoFocus={onCloseAutoFocus} />
         )}
       />
     </ProjectRepositoryFrame>

@@ -79,6 +79,8 @@ export function blockerText(
     case 'specifications-unknown':
     case 'worktree-missing':
     case 'worktree-unmanaged':
+    case 'git-too-old':
+    case 'merge-settings':
       return [message(`git.branchUpdate.blocker.${kind}`)];
     // Named by the checkout's own state.
     case 'git-operation-in-progress':

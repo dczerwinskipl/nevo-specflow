@@ -45,7 +45,7 @@ export const TRANSIENT_STAGES: ReadonlySet<string> = new Set([
   'abort-initiated',
 ]);
 
-/** The status of a branch; one by its name has a preview alone, which no update can start from. */
+/** The status of a branch; one by its name has a preview alone: its update is never left open. */
 export type BranchStatus = BranchUpdateStatusView | RepositoryBranchUpdate;
 
 /** An update that changes without the owner: a stage in progress, or an agent's Turn running. */

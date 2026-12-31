@@ -5808,7 +5808,31 @@
           "gitlab": "Zobacz powód w GitLabie"
         }
       },
-      "closedUndated": "Zamknięty, bez merge"
+      "closedUndated": "Zamknięty, bez merge",
+      "close": {
+        "title": "Zamknąć PR {{reference}}?",
+        "text": {
+          "github": "PR zostanie zamknięty na GitHubie bez merge. Branch zostanie.",
+          "gitlab": "PR zostanie zamknięty w GitLabie bez merge. Branch zostanie."
+        },
+        "localCommits_one": "{{count}} commit jest tylko na tym komputerze. PR go nie obejmuje.",
+        "localCommits_few": "{{count}} commity są tylko na tym komputerze. PR ich nie obejmuje.",
+        "localCommits_many": "{{count}} commitów jest tylko na tym komputerze. PR ich nie obejmuje.",
+        "localCommits_other": "{{count}} commita jest tylko na tym komputerze. PR ich nie obejmuje.",
+        "confirm": "Zamknij PR",
+        "closing": "Zamykanie PR…",
+        "merged": "{{reference}} jest już zmergowany.",
+        "unknown": "{{provider}} nie potwierdził zamknięcia PR.",
+        "not-fetched": "Fetch się nie udał, więc PR nie został zamknięty.",
+        "new-commits": "PR ma nowe commity.",
+        "other-base": "PR ma teraz inny branch docelowy.",
+        "empty": "PR nie zawiera żadnych zmian. Zamknij go na jego stronie.",
+        "work-missing": "W {{target}} nie ma całej pracy z tego PR.",
+        "not-confirmed": "Nie da się potwierdzić, że cała praca z tego PR jest w {{target}}.",
+        "refused": "{{provider}} nie zamknął PR.",
+        "busy": "Trwa inna operacja SpecFlow. Spróbuj za chwilę.",
+        "noPermission": "Nie masz uprawnienia do zamknięcia PR. Nadaje je właściciel projektu."
+      }
     },
     "operation": {
       "merge": "Trwa merge",
@@ -5834,6 +5858,7 @@
       "mergeByHand": "Zmerguj branch do {{target}} na hoście Gita",
       "unread": "Nie udało się odczytać stanu brancha",
       "allIn": "Cała praca jest już w {{target}}",
+      "requestIn": "Cała praca z tego PR jest już w {{target}}",
       "unpushed_one": "{{count}} niewypchnięty commit",
       "unpushed_few": "{{count}} niewypchnięte commity",
       "unpushed_many": "{{count}} niewypchniętych commitów",
@@ -6108,9 +6133,12 @@
         "specification-branch": "Ten branch należy do specyfikacji, więc SpecFlow zmienia go tylko przez nią.",
         "specifications-unknown": "Nie da się sprawdzić, czy branch należy do specyfikacji. Użyj Gita.",
         "worktree-missing": "Folder worktree usunięto z dysku. Przywróć go albo usuń ten worktree w Gicie.",
-        "worktree-unmanaged": "Ten worktree powstał poza SpecFlow. Zrób w nim pull w Gicie.",
+        "worktree-unmanaged": "Ten worktree nie jest zarządzany przez SpecFlow. Użyj w nim Gita.",
         "spec-records-changed": "W {{integration}} zmieniły się pliki SpecFlow tej specyfikacji. Zrób merge w Gicie.",
-        "spec-records-unknown": "W {{integration}} zmieniły się pliki SpecFlow tej specyfikacji, być może przez jej merge. Zrób fetch, żeby to sprawdzić, albo zrób merge w Gicie."
+        "spec-records-unknown": "W {{integration}} zmieniły się pliki SpecFlow tej specyfikacji, być może przez jej merge. Zrób fetch, żeby to sprawdzić, albo zrób merge w Gicie.",
+        "git-too-old": "Aktualizacja wymaga Gita 2.41 lub nowszego.",
+        "merge-settings": "Ustawienia Gita mogą zmienić wynik tego merge. Zrób go w Gicie.",
+        "showSettings": "Pokaż ustawienia"
       },
       "blockerUncommitted_one": "{{count}} niezacommitowany plik. Najpierw zrób commit lub stash.",
       "blockerUncommitted_few": "{{count}} niezacommitowane pliki. Najpierw zrób commit lub stash.",
@@ -6256,7 +6284,23 @@
       "willStop_one": "Merge zatrzyma się na tym pliku. Rozwiążesz go w edytorze albo z agentem. Merge możesz też przerwać.",
       "willStop_few": "Merge zatrzyma się na tych plikach. Rozwiążesz je w edytorze albo z agentem. Merge możesz też przerwać.",
       "willStop_many": "Merge zatrzyma się na tych plikach. Rozwiążesz je w edytorze albo z agentem. Merge możesz też przerwać.",
-      "willStop_other": "Merge zatrzyma się na tych plikach. Rozwiążesz je w edytorze albo z agentem. Merge możesz też przerwać."
+      "willStop_other": "Merge zatrzyma się na tych plikach. Rozwiążesz je w edytorze albo z agentem. Merge możesz też przerwać.",
+      "byName": {
+        "resolveInGit": "Rozwiąż go w Gicie.",
+        "previewConflicts": "Jeśli wyjdzie konflikt, branch się nie zmieni.",
+        "conflicts_one": "Konflikt w {{count}} pliku. Branch się nie zmienił. Rozwiąż konflikt w Gicie.",
+        "conflicts_few": "Konflikt w {{count}} plikach. Branch się nie zmienił. Rozwiąż konflikt w Gicie.",
+        "conflicts_many": "Konflikt w {{count}} plikach. Branch się nie zmienił. Rozwiąż konflikt w Gicie.",
+        "conflicts_other": "Konflikt w {{count}} pliku. Branch się nie zmienił. Rozwiąż konflikt w Gicie.",
+        "busy": "Na branchu trwa praca. Zaktualizuj go, gdy się skończy.",
+        "unfinished-operation": "W folderze brancha trwa operacja Gita. Dokończ ją albo przerwij.",
+        "changed-meanwhile": "Branch się zmienił. Sprawdź go i zaktualizuj ponownie.",
+        "overwrites_one": "Aktualizacja nadpisałaby plik {{path}}. Przenieś go albo zmień mu nazwę.",
+        "overwrites_few": "Aktualizacja nadpisałaby {{count}} pliki. Przenieś je albo zmień im nazwy.",
+        "overwrites_many": "Aktualizacja nadpisałaby {{count}} plików. Przenieś je albo zmień im nazwy.",
+        "overwrites_other": "Aktualizacja nadpisałaby {{count}} pliku. Przenieś je albo zmień im nazwy.",
+        "failed": "Merge się nie udał. Branch się nie zmienił."
+      }
     },
     "panel": {
       "startedInGit": "Dokończ lub przerwij w Gicie"
@@ -6534,7 +6578,8 @@
         "openPullAt": {
           "github": "Otwórz PR {{reference}} na GitHubie",
           "gitlab": "Otwórz PR {{reference}} w GitLabie"
-        }
+        },
+        "closePull": "Zamknij PR…"
       },
       "showAll": "Pokaż wszystkie ({{count}})",
       "allChanges": "Wszystkie zmiany",
@@ -6574,10 +6619,10 @@
         "closing": "Trwa zamykanie specyfikacji.",
         "in-use": "Folder tego brancha jest zajęty przez agenta albo inną operację. {{will}}, gdy się zwolni.",
         "in-use-alone": "Folder tego brancha jest zajęty przez agenta albo inną operację.",
-        "protected": "Ustawienia projektu chronią ten branch. Push i pull zrób w Gicie.",
-        "specification-branch": "Ten branch należy do specyfikacji. Push i pull zrób w Gicie.",
-        "branch-name-refused": "SpecFlow nie obsługuje takiej nazwy brancha. Push i pull zrób w Gicie.",
-        "specifications-unknown": "Nie da się sprawdzić, czy branch należy do specyfikacji. Push i pull zrób w Gicie.",
+        "protected": "Ustawienia projektu chronią ten branch. Push, pull i aktualizację zrób w Gicie.",
+        "specification-branch": "Ten branch należy do specyfikacji. Push, pull i aktualizację zrób w Gicie.",
+        "branch-name-refused": "SpecFlow nie obsługuje takiej nazwy brancha. Push, pull i aktualizację zrób w Gicie.",
+        "specifications-unknown": "Nie da się sprawdzić, czy branch należy do specyfikacji. Push, pull i aktualizację zrób w Gicie.",
         "folder-missing": "{{will}}, gdy przywrócisz folder worktree albo usuniesz ten worktree w Gicie.",
         "closing-stopped": "Zamykanie wymaga uwagi."
       },
@@ -6678,7 +6723,11 @@
         "bothSides_one": "{{count}} plik zmieniony po obu stronach",
         "bothSides_few": "{{count}} pliki zmienione po obu stronach",
         "bothSides_many": "{{count}} plików zmienionych po obu stronach",
-        "bothSides_other": "{{count}} pliku zmienionego po obu stronach"
+        "bothSides_other": "{{count}} pliku zmienionego po obu stronach",
+        "conflictInGit_one": "Konflikt w {{count}} pliku. Rozwiąż go w Gicie.",
+        "conflictInGit_few": "Konflikt w {{count}} plikach. Rozwiąż go w Gicie.",
+        "conflictInGit_many": "Konflikt w {{count}} plikach. Rozwiąż go w Gicie.",
+        "conflictInGit_other": "Konflikt w {{count}} pliku. Rozwiąż go w Gicie."
       },
       "origin": {
         "merges_one": "Pull zrobi merge z Twoim commitem.",

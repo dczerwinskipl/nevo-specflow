@@ -6,7 +6,13 @@ import type {
 import { message, type Message } from '../../../../i18n/message';
 import { blockerText } from '../../branch-update/blockerText';
 import { gitOperationHolding, gitOperationKey, isNamed, type BranchRef } from '../../read-model';
-import { openPullOf, type ActionReads, type BranchModel, type BranchPreview } from './model';
+import {
+  isMerged,
+  openPullOf,
+  type ActionReads,
+  type BranchModel,
+  type BranchPreview,
+} from './model';
 
 /** What the page can change. Everything that only shows something is a link or a row. */
 export const ACTIONS = ['commit', 'push', 'pull', 'update', 'create'] as const;
@@ -28,6 +34,8 @@ export type ActionState =
   | {
       readonly kind: 'held';
       readonly reason?: Message | undefined;
+      /** What the reason is about, as Git names it: the settings that would change a merge. */
+      readonly settings?: readonly string[] | undefined;
       readonly wayOut?: WayOut | undefined;
     }
   /** In place of the button while its operation runs. */
@@ -66,7 +74,8 @@ export interface PageActions {
  * Causes that hold the whole page; with more of them the first is named. `operation`: started in Git;
  * `specflow`: an operation of SpecFlow, such as an open branch update; `in-use`: something has the
  * folder of a branch by its name; `folder-missing`: Git still has a worktree for the branch, and its
- * folder was deleted.
+ * folder was deleted; `unmanaged`: SpecFlow did not make the worktree of a branch by its name, and
+ * changes no files there.
  */
 const PAGE_CAUSES = [
   'access',
@@ -76,6 +85,7 @@ const PAGE_CAUSES = [
   'agent-unknown',
   'in-use',
   'folder-missing',
+  'unmanaged',
 ] as const;
 type PageCauseKind = (typeof PAGE_CAUSES)[number];
 
@@ -88,7 +98,11 @@ const causeOf = (ref: BranchRef, kind: PageCauseKind): PageCauseKind =>
 
 type Hold =
   | { readonly page: PageCauseKind }
-  | { readonly reason: Message; readonly wayOut?: WayOut | undefined }
+  | {
+      readonly reason: Message;
+      readonly settings?: readonly string[] | undefined;
+      readonly wayOut?: WayOut | undefined;
+    }
   /** A read that is on its way. */
   | 'waits'
   /** The row next to it says why. */
@@ -132,6 +146,8 @@ function pageHold(blocker: Pick<BranchUpdateBlocker, 'kind' | 'holder'>): Hold |
       return page('specflow');
     case 'worktree-missing':
       return page('folder-missing');
+    case 'worktree-unmanaged':
+      return page('unmanaged');
     default:
       return undefined;
   }
@@ -144,15 +160,14 @@ export function shownActions(model: BranchModel, reads: ActionReads): readonly A
     return [];
   }
 
-  // Of a branch by its name nothing is committed and nothing is merged into it here.
-  const isOwn = !isNamed(model.ref);
-
   return [
-    ...(isOwn && model.files.length > 0 ? (['commit'] as const) : []),
+    // Of a branch by its name nothing is committed here.
+    ...(!isNamed(model.ref) && model.files.length > 0 ? (['commit'] as const) : []),
     ...(isPushShown(model, reads) ? (['push'] as const) : []),
-    ...(isPullShown(model, reads) ? (['pull'] as const) : []),
-    // The commits of an open merge are on their way already.
-    ...(isOwn && model.incoming.total > 0 && !model.merge ? (['update'] as const) : []),
+    ...(isPullShown(model, reads) && !isUnmanaged(reads) ? (['pull'] as const) : []),
+    ...(isUpdateShown(model) && !isUnmanaged(reads) && !isStoppedByConflict(model)
+      ? (['update'] as const)
+      : []),
     ...(isCreateShown(model, requests) ? (['create'] as const) : []),
   ];
 }
@@ -170,6 +185,23 @@ export const isPushShown = (model: BranchModel, reads: ActionReads): boolean =>
 const isPullShown = (model: BranchModel, { remote }: ActionReads): boolean =>
   model.origin.total > 0 &&
   (!model.isIntegration || (remote?.remote ? remote.integration?.local?.ahead === 0 : false));
+
+/** To a branch by its name that is merged nobody brings commits. */
+const isUpdateShown = (model: BranchModel): boolean =>
+  model.incoming.total > 0 &&
+  // The commits of an open merge are on their way already.
+  !model.merge &&
+  !(isNamed(model.ref) && isMerged(model));
+
+/** SpecFlow changes no files in a worktree it did not make, so what would is not offered. */
+const isUnmanaged = ({ git }: ActionReads): boolean => git?.isForeign === true;
+
+/**
+ * An update of a branch by its name ends at a conflict and changes nothing, so with a known one it is
+ * not offered. Of work that was taken back the update asks first, and then it can merge otherwise.
+ */
+export const isStoppedByConflict = ({ ref, willConflict, preview }: BranchModel): boolean =>
+  isNamed(ref) && willConflict.length > 0 && !preview?.merged?.takenBack;
 
 const isCreateShown = (model: BranchModel, requests: SpecChangeRequests | undefined) =>
   requests !== undefined &&
@@ -236,7 +268,7 @@ const pullFirst = ({ remote, origin }: BranchModel): Hold =>
     commits: message('git.page.newCommits', { count: origin.total }),
   });
 
-/** Both sides have commits, and nothing on the page of a branch by its name would join them. */
+/** Both sides have commits, and nothing on the page of a branch by its name joins them. */
 const isApart = ({ ref, remoteBranch }: BranchModel) =>
   isNamed(ref) && remoteBranch?.state === 'diverged';
 
@@ -279,7 +311,7 @@ function pushHold(model: BranchModel, { remote }: ActionReads): Hold | undefined
 
 function pullHold(
   model: BranchModel,
-  { remote, git }: ActionReads,
+  { remote }: ActionReads,
   upstream: Upstream,
 ): Hold | undefined {
   if (!remote?.remote) {
@@ -295,12 +327,6 @@ function pullHold(
   }
 
   const hold = remote.blockers.map((blocker) => pageHold(blocker)).find((one) => one !== undefined);
-  if (isNamed(model.ref)) {
-    // SpecFlow only moves such a branch forward, and it changes no files of a worktree it does not know.
-    return (
-      hold ?? (git?.isForeign ? because('git.branchUpdate.blocker.worktree-unmanaged') : undefined)
-    );
-  }
 
   return (
     hold ??
@@ -344,6 +370,7 @@ function updateBlockerHold(preview: BranchPreview, model: BranchModel): Hold | u
           text.length === 1
             ? text[0]!
             : message('git.page.sentences', { first: text[0]!, second: text[1]! }),
+        settings: blocker.settings,
         wayOut: blocker.kind === 'document-commits-failed' ? DOCUMENTS : undefined,
       }
     : because('git.page.sentences', { first: blocker.summary, second: blocker.remedy });
@@ -355,7 +382,8 @@ function updateHold(model: BranchModel, { status }: ActionReads): Hold | undefin
     : model.preview && updateBlockerHold(model.preview, model);
 }
 
-function createHold(model: BranchModel, { requests, remote }: ActionReads): Hold | undefined {
+function createHold(model: BranchModel, reads: ActionReads): Hold | undefined {
+  const { requests, remote } = reads;
   if (requests?.status === 'unavailable') {
     const key = CREATE_UNAVAILABLE[requests.reason];
 
@@ -372,7 +400,11 @@ function createHold(model: BranchModel, { requests, remote }: ActionReads): Hold
     case 'pull-first':
       return isApart(model) ? 'said' : pullFirst(model);
     case 'update-first':
-      return because(isNamed(model.ref) ? 'git.page.updateFirstInGit' : 'git.page.updateFirst');
+      return because(
+        isNamed(model.ref) && !shownActions(model, reads).includes('update')
+          ? 'git.page.updateFirstInGit'
+          : 'git.page.updateFirst',
+      );
     default:
       // The Runtime offers a new one also where the push that it needs is not possible.
       return isNamed(model.ref) && isPushNeeded(model) && remote?.remote
@@ -437,6 +469,8 @@ function causeText(kind: PageCauseKind, held: readonly ActionId[], { git }: Acti
   switch (kind) {
     case 'access':
       return message('git.page.cause.access');
+    case 'unmanaged':
+      return message('git.branchUpdate.blocker.worktree-unmanaged');
     case 'operation':
       return isNamed
         ? message('git.page.cause.operation', {
@@ -460,7 +494,8 @@ const operationOf = (git: ActionReads['git']) =>
   git?.operation;
 
 /** Something works in the checkout although no action of the page waits for it. */
-function quietCause({ ref, git, remote, status }: ActionReads): PageCauseKind | undefined {
+function quietCause(model: BranchModel, reads: ActionReads): PageCauseKind | undefined {
+  const { ref, git, remote, status } = reads;
   if (isNamed(ref)) {
     const blockers = [
       ...(status?.kind === 'preview' ? status.preview.blockers : []),
@@ -470,8 +505,14 @@ function quietCause({ ref, git, remote, status }: ActionReads): PageCauseKind | 
 
     return git?.operation
       ? 'operation'
-      : // The deleted folder is said with the name of the branch.
-        works.map((hold) => causeOf(ref, hold.page)).find((kind) => kind !== 'folder-missing');
+      : (works
+          .map((hold) => causeOf(ref, hold.page))
+          // The deleted folder is said with the name of the branch.
+          .find((kind) => kind !== 'folder-missing' && kind !== 'unmanaged') ??
+          // Said where something waits that would change files there.
+          (isUnmanaged(reads) && (isPullShown(model, reads) || isUpdateShown(model))
+            ? 'unmanaged'
+            : undefined));
   }
 
   return git?.operation?.startedBy === 'git'
@@ -586,7 +627,7 @@ export function pageActions(
       return isOnPage(hold) ? hold.page : undefined;
     }),
   );
-  const quiet = quietCause(reads);
+  const quiet = quietCause(model, reads);
   const kind = PAGE_CAUSES.find((one) => kinds.has(one)) ?? (isSaid(quiet) ? undefined : quiet);
   const states: Partial<Record<ActionId, ActionState>> = {};
   for (const id of shown) {
@@ -594,7 +635,12 @@ export function pageActions(
     if (running === id) {
       states[id] = { kind: 'running', label: message(`git.page.running.${id}`) };
     } else if (typeof hold === 'object' && 'reason' in hold) {
-      states[id] = { kind: 'held', reason: hold.reason, wayOut: hold.wayOut };
+      states[id] = {
+        kind: 'held',
+        reason: hold.reason,
+        ...(hold.settings ? { settings: hold.settings } : {}),
+        wayOut: hold.wayOut,
+      };
     } else if (hold) {
       states[id] = { kind: 'held' };
     } else if (running === 'push' || running === 'pull') {

@@ -1,10 +1,15 @@
 import type { RepositoryBranchWorktree } from '@nevo/specflow-contracts/specs';
+import { useNamedUpdate, type NamedUpdate } from '../../branch-update/useNamedUpdate';
+import {
+  useClosePullRequest,
+  type ClosePullRequest,
+} from '../../change-requests/useClosePullRequest';
 import { useCreatePullRequest } from '../../change-requests/create/useCreatePullRequest';
 import { useNextOfNamedPage } from '../../next-action/useNextAction';
 import type { NamedBranch } from '../../read-model';
 import { useRemoteActions, type RemoteActions } from '../../remote/useRemoteActions';
 import { pageActions } from '../model/actions';
-import { modelOf, type ListedBranch } from '../model/model';
+import { modelOf, openPullOf, type ListedBranch } from '../model/model';
 import { useComparisonWithHost } from '../reads/useComparisonWithHost';
 import { useNamedBranchReads } from '../reads/useRepositoryReads';
 import type { BranchPageState } from './branchPageState';
@@ -15,6 +20,8 @@ export interface NamedBranchPageState extends BranchPageState {
   readonly checkout: RepositoryBranchWorktree | undefined;
   /** The repository has no branch of this name. */
   readonly isUnknown: boolean;
+  readonly namedUpdate: NamedUpdate;
+  readonly closePull: ClosePullRequest;
 }
 
 /**
@@ -42,11 +49,17 @@ export function useNamedBranchPage(
   const read = useNamedBranchReads(ref, listed);
   useComparisonWithHost(read.reads);
   const model = modelOf(read.reads);
-  const own = useRemoteActions(ref, { isPaused: false });
+  const namedUpdate = useNamedUpdate(ref);
+  const own = useRemoteActions(ref, { isPaused: namedUpdate.dialog.isOpen });
   const remote = own && model.isIntegration ? pulledHere(own) : own;
   const creation = useCreatePullRequest(ref, { onOpenPullRequest });
+  const closePull = useClosePullRequest(ref, {
+    pull: openPullOf(model),
+    provider: read.reads.requests?.provider,
+    target: model.target ?? '',
+  });
   const actions = pageActions(model, read.reads, {
-    running: remote?.running,
+    running: remote?.running ?? (namedUpdate.isRunning ? 'update' : undefined),
     waiting: read.waiting,
     isOld: read.isOld,
   });
@@ -62,9 +75,16 @@ export function useNamedBranchPage(
     pullTotals: usePullTotals(model),
     remote,
     creation,
+    namedUpdate,
+    closePull,
     run: {
       push: () => remote?.push(),
       pull: () => remote?.pull(),
+      update: () => {
+        // What it would merge is fetched first.
+        remote?.fetch.run?.();
+        namedUpdate.dialog.open();
+      },
       create: creation.open,
     },
   };

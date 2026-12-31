@@ -82,7 +82,7 @@ function contradictionOf(
     : undefined;
 }
 
-/** The Specifications whose branch this page updates now. */
+/** The branches that this page updates now. */
 const updating = new WeakMap<QueryClient, Set<string>>();
 
 /** This page's own update of the branch waits for its answer ({@link whileUpdatingBranch}). */
@@ -95,15 +95,16 @@ export const isUpdatingBranch = (client: QueryClient, ref: BranchRef): boolean =
  */
 export async function whileUpdatingBranch<T>(
   client: QueryClient,
-  specId: string,
+  ref: BranchRef,
   update: () => Promise<T>,
 ): Promise<T> {
   const running = updating.get(client) ?? new Set<string>();
-  updating.set(client, running.add(specId));
+  const key = refKey(ref);
+  updating.set(client, running.add(key));
   try {
     return await update();
   } finally {
-    running.delete(specId);
+    running.delete(key);
   }
 }
 

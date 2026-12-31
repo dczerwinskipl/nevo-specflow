@@ -5808,7 +5808,31 @@
           "gitlab": "See the reason in GitLab"
         }
       },
-      "closedUndated": "Closed, not merged"
+      "closedUndated": "Closed, not merged",
+      "close": {
+        "title": "Close PR {{reference}}?",
+        "text": {
+          "github": "The PR is closed on GitHub without a merge. The branch stays.",
+          "gitlab": "The PR is closed in GitLab without a merge. The branch stays."
+        },
+        "localCommits_one": "{{count}} commit is only on this computer. The PR does not include it.",
+        "localCommits_few": "{{count}} commits are only on this computer. The PR does not include them.",
+        "localCommits_many": "{{count}} commits are only on this computer. The PR does not include them.",
+        "localCommits_other": "{{count}} commits are only on this computer. The PR does not include them.",
+        "confirm": "Close PR",
+        "closing": "Closing the PR…",
+        "merged": "{{reference}} is already merged.",
+        "unknown": "{{provider}} did not confirm that the PR is closed.",
+        "not-fetched": "The fetch failed, so the PR was not closed.",
+        "new-commits": "The PR has new commits.",
+        "other-base": "The PR now has another target branch.",
+        "empty": "The PR has no changes. Close it on its own page.",
+        "work-missing": "{{target}} does not have all of the work of this PR.",
+        "not-confirmed": "Can't confirm that {{target}} has all of the work of this PR.",
+        "refused": "{{provider}} did not close the PR.",
+        "busy": "Another SpecFlow operation is running. Try again in a moment.",
+        "noPermission": "You don't have the right to close the PR. The project owner grants it."
+      }
     },
     "operation": {
       "merge": "Merge in progress",
@@ -5834,6 +5858,7 @@
       "mergeByHand": "Merge the branch into {{target}} on the Git host",
       "unread": "Couldn't read the state of the branch",
       "allIn": "All of the work is already in {{target}}",
+      "requestIn": "All of the work of this PR is already in {{target}}",
       "unpushed_one": "{{count}} unpushed commit",
       "unpushed_few": "{{count}} unpushed commits",
       "unpushed_many": "{{count}} unpushed commits",
@@ -6108,9 +6133,12 @@
         "specification-branch": "This branch belongs to a specification, so SpecFlow changes it only through that specification.",
         "specifications-unknown": "Can't check whether the branch belongs to a specification. Use Git.",
         "worktree-missing": "The worktree folder was deleted from the disk. Bring it back, or remove the worktree in Git.",
-        "worktree-unmanaged": "This worktree was made outside SpecFlow. Pull there in Git.",
+        "worktree-unmanaged": "SpecFlow does not manage this worktree. Use Git there.",
         "spec-records-changed": "SpecFlow's files of this specification changed in {{integration}}. Merge with Git.",
-        "spec-records-unknown": "SpecFlow's files of this specification changed in {{integration}}, perhaps by its own merge. Fetch to check, or merge with Git."
+        "spec-records-unknown": "SpecFlow's files of this specification changed in {{integration}}, perhaps by its own merge. Fetch to check, or merge with Git.",
+        "git-too-old": "The update needs Git 2.41 or newer.",
+        "merge-settings": "Git settings can change the result of this merge. Merge in Git.",
+        "showSettings": "Show settings"
       },
       "blockerUncommitted_one": "{{count}} uncommitted file. Commit or stash it first.",
       "blockerUncommitted_few": "{{count}} uncommitted files. Commit or stash them first.",
@@ -6256,7 +6284,23 @@
       "willStop_one": "The merge stops at this file. You resolve it in your editor or with an agent. You can also abort the merge.",
       "willStop_few": "The merge stops at these files. You resolve them in your editor or with an agent. You can also abort the merge.",
       "willStop_many": "The merge stops at these files. You resolve them in your editor or with an agent. You can also abort the merge.",
-      "willStop_other": "The merge stops at these files. You resolve them in your editor or with an agent. You can also abort the merge."
+      "willStop_other": "The merge stops at these files. You resolve them in your editor or with an agent. You can also abort the merge.",
+      "byName": {
+        "resolveInGit": "Resolve it in Git.",
+        "previewConflicts": "If there is a conflict, the branch does not change.",
+        "conflicts_one": "Conflict in {{count}} file. The branch did not change. Resolve the conflict in Git.",
+        "conflicts_few": "Conflict in {{count}} files. The branch did not change. Resolve the conflict in Git.",
+        "conflicts_many": "Conflict in {{count}} files. The branch did not change. Resolve the conflict in Git.",
+        "conflicts_other": "Conflict in {{count}} files. The branch did not change. Resolve the conflict in Git.",
+        "busy": "The branch is in use. Update it when the work has finished.",
+        "unfinished-operation": "A Git operation is in progress in the branch's folder. Finish it or abort it.",
+        "changed-meanwhile": "The branch has changed. Check it and update again.",
+        "overwrites_one": "The update would overwrite {{path}}. Move or rename it.",
+        "overwrites_few": "The update would overwrite {{count}} files. Move or rename them.",
+        "overwrites_many": "The update would overwrite {{count}} files. Move or rename them.",
+        "overwrites_other": "The update would overwrite {{count}} files. Move or rename them.",
+        "failed": "The merge failed. The branch did not change."
+      }
     },
     "panel": {
       "startedInGit": "Finish or abort it in Git"
@@ -6534,7 +6578,8 @@
         "openPullAt": {
           "github": "Open PR {{reference}} on GitHub",
           "gitlab": "Open PR {{reference}} in GitLab"
-        }
+        },
+        "closePull": "Close PR…"
       },
       "showAll": "Show all ({{count}})",
       "allChanges": "All changes",
@@ -6574,10 +6619,10 @@
         "closing": "The specification is being closed.",
         "in-use": "An agent or another operation is using this branch's folder. {{will}} when it is free.",
         "in-use-alone": "An agent or another operation is using this branch's folder.",
-        "protected": "The project settings protect this branch. Push and pull in Git.",
-        "specification-branch": "This branch belongs to a specification. Push and pull in Git.",
-        "branch-name-refused": "SpecFlow does not support this branch name. Push and pull in Git.",
-        "specifications-unknown": "Can't check whether the branch belongs to a specification. Push and pull in Git.",
+        "protected": "The project settings protect this branch. Push, pull and update it in Git.",
+        "specification-branch": "This branch belongs to a specification. Push, pull and update it in Git.",
+        "branch-name-refused": "SpecFlow does not support this branch name. Push, pull and update the branch in Git.",
+        "specifications-unknown": "Can't check whether the branch belongs to a specification. Push, pull and update it in Git.",
         "folder-missing": "{{will}} after you bring the worktree folder back or remove the worktree in Git.",
         "closing-stopped": "The closing needs attention."
       },
@@ -6678,7 +6723,11 @@
         "bothSides_one": "{{count}} file changed on both sides",
         "bothSides_few": "{{count}} files changed on both sides",
         "bothSides_many": "{{count}} files changed on both sides",
-        "bothSides_other": "{{count}} files changed on both sides"
+        "bothSides_other": "{{count}} files changed on both sides",
+        "conflictInGit_one": "Conflict in {{count}} file. Resolve it in Git.",
+        "conflictInGit_few": "Conflict in {{count}} files. Resolve it in Git.",
+        "conflictInGit_many": "Conflict in {{count}} files. Resolve it in Git.",
+        "conflictInGit_other": "Conflict in {{count}} files. Resolve it in Git."
       },
       "origin": {
         "merges_one": "The pull merges them with your commit.",

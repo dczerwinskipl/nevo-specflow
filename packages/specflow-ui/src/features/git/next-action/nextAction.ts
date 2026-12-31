@@ -12,7 +12,7 @@ import type { ActionId, ActionState } from '../repository/model/actions';
 import { branchState, unknownText } from '../repository/model/integration';
 import type { ActionReads, BranchModel, PullRequestList } from '../repository/model/model';
 import { nextStepOf } from '../repository/model/nextStep';
-import { isOfOtherCommit } from '../repository/model/pulls';
+import { isIntegrated, isOfOtherCommit } from '../repository/model/pulls';
 import type { NextAction, NextLine, NextStep } from './action';
 import { closingAction } from './closing';
 
@@ -105,7 +105,13 @@ export function nextAction(facts: NextFacts): NextAction {
     return { kind: 'close-here', action: { do: 'close' } };
   }
 
-  return hostAction(facts) ?? integratedAction(facts) ?? openAction(facts) ?? missingAction(facts);
+  return (
+    hostAction(facts) ??
+    integratedRequest(facts) ??
+    integratedAction(facts) ??
+    openAction(facts) ??
+    missingAction(facts)
+  );
 }
 
 const openOf = ({ about, model, reads }: NextFacts) => about ?? integratingPullOf(model, reads);
@@ -211,6 +217,38 @@ const requestText = (
  */
 const isWorkOnRemote = ({ origin }: BranchModel, requests: PullRequestList | undefined) =>
   requests?.create === undefined ? origin.total > 0 : requests.create === 'pull-first';
+
+/**
+ * An open pull request whose work is in the integration branch is closed and not merged, also with
+ * commits here that it does not have. Only of a branch by its name: a Close does it for the others.
+ */
+function integratedRequest(facts: NextFacts): NextAction | undefined {
+  const { model, reads } = facts;
+  const open = openOf(facts);
+  const { requests } = reads;
+  if (
+    !open ||
+    requests?.status !== 'available' ||
+    !reads.arePullsRead ||
+    !isIntegrated(model, open)
+  ) {
+    return undefined;
+  }
+
+  return {
+    kind: 'request-integrated',
+    line: {
+      text: message('git.next.requestIn', { target: model.target ?? open.base }),
+      to: { ci: open.number },
+    },
+    ...(requests.can.merge
+      ? {
+          action: { do: 'close-request', number: open.number },
+          waitsFor: 'close-request',
+        }
+      : {}),
+  };
+}
 
 function integratedAction(facts: NextFacts) {
   const { model, reads, now, locale, states } = facts;

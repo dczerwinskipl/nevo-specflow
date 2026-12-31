@@ -378,7 +378,7 @@ function Outside({
   const hint =
     rows.isOpen('outside') && merge.canAnswer ? (
       <div className="grid gap-1">
-        {outside.length > left.staged ? <Note>{t('git.page.merge.outsideHint')}</Note> : null}
+        {left.outside > 0 ? <Note>{t('git.page.merge.outsideHint')}</Note> : null}
         {left.staged > 0 ? (
           <Note>
             <Trans

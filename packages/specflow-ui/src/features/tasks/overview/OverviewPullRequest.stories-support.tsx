@@ -145,6 +145,7 @@ const READING: ChangeRequestsApi = {
   creationStage: unanswered,
   markReady: unanswered,
   merge: unanswered,
+  close: unanswered,
 };
 /** Everything of the branch is in `main`. */
 const INTEGRATED: ReadonlySet<string> = new Set(['merged', 'merged-now', 'merged-behind']);

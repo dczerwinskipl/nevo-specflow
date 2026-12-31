@@ -833,6 +833,7 @@ export function fakeBranchUpdateApi(
   return {
     // This Runtime has the branch of one Specification.
     statusByName: () => Promise.reject(new Error('No branch by its name')),
+    updateByName: () => Promise.reject(new Error('No branch by its name')),
     status: (_specId, _signal, from) =>
       Promise.resolve(
         from === 'upstream' && status.kind === 'preview'

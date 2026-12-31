@@ -23,6 +23,7 @@ const CAUSE_ICONS = {
   access: { icon: Lock, tone: 'text-content-muted' },
   'off-limits': { icon: Lock, tone: 'text-content-muted' },
   'folder-missing': { icon: 'triangle-alert', tone: 'text-status-attention' },
+  unmanaged: { icon: 'info', tone: 'text-content-muted' },
   operation: { icon: 'triangle-alert', tone: 'text-status-attention' },
   specflow: { icon: 'info', tone: 'text-content-muted' },
   closing: { icon: 'info', tone: 'text-content-muted' },

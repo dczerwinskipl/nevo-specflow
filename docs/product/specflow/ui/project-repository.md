@@ -26,13 +26,15 @@ read_when:
   - changing what the lists say of a branch, such as unpushed commits, merged, deleted on origin or its
     worktree
   - changing what a pull request or a branch of these lists opens, or where Back leads
-  - changing push, pull, a new pull request or a merge for a branch that has no Specification
+  - changing push, pull, an update from the integration branch, a new pull request, a merge or closing a
+    pull request for a branch that has no Specification
   - changing the dialog that moves unpushed commits of the integration branch to a new branch
 summary: >
   The Repository of the whole project, at /repository: the integration branch with its fetch, pull and CI,
   its unpushed commits, the open pull requests and the branches whose commits are not on the remote. Then
-  the list of all branches, and the page of any branch by its name with push, pull, a new pull request and
-  merge. What each state means, why an action is held, how the unpushed commits of the integration branch
+  the list of all branches, and the page of any branch by its name with push, pull, an update from the
+  integration branch, a new pull request, merge, and closing a pull request whose work is in the
+  integration branch already. What each state means, why an action is held, how the unpushed commits of the integration branch
   are moved to a new branch and what stops that, and what a person without rights sees.
 related:
   - adr.0051-repository-of-the-project
@@ -217,38 +219,99 @@ all branches.
 
 ### Actions
 
-| Action            | What it does                                                                                        |
-| ----------------- | --------------------------------------------------------------------------------------------------- |
-| **Push**          | pushes the branch. The first push asks and names the repository it goes to                          |
-| **Pull**          | moves the branch forward when only `origin` has new commits                                         |
-| **Create PR**     | opens [the same dialog](specification-repository.md#creating-a-pull-request) as for a Specification |
-| **Mark as ready** | ends the draft state of the pull request                                                            |
-| **Merge…**        | merges the pull request on the host, after a confirmation. The branch and its worktree stay         |
-| **Open PR**       | opens the pull request on the host, because the CI/CD page exists only for a Specification          |
+| Action            | What it does                                                                                         |
+| ----------------- | ---------------------------------------------------------------------------------------------------- |
+| **Push**          | pushes the branch. The first push asks and names the repository it goes to                           |
+| **Pull**          | moves the branch forward when only `origin` has new commits                                          |
+| **Update branch** | [merges `main` into the branch](#updating-from-main) on this computer                                |
+| **Create PR**     | opens [the same dialog](specification-repository.md#creating-a-pull-request) as for a Specification  |
+| **Mark as ready** | ends the draft state of the pull request                                                             |
+| **Merge…**        | merges the pull request on the host, after a confirmation. The branch and its worktree stay          |
+| **Close PR…**     | [closes the pull request](#closing-a-pull-request-whose-work-is-in-main) on the host without a merge |
+| **Open PR**       | opens the pull request on the host, because the CI/CD page exists only for a Specification           |
 
 [The next step](specification-repository.md#the-next-step) follows the same rule as for a Specification,
-without closing one. When all of the work is in `main`, the page says so and names no next step.
+without closing one. When all of the work is in `main`, the page says so. The next step is then **Close
+PR…** while a pull request is open, and otherwise there is none.
 
-Uncommitted files and new commits in `main` are shown and have no action. Commit and update such a branch in
-Git.
+Uncommitted files are shown and have no action. Commit them in Git.
+
+### Updating from main
+
+**Update branch** stands at "3 new commits in main". It fetches and opens
+[the same dialog](specification-repository.md#updating-the-branch) as for a Specification: what merges into what, how many
+commits come, and whether there is a conflict. When `main` took back work that was merged from the branch,
+the dialog asks whether to keep that work.
+
+The update makes a merge commit on this computer. Then the page has one more unpushed commit and **Push**.
+
+SpecFlow resolves no conflict on this page. When Git finds one before the update, the row says "Conflict in 2
+files. Resolve it in Git." in place of the button, and lists the files. When nobody knows, for example with
+an older Git, the button stays. If there is a conflict, the branch does not change.
+
+An update that did nothing says why under the row:
+
+| The page says                                     | What to do                                                          |
+| ------------------------------------------------- | ------------------------------------------------------------------- |
+| "Conflict in 2 files. The branch did not change." | merge `main` in Git and resolve it there. **Details** has the files |
+| "The branch is in use."                           | wait until the agent or the other operation has finished            |
+| "A Git operation is in progress …"                | finish or abort it in the folder of the branch                      |
+| "There are uncommitted changes."                  | commit or stash them                                                |
+| "The branch has changed."                         | check it and update again                                           |
+| "The update would overwrite .env."                | move or rename the file. Git ignores it, so nothing has a copy      |
+| "The merge failed. The branch did not change."    | read **Details**, and merge in Git when it happens again            |
+
+When the branch or `main` changed while the dialog was open, the dialog says so and has **Refresh**. When the
+branch already has everything, the row is gone.
+
+### Closing a pull request whose work is in main
+
+The work of an open pull request can be in `main` already, for example when another pull request brought it
+there. The section then says "All of the work of this PR is already in main" and has **Close PR…**. A merge
+would bring nothing, so **Merge…** is not there. Without the right to merge there is only the sentence.
+
+It is said only when SpecFlow has confirmed it, by the rules of
+[ADR 0051](../../../architecture/decisions/0051-repository-of-the-project.md#closing-a-pull-request-whose-work-is-in-the-integration-branch).
+Else the section stays as for any other pull request, and says nothing about it.
+
+The dialog says that the pull request is closed on the host without a merge and that the branch stays. When
+the branch has commits that are only on this computer, it says how many. **Close PR** fetches and checks
+everything again before it closes. Then the page lists the pull request as closed.
+
+When it was not closed, the section says why:
+
+| The page says                                              | What to do                                             |
+| ---------------------------------------------------------- | ------------------------------------------------------ |
+| "The PR has new commits."                                  | look at them. The page has read the pull request again |
+| "The PR now has another target branch."                    | nothing here. SpecFlow compares only with `main`       |
+| "main does not have all of the work of this PR."           | merge the pull request, or close it on the host        |
+| "Can't confirm that main has all of the work of this PR."  | the same                                               |
+| "The PR has no changes."                                   | close it on the host                                   |
+| "The fetch failed, so the PR was not closed."              | fetch, then close it again                             |
+| "GitHub did not close the PR.", or that it does not answer | try again, or close it on the host                     |
+| "GitHub did not confirm that the PR is closed."            | **Open PR** shows whether it is                        |
+| "Another SpecFlow operation is running."                   | try again in a moment                                  |
+
+A pull request that somebody closed or merged in the meantime is shown as that.
 
 ### Why an action is not there
 
-When SpecFlow does not push or pull the branch at all, one line above the branch says why, and there are no
-buttons for it:
+When SpecFlow does not push, pull or update the branch at all, one line above the branch says why, and there
+are no buttons for it:
 
-| Reason                                                         | What to do            |
-| -------------------------------------------------------------- | --------------------- |
-| The settings of the project protect the branch                 | push and pull in Git  |
-| The branch belongs to a Specification                          | push and pull in Git  |
-| SpecFlow could not check whether it belongs to a Specification | push and pull in Git  |
-| The name has characters that SpecFlow does not take            | push and pull in Git  |
-| The user has no right to change anything                       | ask the project owner |
+| Reason                                                         | What to do                                      |
+| -------------------------------------------------------------- | ----------------------------------------------- |
+| The settings of the project protect the branch                 | push, pull and update in Git                    |
+| The branch belongs to a Specification                          | push, pull and update in Git                    |
+| SpecFlow could not check whether it belongs to a Specification | push, pull and update in Git                    |
+| The name has characters that SpecFlow does not take            | push, pull and update in Git                    |
+| The worktree was made outside SpecFlow                         | pull and update there in Git. A push works here |
+| The user has no right to change anything                       | ask the project owner                           |
 
 A user who can only merge reads that instead, while the branch has an open pull request.
 
-The line is there only when something waits for a push or a pull. The first four do not stop a merge, which
-is made on the host. A merge is refused only while a Close of the branch's Specification is not finished, or
+The line is there only when something waits for a push, a pull or an update. The first five do not stop a
+merge or closing a pull request, which happen on the host. A merge is refused only while a Close of the branch's Specification is not finished, or
 when that Specification can merge the branch on its own page.
 
 When the action has to wait, its button stays and is held, with the reason under it:
@@ -258,10 +321,13 @@ When the action has to wait, its button stays and is held, with the reason under
 | An agent or another operation uses the folder of the branch | wait until the folder is free                |
 | A rebase is in progress                                     | finish or abort it in Git                    |
 | The branch and `origin` have different commits              | merge them in Git                            |
-| The worktree was made outside SpecFlow                      | pull there in Git. A push works here         |
 | The folder of the worktree was deleted                      | bring it back, or remove the worktree in Git |
-| The branch has to be updated before a new pull request      | update it in Git                             |
+| The branch has to be updated before a new pull request      | update it first                              |
+| An update needs Git 2.41 or newer                           | update Git, or merge `main` in Git           |
+| Settings of Git can change the result of an update          | merge `main` in Git                          |
 | One right is missing, such as the one to push               | ask the project owner                        |
+
+**Show settings** lists the settings of the last one by name.
 
 ### Page of the integration branch
 
@@ -347,8 +413,8 @@ Every right is asked for at the project. One that somebody has only on a Specifi
 | `repository.fetch`                                                           | sees the last fetch without **Fetch**, and the pages do not fetch by themselves          |
 | `project-git.integrate`                                                      | cannot pull `main` or move its unpushed commits, and still sees them                     |
 | `spec.push-branch`                                                           | cannot push, create a pull request or mark it as ready                                   |
-| `spec.update-branch`                                                         | cannot pull a branch                                                                     |
-| `spec.merge-change-request`                                                  | has no **Merge…**                                                                        |
+| `spec.update-branch`                                                         | cannot pull a branch or update it from `main`                                            |
+| `spec.merge-change-request`                                                  | has no **Merge…** and no **Close PR…**                                                   |
 | `repository.view-worktree`, or `spec.view` for a Specification in the folder | sees how many uncommitted files a branch has, and neither their names nor their contents |
 | `spec.view` for a Specification                                              | sees the branch without a link to the Specification                                      |
 

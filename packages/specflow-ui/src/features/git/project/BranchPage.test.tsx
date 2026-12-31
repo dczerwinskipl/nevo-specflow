@@ -4,6 +4,7 @@ import { focusManager } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '@nevo/ui';
+import { ApiError, type ApiErrorKind } from '../../../api';
 import { NearIntersectionObserver } from '../../../../test-support/app/NearIntersectionObserver';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { installWorkspaceWidth } from '../../../test-support/workspaceWidth.test-support';
@@ -18,6 +19,7 @@ import {
   type ProjectRepositoryStoryProps,
 } from './ProjectRepository.stories-support';
 import { branchOf, hostOf, repositoryOf } from './projectReads.stories-support';
+import { says } from './movingBranch.stories-support';
 import { forgetMerge } from '../change-requests/merge/mergeRun';
 import { remoteRefusal } from '../remote/remote.stories-support';
 
@@ -92,7 +94,7 @@ const COMMANDS: Record<Exclude<NamedBranchStateName, 'unknown'>, string> = {
   'merge-unknown': '(Create PR)',
   'never-pushed': 'Push Create PR',
   'deleted-on-remote': 'Push Create PR',
-  'only-specs': '',
+  'only-specs': 'Update branch',
   'no-remote': '(Push) (Create PR)',
   'signed-out': 'Push',
   main: '',
@@ -102,7 +104,7 @@ const COMMANDS: Record<Exclude<NamedBranchStateName, 'unknown'>, string> = {
   'main-no-right': '(Pull)',
   'main-diverged': '',
   'main-with-specification': '',
-  'old-merged': '',
+  'old-merged': 'Update branch',
   'merge-commit': '',
   'specification-elsewhere': 'Merge…',
   'specification-in-commits': 'Merge…',
@@ -112,22 +114,30 @@ const COMMANDS: Record<Exclude<NamedBranchStateName, 'unknown'>, string> = {
   'protected-in-sync': 'Merge…',
   'name-refused': '',
   'to-pull': 'Merge… Pull',
-  'to-pull-elsewhere': 'Merge… (Pull)',
+  'to-pull-elsewhere': 'Merge…',
   diverged: 'Merge… (Push) (Pull)',
   'diverged-no-pull': '(Push) (Pull) (Create PR)',
   'no-pull': 'Create PR',
   'no-pull-closed-files': 'Create PR',
   'no-pull-unpushed': 'Push Create PR',
-  'update-first': 'Push (Create PR)',
+  'update-first': 'Push Update branch (Create PR)',
+  'to-update': 'Merge… Update branch',
+  'update-conflict': '',
+  'update-unsure': 'Merge… Update branch',
+  'update-taken-back': 'Merge… Update branch',
+  'update-settings': 'Merge… (Update branch)',
   ready: 'Merge…',
-  'ready-all-in-main': 'Merge…',
+  'in-main': 'Close PR…',
+  'in-main-local': 'Close PR… Push Update branch',
+  'in-main-no-right': '',
+  'ready-all-in-main': 'Merge… Update branch',
   draft: 'Mark as ready',
   'draft-review': 'Mark as ready',
   'ci-failed': '',
-  'agent-works': 'Merge… (Push)',
+  'agent-works': 'Merge… (Push) (Update branch)',
   'read-only': '',
   'merge-only': 'Merge…',
-  huge: 'Push Create PR',
+  huge: 'Push Update branch Create PR',
 };
 /** Why nothing can start names whose the branch is, or who works on it. */
 const REASONS =
@@ -153,6 +163,8 @@ describe('the page of a branch by its name', () => {
       // The link to its Specification is all there is.
       const text = textOf(shown)
         .replace(REASONS, '')
+        // Of the pull request on the host.
+        .replace('Close PR…', '')
         .replace('Przypomnienia o wizytach (archived)', '')
         .replace('Specification "Kalendarz rezerwacji"', '');
       expect(text).not.toMatch(
@@ -171,20 +183,30 @@ describe('the page of a branch by its name', () => {
       'You can push after you bring the worktree folder back or remove the worktree in Git.',
     ],
     ['rebase', 'Rebase in progress. You can push after you finish it in Git.'],
-    ['protected', 'The project settings protect this branch. Push and pull in Git.'],
-    ['specification-elsewhere', 'This branch belongs to a specification. Push and pull in Git.'],
+    ['protected', 'The project settings protect this branch. Push, pull and update it in Git.'],
+    [
+      'specification-elsewhere',
+      'This branch belongs to a specification. Push, pull and update it in Git.',
+    ],
     [
       'agent-works',
-      "An agent or another operation is using this branch's folder. You can push when it is free.",
+      "An agent or another operation is using this branch's folder. Push and update branch will be available when it is free.",
     ],
     ['main-no-right', "You don't have the right to pull. The project owner grants it."],
     ['protected', '2 unpushed commits'],
-    ['name-refused', 'SpecFlow does not support this branch name. Push and pull in Git.'],
+    [
+      'name-refused',
+      'SpecFlow does not support this branch name. Push, pull and update the branch in Git.',
+    ],
     ['main-diverged', 'You cannot pull while main has unpushed commits.'],
     ['merge-only', 'You can only merge the PR.'],
-    ['to-pull-elsewhere', 'This worktree was made outside SpecFlow. Pull there in Git.'],
+    ['to-pull-elsewhere', 'SpecFlow does not manage this worktree. Use Git there.'],
     ['diverged', 'The branch and origin have different commits. Merge them in Git.'],
-    ['update-first', 'Update the branch in Git first.'],
+    ['update-first', 'Update the branch first.'],
+    ['update-conflict', 'Conflict in 2 files. Resolve it in Git.'],
+    ['update-settings', 'Git settings can change the result of this merge. Merge in Git.'],
+    ['in-main', 'All of the work of this PR is already in main'],
+    ['in-main-no-right', 'All of the work of this PR is already in main'],
     ['read-only', 'You can only view this page.'],
     ['deleted-on-remote', 'Deleted on origin'],
     ['merged-newer', '2 unpushed commits'],
@@ -438,7 +460,7 @@ describe('what the page changes', () => {
     expect(requests).toContain('merge');
   });
 
-  const blockedBy = (kind: 'worktree-unmanaged' | 'specification-branch') =>
+  const blockedBy = (kind: 'worktree-missing' | 'worktree-unmanaged' | 'specification-branch') =>
     remoteRefusal({
       error: '-',
       code: 'BRANCH_BLOCKED',
@@ -462,12 +484,266 @@ describe('what the page changes', () => {
   });
 
   it.each([
-    ['pull', 'to-pull', 'Pull', 'worktree-unmanaged', /made outside SpecFlow/],
+    ['pull', 'to-pull', 'Pull', 'worktree-unmanaged', /does not manage this worktree/],
     ['ready', 'draft', 'Mark as ready', 'specification-branch', /belongs to a specification/],
   ] as const)('says why the Runtime refused: %s', async (command, branch, name, kind, text) => {
     open({ branch, refusals: { [command]: blockedBy(kind) } });
     await press(name);
     await saying(text);
+  });
+});
+
+const failing = (kind: ApiErrorKind, status?: number) =>
+  new ApiError({
+    kind,
+    operation: 'git.write',
+    outcome: status === undefined ? 'unknown' : 'not-applied',
+    retryable: false,
+    ...(status === undefined ? {} : { status }),
+  });
+const refusedWith = (code: string, more: object = {}) =>
+  remoteRefusal({ error: '-', code, ...more });
+const pressed = async (name: string) => {
+  await waitFor(() =>
+    expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false),
+  );
+  fireEvent.click(screen.getByRole('button', { name }));
+};
+
+const inOpenDialog = async (role: 'dialog' | 'alertdialog') =>
+  within(await screen.findByRole(role));
+const isGone = (role: 'dialog' | 'alertdialog') =>
+  waitFor(() => expect(screen.queryByRole(role)).toBeNull());
+
+describe('the update of a branch by its name', () => {
+  const confirm = async (name = 'Update branch') => {
+    const dialog = await inOpenDialog('dialog');
+    const button = await dialog.findByRole<HTMLButtonElement>('button', { name });
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+  };
+
+  const update = async (props: Partial<ProjectRepositoryStoryProps>) => {
+    open({ branch: 'to-update', ...props });
+    await pressed('Update branch');
+    await confirm();
+  };
+
+  it('fetches, asks as for a Specification, and leaves a commit to push', async () => {
+    const requests: string[] = [];
+    open({ branch: 'to-update', requests });
+    await pressed('Update branch');
+    const dialog = await inOpenDialog('dialog');
+    expect(dialog.getByText('Update branch?')).toBeTruthy();
+    await dialog.findByText(/3\s+new commits in main, no conflicts\./);
+    expect(textOf(screen.getByRole('dialog'))).not.toMatch(/session|agent|specification/i);
+    expect(requests.filter((one) => one === 'fetch')).toHaveLength(2);
+    expect(requests).not.toContain('update');
+
+    await confirm();
+    await isGone('dialog');
+    const shown = await saying(/The branch is up to date with main\./);
+    expect(textOf(shown)).toContain('1 unpushed commit');
+    expect(textOf(shown)).not.toMatch(/new commits? in main/);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Push' }).disabled).toBe(false);
+    expect(requests.filter((one) => one === 'update')).toHaveLength(1);
+  });
+
+  it('is not offered where Git found a conflict: the row says so and has the files', async () => {
+    open({ branch: 'update-conflict' });
+    const shown = await saying(/Conflict in 2 files\. Resolve it in Git\./);
+    expect(screen.queryByRole('button', { name: 'Update branch' })).toBeNull();
+    expect(within(shown).getByRole('button', { name: /src\/app\/routes\.tsx/ })).toBeTruthy();
+  });
+
+  it('promises no merge to resolve where nobody knows whether there is a conflict', async () => {
+    open({ branch: 'update-unsure' });
+    await pressed('Update branch');
+    const dialog = await inOpenDialog('dialog');
+    fireEvent.click(dialog.getByRole('button', { name: 'Details' }));
+    await dialog.findByText('If there is a conflict, the branch does not change.');
+    expect(textOf(screen.getByRole('dialog'))).not.toMatch(/you resolve|abort/);
+  });
+
+  it('asks what to do with work that main took back, and sends the choice', async () => {
+    const requests: string[] = [];
+    open({ branch: 'update-taken-back', requests });
+    await pressed('Update branch');
+    await confirm();
+    const dialog = await inOpenDialog('dialog');
+    await dialog.findByText('Choose what to do with these changes.');
+    expect(requests).not.toContain('update');
+    fireEvent.click(dialog.getByRole('radio', { name: /Keep them on the branch/ }));
+    await confirm();
+    await saying(/1 unpushed commit/);
+  });
+
+  it('names the settings that hold it behind a disclosure', async () => {
+    open({ branch: 'update-settings' });
+    const shown = await saying(/Git settings can change/);
+    expect(textOf(shown)).toContain('merge.verifysignatures');
+    const names = within(shown).getByRole('button', { name: 'Show settings' });
+    expect(names.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it.each<[string, Parameters<typeof says>[0], RegExp]>([
+    ['busy', { updated: false, reason: 'busy' }, /The branch is in use\./],
+    [
+      'unfinished-operation',
+      { updated: false, reason: 'unfinished-operation' },
+      /A Git operation is in progress in the branch's folder\./,
+    ],
+    ['dirty', { updated: false, reason: 'dirty' }, /There are uncommitted changes\./],
+    [
+      'changed-meanwhile',
+      { updated: false, reason: 'changed-meanwhile' },
+      /The branch has changed\. Check it and update again\./,
+    ],
+    [
+      'conflicts',
+      { updated: false, reason: 'conflicts', paths: ['src/a.ts'], total: 1 },
+      /Conflict in 1 file\. The branch did not change\. Resolve the conflict in Git\./,
+    ],
+    [
+      'ignored-file-in-the-way',
+      { updated: false, reason: 'ignored-file-in-the-way', paths: ['.env'], count: 1 },
+      /The update would overwrite \.env\. Move or rename it\./,
+    ],
+  ])('says why it changed nothing: %s', async (_reason, answer, text) => {
+    await update({ refusals: { update: says(answer) } });
+    const shown = await saying(text);
+    await isGone('dialog');
+    expect(textOf(shown)).toContain('3 new commits in main');
+  });
+
+  it.each<[string, unknown, RegExp]>([
+    [
+      'blocked',
+      refusedWith('BRANCH_UPDATE_BLOCKED', {
+        blockers: [{ kind: 'git-too-old', summary: '-', reason: '-', remedy: '-' }],
+      }),
+      /The update needs Git 2\.41 or newer\./,
+    ],
+    [
+      'merge-failed',
+      refusedWith('BRANCH_UPDATE_BLOCKED', { reason: 'merge-failed' }),
+      /The merge failed\. The branch did not change\./,
+    ],
+    ['forbidden', failing('forbidden', 403), /You don't have the right to update the branch\./],
+    ['no answer', failing('network'), /SpecFlow did not answer\./],
+    ['the demo', failing('unavailable', 503), /unavailable|not available|try again/i],
+  ])('says why it was refused: %s', async (_why, error, text) => {
+    await update({ refusals: { update: error } });
+    await saying(text);
+  });
+
+  it('asks to refresh a preview that is not of now, and then updates', async () => {
+    await update({ refusals: { update: refusedWith('BRANCH_UPDATE_STALE') } });
+    const dialog = await inOpenDialog('dialog');
+    fireEvent.click(await dialog.findByRole('button', { name: 'Refresh' }));
+    await confirm();
+    await saying(/1 unpushed commit/);
+  });
+});
+
+describe('closing a pull request whose work is in main', () => {
+  const close = async (props: Partial<ProjectRepositoryStoryProps> = {}) => {
+    open({ branch: 'in-main', ...props });
+    await pressed('Close PR…');
+    const dialog = await inOpenDialog('alertdialog');
+
+    return {
+      dialog: screen.getByRole('alertdialog'),
+      send: () => fireEvent.click(dialog.getByRole('button', { name: 'Close PR' })),
+    };
+  };
+
+  it('says what stays, closes it, and shows it as closed', async () => {
+    const requests: string[] = [];
+    const { dialog, send } = await close({ requests });
+    expect(textOf(dialog)).toContain(
+      'The PR is closed on GitHub without a merge. The branch stays.',
+    );
+    expect(textOf(dialog)).not.toMatch(/only on this computer/);
+    expect(requests).not.toContain('close');
+    send();
+    const shown = await saying(/Closed .*without a merge|Closed .*not merged/i);
+    await isGone('alertdialog');
+    expect(within(shown).queryByRole('button', { name: /Close PR|Merge/ })).toBeNull();
+    expect(requests.filter((one) => one === 'close')).toHaveLength(1);
+  });
+
+  it('names the commits that are only here', async () => {
+    const { dialog } = await close({ branch: 'in-main-local' });
+    expect(textOf(dialog)).toContain(
+      '2 commits are only on this computer. The PR does not include them.',
+    );
+  });
+
+  it('offers neither a merge beside it nor the action without the right', async () => {
+    open({ branch: 'in-main' });
+    await pressed('Close PR…');
+    expect(screen.queryByRole('button', { name: 'Merge…', hidden: true })).toBeNull();
+    cleanup();
+
+    open({ branch: 'in-main-no-right' });
+    const shown = await saying(/All of the work of this PR is already in main/);
+    expect(within(shown).queryByRole('button', { name: /Close PR|Merge/ })).toBeNull();
+  });
+
+  it.each<[string, unknown, RegExp]>([
+    [
+      'no confirmation',
+      says({ result: 'unknown' }),
+      /GitHub did not confirm that the PR is closed/,
+    ],
+    ['new commits', says({ result: 'not-closed', reason: 'new-commits' }), /has new commits/],
+    ['another base', says({ result: 'not-closed', reason: 'other-base' }), /another target branch/],
+    ['no changes', says({ result: 'not-closed', reason: 'empty' }), /The PR has no changes/],
+    [
+      'missing work',
+      says({ result: 'not-closed', reason: 'work-missing' }),
+      /main does not have all of the work/,
+    ],
+    [
+      'no proof',
+      says({ result: 'not-closed', reason: 'not-confirmed' }),
+      /Can't confirm that main/,
+    ],
+    ['no fetch', says({ result: 'not-closed', reason: 'not-fetched' }), /The fetch failed/],
+    ['a refusal', says({ result: 'not-closed', reason: 'refused' }), /GitHub did not close the PR/],
+    [
+      'a failure of the host',
+      says({ result: 'not-closed', reason: 'host-failure', failure: { kind: 'forbidden' } }),
+      /GitHub account may not do this/,
+    ],
+    ['busy', refusedWith('CHANGE_REQUEST_BUSY'), /Another SpecFlow operation is running/],
+    [
+      'a Specification',
+      refusedWith('BRANCH_BLOCKED', {
+        blockers: [{ kind: 'specification-branch', summary: '-', reason: '-', remedy: '-' }],
+      }),
+      /belongs to a specification/,
+    ],
+    ['not there', refusedWith('CHANGE_REQUEST_NOT_FOUND'), /This branch has no #80/],
+    ['forbidden', failing('forbidden', 403), /You don't have the right to close the PR/],
+    ['no answer', failing('network'), /SpecFlow does not answer/],
+  ])('says why it is still open: %s', async (_why, answer, text) => {
+    const { send } = await close({ refusals: { close: answer } });
+    send();
+    await saying(text);
+    await isGone('alertdialog');
+    // It can be asked for again.
+    await pressed('Close PR…');
+  });
+
+  it('says how it ended when the answer was lost', async () => {
+    const { send } = await close({
+      refusals: { close: says({ result: 'unknown' }, { happened: true }) },
+    });
+    send();
+    const shown = await saying(/without a merge|not merged/i);
+    expect(textOf(shown)).not.toMatch(/did not confirm/);
   });
 });
 

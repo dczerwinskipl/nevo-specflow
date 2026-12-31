@@ -379,11 +379,12 @@ export const earlierPullsOf = (model: Pick<BranchModel, 'pulls'>): readonly Chan
 
 /**
  * All that the branch did is in the target, by its content or, after a merge commit, with the commits
- * themselves; then only a merged pull request tells it from a branch without any.
+ * themselves; then only a merged pull request tells it from a branch without any. An open one whose work
+ * is confirmed to be there only waits to be closed.
  */
 export const isMerged = (model: BranchModel): boolean =>
   !model.isIntegration &&
-  openPullOf(model) === undefined &&
+  (openPullOf(model) === undefined || openPullOf(model)?.integrated !== undefined) &&
   (model.ahead > 0
     ? model.comparison?.integration.state === 'integrated'
     : model.preview?.relation?.ahead === 0 && model.pulls.some(({ state }) => state === 'merged'));

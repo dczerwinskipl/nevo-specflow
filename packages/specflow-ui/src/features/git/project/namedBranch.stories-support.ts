@@ -135,6 +135,35 @@ const draftOf = (blockers: MergeState['blockers']): PageState => {
   });
 };
 
+const LOCAL = chain(2, { base: shaOf('head~2') });
+/** Merged in Git, and the Runtime confirms it for the open pull request. `localCommits`: only here. */
+const inMain = (localCommits = 0): PageState => {
+  const headCommit = localCommits > 0 ? shaOf(`head~${String(localCommits)}`) : HEAD;
+
+  return hosted(
+    {
+      ...pageStates['pull-ready'](),
+      status: statusOf(previewOf({ ahead: 149 + localCommits, behind: 1 })),
+      comparison: comparisonOf({
+        commits: { total: 149, merged: [], rest: 0 },
+        integration: { state: 'integrated' },
+      }),
+    },
+    {
+      changeRequests: [
+        pullOf({
+          headline: 'ready',
+          commits: 149,
+          headCommit,
+          ci: { result: 'passed', required: true, passed: 5, total: 5 },
+          merge: mergeOf('ready', { headCommit }),
+          integrated: { headCommit, ...(localCommits > 0 ? { localCommits } : {}) },
+        }),
+      ],
+    },
+  );
+};
+
 /** Level with `main` or behind it: nothing to compare. */
 const nothingOwn = (behind: number): PageState => ({
   ...pageStates.clean(),
@@ -401,6 +430,56 @@ const make = {
 
     return branch({ ...reads, status: statusOf(previewOf({ ahead: 149, behind: 3 })) });
   },
+  /** Behind main, with nothing else to do. */
+  'to-update': () => branch(pageStates['behind-clean'](), { checkout: folder(KNOWN) }),
+  /** Git found out where the merge would stop. */
+  'update-conflict': () =>
+    branch({ ...pageStates.behind(), requests: requestsOf([]) }, { checkout: folder(KNOWN) }),
+  /** Both sides changed the same files, and Git cannot say whether they conflict. */
+  'update-unsure': () => branch(pageStates['behind-unknown'](), { checkout: folder(KNOWN) }),
+  /** main has reverted some of what was merged from the branch. */
+  'update-taken-back': () => {
+    const reads = pageStates['behind-clean']();
+
+    return branch(
+      {
+        ...reads,
+        status: statusOf(
+          previewOf({
+            ahead: 149,
+            behind: 3,
+            merged: {
+              references: ['#80'],
+              takenBack: {
+                references: ['#80'],
+                paths: FILES,
+                count: FILES.length,
+                canKeep: true,
+                remove: { consequences: [], bothSides: { count: 0, paths: [] } },
+              },
+            },
+          }),
+        ),
+      },
+      { checkout: folder(KNOWN) },
+    );
+  },
+  /** Git would merge otherwise in a folder. */
+  'update-settings': () => {
+    const reads = pageStates['behind-clean']();
+    const settings = ['merge.verifysignatures', `branch.${NAME}.mergeoptions`];
+    const blocker = { kind: 'merge-settings', summary: '-', reason: '-', remedy: '-' } as const;
+
+    return branch(
+      {
+        ...reads,
+        status: statusOf(
+          previewOf({ ahead: 149, behind: 3, blockers: [{ ...blocker, settings }] }),
+        ),
+      },
+      { checkout: folder(KNOWN) },
+    );
+  },
   ready: () => branch(pageStates['pull-ready'](), { checkout: folder(KNOWN) }),
   /** Merged in Git; its pull request is still open. */
   'ready-all-in-main': () =>
@@ -412,6 +491,20 @@ const make = {
         integration: { state: 'integrated' },
       }),
     }),
+  /** The same, confirmed for the commit of the open pull request. */
+  'in-main': () => branch(inMain()),
+  'in-main-local': () => {
+    const reads = inMain(2);
+
+    return branch({
+      ...reads,
+      comparison: comparisonOf({ commits: { total: 151, merged: [], rest: 2 } }),
+      remote: remoteOf({ unpushed: LOCAL }),
+      lists: { ...reads.lists, outgoing: LOCAL },
+    });
+  },
+  /** Without the right to merge, which closing needs too. */
+  'in-main-no-right': () => branch(hosted(inMain(), { can: { push: true, merge: false } })),
   draft: () => branch(draftOf([{ kind: 'draft' }])),
   'draft-review': () =>
     branch(draftOf([{ kind: 'draft' }, { kind: 'review', approvals: { given: 0, required: 1 } }])),
@@ -545,15 +638,24 @@ export function namedBranchApis(
         throw new Error('A branch by its name has only a preview');
       }
 
-      const { integration, relation, blockers, head } = status.preview;
+      const {
+        specId: _specId,
+        workspaceId: _workspaceId,
+        checkout: _checkout,
+        startPoint: _startPoint,
+        consequences: _consequences,
+        head,
+        ...preview
+      } = status.preview;
 
       return Promise.resolve({
         kind: 'preview',
-        preview: { branch: ofBranch(ref).branch!, head: head!, integration, relation, blockers },
+        preview: { ...preview, branch: ofBranch(ref).branch!, head: head! },
         canUpdate: status.canUpdate !== false,
         canCompare: status.canCompare !== false,
       });
     }),
+    updateByName: ofName('update', moving.updates.updateByName),
     comparison: ofName('comparison', (...input: Parameters<BranchUpdateApi['comparison']>) =>
       updates().comparison(...input),
     ),
@@ -585,6 +687,7 @@ export function namedBranchApis(
     squashMessage: ofName('squash-message', moving.host.squashMessage),
     markReady: ofName('ready', moving.host.markReady),
     merge: ofName('merge', moving.host.merge),
+    close: ofName('close', moving.host.close),
   };
   const commitChangesApi: CommitChangesApi = {
     ...changes,

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { BranchUpdateBlocker } from '@nevo/specflow-contracts/specs';
+import type { BranchUpdateBlocker, BranchUpdatePreview } from '@nevo/specflow-contracts/specs';
 import { createSpecFlowI18n } from '../../../../i18n';
 import { translateMessage, type Message } from '../../../../i18n/message';
 import {
   HEAD,
   PAGE_BRANCH,
   chain,
+  comparisonOf,
   filesOf,
   gitOf,
   previewOf,
@@ -363,7 +364,7 @@ const toPull = (more: Parameters<typeof remoteOf>[0] = {}) => ({
 });
 
 describe('what the page of a branch by its name can change', () => {
-  it('sends and opens, and neither commits nor updates', () => {
+  it('sends, updates and opens, and commits nothing', () => {
     expect(
       namedOf({
         git: { files: filesOf('a', 'b') },
@@ -371,19 +372,69 @@ describe('what the page of a branch by its name can change', () => {
         status: statusOf(previewOf({ behind: 3, blockers: [blocker('uncommitted-changes')] })),
         requests: requestsOf([], { create: 'available' }),
       }),
-    ).toEqual({ cause: undefined, push: 'ready', create: 'ready' });
+    ).toEqual({
+      cause: undefined,
+      push: 'ready',
+      update: 'Najpierw zacommituj 2 pliki albo zrób stash.',
+      create: 'ready',
+    });
+  });
+
+  it('updates unless it is known to stop at a conflict, or everything of it is in main', () => {
+    const behind = (more: Partial<BranchUpdatePreview> = {}) =>
+      statusOf(previewOf({ behind: 3, ...more }));
+    const conflicts = { state: 'exact' as const, paths: ['a.ts'], total: 1 };
+    const requests = requestsOf([], { create: 'update-first' });
+    const first = { status: behind(), requests };
+    expect(namedOf({ ...first, comparison: comparisonOf() })).toEqual({
+      cause: undefined,
+      update: 'ready',
+      create: 'Najpierw zaktualizuj branch.',
+    });
+    expect(namedOf({ ...first, comparison: comparisonOf({ conflicts }) })).toEqual({
+      cause: undefined,
+      create: 'Najpierw zaktualizuj branch w Gicie.',
+    });
+    // Which merge it is depends on the answer about the work that was taken back.
+    const takenBack = {
+      references: ['#80'],
+      paths: ['a.ts'],
+      count: 1,
+      canKeep: true,
+      remove: { consequences: [], bothSides: { count: 0, paths: [] } },
+    };
+    expect(
+      namedOf({
+        ...first,
+        status: behind({ merged: { references: ['#80'], takenBack } }),
+        comparison: comparisonOf({ conflicts }),
+      }).update,
+    ).toBe('ready');
+    expect(namedOf({ status: statusOf(previewOf({ behind: 3 }), false) }).update).toBe(
+      'Nie masz uprawnienia do aktualizacji brancha. Nadaje je właściciel projektu.',
+    );
+    const integration = { state: 'integrated' as const };
+    expect(
+      namedOf({ status: behind(), comparison: comparisonOf({ integration }) }).update,
+    ).toBeUndefined();
   });
 
   it.each<[BranchUpdateBlocker['kind'], string]>([
-    ['branch-protected', 'Ustawienia projektu chronią ten branch. Push i pull zrób w Gicie.'],
+    [
+      'branch-protected',
+      'Ustawienia projektu chronią ten branch. Push, pull i aktualizację zrób w Gicie.',
+    ],
     [
       'branch-name-refused',
-      'SpecFlow nie obsługuje takiej nazwy brancha. Push i pull zrób w Gicie.',
+      'SpecFlow nie obsługuje takiej nazwy brancha. Push, pull i aktualizację zrób w Gicie.',
     ],
-    ['specification-branch', 'Ten branch należy do specyfikacji. Push i pull zrób w Gicie.'],
+    [
+      'specification-branch',
+      'Ten branch należy do specyfikacji. Push, pull i aktualizację zrób w Gicie.',
+    ],
     [
       'specifications-unknown',
-      'Nie da się sprawdzić, czy branch należy do specyfikacji. Push i pull zrób w Gicie.',
+      'Nie da się sprawdzić, czy branch należy do specyfikacji. Push, pull i aktualizację zrób w Gicie.',
     ],
   ])('says once why it offers nothing, and only where it would: %s', (kind, text) => {
     const requests = requestsOf([]);
@@ -416,9 +467,21 @@ describe('what the page of a branch by its name can change', () => {
   it('only moves forward, and only where it knows the worktree', () => {
     expect(namedOf(toPull())).toEqual({ cause: undefined, pull: 'ready' });
     expect(namedOf({ ...toPull(), git: { isForeign: true } })).toEqual({
-      cause: undefined,
-      pull: 'Ten worktree powstał poza SpecFlow. Zrób w nim pull w Gicie.',
+      cause: 'Ten worktree nie jest zarządzany przez SpecFlow. Użyj w nim Gita.',
     });
+    // Neither does an update move its files; a push does not touch them.
+    expect(
+      namedOf({
+        status: statusOf(previewOf({ behind: 3 })),
+        remote: unpushed(),
+        requests: requestsOf([]),
+        git: { isForeign: true },
+      }),
+    ).toEqual({
+      cause: 'Ten worktree nie jest zarządzany przez SpecFlow. Użyj w nim Gita.',
+      push: 'ready',
+    });
+    expect(namedOf({ git: { isForeign: true } }).cause).toBeUndefined();
     // No pull here would join the two, so it is said once, and nothing promises to start later.
     const apart = {
       push: 'held',

@@ -16,9 +16,11 @@ import {
 } from '../../change-requests/merge/usePullRequestMerge';
 import { ChangeRequestIcon, CiStateIcon } from '../../change-requests/stateIcons';
 import { usePullRequestRead } from '../../change-requests/usePullRequestRead';
+import { GitNotice } from '../../remote/GitNotice';
 import { currentPullOf, openPullOf, type PullRequestList } from '../model/model';
 import {
   endedSummary,
+  isIntegrated,
   openPullState,
   type OpenPullState,
   type PullContext,
@@ -256,7 +258,7 @@ function OpenPull({
   merge,
 }: OpenPullProps & { readonly merge: PullRequestMerge }) {
   const { t } = useTranslation();
-  const { model, actions, links } = page;
+  const { model, actions, links, closePull } = page;
   const { provider } = list;
   const ready = useMarkReady(model.ref, provider, pull);
   const { outdated, ci, said: ofPull, context, isStale } = useOpenPullState({ page, list, pull });
@@ -265,7 +267,9 @@ function OpenPull({
   // Merged a moment ago: the list says it with its next read.
   const isEnded = pull.state !== 'open';
   const step = merge.line || isEnded ? undefined : stepOf(page);
-  const mayMerge = isOffered(pull) && actions.mayMerge && !isStale && !merge.line;
+  // Its work is in the integration branch: there is nothing to merge, and nothing to get ready for it.
+  const isIn = isIntegrated(model, pull);
+  const mayMerge = isOffered(pull) && actions.mayMerge && !isStale && !merge.line && !isIn;
   const mergeLabel = t(
     pull.merge?.via === 'queue' ? 'git.changeRequests.mergeDialog.queue' : 'git.page.action.merge',
   );
@@ -274,7 +278,8 @@ function OpenPull({
   const name = `${t(`git.changeRequests.one.${provider.term}`)} ${pull.reference}`;
   const aboutHost = t(`git.page.action.openPullAt.${provider.id}`, { reference: pull.reference });
   // The CI/CD page is a Specification's, and has this action. Of a branch by its name it is here.
-  const mayMarkReady = !links && !isEnded && pull.draft && list.can.push && !isStale && !merge.line;
+  const mayMarkReady =
+    !links && !isEnded && pull.draft && list.can.push && !isStale && !merge.line && !isIn;
   const isReadyNext =
     mayMarkReady &&
     step === 'host' &&
@@ -294,13 +299,19 @@ function OpenPull({
                 state: { kind: isHeld ? 'held' : 'ready' },
                 onPress: merge.open,
               }
-            : isReadyNext
+            : step === 'close-request' && closePull
               ? {
-                  label: t('git.changeRequests.ready.mark'),
-                  state: { kind: isHeld || ready.pending ? 'held' : 'ready' },
-                  onPress: ready.start,
+                  label: t('git.page.action.closePull'),
+                  state: { kind: isHeld || closePull.isPending ? 'held' : 'ready' },
+                  onPress: closePull.open,
                 }
-              : undefined
+              : isReadyNext
+                ? {
+                    label: t('git.changeRequests.ready.mark'),
+                    state: { kind: isHeld || ready.pending ? 'held' : 'ready' },
+                    onPress: ready.start,
+                  }
+                : undefined
       }
       link={
         isAtHost ? (
@@ -336,6 +347,9 @@ function OpenPull({
           <Said said={endedSummary(model, pull, context)} pull={pull} />
         ) : said ? (
           <Said said={said} pull={pull} />
+        ) : null}
+        {closePull?.notice && !isHeld && !closePull.isPending && !isEnded ? (
+          <GitNotice tone={closePull.notice.tone} text={closePull.notice.text} />
         ) : null}
         {mayMarkReady && ready.failure ? (
           <div role="alert">

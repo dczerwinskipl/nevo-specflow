@@ -1,9 +1,10 @@
+import type { ReactNode } from 'react';
 import { InlineNote } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../i18n/message';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { BlockerLines } from '../../branch-update/BlockerLines';
-import { BranchUpdatePreviewDialog } from '../../branch-update/BranchUpdateDialogs';
+import { BranchUpdatePreviewDialog, ConfirmDialog } from '../../branch-update/BranchUpdateDialogs';
 import { UpdateDialogs } from '../../branch-update/UpdateDialogs';
 import { UpdateProgress } from '../../branch-update/UpdateProgress';
 import { moment } from '../../change-requests/changeRequestView';
@@ -11,6 +12,7 @@ import { CreatePullRequest } from '../../change-requests/create/CreatePullReques
 import { CommitPanel } from '../../commit/CommitPanel';
 import { FirstPushDialog } from '../../remote/FirstPushDialog';
 import type { BranchPageState } from '../page/branchPageState';
+import type { NamedBranchPageState } from '../page/useNamedBranchPage';
 import type { RepositoryPageState } from '../page/useRepositoryPage';
 
 /** `asked`: the section whose action the dialog is, when another page can ask for it. */
@@ -51,6 +53,119 @@ export function BranchDialogs({
   );
 }
 
+/** The fetch before a merge: its text while it runs, and why it failed, with how old the data is. */
+function useFetchText({ remote }: Pick<BranchPageState, 'remote'>): {
+  readonly fetching: string | undefined;
+  readonly fetchNotice: ReactNode;
+} {
+  const { t, i18n } = useTranslation();
+  const say = useMessage();
+  const now = useNow();
+  const { fetch } = remote ?? {};
+  const age =
+    fetch?.at && !fetch.failure?.isSignIn
+      ? ` ${t('git.page.dataFrom', { time: moment(fetch.at, now, i18n.language) })}`
+      : '';
+
+  return {
+    fetching: fetch?.isRunning
+      ? t('git.remote.fetching', { remote: remote?.state.remote.name ?? '' })
+      : undefined,
+    fetchNotice: fetch?.failure ? (
+      <div role="status" data-fetch-notice="">
+        <InlineNote>{`${say(fetch.failure.text)}${age}`}</InlineNote>
+      </div>
+    ) : undefined,
+  };
+}
+
+/** In how many files a merge would stop, once Git found it out: 0 where it would not. */
+function willConflictOf({
+  comparison,
+  willConflict,
+}: BranchPageState['model']): number | undefined {
+  switch (comparison?.conflicts.state) {
+    case 'none':
+      return 0;
+    case 'exact':
+      return willConflict.length;
+    default:
+      return undefined;
+  }
+}
+
+/** What the actions on a branch by its name ask before they start. */
+export function NamedBranchDialogs({
+  page,
+  onCloseAutoFocus,
+}: {
+  readonly page: NamedBranchPageState;
+  readonly onCloseAutoFocus: OnCloseAutoFocus;
+}) {
+  const { t } = useTranslation();
+  const { fetching, fetchNotice } = useFetchText(page);
+  const { namedUpdate, closePull } = page;
+  const { isRunning, dialog } = namedUpdate;
+  const { asked } = closePull;
+  const { preview } = dialog;
+  const refreshing = fetching ?? (dialog.isReading ? t('git.branchUpdate.checking') : undefined);
+
+  return (
+    <>
+      <BranchDialogs page={page} onCloseAutoFocus={onCloseAutoFocus} />
+      {preview ? (
+        <BranchUpdatePreviewDialog
+          open={dialog.isOpen}
+          preview={preview}
+          willConflict={willConflictOf(page.model)}
+          changesNothing
+          pending={isRunning}
+          outdated={dialog.outdated}
+          refreshing={isRunning ? undefined : refreshing}
+          notice={fetchNotice}
+          blockers={
+            <BlockerLines
+              held={preview}
+              actions={{ gitOperation: page.reads.git?.operation }}
+              plain={fetchNotice !== undefined && refreshing === undefined}
+            />
+          }
+          onCancel={dialog.onCancel}
+          onConfirm={dialog.onConfirm}
+          onRefresh={dialog.onRefresh}
+          onCloseAutoFocus={(event) => onCloseAutoFocus(event, 'incoming')}
+        />
+      ) : null}
+      <ConfirmDialog
+        open={asked !== undefined}
+        title={t('git.changeRequests.close.title', { reference: asked?.pull.reference ?? '' })}
+        body={
+          asked ? (
+            <>
+              <p>{t(`git.changeRequests.close.text.${asked.provider.id}`)}</p>
+              {asked.localCommits > 0 ? (
+                <InlineNote tone="info">
+                  {t('git.changeRequests.close.localCommits', { count: asked.localCommits })}
+                </InlineNote>
+              ) : null}
+            </>
+          ) : null
+        }
+        confirm={t(
+          closePull.isPending
+            ? 'git.changeRequests.close.closing'
+            : 'git.changeRequests.close.confirm',
+        )}
+        variant="primary"
+        pending={closePull.isPending}
+        onCancel={closePull.onCancel}
+        onConfirm={closePull.onConfirm}
+        onCloseAutoFocus={(event) => onCloseAutoFocus(event, 'pulls')}
+      />
+    </>
+  );
+}
+
 /** What the actions of a Specification's page ask before they start. */
 export function PageDialogs({
   page,
@@ -62,26 +177,9 @@ export function PageDialogs({
   readonly title: string;
   readonly onCloseAutoFocus: OnCloseAutoFocus;
 }) {
-  const { t, i18n } = useTranslation();
-  const say = useMessage();
-  const now = useNow();
-  const { specId, remote, upstream, update } = page;
-  const { fetch } = remote ?? {};
-  const fetching = fetch?.isRunning
-    ? t('git.remote.fetching', { remote: remote?.state.remote.name ?? '' })
-    : undefined;
-  const age =
-    fetch?.at && !fetch.failure?.isSignIn
-      ? ` ${t('git.page.dataFrom', { time: moment(fetch.at, now, i18n.language) })}`
-      : '';
-  const fetchNotice = fetch?.failure ? (
-    <div role="status" data-fetch-notice="">
-      <InlineNote>{`${say(fetch.failure.text)}${age}`}</InlineNote>
-    </div>
-  ) : undefined;
-  const { comparison } = page.model;
-  const willConflict =
-    comparison?.conflicts.state === 'exact' ? page.model.willConflict.length : undefined;
+  const { t } = useTranslation();
+  const { specId, upstream, update } = page;
+  const { fetching, fetchNotice } = useFetchText(page);
   const mergeReading =
     fetching ?? (upstream.isReading ? t('git.branchUpdate.checking') : undefined);
 
@@ -121,7 +219,7 @@ export function PageDialogs({
       ) : null}
       <UpdateDialogs
         update={update}
-        willConflict={willConflict}
+        willConflict={willConflictOf(page.model)}
         fetching={fetching}
         fetchNotice={fetchNotice}
         onCloseAutoFocus={(event) => onCloseAutoFocus(event, 'incoming')}

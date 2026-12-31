@@ -27,7 +27,7 @@ export function usePageNews(
   model: BranchModel,
   { afterRemote, afterUpdate }: Pick<PageReads<BranchReads>, 'afterRemote' | 'afterUpdate'>,
   remote: RemoteActions | undefined,
-  /** Absent of a branch by its name: nothing is merged into it here. */
+  /** Absent of a branch by its name, whose update is never open: it ends with its answer. */
   update?: BranchUpdate,
 ): AfterOperation {
   const { ref } = model;

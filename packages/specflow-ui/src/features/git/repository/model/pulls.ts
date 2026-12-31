@@ -184,6 +184,13 @@ export const bringsNothing = (model: BranchModel, pull: ChangeRequest): boolean 
   model.origin.total === 0 &&
   !isOfOtherCommit(model, pull);
 
+/** The Runtime confirmed that the integration branch has all of its work, and nothing was pushed since. */
+export const isIntegrated = (
+  model: Pick<BranchModel, 'published'>,
+  pull: Pick<ChangeRequest, 'state' | 'headCommit' | 'integrated'>,
+): boolean =>
+  pull.state === 'open' && pull.integrated !== undefined && !isOfOtherCommit(model, pull);
+
 /** Why nothing the host says is about what is there; `undefined`: it is. */
 function outdatedOf(
   model: BranchModel,

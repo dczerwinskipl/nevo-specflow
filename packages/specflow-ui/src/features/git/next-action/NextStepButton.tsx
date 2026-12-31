@@ -237,6 +237,9 @@ export function NextStepButton({
           {t('git.next.step.open-request', { number: step.number })}
         </Button>
       );
+    // Only of a branch by its name, whose page has the button.
+    case 'close-request':
+      return null;
     case 'close':
       return onClose ? button(t('workflowExecution.close.action'), onClose) : null;
     case 'resume-closing':

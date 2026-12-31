@@ -23,6 +23,8 @@ import {
   UNCOMMITTED,
   type BranchRef,
   type BranchRemoteApi,
+  type ChangeRequestsApi,
+  type NamedBranch,
 } from './read-model';
 
 const SPEC = 'nevo-6';
@@ -211,6 +213,11 @@ describe('the path of a read of a branch, or of a command on it', () => {
     await requests.squashMessage(ref, 7);
     await requests.markReady(ref, 7);
     await requests.merge(ref, 7, {} as never);
+    if (typeof ref !== 'string') {
+      await requests.close(ref, 7, { headCommit: 'a1' });
+      await updates.updateByName(ref, { previewFingerprint: 'f' });
+    }
+
     await changes.manifest(ref, 'a1');
     await changes.patches(ref, 'a1', { readKey: 'k', files: [] });
     await changes.rangeManifest(ref, 'a1', 'b2');
@@ -271,6 +278,8 @@ describe('the path of a read of a branch, or of a command on it', () => {
       `/api/repository/branch/change-requests/7/squash-message?branch=${encoded}`,
       `/api/repository/branch/change-requests/7/ready?branch=${encoded}`,
       `/api/repository/branch/change-requests/7/merge?branch=${encoded}`,
+      `/api/repository/branch/change-requests/7/close?branch=${encoded}`,
+      `/api/repository/branch/update?branch=${encoded}`,
       `/api/repository/branch/commits/a1/changes?branch=${encoded}`,
       `/api/repository/branch/commits/a1/patches?branch=${encoded}`,
       `/api/repository/branch/compare/a1/b2/changes?branch=${encoded}`,
@@ -285,13 +294,16 @@ describe('the path of a read of a branch, or of a command on it', () => {
   });
 });
 
-it('has no commit and no update for a branch by its name', () => {
+it('has no commit and no open update for a branch by its name', () => {
   // Checked by the compiler: each of them takes the id of a Specification alone.
   type Of<Write extends (...input: never) => unknown> = Parameters<Write>[0];
 
   expectTypeOf<
     Of<BranchUpdateApi['update' | 'continue' | 'abort' | 'recover' | 'resolver' | 'stopAndAbort']>
   >().toEqualTypeOf<string>();
+  expectTypeOf<
+    Of<BranchUpdateApi['updateByName'] | ChangeRequestsApi['close']>
+  >().toEqualTypeOf<NamedBranch>();
   expectTypeOf<Of<typeof useBranchUpdateCommands>>().toEqualTypeOf<string>();
   expectTypeOf<Of<BranchRemoteApi['state' | 'push' | 'pull']>>().toEqualTypeOf<BranchRef>();
 });

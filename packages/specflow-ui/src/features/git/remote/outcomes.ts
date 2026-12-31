@@ -1,5 +1,9 @@
 import { isHttpClientError } from '@nevo/http-client';
-import type { BranchRemoteErrorBody, FastForward } from '@nevo/specflow-contracts/specs';
+import type {
+  BranchRemoteErrorBody,
+  BranchUpdateBlocker,
+  FastForward,
+} from '@nevo/specflow-contracts/specs';
 import { apiErrorMessage, isApiError, isReplacedRepository } from '../../../api';
 import { message, type Message } from '../../../i18n/message';
 import { blockerText } from '../branch-update/blockerText';
@@ -43,7 +47,15 @@ export function isRefusedByClosing(error: unknown): boolean {
  */
 export function blockedText(error: unknown): Message | undefined {
   const body = branchRemoteRefusal(error);
-  const [blocker] = (body?.code === 'BRANCH_BLOCKED' ? body.blockers : undefined) ?? [];
+
+  return firstBlockerText(body?.code === 'BRANCH_BLOCKED' ? body.blockers : undefined);
+}
+
+/** The first of the `blockers` a refusal of a branch by its name has. */
+export function firstBlockerText(
+  blockers: readonly BranchUpdateBlocker[] = [],
+): Message | undefined {
+  const [blocker] = blockers;
   if (!blocker) {
     return undefined;
   }
@@ -87,8 +99,8 @@ export const replacedByFetch = (error: unknown, succeeded: boolean): boolean =>
   branchRemoteRefusal(error)?.code === 'PUSH_FAILED' ||
   (succeeded && !answered(error) && branchRemoteRefusal(error) === undefined);
 
-/** A failure without a refusal of the push or pull: no permission, no answer, a broken Runtime. */
-function plainFailure(error: unknown, forbidden: Message, unknown: Message): Message {
+/** A failure without a refusal of the push, the pull or the update: no permission, no answer, a broken Runtime. */
+export function plainFailure(error: unknown, forbidden: Message, unknown: Message): Message {
   return isApiError(error) && answered(error)
     ? error.kind === 'forbidden'
       ? forbidden

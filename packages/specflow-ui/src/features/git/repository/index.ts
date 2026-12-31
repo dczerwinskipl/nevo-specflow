@@ -10,7 +10,7 @@ export {
 } from './page/useRepositoryPage';
 export { useNamedBranchPage, type NamedBranchPageState } from './page/useNamedBranchPage';
 export { Details } from './sections/Details';
-export { BranchDialogs } from './sections/PageDialogs';
+export { NamedBranchDialogs } from './sections/PageDialogs';
 export type { RepositoryLinks } from './page/branchPageState';
 export type { RepositorySelection } from './page/repositorySelection';
 export { columnsFor } from './page/columns';

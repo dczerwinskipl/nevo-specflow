@@ -1,6 +1,9 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Button, Spinner, cn } from '@nevo/ui';
+import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../i18n/message';
+import { Details } from '../../../../shared/actions';
+import { SettingList } from '../../branch-update/paths';
 import type { ActionState } from '../model/actions';
 
 /** Of the page's own cause: every button it holds is described by it. */
@@ -97,15 +100,23 @@ export function HeldReason({
   readonly action: SectionAction | undefined;
   readonly id: string;
 }) {
+  const { t } = useTranslation();
   const say = useMessage();
-  const reason = action?.state.kind === 'held' ? action.state.reason : undefined;
+  const { reason, settings } = action?.state.kind === 'held' ? action.state : {};
 
   return reason ? (
-    <div id={id}>
-      <Note>
-        {say(reason)} {action?.wayOut}
-      </Note>
-    </div>
+    <>
+      <div id={id}>
+        <Note>
+          {say(reason)} {action?.wayOut}
+        </Note>
+      </div>
+      {settings ? (
+        <Details label={t('git.branchUpdate.blocker.showSettings')}>
+          <SettingList names={settings} />
+        </Details>
+      ) : null}
+    </>
   ) : null;
 }
 

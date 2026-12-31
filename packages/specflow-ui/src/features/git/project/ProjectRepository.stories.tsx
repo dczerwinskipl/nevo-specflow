@@ -113,6 +113,32 @@ export const BranchDiverged: Story = { args: { branch: 'diverged' } };
 /** Neither a push nor a new pull request can start, for the reason at the pull. */
 export const BranchDivergedWithoutPullRequest: Story = { args: { branch: 'diverged-no-pull' } };
 /** SpecFlow does not push it, and the host still merges its pull request. */
+/** The update of a branch by its name: what the dialog asks. */
+export const BranchUpdate: Story = {
+  ...visual,
+  args: { branch: 'to-update', locale: 'en' },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Update branch' }));
+  },
+};
+export const BranchUpdateOnPhone: Story = { ...BranchUpdate, ...onPhone };
+/** SpecFlow resolves no conflict here, so the row says where and offers no update. */
+export const BranchUpdateConflict: Story = { ...visual, args: { branch: 'update-conflict' } };
+export const BranchUpdateConflictOnPhone: Story = { ...BranchUpdateConflict, ...onPhone };
+export const BranchUpdateHeldBySettings: Story = { args: { branch: 'update-settings' } };
+/** All the work of the open pull request is in main: closing it is the next step, not a merge. */
+export const BranchInMain: Story = { ...visual, args: { branch: 'in-main' } };
+export const BranchInMainOnPhone: Story = { ...BranchInMain, ...onPhone };
+export const BranchInMainWithoutRight: Story = { args: { branch: 'in-main-no-right' } };
+/** Commits that are only on this computer are named before the pull request is closed. */
+export const ClosePullRequest: Story = {
+  ...visual,
+  args: { branch: 'in-main-local', locale: 'en' },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Close PR…' }));
+  },
+};
+export const ClosePullRequestOnPhone: Story = { ...ClosePullRequest, ...onPhone };
 export const BranchProtected: Story = { ...visual, args: { branch: 'protected' } };
 export const BranchNameRefused: Story = { args: { branch: 'name-refused' } };
 export const BranchReadOnly: Story = { args: { branch: 'read-only' } };

@@ -11,6 +11,7 @@ import { pageActions } from '../repository/model/actions';
 import { modelOf, type BranchReads, type RepositoryReads } from '../repository/model/model';
 import {
   BASE,
+  HEAD,
   chain,
   comparisonOf,
   filesOf,
@@ -21,6 +22,7 @@ import {
   readsOf,
   remoteOf,
   requestsOf,
+  shaOf,
   statusOf,
 } from '../repository/reads.stories-support';
 import { nextAction, type NextFacts } from './nextAction';
@@ -596,6 +598,21 @@ describe('the next action of a branch by its name', () => {
     expect(step({ ...open({ headline: 'ci-failed', ...ci('failed'), merge: undefined }) })).toEqual(
       ['request-open', 'ci'],
     );
+  });
+
+  it('is to close a pull request whose work is in main, also with commits that are only here', () => {
+    const integrated = { headCommit: HEAD };
+    expect(step(open({ integrated }))).toEqual(['request-integrated', 'close-request']);
+    expect(step({ ...open({ integrated }), git: { unnamedFiles: 2 } })).toEqual([
+      'request-integrated',
+      'close-request',
+    ]);
+
+    const requests = requestsOf([pullOf({ integrated })], { can: { push: true, merge: false } });
+    expect(step({ requests })).toEqual(['request-integrated', undefined]);
+    // Something was pushed since.
+    const other = open({ integrated, headCommit: shaOf('other') });
+    expect(step(other)).not.toContain('close-request');
   });
 
   it('counts the uncommitted files that it only knows the number of', () => {

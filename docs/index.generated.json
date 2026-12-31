@@ -8015,10 +8015,10 @@
         "changing the Repository of the project at /repository, the list of all branches or the page of a branch by its name",
         "changing what the lists say of a branch, such as unpushed commits, merged, deleted on origin or its worktree",
         "changing what a pull request or a branch of these lists opens, or where Back leads",
-        "changing push, pull, a new pull request or a merge for a branch that has no Specification",
+        "changing push, pull, an update from the integration branch, a new pull request, a merge or closing a pull request for a branch that has no Specification",
         "changing the dialog that moves unpushed commits of the integration branch to a new branch"
       ],
-      "summary": "The Repository of the whole project, at /repository: the integration branch with its fetch, pull and CI, its unpushed commits, the open pull requests and the branches whose commits are not on the remote. Then the list of all branches, and the page of any branch by its name with push, pull, a new pull request and merge. What each state means, why an action is held, how the unpushed commits of the integration branch are moved to a new branch and what stops that, and what a person without rights sees.",
+      "summary": "The Repository of the whole project, at /repository: the integration branch with its fetch, pull and CI, its unpushed commits, the open pull requests and the branches whose commits are not on the remote. Then the list of all branches, and the page of any branch by its name with push, pull, an update from the integration branch, a new pull request, merge, and closing a pull request whose work is in the integration branch already. What each state means, why an action is held, how the unpushed commits of the integration branch are moved to a new branch and what stops that, and what a person without rights sees.",
       "related": [
         "adr.0051-repository-of-the-project",
         "adr.0044-git-remote",

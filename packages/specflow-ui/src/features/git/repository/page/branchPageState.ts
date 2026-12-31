@@ -1,4 +1,6 @@
 import type { BranchUpdate } from '../../branch-update/useBranchUpdate';
+import type { NamedUpdate } from '../../branch-update/useNamedUpdate';
+import type { ClosePullRequest } from '../../change-requests/useClosePullRequest';
 import type { CreatePullRequest } from '../../change-requests/create/useCreatePullRequest';
 import type { NextAction } from '../../next-action/action';
 import type { RemoteActions } from '../../remote/useRemoteActions';
@@ -41,6 +43,10 @@ export interface BranchCommands {
   readonly creation: CreatePullRequest;
   /** What the button of each section or row does. */
   readonly run: Readonly<Partial<Record<ActionId, () => void>>>;
+  /** Of a branch by its name; the one of a Specification has `update`. */
+  readonly namedUpdate?: NamedUpdate | undefined;
+  /** The same of its open pull request, whose work is in the integration branch already. */
+  readonly closePull?: ClosePullRequest | undefined;
 }
 
 /** What only the branch of a Specification has. */

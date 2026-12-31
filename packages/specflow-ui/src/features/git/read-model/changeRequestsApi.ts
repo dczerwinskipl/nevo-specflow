@@ -2,6 +2,8 @@ import type {
   ChangeRequestCreationProgress,
   ChangeRequestDetails,
   ChangeRequestOverview,
+  CloseChangeRequestRequest,
+  CloseChangeRequestResult,
   CreateChangeRequestRequest,
   CreateChangeRequestResult,
   MergeChangeRequestRequest,
@@ -12,7 +14,7 @@ import type {
   SquashMessage,
 } from '@nevo/specflow-contracts/specs';
 import type { ApiTransport } from '../../../api';
-import { branchPath, type BranchRef } from './branchRef';
+import { branchPath, type BranchRef, type NamedBranch } from './branchRef';
 
 /** The pull requests of a branch on the project's Git host (ADR 0046, ADR 0048). */
 export interface ChangeRequestsApi {
@@ -42,6 +44,12 @@ export interface ChangeRequestsApi {
     number: number,
     input: MergeChangeRequestRequest,
   ): Promise<MergeChangeRequestResult>;
+  /** Closes one without a merge, when the integration branch has all of its work. */
+  close(
+    branch: NamedBranch,
+    number: number,
+    input: CloseChangeRequestRequest,
+  ): Promise<CloseChangeRequestResult>;
 }
 
 export const changeRequestsReadOperation = 'git.change-requests';
@@ -49,6 +57,8 @@ export const changeRequestsReadOperation = 'git.change-requests';
 /** A push with its hook comes first, and the push has its own long limit in the Runtime. */
 const CREATE_TIMEOUT_MS = 10 * 60_000;
 const READY_TIMEOUT_MS = 60_000;
+/** The Runtime fetches the remote and asks the host twice before it closes one. */
+const CLOSE_TIMEOUT_MS = 3 * 60_000;
 /** The Runtime watches a merge for two minutes and then fetches the remote. */
 const MERGE_TIMEOUT_MS = 3 * 60_000;
 
@@ -78,6 +88,11 @@ export function createRuntimeChangeRequestsApi(transport: ApiTransport): ChangeR
       transport.post(path(ref, `/${number}/merge`), input, {
         operation: 'git.change-requests.merge',
         timeoutMs: MERGE_TIMEOUT_MS,
+      }),
+    close: (branch, number, input) =>
+      transport.post(path(branch, `/${number}/close`), input, {
+        operation: 'git.change-requests.close',
+        timeoutMs: CLOSE_TIMEOUT_MS,
       }),
   };
 }

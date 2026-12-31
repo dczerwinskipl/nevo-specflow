@@ -2,9 +2,12 @@ import type {
   BranchPullResult,
   BranchRemoteState,
   ChangeRequest,
+  CloseChangeRequestResult,
+  RepositoryBranchUpdateResult,
   RepositoryBranchWorktree,
 } from '@nevo/specflow-contracts/specs';
 import { newPullRequest, squashMessage } from '../change-requests/changeRequests.stories-support';
+import type { BranchUpdateApi } from '../branch-update/api';
 import type { BranchRemoteApi, ChangeRequestsApi } from '../read-model';
 import type { PageState } from '../repository/pageStates.stories-support';
 import {
@@ -15,6 +18,8 @@ import {
   minutesAgo,
   previewOf,
   pullOf,
+  remoteOf,
+  shaOf,
   statusOf,
 } from '../repository/reads.stories-support';
 
@@ -28,8 +33,20 @@ export interface BranchNow {
   readonly checkout: RepositoryBranchWorktree;
 }
 
-export type BranchCommand = 'push' | 'pull' | 'create' | 'ready' | 'merge';
-/** What the next command of a kind fails with. */
+export type BranchCommand = 'push' | 'pull' | 'update' | 'create' | 'ready' | 'merge' | 'close';
+
+/** An answer that is no error: the command did nothing, or (`happened`) nobody knows that it did. */
+class Said {
+  constructor(
+    readonly answer: RepositoryBranchUpdateResult | CloseChangeRequestResult,
+    readonly happened: boolean,
+  ) {}
+}
+
+export const says = (answer: Said['answer'], { happened = false } = {}): Said =>
+  new Said(answer, happened);
+
+/** What the next command of a kind fails with, or says ({@link says}). */
 export type Refusals = Partial<Record<BranchCommand, unknown>>;
 
 type Remote = Extract<BranchRemoteState, { remote: { name: string } }>;
@@ -130,6 +147,68 @@ const merged = (reads: PageState): PageState => {
   );
 };
 
+const UPDATED = shaOf('merge of main');
+
+/** With a merge commit of `main`, which is only here. */
+const updated = ({ reads, checkout }: BranchNow): BranchNow => {
+  const { status, comparison, lists } = reads;
+  const preview = status?.kind === 'preview' ? status.preview : undefined;
+  const ahead = (preview?.relation?.ahead ?? 0) + 1;
+  const { branch, ...remote } = remoteIn(reads);
+  const sent = branch?.outgoing.code ?? 0;
+  const merge = {
+    ...chain(1, {
+      head: UPDATED,
+      base: preview?.head ?? HEAD,
+      subject: () => `Merge branch 'main' into ${branch?.name ?? ''}`,
+    })[0]!,
+    merge: true,
+  };
+  const outgoing = [merge, ...(lists?.outgoing ?? [])];
+
+  return {
+    reads: {
+      ...reads,
+      status: statusOf(previewOf({ ahead, head: UPDATED, fingerprint: '2'.repeat(64) })),
+      incoming: undefined,
+      lists: { ...lists, incoming: [], outgoing },
+      comparison: comparison && {
+        ...comparison,
+        head: UPDATED,
+        conflicts: { state: 'none' },
+        commits: { ...comparison.commits, total: ahead },
+      },
+      remote: {
+        ...remote,
+        branch: {
+          ...remoteOf({ unpushed: outgoing }).branch!,
+          ...branch,
+          head: UPDATED,
+          state: branch?.state === 'unpublished' ? 'unpublished' : 'to-push',
+          ahead: sent + 1,
+          outgoing: { code: sent + 1, records: 0, commits: outgoing.slice(0, 20) },
+        },
+      },
+    },
+    checkout:
+      checkout.state === 'present' && checkout.head ? { ...checkout, head: UPDATED } : checkout,
+  };
+};
+
+/** On the host, without a merge. */
+const closed = (reads: PageState): PageState =>
+  withRequests(
+    withOpenPull(
+      reads,
+      ({ merge: _merge, headline: _headline, integrated: _integrated, ...one }) => ({
+        ...one,
+        state: 'closed',
+        endedAt: minutesAgo(0),
+      }),
+    ),
+    () => ({ create: 'nothing-new' }),
+  );
+
 const TITLE = 'feat(booking): kalendarz z widokiem dnia i tygodnia';
 
 /** The commands of the branch `name`, each of which changes what the reads say from then on. */
@@ -144,6 +223,13 @@ export function movingBranch(name: string, start: BranchNow, refusals: Refusals 
     }
 
     delete left[command];
+    if (refusal instanceof Said) {
+      if (refusal.happened) {
+        answer();
+      }
+
+      return Promise.resolve(refusal.answer as Answer);
+    }
 
     return Promise.reject(refusal as Error);
   };
@@ -266,7 +352,23 @@ export function movingBranch(name: string, start: BranchNow, refusals: Refusals 
 
         return { result: 'merged' as const };
       }),
+    close: () =>
+      run('close', () => {
+        change(closed(now.reads));
+
+        return { result: 'closed' as const };
+      }),
   } satisfies Partial<ChangeRequestsApi>;
+
+  const updates = {
+    updateByName: () =>
+      run('update', () => {
+        const from = remoteIn(now.reads).branch!.head;
+        now = updated(now);
+
+        return { updated: true as const, from, to: UPDATED };
+      }),
+  } satisfies Partial<BranchUpdateApi>;
 
   return {
     now: () => now,
@@ -287,5 +389,6 @@ export function movingBranch(name: string, start: BranchNow, refusals: Refusals 
     },
     remote,
     host,
+    updates,
   };
 }

@@ -16,6 +16,8 @@ import type {
   ContinueReadiness,
   TakenBackChoice,
   RepositoryBranchUpdate,
+  RepositoryBranchUpdateRequest,
+  RepositoryBranchUpdateResult,
   ReviewedFile,
 } from '@nevo/specflow-contracts/specs';
 import { isApiError, isReplacedRepository, type ApiTransport } from '../../../api';
@@ -28,6 +30,8 @@ export type {
   BranchUpdateAbortReport,
   BranchUpdateResolverResult,
   RepositoryBranchUpdate,
+  RepositoryBranchUpdateRequest,
+  RepositoryBranchUpdateResult,
 };
 export type BranchUpdateResult = BranchUpdateResultView;
 export type BranchCommit = BranchCommitPage['commits'][number];
@@ -40,7 +44,7 @@ export interface ContinueChoice {
 
 /**
  * Update a Specification branch from its integration branch (#264, `/api/specs/:specId/branch…`), and
- * the reads of it that a branch by its name has too (`/api/repository/branch…`).
+ * what of it a branch by its name has too (`/api/repository/branch…`).
  */
 export interface BranchUpdateApi {
   /**
@@ -52,8 +56,13 @@ export interface BranchUpdateApi {
     signal?: AbortSignal,
     from?: BranchUpdateFrom,
   ): Promise<BranchUpdateStatusView>;
-  /** What a merge of the integration branch would bring into a branch that SpecFlow does not update. */
+  /** What a merge of the integration branch would bring into a branch by its name. */
   statusByName(branch: NamedBranch, signal?: AbortSignal): Promise<RepositoryBranchUpdate>;
+  /** Merges it, or changes nothing: with conflicts there is no merge to continue or to abort. */
+  updateByName(
+    branch: NamedBranch,
+    input: RepositoryBranchUpdateRequest,
+  ): Promise<RepositoryBranchUpdateResult>;
   update(
     specId: string,
     input: {
@@ -132,6 +141,7 @@ export function createRuntimeBranchUpdateApi(transport: ApiTransport): BranchUpd
     status: (specId, signal, from) =>
       transport.get(base(specId, '', from ? [`from=${from}`] : []), { signal }),
     statusByName: (branch, signal) => transport.get(base(branch), { signal }),
+    updateByName: (branch, input) => transport.post(base(branch), input, command),
     update: (specId, input) => transport.post(base(specId), input, command),
     stage: (specId, operationId, signal) =>
       transport.get(operation(specId, operationId, '/stage'), { signal }),

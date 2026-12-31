@@ -38,3 +38,14 @@ export function PathList({ paths }: { readonly paths: readonly string[] }) {
     </ul>
   );
 }
+
+/** Settings as Git names them. The name of a branch can be in one, so it is no path. */
+export function SettingList({ names }: { readonly names: readonly string[] }) {
+  return (
+    <ul className="grid min-w-0 gap-0.5 font-mono text-body-sm [overflow-wrap:anywhere]">
+      {names.map((name) => (
+        <li key={name}>{name}</li>
+      ))}
+    </ul>
+  );
+}

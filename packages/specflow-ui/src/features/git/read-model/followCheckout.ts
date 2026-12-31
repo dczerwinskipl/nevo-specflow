@@ -5,6 +5,7 @@ import type {
   BranchUpdateStatusView,
   SpecChangeRequests,
 } from '@nevo/specflow-contracts/specs';
+import { refKey, type BranchRef } from './branchRef';
 import { branchUpdateKeys, changeRequestKeys, checkoutGitKey } from './keys';
 import { awaitedRead } from './ownOperation';
 import { readBranchAgain, readUncommittedAgain } from './readAgain';
@@ -70,8 +71,8 @@ function contradictionOf(
 const updating = new WeakMap<QueryClient, Set<string>>();
 
 /** This page's own update of the branch waits for its answer ({@link whileUpdatingBranch}). */
-export const isUpdatingBranch = (client: QueryClient, specId: string): boolean =>
-  updating.get(client)?.has(specId) === true;
+export const isUpdatingBranch = (client: QueryClient, ref: BranchRef): boolean =>
+  updating.get(client)?.has(refKey(ref)) === true;
 
 /**
  * Runs this page's own update. Until it answers, its dialog shows the preview that was confirmed, so

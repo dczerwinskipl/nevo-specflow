@@ -38,7 +38,7 @@ function Commits(
 
     return () => clearTimeout(timer);
   }, [query]);
-  const commits = useCommitList(model.specId, model[list].range, asked);
+  const commits = useCommitList(model.ref, model[list].range, asked);
 
   return (
     <ListFrame props={props} query={query} onQuery={setQuery}>

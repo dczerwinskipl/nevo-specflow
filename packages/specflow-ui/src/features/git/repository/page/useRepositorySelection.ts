@@ -133,7 +133,7 @@ export function useRepositorySelection(
       return;
     }
 
-    const { specId } = model;
+    const specId = model.ref;
     setPressed(undefined);
     setAnswered(addressKey);
     setAbove(true);

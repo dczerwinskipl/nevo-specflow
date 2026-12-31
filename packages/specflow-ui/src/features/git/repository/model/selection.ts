@@ -2,6 +2,7 @@ import type { ChangeRequest } from '@nevo/specflow-contracts/specs';
 import type { ChangesStackParams } from '../../changes/changesStack';
 import type { ChangesIdentity } from '../../changes/identity/identity';
 import type { ChangesSource } from '../../changes/source';
+import { ofBranch, type BranchRef } from '../../read-model';
 import type { BranchCommit } from '../../branch-update/api';
 import { TAKEN_BACK, type ListName, type Selection } from '../address';
 import { branchState } from './integration';
@@ -14,7 +15,7 @@ import {
   openPullOf,
   type Commits,
   type PageFile,
-  type RepositoryModel,
+  type BranchModel,
 } from './model';
 import { isOfOtherCommit } from './pulls';
 import type { MergeFile } from './review';
@@ -74,22 +75,17 @@ const unreadable = (what: Extract<Shown, { kind: 'unread' }>['what']): Shown => 
   what,
 });
 
-const lists = (model: RepositoryModel) => [
-  model.unpushed,
-  model.origin,
-  model.incoming,
-  model.history,
-];
+const lists = (model: BranchModel) => [model.unpushed, model.origin, model.incoming, model.history];
 
 export const knownCommit = (
-  model: RepositoryModel,
+  model: BranchModel,
   sha: string | undefined,
 ): BranchCommit | undefined =>
   lists(model)
     .flatMap(({ first }) => first)
     .find((commit) => commit.sha === sha);
 
-type OnDisk = Pick<RepositoryModel, 'files' | 'held'>;
+type OnDisk = Pick<BranchModel, 'files' | 'held'>;
 
 /** Everything on the disk that no commit has, also while a merge waits. */
 export const uncommitted = ({ files, held }: OnDisk): readonly PageFile[] =>
@@ -103,7 +99,7 @@ export function statusOf(model: OnDisk): (path: string) => PageFile['status'] {
 }
 
 /** The files of a list of files that the page itself knows; a pull request's are read with its range. */
-export function knownPaths(model: RepositoryModel, list: ListName): readonly string[] {
+export function knownPaths(model: BranchModel, list: ListName): readonly string[] {
   switch (list) {
     case 'uncommitted':
       return uncommitted(model).map(({ path }) => path);
@@ -116,11 +112,11 @@ export function knownPaths(model: RepositoryModel, list: ListName): readonly str
   }
 }
 
-export const commitsOf = (model: RepositoryModel, list: ListName): Commits | undefined =>
+export const commitsOf = (model: BranchModel, list: ListName): Commits | undefined =>
   isCommitList(list) ? model[list] : undefined;
 
 /** What stands beside a list that was just opened: its first entry. */
-export function firstOfList(model: RepositoryModel, list: ListName): Selection {
+export function firstOfList(model: BranchModel, list: ListName): Selection {
   // Its first entry is all changes of the branch together, while there are any.
   if (list === 'history') {
     const state = branchState(model, { isRead: true });
@@ -145,7 +141,7 @@ export function firstOfList(model: RepositoryModel, list: ListName): Selection {
  * when asked for.
  */
 export function firstSelection(
-  model: RepositoryModel,
+  model: BranchModel,
   unread: SelectionReads['unread'],
   /** The file of an open merge that needs somebody first, by the owner's answers. */
   ofMerge?: MergeFile,
@@ -221,7 +217,7 @@ export function firstSelection(
 /** What the page stands on: the address, else what needs a decision first. */
 export function selectionOf(
   asked: Selection,
-  model: RepositoryModel,
+  model: BranchModel,
   unread: SelectionReads['unread'],
   ofMerge?: MergeFile,
 ): Selection | 'loading' {
@@ -247,7 +243,7 @@ export function selectionOf(
  * as their changes. A list stays one of commits, and of the names somebody may see without the
  * changes.
  */
-export function withoutFileList({ list, ...asked }: Selection, model: RepositoryModel): Selection {
+export function withoutFileList({ list, ...asked }: Selection, model: BranchModel): Selection {
   if (!list) {
     return asked;
   }
@@ -260,10 +256,7 @@ export function withoutFileList({ list, ...asked }: Selection, model: Repository
 }
 
 /** The long list that holds a selection of which the page shows only the beginning. */
-export function longListOf(
-  model: RepositoryModel,
-  { show, item }: Selection,
-): ListName | undefined {
+export function longListOf(model: BranchModel, { show, item }: Selection): ListName | undefined {
   return show === 'commit'
     ? (['unpushed', 'origin', 'incoming'] as const).find(
         (list) => isFolded(model[list].total) && model[list].first.some(({ sha }) => sha === item),
@@ -282,7 +275,7 @@ const changes = (
 
 /** All commits of a list together: from where it begins to its newest one. */
 function together(
-  model: RepositoryModel,
+  model: BranchModel,
   commits: Commits,
   readBase: SelectionReads['base'],
   identity: ChangesIdentity,
@@ -304,23 +297,27 @@ function together(
   const base =
     typeof readBase === 'object' && !isWhole(commits) ? readBase.sha : baseOfCommits(commits.first);
 
-  return base === undefined ? gone('changes') : range(model.specId, base, head, identity, file);
+  return base === undefined ? gone('changes') : range(model.ref, base, head, identity, file);
 }
 
 const range = (
-  specId: string,
+  ref: BranchRef,
   base: string,
   head: string,
   identity: ChangesIdentity,
   file: string | undefined,
   paths?: readonly string[],
 ): Shown =>
-  changes({ kind: 'range', specId, base, head, ...(paths ? { paths } : {}) }, identity, file);
+  changes(
+    { kind: 'range', ...ofBranch(ref), base, head, ...(paths ? { paths } : {}) },
+    identity,
+    file,
+  );
 
 /** The changes a selection stands for, from what is read: always all files of a set, at the chosen one. */
 export function shownFor(
   selection: Selection | 'loading',
-  model: RepositoryModel,
+  model: BranchModel,
   { unread, commit: readCommit, base, texts }: SelectionReads,
 ): Shown {
   if (selection === 'loading') {
@@ -328,7 +325,7 @@ export function shownFor(
   }
 
   const { show, item, file } = selection;
-  const { specId, target = '', head } = model;
+  const { ref, target = '', head } = model;
   const headRef = model.branch ?? '';
   // Whether the files on the disk may be read is known with them.
   if (model.merge && (show === 'conflict' || show === 'outside') && unread.has('files')) {
@@ -356,7 +353,7 @@ export function shownFor(
 
       const identity = { kind: 'worktree', view: 'uncommitted' } as const;
 
-      return changes({ kind: 'worktree', specId }, identity, item);
+      return changes({ kind: 'worktree', ...ofBranch(ref) }, identity, item);
     }
 
     case 'outside': {
@@ -367,7 +364,7 @@ export function shownFor(
         : outside.length === 0
           ? gone('outside')
           : changes(
-              { kind: 'worktree', specId, paths: outside, pathsOf: 'outside' },
+              { kind: 'worktree', ...ofBranch(ref), paths: outside, pathsOf: 'outside' },
               { kind: 'worktree', view: 'outside-conflict' },
               item,
             );
@@ -390,7 +387,7 @@ export function shownFor(
           : commit === undefined || commit === 'reading'
             ? LOADING
             : changes(
-                { kind: 'commit', specId, sha: commit.sha },
+                { kind: 'commit', ...ofBranch(ref), sha: commit.sha },
                 { kind: 'commit', title: commit.subject, detail: texts.commitDetail(commit) },
                 file,
               );
@@ -417,7 +414,7 @@ export function shownFor(
 
       if (pull.range) {
         return range(
-          specId,
+          ref,
           pull.range.base,
           pull.range.head,
           { kind: 'pull-request', reference: pull.reference },
@@ -453,13 +450,13 @@ export function shownFor(
         return state === undefined && !model.merge ? { kind: 'nothing' } : gone('changes');
       }
 
-      return range(specId, files.base, head, identity, file, files.paths);
+      return range(ref, files.base, head, identity, file, files.paths);
     }
   }
 }
 
 /** An open one into the integration branch, which has all of its commits already. */
-const bringsNothing = (model: RepositoryModel, pull: ChangeRequest) =>
+const bringsNothing = (model: BranchModel, pull: ChangeRequest) =>
   pull.state === 'open' &&
   pull.base === model.target &&
   model.comparison?.integration.state === 'integrated' &&
@@ -468,11 +465,11 @@ const bringsNothing = (model: RepositoryModel, pull: ChangeRequest) =>
 
 /** What the target has new: from the merge base, which nobody names while its merge waits. */
 function incomingChanges(
-  model: RepositoryModel,
+  model: BranchModel,
   base: SelectionReads['base'],
   file: string | undefined,
 ): Shown {
-  const { specId, incoming, mergeBase, merge, tip, target = '' } = model;
+  const { ref, incoming, mergeBase, merge, tip, target = '' } = model;
   const identity = {
     kind: 'range',
     direction: 'incoming',
@@ -484,22 +481,22 @@ function incomingChanges(
     ? together(model, incoming, base, identity, file)
     : incoming.total === 0 || !mergeBase || !tip
       ? gone('changes')
-      : range(specId, mergeBase, tip, identity, file);
+      : range(ref, mergeBase, tip, identity, file);
 }
 
 function conflict(
-  model: RepositoryModel,
+  model: BranchModel,
   item: string | undefined,
   unread: SelectionReads['unread'],
 ): Shown {
-  const { specId, merge, willConflict, head, tip } = model;
+  const { ref, merge, willConflict, head, tip } = model;
   if (merge) {
     const paths = merge.conflicts.map(({ path }) => path);
 
     return paths.length === 0
       ? gone('conflict')
       : changes(
-          { kind: 'worktree', specId, paths, pathsOf: 'conflict' },
+          { kind: 'worktree', ...ofBranch(ref), paths, pathsOf: 'conflict' },
           {
             kind: 'conflict',
             target: merge.target,
@@ -518,7 +515,7 @@ function conflict(
   return willConflict.length === 0 || !head || !tip
     ? gone('conflict')
     : changes(
-        { kind: 'conflict', specId, head, tip, paths: willConflict },
+        { kind: 'conflict', ...ofBranch(ref), head, tip, paths: willConflict },
         { kind: 'conflict', target: model.target ?? '' },
         item,
       );

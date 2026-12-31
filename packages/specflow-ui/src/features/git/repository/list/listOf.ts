@@ -1,11 +1,11 @@
 import { message, type Message } from '../../../../i18n/message';
 import type { ListName } from '../address';
 import { isCommitList } from '../model/lists';
-import type { PageFile, RepositoryModel } from '../model/model';
+import type { PageFile, BranchModel } from '../model/model';
 import { knownPaths, statusOf, uncommitted } from '../model/selection';
 
 /** What a list is called over its full length. */
-export function listTitle(model: RepositoryModel, list: ListName): Message {
+export function listTitle(model: BranchModel, list: ListName): Message {
   const { remote = '', target = '' } = model;
   switch (list) {
     case 'uncommitted':
@@ -26,7 +26,7 @@ export function listTitle(model: RepositoryModel, list: ListName): Message {
 }
 
 /** The files of a list that the page itself has read, with what happened to each. */
-export function filesOf(model: RepositoryModel, list: ListName): readonly PageFile[] {
+export function filesOf(model: BranchModel, list: ListName): readonly PageFile[] {
   if (list === 'uncommitted') {
     return uncommitted(model);
   }
@@ -37,5 +37,5 @@ export function filesOf(model: RepositoryModel, list: ListName): readonly PageFi
 }
 
 /** How many entries a list has, without a search. */
-export const listCount = (model: RepositoryModel, list: ListName): number =>
+export const listCount = (model: BranchModel, list: ListName): number =>
   isCommitList(list) ? model[list].total : filesOf(model, list).length;

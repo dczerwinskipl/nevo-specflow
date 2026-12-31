@@ -26,13 +26,14 @@ import {
   overviewActivity,
   type CiActivity,
 } from './changeRequestRefresh';
+import { refKey, type BranchRef } from './branchRef';
 import { changeRequestKeys } from './keys';
 import { readAfterOperation } from './ownOperation';
 import { readCheckoutAndHostAgain } from './readAgain';
 
-const pushedAtKey = (specId: string) => ['git', 'pushed-at', specId] as const;
-const lastPushAt = (queryClient: QueryClient, specId: string) =>
-  queryClient.getQueryData<number>(pushedAtKey(specId));
+const pushedAtKey = (ref: BranchRef) => ['git', 'pushed-at', refKey(ref)] as const;
+const lastPushAt = (queryClient: QueryClient, ref: BranchRef) =>
+  queryClient.getQueryData<number>(pushedAtKey(ref));
 
 /**
  * The branch was pushed just now: new checks are expected, so they are read again and followed. The
@@ -44,7 +45,7 @@ export function followBranchPush(queryClient: QueryClient, specId: string): void
 }
 
 /** The one created here that no read of the list has followed yet. */
-const createdKey = (specId: string) => ['git', 'created-change-request', specId] as const;
+const createdKey = (ref: BranchRef) => ['git', 'created-change-request', refKey(ref)] as const;
 
 /** `list` with the one created here, when the host does not list it yet. */
 function withCreated(
@@ -106,12 +107,12 @@ function createWaitingClock() {
 function useFollowing<T extends Answer>(
   activityOf: (answer: T) => CiActivity,
   {
-    specId,
+    ref,
     pause,
     awaited,
   }: {
     /** After a push of its branch new checks are expected. */
-    readonly specId?: string;
+    readonly ref?: BranchRef;
     readonly pause?: number;
     readonly awaited?: (answer: T | undefined, readAt: number) => boolean;
   },
@@ -135,7 +136,7 @@ function useFollowing<T extends Answer>(
     const activity = activityOf(data);
     const since = [
       waitingSince(queryHash, activity, now),
-      specId === undefined ? undefined : lastPushAt(queryClient, specId),
+      ref === undefined ? undefined : lastPushAt(queryClient, ref),
     ].filter((at) => at !== undefined);
 
     return nextRefresh({
@@ -155,20 +156,20 @@ export interface UseChangeRequestsOptions {
   readonly follow?: boolean;
 }
 
-/** The pull requests of the Specification's branch, newest first. */
+/** The pull requests of the branch, newest first. */
 export function useChangeRequests(
-  specId: string,
+  ref: BranchRef,
   { enabled = true, follow = false }: UseChangeRequestsOptions = {},
 ) {
   const { changeRequestsApi } = useAppServices();
-  const following = useFollowing<SpecChangeRequests>(listActivity, { specId });
+  const following = useFollowing<SpecChangeRequests>(listActivity, { ref });
 
   return useQuery<SpecChangeRequests, Error, SpecChangeRequests, QueryKey>({
-    queryKey: changeRequestKeys.list(specId),
+    queryKey: changeRequestKeys.list(ref),
     queryFn: async ({ signal, client }) => {
-      const list = await changeRequestsApi.list(specId, signal);
-      const created = client.getQueryData<ChangeRequest>(createdKey(specId));
-      client.removeQueries({ queryKey: createdKey(specId) });
+      const list = await changeRequestsApi.list(ref, signal);
+      const created = client.getQueryData<ChangeRequest>(createdKey(ref));
+      client.removeQueries({ queryKey: createdKey(ref) });
 
       return withCreated(list, created);
     },
@@ -356,7 +357,7 @@ export function useSquashMessage(
 
 /** One pull request with its checks. `awaited`: whether a merge of it was asked for and may still come. */
 export function useChangeRequestDetails(
-  specId: string,
+  ref: BranchRef,
   number: number | undefined,
   {
     enabled = true,
@@ -368,13 +369,13 @@ export function useChangeRequestDetails(
 ) {
   const { changeRequestsApi } = useAppServices();
   const following = useFollowing<ChangeRequestDetails>(detailsActivity, {
-    specId,
+    ref,
     ...(awaited === undefined ? {} : { awaited }),
   });
 
   return useQuery<ChangeRequestDetails, Error, ChangeRequestDetails, QueryKey>({
-    queryKey: changeRequestKeys.details(specId, number ?? 0),
-    queryFn: ({ signal }) => changeRequestsApi.details(specId, number ?? 0, signal),
+    queryKey: changeRequestKeys.details(ref, number ?? 0),
+    queryFn: ({ signal }) => changeRequestsApi.details(ref, number ?? 0, signal),
     enabled: enabled && number !== undefined,
     staleTime: FOLLOW_MS,
     retry: false,

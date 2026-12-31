@@ -12,13 +12,14 @@ import type {
   SquashMessage,
 } from '@nevo/specflow-contracts/specs';
 import type { ApiTransport } from '../../../api';
+import { branchPath, type BranchRef } from './branchRef';
 
-/** The pull requests of a Specification's branch on the project's Git host (ADR 0046, ADR 0048). */
+/** The pull requests of a branch on the project's Git host (ADR 0046, ADR 0048). */
 export interface ChangeRequestsApi {
   /** A host that cannot be read answers too, with `failure` and what was read before. */
-  list(specId: string, signal?: AbortSignal): Promise<SpecChangeRequests>;
+  list(ref: BranchRef, signal?: AbortSignal): Promise<SpecChangeRequests>;
   /** One of them with its checks. */
-  details(specId: string, number: number, signal?: AbortSignal): Promise<ChangeRequestDetails>;
+  details(ref: BranchRef, number: number, signal?: AbortSignal): Promise<ChangeRequestDetails>;
   /** The one each active Specification is about, if it has any, in one read of the host. */
   current(signal?: AbortSignal): Promise<ChangeRequestOverview>;
   /** What a new one starts with. */
@@ -52,29 +53,29 @@ const READY_TIMEOUT_MS = 60_000;
 const MERGE_TIMEOUT_MS = 3 * 60_000;
 
 export function createRuntimeChangeRequestsApi(transport: ApiTransport): ChangeRequestsApi {
-  const path = (specId: string) => `/api/specs/${encodeURIComponent(specId)}/change-requests`;
+  const path = (ref: BranchRef, rest?: string) => branchPath(ref, 'change-requests', rest);
 
   return {
-    list: (specId, signal) => transport.get(path(specId), { signal }),
-    details: (specId, number, signal) => transport.get(`${path(specId)}/${number}`, { signal }),
+    list: (ref, signal) => transport.get(path(ref), { signal }),
+    details: (ref, number, signal) => transport.get(path(ref, `/${number}`), { signal }),
     current: (signal) => transport.get('/api/change-requests', { signal }),
-    form: (specId, signal) => transport.get(`${path(specId)}/new`, { signal }),
+    form: (specId, signal) => transport.get(path(specId, '/new'), { signal }),
     squashMessage: (specId, number, signal) =>
-      transport.get(`${path(specId)}/${number}/squash-message`, { signal }),
+      transport.get(path(specId, `/${number}/squash-message`), { signal }),
     create: (specId, input) =>
       transport.post(path(specId), input, {
         operation: 'git.change-requests.create',
         timeoutMs: CREATE_TIMEOUT_MS,
       }),
     creationStage: (specId, operationId, signal) =>
-      transport.get(`${path(specId)}/new/${encodeURIComponent(operationId)}/stage`, { signal }),
+      transport.get(path(specId, `/new/${encodeURIComponent(operationId)}/stage`), { signal }),
     markReady: (specId, number) =>
-      transport.post(`${path(specId)}/${number}/ready`, undefined, {
+      transport.post(path(specId, `/${number}/ready`), undefined, {
         operation: 'git.change-requests.ready',
         timeoutMs: READY_TIMEOUT_MS,
       }),
     merge: (specId, number, input) =>
-      transport.post(`${path(specId)}/${number}/merge`, input, {
+      transport.post(path(specId, `/${number}/merge`), input, {
         operation: 'git.change-requests.merge',
         timeoutMs: MERGE_TIMEOUT_MS,
       }),

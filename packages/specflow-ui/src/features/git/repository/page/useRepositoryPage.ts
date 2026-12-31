@@ -72,7 +72,7 @@ export interface RepositoryPageState extends PageReads {
 /** What the parts of the page need: a branch and what can be done with it, of no Specification. */
 export type BranchPageState = Omit<RepositoryPageState, 'specId' | 'model' | 'reads'> & {
   readonly model: BranchModel;
-  readonly reads: Omit<RepositoryReads, 'specId'>;
+  readonly reads: Omit<RepositoryReads, 'ref'>;
 };
 
 /** One owner of everything the Repository page reads and does. */

@@ -8,19 +8,21 @@ import {
 import {
   branchUpdateKeys,
   changeRequestKeys,
+  ofBranch,
   useAwaitedRead,
   useLastAnswer,
   useChangeRequests,
   useCheckoutGitState,
   useUnreadBranch,
   type AwaitedRead,
+  type BranchRef,
 } from '../../read-model';
 import { isClosingStopped } from '../../next-action/closing';
 import { useRemoteRead } from '../../remote/queries';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
 import type { ActionId } from '../model/actions';
-import type { RepositoryReads } from '../model/model';
+import type { BranchReads, RepositoryReads } from '../model/model';
 import type { SelectionReads } from '../model/selection';
 import { inTreeOrder, useSourceFiles } from './sourceFiles';
 
@@ -30,8 +32,8 @@ import { inTreeOrder, useSourceFiles } from './sourceFiles';
  */
 export type NotRead = 'repository' | 'files' | 'remote' | 'old';
 
-export interface PageReads {
-  readonly reads: RepositoryReads;
+export interface PageReads<Reads extends BranchReads = RepositoryReads> {
+  readonly reads: Reads;
   /** The first reads that are not there yet. */
   readonly unread: SelectionReads['unread'];
   /** The branch could not be read even once: the page has nothing to show of it. */
@@ -64,41 +66,67 @@ export interface PageReads {
 const isAfterUpdate = (read: AwaitedRead | undefined) =>
   read?.after.some((one) => one === 'update' || one === 'pull-and-merge') === true;
 
+/** The read of the checkout of the branch, as {@link useCheckoutGitState} gives it. */
+type CheckoutRead = Pick<
+  ReturnType<typeof useCheckoutGitState>,
+  'state' | 'isFetched' | 'isFetching' | 'isFailed' | 'isAwaited' | 'refetch'
+>;
+
 /** Everything the Repository page reads of a Specification's checkout, branch and pull requests. */
 export function useRepositoryReads(specId: string): PageReads {
-  const git = useCheckoutGitState(specId);
-  const status = useBranchUpdateStatus(specId);
-  const remote = useRemoteRead(specId);
-  const requests = useChangeRequests(specId, { follow: true });
+  const page = useBranchReads(specId, useCheckoutGitState(specId));
   const now = useNow();
   const { closedAt, closing } = useSpecificationWorkspace(specId).data ?? {};
+
+  return {
+    ...page,
+    reads: {
+      ...page.reads,
+      close:
+        (closedAt ?? closing?.closedAt)
+          ? 'done'
+          : closing && (isClosingStopped(closing, now) ? 'stopped' : 'going-on'),
+    },
+  };
+}
+
+/** The reads that every branch has, a Specification's or one by its name. `git`: of its checkout. */
+export function useBranchReads(ref: string, git: CheckoutRead): PageReads;
+export function useBranchReads(ref: BranchRef, git: CheckoutRead): PageReads<BranchReads>;
+export function useBranchReads(ref: BranchRef, git: CheckoutRead): PageReads<BranchReads> {
+  const status = useBranchUpdateStatus(ref);
+  const remote = useRemoteRead(ref);
+  const requests = useChangeRequests(ref, { follow: true });
   const preview = status.data?.kind === 'preview' ? status.data.preview : undefined;
   const { behind = 0, ahead = 0 } = preview?.relation ?? {};
-  const comparison = useBranchComparison(specId, {
+  const comparison = useBranchComparison(ref, {
     head: preview?.relation && status.data?.canCompare !== false ? preview.head : undefined,
     tip: preview?.integration?.commit,
   });
   const isMerging =
     status.data?.kind === 'operation' && status.data.operation.stage === 'conflicts';
-  const incoming = useIncomingCommits(specId, behind > 0 || isMerging);
+  const incoming = useIncomingCommits(ref, behind > 0 || isMerging);
   const hasNoRemote = remote.data?.remote === null;
   // While an update is open there is no comparison that would count them.
   const own = useBranchCommits(
-    specId,
+    ref,
     (hasNoRemote && ahead > 0) || status.data?.kind === 'operation',
   );
   const checkout = git.state;
   // The list that names every file also says what they hold: it takes the right to read them.
   const isListRead = checkout?.incompleteCause !== undefined && checkout.canViewWorktree;
-  const worktree = useSourceFiles(specId, isListRead ? { kind: 'worktree', specId } : undefined);
+  const worktree = useSourceFiles(
+    ref,
+    isListRead ? { kind: 'worktree', ...ofBranch(ref) } : undefined,
+  );
   const listed = worktree.files ?? checkout?.files;
   const files = useMemo(() => listed && inTreeOrder(listed), [listed]);
 
-  const afterUpdate = useAwaitedRead(specId, branchUpdateKeys.status(specId));
-  const afterRemote = useAwaitedRead(specId, branchUpdateKeys.remote(specId));
-  const afterHost = useAwaitedRead(specId, changeRequestKeys.list(specId));
-  const isOld = useUnreadBranch(specId);
-  const lastUpdate = useLastAnswer(specId, 'update', 'pull-and-merge');
+  const afterUpdate = useAwaitedRead(ref, branchUpdateKeys.status(ref));
+  const afterRemote = useAwaitedRead(ref, branchUpdateKeys.remote(ref));
+  const afterHost = useAwaitedRead(ref, changeRequestKeys.list(ref));
+  const isOld = useUnreadBranch(ref);
+  const lastUpdate = useLastAnswer(ref, 'update', 'pull-and-merge');
   const awaitsUpdate =
     isAfterUpdate(afterUpdate) ||
     // One that failed says so itself; it does not hold up what is known.
@@ -163,8 +191,8 @@ export function useRepositoryReads(specId: string): PageReads {
               ? 'old'
               : undefined;
 
-  const reads: RepositoryReads = {
-    specId,
+  const reads: BranchReads = {
+    ref,
     git: checkout,
     areFilesRead: !areFilesFailed,
     // Without the whole list the page has the first ones, as the checkout's state names them.
@@ -178,10 +206,6 @@ export function useRepositoryReads(specId: string): PageReads {
     arePullsRead: !arePullsFailed,
     incoming: incoming.data,
     own: own.data?.pages[0],
-    close:
-      (closedAt ?? closing?.closedAt)
-        ? 'done'
-        : closing && (isClosingStopped(closing, now) ? 'stopped' : 'going-on'),
   };
 
   return {

@@ -5,6 +5,7 @@ import {
   useQueryClient,
   type QueryClient,
   type UseMutationResult,
+  type UseQueryResult,
 } from '@tanstack/react-query';
 import { useRef } from 'react';
 import type { BranchUpdateStatusView } from '@nevo/specflow-contracts/specs';
@@ -18,9 +19,10 @@ import {
   readAfterOperation,
   readCheckoutAgain,
   whileUpdatingBranch,
+  type BranchRef,
   type OwnOperation,
 } from '../read-model';
-import type { BranchUpdateApi, ContinueChoice } from './api';
+import type { BranchUpdateApi, ContinueChoice, RepositoryBranchUpdate } from './api';
 
 /** While an update runs or an agent resolves, how often a visible screen reads it again. */
 const ACTIVE_REFRESH_MS = 5_000;
@@ -42,8 +44,11 @@ export const TRANSIENT_STAGES: ReadonlySet<string> = new Set([
   'abort-initiated',
 ]);
 
+/** The status of a branch; one by its name has a preview alone, which no update can start from. */
+export type BranchStatus = BranchUpdateStatusView | RepositoryBranchUpdate;
+
 /** An update that changes without the owner: a stage in progress, or an agent's Turn running. */
-export function isActive(status: BranchUpdateStatusView | undefined): boolean {
+export function isActive(status: BranchStatus | undefined): boolean {
   return (
     status?.kind === 'operation' &&
     (TRANSIENT_STAGES.has(status.operation.stage) || status.readiness?.turnRunning === true)
@@ -59,34 +64,37 @@ function useBranchUpdateApi(): BranchUpdateApi {
  * resolved, or an uncommitted file cleared, in the editor. Not under this page's own update, whose
  * dialog shows the preview that was confirmed; the update reads the branch itself at its end.
  */
-function useReadOnReturn(specId: string) {
+function useReadOnReturn(ref: BranchRef) {
   const client = useQueryClient();
 
-  return () => (isUpdatingBranch(client, specId) ? false : 'always');
+  return () => (isUpdatingBranch(client, ref) ? false : 'always');
 }
 
 /**
  * The branch's status: the preview, or the open update. Read again on focus; polled only while
  * the update is active and the tab is visible (TanStack Query skips background intervals).
  */
-export function useBranchUpdateStatus(specId: string) {
+export function useBranchUpdateStatus(specId: string): UseQueryResult<BranchUpdateStatusView>;
+export function useBranchUpdateStatus(ref: BranchRef): UseQueryResult<BranchStatus>;
+export function useBranchUpdateStatus(ref: BranchRef) {
   const api = useBranchUpdateApi();
-  const readOnReturn = useReadOnReturn(specId);
+  const readOnReturn = useReadOnReturn(ref);
 
   return useQuery({
-    queryKey: branchUpdateKeys.status(specId),
-    queryFn: async ({ signal, client }) => {
-      const before = client.getQueryData<BranchUpdateStatusView>(branchUpdateKeys.status(specId));
-      const status = await api.status(specId, signal);
+    queryKey: branchUpdateKeys.status(ref),
+    queryFn: async ({ signal, client }): Promise<BranchStatus> => {
+      if (typeof ref !== 'string') {
+        return api.statusByName(ref, signal);
+      }
+
+      const before = client.getQueryData<BranchUpdateStatusView>(branchUpdateKeys.status(ref));
+      const status = await api.status(ref, signal);
       // One of another window, or from before a reload, ended: what follows is the checkout's rule.
       // That rule reads this status again, so a read of the checkout that runs is left to finish.
       // After an operation of this page the checkout is read anyway.
-      const isOwn = awaitedRead(client, specId, branchUpdateKeys.status(specId)) !== undefined;
+      const isOwn = awaitedRead(client, ref, branchUpdateKeys.status(ref)) !== undefined;
       if (isActive(before) && !isActive(status) && !isOwn) {
-        void client.invalidateQueries(
-          { queryKey: checkoutGitKey(specId) },
-          { cancelRefetch: false },
-        );
+        void client.invalidateQueries({ queryKey: checkoutGitKey(ref) }, { cancelRefetch: false });
       }
 
       return status;
@@ -158,14 +166,14 @@ export function useContinueReadiness(
 }
 
 /** The branch's own commits (`main..HEAD`), newest first, a page at a time. Never polled. */
-export function useBranchCommits(specId: string, enabled = true) {
+export function useBranchCommits(ref: BranchRef, enabled = true) {
   const api = useBranchUpdateApi();
 
   return useInfiniteQuery({
-    queryKey: branchUpdateKeys.commits(specId),
+    queryKey: branchUpdateKeys.commits(ref),
     queryFn: ({ signal, pageParam }) =>
       api.commits(
-        specId,
+        ref,
         {
           range: 'branch',
           limit: COMMITS_PAGE,
@@ -186,15 +194,15 @@ export function useBranchCommits(specId: string, enabled = true) {
  * while an update of the branch is open, there is nothing to compare.
  */
 export function useBranchComparison(
-  specId: string,
+  ref: BranchRef,
   { head, tip }: { readonly head: string | undefined; readonly tip: string | undefined },
 ) {
   const api = useBranchUpdateApi();
-  const readOnReturn = useReadOnReturn(specId);
+  const readOnReturn = useReadOnReturn(ref);
 
   return useQuery({
-    queryKey: branchUpdateKeys.comparison(specId, head ?? '', tip ?? ''),
-    queryFn: ({ signal }) => api.comparison(specId, signal),
+    queryKey: branchUpdateKeys.comparison(ref, head ?? '', tip ?? ''),
+    queryFn: ({ signal }) => api.comparison(ref, signal),
     enabled: head !== undefined && tip !== undefined,
     retry: false,
     refetchOnWindowFocus: readOnReturn,
@@ -202,12 +210,12 @@ export function useBranchComparison(
 }
 
 /** The newest commits an update brings in (`HEAD..T`). */
-export function useIncomingCommits(specId: string, enabled: boolean) {
+export function useIncomingCommits(ref: BranchRef, enabled: boolean) {
   const api = useBranchUpdateApi();
 
   return useQuery({
-    queryKey: branchUpdateKeys.incoming(specId),
-    queryFn: ({ signal }) => api.commits(specId, { range: 'incoming', limit: 20 }, signal),
+    queryKey: branchUpdateKeys.incoming(ref),
+    queryFn: ({ signal }) => api.commits(ref, { range: 'incoming', limit: 20 }, signal),
     enabled,
     retry: false,
   });

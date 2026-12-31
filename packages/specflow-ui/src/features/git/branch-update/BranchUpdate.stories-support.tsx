@@ -831,6 +831,8 @@ export function fakeBranchUpdateApi(
   };
 
   return {
+    // This Runtime has the branch of one Specification.
+    statusByName: () => Promise.reject(new Error('No branch by its name')),
     status: (_specId, _signal, from) =>
       Promise.resolve(
         from === 'upstream' && status.kind === 'preview'
@@ -1120,7 +1122,7 @@ export function workingSession(): SessionSnapshot {
 const mergeOnDisk = (
   api: BranchUpdateApi,
 ): Pick<CommitChangesApi, 'worktreeManifest' | 'worktreePatches'> => ({
-  worktreeManifest: async (specId) => {
+  worktreeManifest: async (specId: string) => {
     const status = await api.status(specId);
     const files = status.kind === 'operation' ? status.readiness : undefined;
 

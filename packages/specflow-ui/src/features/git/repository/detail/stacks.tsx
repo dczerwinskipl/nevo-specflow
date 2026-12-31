@@ -12,7 +12,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { translateNow, useMessage } from '../../../../i18n/message';
 import { productIcons } from '../../../../shared/product-icons';
-import { readCheckoutAgain } from '../../read-model';
+import { readCheckoutAgain, refOf } from '../../read-model';
 import { commitHistoryStack } from '../../branch-update/CommitHistoryPanel';
 import { ChangesViewer } from '../../changes/ChangesViewer';
 import {
@@ -186,7 +186,7 @@ function MergeFilesScreen({ data }: { readonly data: ChangesScreenData }) {
     return shown && isNotThere(shown) ? (
       <NotShown
         shown={shown}
-        onReadAgain={() => void readCheckoutAgain(client, data.source.specId)}
+        onReadAgain={() => void readCheckoutAgain(client, refOf(data.source))}
       />
     ) : (
       <ShownLoading />
@@ -230,7 +230,7 @@ export function openAboveThePage(
     above: typeof changesStack | typeof mergeFilesStack,
     params: ChangesStackParams,
   ) => unknown,
-  { merge }: RepositoryModel,
+  { merge }: Pick<RepositoryModel, 'merge'>,
   { show }: Selection,
   params: ChangesStackParams,
 ) {

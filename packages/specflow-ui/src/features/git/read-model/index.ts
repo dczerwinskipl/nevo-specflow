@@ -1,3 +1,12 @@
+export {
+  branchPath,
+  ofBranch,
+  refKey,
+  refOf,
+  type BranchRef,
+  type NamedBranch,
+  type OfBranch,
+} from './branchRef';
 export { checkoutGitReadOperation, createRuntimeCheckoutGitApi, type CheckoutGitApi } from './api';
 export {
   branchUpdateKeys,

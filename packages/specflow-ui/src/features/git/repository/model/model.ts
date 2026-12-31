@@ -8,9 +8,11 @@ import type {
   ContinueReadiness,
   SpecChangeRequests,
 } from '@nevo/specflow-contracts/specs';
+import type { BranchRef } from '../../read-model';
 import type { ChangedFile } from '../../changes/api';
 import type { RowFile } from '../../changes/list/listModel';
 import type { BranchCommit, BranchCommitPage, BranchCommitRange } from '../../branch-update/api';
+import type { BranchStatus } from '../../branch-update/queries';
 import { conflictFiles } from '../../branch-update/branchUpdateView';
 import { sourceName, targetName } from '../../branch-update/source';
 import type { ConflictFile } from '../../branch-update/statusView';
@@ -19,6 +21,9 @@ import type { Selection } from '../address';
 
 export type GitOn = Extract<CheckoutGitState, { git: 'on' }>;
 export type PullRequestList = Extract<SpecChangeRequests, { status: 'available' }>;
+
+/** What an update would bring; of a branch by its name without what an update of it needs. */
+export type BranchPreview = Extract<BranchStatus, { kind: 'preview' }>['preview'];
 
 /** A list of commits: how many there are, and the first of them. */
 export interface Commits {
@@ -32,15 +37,18 @@ export interface PageFile extends RowFile {
   readonly kind?: CheckoutFile['kind'] | ChangedFile['kind'];
 }
 
-/** What the page reads; `undefined`: not read, or there is nothing to read it from. */
-export interface RepositoryReads {
-  readonly specId: string;
+/**
+ * What the page reads of a branch; `undefined`: not read, or there is nothing to read it from. Of a
+ * branch by its name too.
+ */
+export interface BranchReads {
+  readonly ref: BranchRef;
   readonly git: GitOn | undefined;
   /** The last read of the checkout names its files, or says that there is no Git to name them. */
   readonly areFilesRead: boolean;
   /** Every uncommitted file, where the state of the checkout does not name them all. */
   readonly worktree: readonly PageFile[] | undefined;
-  readonly status: BranchUpdateStatusView | undefined;
+  readonly status: BranchStatus | undefined;
   readonly remote: BranchRemoteState | undefined;
   /** The last read of the branch against its remote answered. */
   readonly isRemoteRead: boolean;
@@ -54,6 +62,13 @@ export interface RepositoryReads {
   readonly incoming: BranchCommitPage | undefined;
   /** The commits of the branch, where no other read has them: without a remote, and during a merge. */
   readonly own: BranchCommitPage | undefined;
+}
+
+/** What the page reads of a Specification: its branch, and how it is closed. */
+export interface RepositoryReads extends BranchReads {
+  /** The id of the Specification. */
+  readonly ref: string;
+  readonly status: BranchUpdateStatusView | undefined;
   /**
    * The Specification is being closed, or is closed: its branch is only shown. `stopped`: it waits
    * for somebody.
@@ -66,6 +81,8 @@ export interface RepositoryReads {
  * It belongs to no Specification: the parts of the page that show it do not ask for one.
  */
 export interface BranchModel {
+  /** Whose branch it is: what its reads and the changes of it are named by. */
+  readonly ref: BranchRef;
   /** Whether this person may open changes. Without it the files and commits are names. */
   readonly canView: boolean;
   /** Whether they may also read what the uncommitted files hold, which is a right of its own. */
@@ -107,7 +124,7 @@ export interface BranchModel {
   /** The commits the integration branch does not have in its history, and how many there are. */
   readonly history: Commits;
   readonly ahead: number;
-  readonly preview: BranchUpdatePreview | undefined;
+  readonly preview: BranchPreview | undefined;
   readonly merge: OpenMerge | undefined;
   /** Files an update would stop at, as Git found them out. */
   readonly willConflict: readonly string[];
@@ -124,7 +141,8 @@ export interface BranchModel {
 
 /** The branch of a Specification, whose reads and addresses are named by its id. */
 export interface RepositoryModel extends BranchModel {
-  readonly specId: string;
+  readonly ref: string;
+  readonly preview: BranchUpdatePreview | undefined;
 }
 
 /** Whether what stands in the page opens; otherwise its row only names it. */
@@ -168,7 +186,7 @@ const isShort = ({ total }: Commits, commits: readonly BranchCommit[]) => commit
 /** Whether `first` is the whole list. */
 export const isWhole = (commits: Commits): boolean => isShort(commits, commits.first);
 
-function mergeOf(status: BranchUpdateStatusView | undefined): OpenMerge | undefined {
+function mergeOf(status: BranchStatus | undefined): OpenMerge | undefined {
   if (status?.kind !== 'operation' || status.operation.stage !== 'conflicts' || status.observed) {
     return undefined;
   }
@@ -184,15 +202,15 @@ function mergeOf(status: BranchUpdateStatusView | undefined): OpenMerge | undefi
   };
 }
 
-const isLost = (status: BranchUpdateStatusView | undefined): boolean =>
+const isLost = (status: BranchStatus | undefined): boolean =>
   status?.kind === 'operation' &&
   (status.operation.stage === 'recovery-required' ||
     (status.operation.stage === 'conflicts' && status.observed !== undefined));
 
 /** The commits that an open merge brings, or that an update would. */
 function incomingOf(
-  { status, incoming }: RepositoryReads,
-  relation: BranchUpdatePreview['relation'],
+  { status, incoming }: BranchReads,
+  relation: BranchPreview['relation'],
 ): Commits {
   const merged = status?.kind === 'operation' ? status.operation.integration.commit : undefined;
   if (merged !== undefined) {
@@ -211,7 +229,9 @@ function incomingOf(
  * The page's model of what was read. A comparison counts only while its commits are the ones shown:
  * after a push, a pull or a fetch the one from before would speak about another branch.
  */
-export function modelOf(reads: RepositoryReads): RepositoryModel {
+export function modelOf(reads: RepositoryReads): RepositoryModel;
+export function modelOf(reads: BranchReads): BranchModel;
+export function modelOf(reads: BranchReads): BranchModel {
   const { git, status, remote, requests, own } = reads;
   const preview = status?.kind === 'preview' ? status.preview : undefined;
   const operation = status?.kind === 'operation' ? status.operation : undefined;
@@ -237,7 +257,7 @@ export function modelOf(reads: RepositoryReads): RepositoryModel {
   const isPublished = branch?.state === 'in-sync' || branch?.state === 'to-pull';
 
   return {
-    specId: reads.specId,
+    ref: reads.ref,
     canView: status?.canCompare !== false,
     canViewWorktree: status?.canCompare !== false && git?.canViewWorktree !== false,
     branch: git?.branch ?? preview?.branch ?? operation?.branch ?? branch?.name,

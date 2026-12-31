@@ -8,7 +8,7 @@ import { TreeSearchField } from '../../../../shared/document-tree';
 import type { BranchCommit } from '../../branch-update/api';
 import type { ListName, Selection } from '../address';
 import { isCommitList } from '../model/lists';
-import type { RepositoryModel } from '../model/model';
+import type { BranchModel } from '../model/model';
 import { headingClassName } from '../sections/Section';
 import { listCount, listTitle } from './listOf';
 
@@ -19,7 +19,7 @@ interface Shown {
 }
 
 export interface FullListProps {
-  readonly model: RepositoryModel;
+  readonly model: BranchModel;
   readonly list: ListName;
   /** What the branch changed is still being compared with its target. */
   readonly isComparing?: boolean;

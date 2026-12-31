@@ -17,6 +17,7 @@ import {
   readProjectHosting,
   readProposedRanges,
   readWorktreeChanges,
+  SpecificationError,
   type BranchRemoteState,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
@@ -326,6 +327,27 @@ describe('the files of a branch by its name', () => {
     ]);
     expect([read.statusCode, post.statusCode]).toEqual([403, 403]);
     expect(read.body).not.toContain(FOREIGN);
+  });
+
+  it('stay closed when it cannot be read whose work they are, and are still counted', async () => {
+    vi.mocked(readBranchWorktree).mockResolvedValue({
+      ...{ state: 'present', worktree, uncommittedFiles: 2 },
+    });
+    vi.mocked(readCheckoutSpecifications).mockRejectedValue(
+      new SpecificationError('SPEC_VALIDATION_ERROR', 'A manifest cannot be read.'),
+    );
+    const app = appFor([...FILES, 'spec.view']);
+    const fact = await app.inject(at('worktree'));
+    expect([fact.statusCode, fact.json()]).toEqual([
+      200,
+      { state: 'present', worktree, uncommittedFiles: 2, canViewWorktree: false },
+    ]);
+    const answered = await Promise.all([
+      app.inject(at('worktree/changes')),
+      app.inject({ method: 'POST', ...POSTS[3]! }),
+    ]);
+    expect(answered.every(({ statusCode }) => statusCode >= 400)).toBe(true);
+    expect(readWorktreeChanges).not.toHaveBeenCalled();
   });
 
   it('are none without a folder', async () => {

@@ -62,11 +62,20 @@ Specification-scoped grant or a viewer can read, and without rebuilding the auth
    attempts' journals only when it fails. Both routes still require `spec.view` on the
    Specification; `repository.view` alone admits neither.
 
+   The same history is readable through a branch by its name, under `/api/repository/branch`
+   (extended 2026-12-31), and there `repository.view` at `{projectId}` is enough. The records of a
+   Specification in those commits are files as any other. So a role with project-wide `repository.view`
+   and without `spec.view` on a Specification reads the records committed on its branch, also before
+   it is merged. A project that grants the two separately has to know this; the built-in roles with
+   `repository.view` have both.
+
 4. **No probing.** Every other commit, whether it exists on another branch, is unknown, or the
    caller lacks the capability, is the same `404 COMMIT_NOT_FOUND` with the same body.
 5. **First parent.** A merge commit is compared with its first parent, as every commit already is.
 6. **Exclusions.** The sensitive file rules and `.nevoignore` of the checkout root hide files of
-   these commits exactly as of attempt commits: the same read path, no second one.
+   these commits exactly as of attempt commits: the same read path, no second one. For a branch by its
+   name both the rules of the main folder and those of the branch hold: the ones in its folder, or in
+   its last commit when it is checked out nowhere.
 7. **UI.** The commit list answers `canViewChanges`, computed by the Runtime (true with
    `repository.view` at `{projectId}`); each entry then offers the shared
    View changes action, and the viewer names the commit by its subject and its Task.
@@ -84,6 +93,10 @@ Specification-scoped grant or a viewer can read, and without rebuilding the auth
      The rule is the one branch changes already have (ADR 0038, point 13): the capability on every
      Specification of the checkout, here `spec.view`. Filtering the files by Specification was not
      chosen, because only some of them have a known owner.
+   - **A branch by its name.** The reads under `/api/repository/branch/worktree` follow the same rule. Every
+     Specification bound to the folder counts, also when its files or the identity of the checkout were
+     deleted there, because the deletion itself shows what the files held. When it cannot be read whose
+     work is there, the contents are refused and `canViewWorktree` is false.
    - The Git state keeps naming the files and their kinds under `spec.view` alone, as before, and tells
      the client with `canViewWorktree` whether the caller may read what they hold. The rule is in one
      place in the Runtime, which the reads, this flag and the branch update share.

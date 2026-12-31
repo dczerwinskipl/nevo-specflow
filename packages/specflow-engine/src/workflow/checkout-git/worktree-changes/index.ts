@@ -12,12 +12,12 @@ import type {
 import type { SpecFlowEngine } from '../../../application';
 import {
   openNamedBranch,
-  ruleFoldersOf,
+  hidingRulesOf,
   type BranchRef,
 } from '../../../specs/branch-update/target';
 import { DocumentError } from '../../../specs/document-rules/errors';
 import type { RepositoryWorktree } from '../../../specs/project-repository';
-import { hiddenIn, type HiddenCommitPaths } from '../commit-changes/hidden';
+import { hiddenIn, type HiddenCommitPaths, type HidingRules } from '../commit-changes/hidden';
 import { assertPatchesRequest } from '../commit-changes/request';
 import { openCheckout, readingRepository } from '../repository-read';
 import { readUncommittedPaths } from './git';
@@ -31,8 +31,8 @@ interface ReadableCheckout {
   readonly root: string;
   /** The folder of the Specification whose records the manifest tells; absent: no file is a record. */
   readonly directory?: string;
-  /** The folders whose rules hide its files. */
-  readonly ruleFolders: readonly string[];
+  /** What hides its files. */
+  readonly rules: readonly HidingRules[];
 }
 
 async function openFiles(engine: SpecFlowEngine, ref: BranchRef): Promise<ReadableCheckout> {
@@ -41,7 +41,7 @@ async function openFiles(engine: SpecFlowEngine, ref: BranchRef): Promise<Readab
     const root = found.workspaceRoot;
     const manifest = found.specification.relativeManifestPath;
 
-    return { root, directory: manifest.slice(0, manifest.lastIndexOf('/')), ruleFolders: [root] };
+    return { root, directory: manifest.slice(0, manifest.lastIndexOf('/')), rules: [{ root }] };
   }
 
   const target = await openNamedBranch(engine, ref);
@@ -54,7 +54,7 @@ async function openFiles(engine: SpecFlowEngine, ref: BranchRef): Promise<Readab
     );
   }
 
-  return { root: checkout.root, ruleFolders: ruleFoldersOf(target) };
+  return { root: checkout.root, rules: hidingRulesOf(target) };
 }
 
 /** Where a branch is checked out, and how many files are not committed there. */
@@ -99,10 +99,10 @@ export async function readWorktreeChanges(
   ref: BranchRef,
   hidden: HiddenCommitPaths,
 ): Promise<WorktreeChanges> {
-  const { root, directory, ruleFolders } = await openFiles(engine, ref);
+  const { root, directory, rules } = await openFiles(engine, ref);
 
   return readingRepository(async () =>
-    readWorktreeManifest(root, directory, await hiddenIn(ruleFolders, hidden)),
+    readWorktreeManifest(root, directory, await hiddenIn(rules, hidden)),
   );
 }
 
@@ -119,9 +119,9 @@ export async function readWorktreePatches(
   hidden: HiddenCommitPaths,
 ): Promise<WorktreePatches> {
   assertPatchesRequest(request);
-  const { root, ruleFolders } = await openFiles(engine, ref);
+  const { root, rules } = await openFiles(engine, ref);
 
   return readingRepository(async () =>
-    readWorktreeFilePatches(root, request, await hiddenIn(ruleFolders, hidden)),
+    readWorktreeFilePatches(root, request, await hiddenIn(rules, hidden)),
   );
 }

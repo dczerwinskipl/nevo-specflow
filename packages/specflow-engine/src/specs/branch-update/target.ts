@@ -11,8 +11,10 @@ import type {
   WorkspaceRegistry,
 } from '../../project/workspace/registry/types';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
+import type { HidingRules } from '../../workflow/checkout-git/commit-changes/hidden';
 import type { GitWorktreePolicy } from '../../version-control/worktrees/policy';
 import { readLocalBranch } from '../../version-control/git/local-branch';
+import { samePath } from '../branch-remote/checkout';
 import { resolveSpecification } from '../discovery';
 import { DocumentError } from '../document-rules/errors';
 import type { CloseRepositoryBlocker } from '../lifecycle/model';
@@ -20,8 +22,8 @@ import { findCloseAwaitingMerge, isUnmergedArchive } from '../lifecycle/pending'
 import { targetMissingBlocker } from '../lifecycle/preflight';
 import { integrationBranchOf, type IntegrationBranch } from '../integration-branch';
 import {
+  findWorktreeOf,
   readRepositoryWorktrees,
-  worktreeOf,
   type RepositoryWorktree,
 } from '../project-repository/worktrees';
 import { listWorkspaceSpecifications } from '../repository';
@@ -110,13 +112,20 @@ export const currentBranchOf = ({ root, named }: BranchTarget): Promise<string |
   named ? Promise.resolve(named.name) : currentBranch(root);
 
 /**
- * The folders whose rules hide files of the branch. The one of a checkout made by hand can lack them, so
- * those of the main folder hold there too.
+ * What hides files of the branch: the rules of its folder, or of its last commit when it has none. A
+ * branch by its name can lack rules the main folder has, so those hold for it too.
  */
-export const ruleFoldersOf = ({ root, named }: BranchTarget): readonly string[] =>
-  named?.checkout === undefined || named.checkout.worktree.missing
-    ? [root]
-    : [...new Set([root, named.checkout.root])];
+export function hidingRulesOf({ root, named }: BranchTarget): readonly HidingRules[] {
+  if (named === undefined) {
+    return [{ root }];
+  }
+
+  const { head, checkout } = named;
+
+  return checkout === undefined || checkout.worktree.missing
+    ? [{ root }, { root, commit: head }]
+    : [...new Set([root, checkout.root])].map((folder) => ({ root: folder }));
+}
 
 /** What an operation on `branch`, the one of the target, would claim. */
 export function resourcesOf(target: BranchTarget, branch: string): readonly string[] {
@@ -152,8 +161,8 @@ export async function readBranchUpdateOccupants(
 /**
  * The ids of the Specifications whose uncommitted work the checkout of `specId` can hold: `specId` and
  * the occupants {@link readBranchUpdateOccupants} names. Whatever the state of its branch, and also
- * with Git off. For a branch by its name the ones SpecFlow has in its checkout: none in a checkout it
- * does not know.
+ * with Git off. For a branch by its name the ones SpecFlow has in its checkout, also those it cannot
+ * find there any more: none in a checkout it does not know.
  */
 export function readCheckoutSpecifications(
   engine: SpecFlowEngine,
@@ -161,14 +170,17 @@ export function readCheckoutSpecifications(
 ): Promise<readonly string[]> {
   return runReadRequest(async () => {
     if (typeof ref !== 'string') {
-      const { registry, named } = await openNamedBranch(engine, ref);
+      const { registry, named, root } = await openNamedBranch(engine, ref);
       const { checkout } = named;
-      const found =
-        checkout?.workspace === undefined || checkout.worktree.missing
-          ? []
-          : await occupantsOf(engine, registry, checkout.workspace, checkout.root);
+      if (checkout === undefined || checkout.worktree.missing) {
+        return [];
+      }
 
-      return found.map(({ specId }) => specId);
+      const found = checkout.workspace
+        ? await occupantsOf(engine, registry, checkout.workspace, checkout.root)
+        : [];
+
+      return withBoundTo(registry, checkout.root, root, found);
     }
 
     const specId = ref;
@@ -284,7 +296,11 @@ async function readNamedTarget(engine: SpecFlowEngine, name: string): Promise<Na
 
   const registry = await engine.readRegistry();
   const { unusable } = await verifyWorkspacesForRead(engine, registry);
-  const checkedOut = worktreeOf(await readRepositoryWorktrees(engine, registry, unusable), name);
+  const checkedOut = await findWorktreeOf(
+    root,
+    await readRepositoryWorktrees(engine, registry, unusable),
+    name,
+  );
   const workspaceOf = (id: string | undefined) =>
     registry.workspaces.find(({ workspaceId }) => workspaceId === id);
   const workspace = workspaceOf(checkedOut?.worktree.workspaceId);
@@ -377,6 +393,42 @@ async function resolveSpecificationTarget(
     configRevision: revision,
     integration,
   };
+}
+
+/**
+ * The ids of `found` and of every Specification bound to the folder `checkout`: its files there, or
+ * what makes the folder a checkout of SpecFlow, can be deleted and not committed, and the deletion
+ * shows all of them. Not one that is archived in the `main` folder, which keeps its binding.
+ */
+async function withBoundTo(
+  registry: WorkspaceRegistry,
+  checkout: string,
+  main: string,
+  found: readonly BranchUpdateOccupant[],
+): Promise<readonly string[]> {
+  const here = new Set(
+    registry.workspaces
+      .filter(({ root }) => samePath(root, checkout))
+      .map(({ workspaceId }) => workspaceId),
+  );
+  const ids = new Set(found.map(({ specId }) => specId));
+  const lost = registry.specBindings.filter(
+    ({ specId, workspaceId }) => here.has(workspaceId) && !ids.has(specId),
+  );
+  if (lost.length > 0) {
+    const archived = new Set(
+      (await listWorkspaceSpecifications(main))
+        .filter(({ location }) => location === 'archive')
+        .map(({ specId }) => specId),
+    );
+    for (const { specId } of lost) {
+      if (!archived.has(specId)) {
+        ids.add(specId);
+      }
+    }
+  }
+
+  return [...ids].sort();
 }
 
 /** `asking` is one of them even when its Close is finished and only archived it. */

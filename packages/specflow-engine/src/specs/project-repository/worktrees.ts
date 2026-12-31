@@ -3,7 +3,9 @@ import { basename, join } from 'node:path';
 
 import type { SpecFlowEngine } from '../../application';
 import type { WorkspaceRegistry } from '../../project/workspace/registry/types';
+import { executeGit } from '../../git/process';
 import { createLocalGitClient } from '../../version-control/git/client';
+import { readLocalBranch } from '../../version-control/git/local-branch';
 import { gitOperationIn } from '../../version-control/git/unfinished-operation';
 import { samePath } from '../branch-remote/checkout';
 import { integrationScratchRoot } from '../lifecycle/git/scratch-directories';
@@ -92,6 +94,51 @@ export function worktreeOf(
 
   return found.find(({ worktree }) => !worktree.missing) ?? found[0];
 }
+
+/**
+ * With `core.ignorecase` a worktree can be on a name that no branch has: after `git checkout FEATURE`
+ * its commits go to the branch `feature`, and Git lists the worktree under the name that was typed. Such
+ * a worktree is given the name of its branch. `branches`: the names of all of them.
+ */
+export async function onListedBranches(
+  root: string,
+  worktrees: readonly CheckedOut[],
+  branches: readonly string[],
+): Promise<readonly CheckedOut[]> {
+  const listed = new Set(branches);
+  const spelled = new Map(branches.map((name) => [name.toLowerCase(), name]));
+  const listedAs = ({ branch }: CheckedOut) =>
+    branch === undefined || listed.has(branch) ? undefined : spelled.get(branch.toLowerCase());
+
+  return worktrees.some((entry) => listedAs(entry) !== undefined) && (await ignoresCase(root))
+    ? worktrees.map((entry) => ({ ...entry, branch: listedAs(entry) ?? entry.branch }))
+    : worktrees;
+}
+
+/** {@link worktreeOf} of the branch `name`, for a caller that knows no other branch. */
+export async function findWorktreeOf(
+  root: string,
+  worktrees: readonly CheckedOut[],
+  name: string,
+): Promise<CheckedOut | undefined> {
+  const others = new Set(
+    worktrees.flatMap(({ branch = name }) =>
+      branch !== name && branch.toLowerCase() === name.toLowerCase() ? [branch] : [],
+    ),
+  );
+  const branches = [name];
+  for (const other of others) {
+    if ((await readLocalBranch(root, other)).kind !== 'missing') {
+      branches.push(other);
+    }
+  }
+
+  return worktreeOf(await onListedBranches(root, worktrees, branches), name);
+}
+
+/** Exits with 1 when it is not set. */
+const ignoresCase = async (root: string): Promise<boolean> =>
+  (await executeGit(root, ['config', '--type=bool', 'core.ignorecase'])).stdout.trim() === 'true';
 
 const hasCheckout = (root: string): boolean => existsSync(join(root, '.git'));
 

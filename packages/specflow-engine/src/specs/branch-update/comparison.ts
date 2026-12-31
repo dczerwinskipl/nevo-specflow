@@ -22,6 +22,7 @@ import { simulateMerge, UNKNOWN_OPTION } from '../../version-control/git/simulat
 import {
   hiddenIn,
   type HiddenCommitPaths,
+  type HidingRules,
 } from '../../workflow/checkout-git/commit-changes/hidden';
 import { readWithWholeConflicts } from '../../workflow/checkout-git/commit-changes/conflict-patch';
 import { diffTreeOf, readGit } from '../../workflow/checkout-git/commit-changes/git';
@@ -73,9 +74,9 @@ import { branchUpdateError } from './model';
 import {
   currentBranchOf,
   headOf,
+  hidingRulesOf,
   recordDirectoriesOf,
   resolveBranchUpdateTarget,
-  ruleFoldersOf,
   type BranchRef,
 } from './target';
 import { hasOwnWorkMissing, readWorkFate, type WorkFate } from './work-fate';
@@ -141,7 +142,7 @@ export async function readConflictPatches(
     throw branchUpdateError('BRANCH_UPDATE_INVALID', 'Only one file is read in full.');
   }
 
-  const { branch, ruleFolders } = await comparedBranch(engine, ref, merged);
+  const { branch, rules } = await comparedBranch(engine, ref, merged);
   if (branch.head !== head || branch.integration.commit !== tip) {
     throw branchUpdateError(
       'BRANCH_UPDATE_STALE',
@@ -150,7 +151,7 @@ export async function readConflictPatches(
   }
 
   const { root } = branch;
-  const isHidden = await hiddenIn(ruleFolders, hidden);
+  const isHidden = await hiddenIn(rules, hidden);
 
   return withScratchObjects(
     root,
@@ -197,7 +198,7 @@ async function comparedBranch(
   engine: SpecFlowEngine,
   ref: BranchRef,
   merged: MergedFacts,
-): Promise<{ readonly branch: ComparedBranch; readonly ruleFolders: readonly string[] }> {
+): Promise<{ readonly branch: ComparedBranch; readonly rules: readonly HidingRules[] }> {
   const target = await resolveBranchUpdateTarget(engine, ref);
   const { root } = target;
   if ('missing' in target.integration) {
@@ -235,7 +236,7 @@ async function comparedBranch(
         (entry) => entry.specId === ref && entry.formerDirectory !== undefined,
       ),
     },
-    ruleFolders: ruleFoldersOf(target),
+    rules: hidingRulesOf(target),
   };
 }
 

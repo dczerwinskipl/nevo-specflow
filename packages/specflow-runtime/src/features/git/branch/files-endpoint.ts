@@ -37,9 +37,9 @@ const BRANCH =
   ' `branch` is the raw name of a local branch, never a tag, a commit or another ref. When Git gives no branch such a name it is 400 `DOCUMENT_OPERATION_INVALID`, when there is none 404 `COMMIT_NOT_FOUND` with `details.cause` `branch-not-found`, and 503 `SPEC_SOURCE_UNAVAILABLE` with the cause `branch-unavailable` when it only stands for another branch.';
 const VIEW = ' Needs `repository.view` at the project scope `{projectId}`.';
 const READABLE =
-  ' Readable are the commits in the history of the branch, of its integration branch and of the branch of the same name on the remote, both as of the last fetch; any other one is 404 `COMMIT_NOT_FOUND`, as an unknown one is. The files hidden are those of the main folder of the project and of the checkout of the branch, and the records of a Specification are files as any other.';
+  ' Readable are the commits in the history of the branch, of its integration branch and of the branch of the same name on the remote, both as of the last fetch; any other one is 404 `COMMIT_NOT_FOUND`, as an unknown one is. The files hidden are those of the main folder of the project and of the checkout of the branch, or without one of the `.nevoignore` in its last commit, and the records of a Specification are files as any other.';
 const FILES =
-  ' Needs `repository.view` and `repository.view-worktree` at the project scope `{projectId}`, and `spec.view` on every Specification SpecFlow has in that checkout: else 403. A branch that is checked out nowhere, or whose folder is gone, is 503 `SPEC_SOURCE_UNAVAILABLE` with the cause `checkout-unavailable`.';
+  ' Needs `repository.view` and `repository.view-worktree` at the project scope `{projectId}`, and `spec.view` on every Specification SpecFlow has in that checkout, also one whose files are not there any more: else 403. A branch that is checked out nowhere, or whose folder is gone, is 503 `SPEC_SOURCE_UNAVAILABLE` with the cause `checkout-unavailable`.';
 const POST = ' A POST because a batch of long paths does not fit a URL: it reads and never writes.';
 
 /** What the commits of a branch by its name and the uncommitted files of its checkout hold. */
@@ -178,7 +178,7 @@ export const branchFilesEndpoint: FastifyPluginCallback<RepositoryBranchOptions>
         tags,
         summary: 'Read where a branch is checked out',
         description:
-          'Whether the branch is checked out (`none`), in a folder that is gone (`missing`) or in one that is there, with the number of files not committed in it. `managed` says that SpecFlow made the folder, which is named and never located. `rebasing` says that a rebase of the branch is not finished there. `canViewWorktree` says whether the caller may read which files they are and what they hold (`/api/repository/branch/worktree/changes`).' +
+          'Whether the branch is checked out (`none`), in a folder that is gone (`missing`) or in one that is there, with the number of files not committed in it. `managed` says that SpecFlow made the folder, which is named and never located. `rebasing` says that a rebase of the branch is not finished there. `canViewWorktree` says whether the caller may read which files they are and what they hold (`/api/repository/branch/worktree/changes`); it is `false` also when a Specification there cannot be read.' +
           BRANCH +
           VIEW,
         querystring: RepositoryBranchQuerySchema,
@@ -192,9 +192,10 @@ export const branchFilesEndpoint: FastifyPluginCallback<RepositoryBranchOptions>
         found.state === 'present'
           ? {
               ...found,
+              // Whose work is there cannot be told: how many files there are still can.
               canViewWorktree: await canViewWorktree(authz, projectId(), () =>
                 need().specifications(query),
-              ),
+              ).catch(() => false),
             }
           : found,
       );

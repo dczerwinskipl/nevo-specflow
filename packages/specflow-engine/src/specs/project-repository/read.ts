@@ -15,6 +15,7 @@ import { countFrom, readCommitGraph, type CommitCount, type CommitGraph } from '
 import { isUpstreamGone, readRepositoryRefs, shortRef, type RepositoryRefs } from './refs';
 import { readRepositorySpecifications, type BranchSpecification } from './specifications';
 import {
+  onListedBranches,
   readRepositoryWorktrees,
   worktreeOf,
   type CheckedOut,
@@ -103,11 +104,16 @@ export function readProjectRepository(engine: SpecFlowEngine): Promise<ProjectRe
     const policy = await enabledGitPolicy(engine);
     const registry = await engine.readRegistry();
     const { unusable } = await verifyWorkspacesForRead(engine, registry);
-    const [remote, refs, worktrees] = await Promise.all([
+    const [remote, refs, checkouts] = await Promise.all([
       projectRemote(engine, policy),
       readRepositoryRefs(root),
       readRepositoryWorktrees(engine, registry, unusable),
     ]);
+    const worktrees = await onListedBranches(
+      root,
+      checkouts,
+      refs.branches.map(({ name }) => name),
+    );
     const integrationBranch = policy.integrationTargetBranch;
     const [record, specifications, integration, notOnRemote, detached] = await Promise.all([
       remote && readRemoteFetchRecord(engine.context, remote.name),

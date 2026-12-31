@@ -23,7 +23,7 @@ import {
 import { isAncestor, isObjectId, mergeBase, resolveCommit } from '../../../specs/branch-update/git';
 import {
   openNamedBranch,
-  ruleFoldersOf,
+  hidingRulesOf,
   type BranchRef,
 } from '../../../specs/branch-update/target';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
@@ -36,13 +36,13 @@ import type { GitWorktreePolicy } from '../../../version-control/worktrees/polic
 import type { AgentAttemptDependencies } from '../../agent/dependencies';
 import { openCheckout, readingRepository } from '../repository-read';
 import { commitNotFound, isInHistoryOf } from './git';
-import { hiddenIn, type HiddenCommitPaths } from './hidden';
+import { hiddenIn, type HiddenCommitPaths, type HidingRules } from './hidden';
 import { readCommitManifest, readRangeManifest } from './manifest';
 import { inBatches, readCommitFilePatches, readRangeFilePatches } from './patches';
 import { isAttemptCommitOf } from './provenance';
 import { assertCommitSha, assertPatchesRequest } from './request';
 
-export type { HiddenCommitPaths } from './hidden';
+export { readCommittedFile, type HiddenCommitPaths } from './hidden';
 
 /** Proposed ranges read at a time, a few Git processes each. */
 const RANGE_CONCURRENCY = 4;
@@ -71,8 +71,8 @@ interface ReadableBranch {
   readonly published: () => Promise<RemoteBranch | undefined>;
   /** The folder of the Specification whose records a manifest tells; absent: no file is a record. */
   readonly directory?: string;
-  /** The folders whose rules hide its files. */
-  readonly ruleFolders: readonly string[];
+  /** What hides its files. */
+  readonly rules: readonly HidingRules[];
 }
 
 /** The branch {@link BranchRef} says, with the refusals of a commit read. */
@@ -90,7 +90,7 @@ async function openBranch(engine: SpecFlowEngine, ref: BranchRef): Promise<Reada
     head: named.head,
     integration: () => Promise.resolve('missing' in integration ? undefined : integration),
     published: () => findRemoteBranch(root, named.name, policy.integrationTargetBranch),
-    ruleFolders: ruleFoldersOf(target),
+    rules: hidingRulesOf(target),
   };
 }
 
@@ -116,7 +116,7 @@ async function openOwnBranch(engine: SpecFlowEngine, specId: string): Promise<Re
     },
     published: () => findUpstreamBranch(root, policy.integrationTargetBranch),
     directory: `${SPECIFICATION_ROOT}/active/${found.specification.slug}`,
-    ruleFolders: [root],
+    rules: [{ root }],
   };
 }
 
@@ -283,7 +283,7 @@ export async function readCommitChanges(
   access: CommitReadAccess = 'attempts',
 ): Promise<CommitChanges> {
   assertCommitSha(sha);
-  const { root, directory, ruleFolders } = await openReadableCommit(
+  const { root, directory, rules } = await openReadableCommit(
     engine,
     dependencies,
     ref,
@@ -294,7 +294,7 @@ export async function readCommitChanges(
   return readingRepository(async () => {
     await assertCommitReadSupported(root);
 
-    return readCommitManifest(root, sha, directory, await hiddenIn(ruleFolders, hidden));
+    return readCommitManifest(root, sha, directory, await hiddenIn(rules, hidden));
   });
 }
 
@@ -317,12 +317,12 @@ export async function readCommitPatches(
 ): Promise<CommitPatches> {
   assertCommitSha(sha);
   assertPatchesRequest(request);
-  const { root, ruleFolders } = await openReadableCommit(engine, dependencies, ref, sha, access);
+  const { root, rules } = await openReadableCommit(engine, dependencies, ref, sha, access);
 
   return readingRepository(async () => {
     await assertCommitReadSupported(root);
 
-    return readCommitFilePatches(root, sha, request, await hiddenIn(ruleFolders, hidden));
+    return readCommitFilePatches(root, sha, request, await hiddenIn(rules, hidden));
   });
 }
 
@@ -342,12 +342,12 @@ export async function readRangeChanges(
 ): Promise<RangeChanges> {
   assertCommitSha(base);
   assertCommitSha(head);
-  const { root, directory, ruleFolders } = await openReadableRange(engine, ref, base, head, access);
+  const { root, directory, rules } = await openReadableRange(engine, ref, base, head, access);
 
   return readingRepository(async () => {
     await assertCommitReadSupported(root);
 
-    return readRangeManifest(root, base, head, directory, await hiddenIn(ruleFolders, hidden));
+    return readRangeManifest(root, base, head, directory, await hiddenIn(rules, hidden));
   });
 }
 
@@ -368,11 +368,11 @@ export async function readRangePatches(
   assertCommitSha(base);
   assertCommitSha(head);
   assertPatchesRequest(request);
-  const { root, ruleFolders } = await openReadableRange(engine, ref, base, head, access);
+  const { root, rules } = await openReadableRange(engine, ref, base, head, access);
 
   return readingRepository(async () => {
     await assertCommitReadSupported(root);
 
-    return readRangeFilePatches(root, base, head, request, await hiddenIn(ruleFolders, hidden));
+    return readRangeFilePatches(root, base, head, request, await hiddenIn(rules, hidden));
   });
 }

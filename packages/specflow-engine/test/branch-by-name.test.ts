@@ -1,7 +1,7 @@
 // The reads of a branch by its name, in a real repository: whoever made it and wherever it is.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
@@ -17,6 +17,7 @@ import {
 } from '../src/specs/branch-update';
 import { readBranchComparison, readConflictPatches } from '../src/specs/branch-update/comparison';
 import { readChangeRequestBranch, readCommitsBehind } from '../src/specs/change-requests';
+import { readProjectRepository } from '../src/specs/project-repository';
 import {
   bootstrapProjectHome,
   createSpecificationForTesting,
@@ -26,6 +27,7 @@ import {
   readBranchWorktree,
   readCommitChanges,
   readCommitPatches,
+  readCommittedFile,
   readProposedRanges,
   readRangeChanges,
   readWorktreeChanges,
@@ -69,9 +71,15 @@ function byHand(branch: string, name: string): string {
 }
 
 /** The rules of the Runtime in small: a `.nevoignore` of whole paths. */
-const hidden: HiddenCommitPaths = async (root) => {
+const hidden: HiddenCommitPaths = async (root, commit) => {
   const file = join(root, '.nevoignore');
-  const rules = existsSync(file) ? (await readFile(file, 'utf8')).split('\n').filter(Boolean) : [];
+  const text =
+    commit !== undefined
+      ? await readCommittedFile(root, commit, '.nevoignore', 1024)
+      : existsSync(file)
+        ? await readFile(file, 'utf8')
+        : undefined;
+  const rules = (text ?? '').split('\n').filter(Boolean);
 
   return (path) => rules.includes(path);
 };
@@ -229,6 +237,21 @@ describe('a branch that is checked out nowhere', () => {
     ).toEqual([{ base, head }, undefined]);
   });
 
+  it('is hidden by the rules in its last commit', async () => {
+    const first = commit('main', 'both', { 'ours.txt': 'x\n', 'plain.txt': 'x\n' });
+    const head = commit(first, 'hide it', { '.nevoignore': 'ours.txt\n', 'shared.txt': 'b\n' });
+    git(work, 'branch', 'with-rules', head);
+    const ref = { branch: 'with-rules' };
+    const { files } = await readCommitChanges(engine, undefined, ref, first, hidden, 'branch');
+    expect(files).toMatchObject([{ path: 'ours.txt', hidden: true }, { path: 'plain.txt' }]);
+    expect(files[1]).not.toHaveProperty('hidden');
+
+    // A larger one is none, as in a folder; a failed read refuses the answer.
+    await expect(readCommittedFile(work, head, '.nevoignore', 8)).resolves.toBeUndefined();
+    await expect(readCommittedFile(work, first, 'none', 1024)).resolves.toBeUndefined();
+    await expect(readCommittedFile(work, '0'.repeat(40), 'none', 1024)).rejects.toThrow();
+  });
+
   it('has no uncommitted files', async () => {
     expect(await readBranchWorktree(engine, nowhere)).toEqual({ state: 'none' });
     expect(await readCheckoutSpecifications(engine, nowhere)).toEqual([]);
@@ -354,6 +377,32 @@ describe('a branch in a worktree SpecFlow does not know', () => {
   });
 });
 
+it('finds the worktree of a branch under another spelling of its name', async () => {
+  const before = git(work, 'config', '--default', 'false', 'core.ignorecase');
+  git(work, 'branch', 'spelled', 'main');
+  const folder = byHand('spelled', 'spelled');
+  // As `git checkout SPELLED` leaves it where the file system ignores case.
+  git(folder, 'symbolic-ref', 'HEAD', 'refs/heads/SPELLED');
+  const read = async () => {
+    const { branches } = await readProjectRepository(engine);
+
+    return [
+      (await readBranchWorktree(engine, { branch: 'spelled' })).state,
+      branches.entries.find(({ name }) => name === 'spelled')?.worktree?.name,
+    ];
+  };
+
+  try {
+    git(work, 'config', 'core.ignorecase', 'true');
+    expect(await read()).toEqual(['present', 'spelled']);
+    git(work, 'config', 'core.ignorecase', 'false');
+    expect(await read()).toEqual(['none', undefined]);
+  } finally {
+    git(work, 'config', 'core.ignorecase', before);
+    git(work, 'worktree', 'remove', '--force', folder);
+  }
+});
+
 describe('a name from outside', () => {
   it('is only ever a local branch', async () => {
     git(work, 'tag', 'v1', 'main');
@@ -418,15 +467,25 @@ describe('a name from outside', () => {
   });
 });
 
-it('says nothing of the Specification of a branch, and names it for the check of its files', async () => {
+const createIn = async (title: string, operationId: string) => {
   const { specId, workspaceRoot } = await createSpecificationForTesting(engine, {
-    operationId: '3f0f5f5e-5a0e-4c1f-9d0e-0f5b7f3f1a11',
-    title: 'Known here',
-    created: '2026-12-31',
+    ...{ operationId, title, created: '2026-12-31' },
     archetype: { id: 'minimal', version: 1 },
     target: { kind: 'new-worktree', baseRef: 'main' },
   });
-  const ref = { branch: git(workspaceRoot, 'symbolic-ref', '--short', 'HEAD') };
+
+  return {
+    specId,
+    workspaceRoot,
+    ref: { branch: git(workspaceRoot, 'symbolic-ref', '--short', 'HEAD') },
+  };
+};
+
+it('says nothing of the Specification of a branch, and names it for the check of its files', async () => {
+  const { specId, workspaceRoot, ref } = await createIn(
+    'Known here',
+    '3f0f5f5e-5a0e-4c1f-9d0e-0f5b7f3f1a11',
+  );
   const read = () =>
     runBranchRead(async () => [
       await readBranchRemoteState(engine, ref, { commits: false }),
@@ -441,6 +500,42 @@ it('says nothing of the Specification of a branch, and names it for the check of
     worktree: { name: basename(workspaceRoot), managed: true },
     uncommittedFiles: 0,
   });
+}, 30_000);
+
+it('names a Specification whose files were deleted, until it is in the archive', async () => {
+  const { specId, workspaceRoot, ref } = await createIn(
+    'Deleted',
+    '3f0f5f5e-5a0e-4c1f-9d0e-0f5b7f3f1a13',
+  );
+  const records = join(workspaceRoot, 'specs', 'active');
+  const [slug] = await readdir(records);
+  const archived = join(work, 'specs', 'archive', slug!);
+  await cp(join(records, slug!), archived, { recursive: true });
+  await rm(join(records, slug!), { recursive: true });
+  try {
+    expect(await readCheckoutSpecifications(engine, ref)).toEqual([]);
+  } finally {
+    await rm(join(work, 'specs'), { recursive: true });
+  }
+
+  expect(await readCheckoutSpecifications(engine, ref)).toEqual([specId]);
+  expect((await readWorktreeChanges(engine, ref, hidden)).files).not.toHaveLength(0);
+  // Create needs the files of every Specification.
+  git(workspaceRoot, 'checkout', '-q', '--', '.');
+}, 30_000);
+
+// The last one with a Specification: Create needs to know every checkout.
+it('names a Specification whose checkout SpecFlow no longer knows', async () => {
+  const { specId, workspaceRoot, ref } = await createIn(
+    'Cleaned',
+    '3f0f5f5e-5a0e-4c1f-9d0e-0f5b7f3f1a12',
+  );
+  // It also deletes what tells SpecFlow which checkout this is.
+  git(workspaceRoot, 'clean', '-fdxq');
+  const checkout = await readBranchWorktree(engine, ref);
+  expect(checkout).toMatchObject({ state: 'present', worktree: { managed: false } });
+  expect(checkout).not.toHaveProperty('worktree.workspaceId');
+  expect(await readCheckoutSpecifications(engine, ref)).toEqual([specId]);
 }, 30_000);
 
 it('refuses with Git off', async () => {

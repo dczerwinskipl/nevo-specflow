@@ -2,7 +2,17 @@
 // and finished when it stops in the middle.
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readFile, realpath, rm, utimes, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -24,7 +34,12 @@ import {
   installDefinitionsForTesting,
 } from '../../src/testing';
 
-type Step = 'keepCommit' | 'awaitedGitRefLocks' | 'moveCheckedOutBranch';
+type Step =
+  | 'keepCommit'
+  | 'containsCommit'
+  | 'resolve refs/heads/main'
+  | 'awaitedGitRefLocks'
+  | 'moveCheckedOutBranch';
 
 /** What happens right before a step in the repository of this path: a throw is a stop of SpecFlow. */
 const before = vi.hoisted(() => new Map<string, () => unknown>());
@@ -73,6 +88,16 @@ vi.mock('../../src/specs/branch-update', async (importOriginal) => {
       await stepIn('keepCommit', args[0]);
 
       return original.keepCommit(...args);
+    },
+    containsCommit: async (...args: Parameters<typeof original.containsCommit>) => {
+      await stepIn('containsCommit', args[0]);
+
+      return original.containsCommit(...args);
+    },
+    resolveCommit: async (...args: Parameters<typeof original.resolveCommit>) => {
+      await stepIn(`resolve ${args[1]}`, args[0]);
+
+      return original.resolveCommit(...args);
     },
   };
 });
@@ -174,6 +199,7 @@ const at = (step: Step, root: string, action: () => unknown) =>
 async function leaveLock(root: string, file: string): Promise<string> {
   const lock = join(root, '.git', file);
   const at = new Date(Date.now() - 60_000);
+  await mkdir(dirname(lock), { recursive: true });
   await writeFile(lock, '');
   await utimes(lock, at, at);
 
@@ -318,6 +344,12 @@ describe.concurrent('a refusal changes nothing', { timeout: 60_000 }, () => {
         'Git left the lock of the index',
         { reason: 'git-lock', file: 'index.lock' },
         ({ work }) => leaveLock(work, 'index.lock'),
+      ],
+      [
+        'Git left the lock of the new branch',
+        { reason: 'git-lock', file: 'refs/heads/docs/mine.lock' },
+        ({ work }) => leaveLock(work, 'refs/heads/docs/mine.lock'),
+        { inPreview: false },
       ],
       [
         'Git left the lock of the index of another worktree',
@@ -769,6 +801,14 @@ describe.concurrent('a move that stops in the middle', { timeout: 60_000 }, () =
     git(work, 'checkout', '-q', '-b', 'develop', 'origin/develop');
     const head = await commit(work, 'ours.txt');
 
+    // Not while the Git command of the first move can still go on.
+    const lock = await leaveLock(work, 'index.lock');
+    const request = { branch: 'develop', head, target, name: 'docs/ours' };
+    const obstacle = { reason: 'git-lock', file: 'index.lock' };
+    expect(await preview()).toMatchObject({ branch: 'main', interrupted: true, obstacle });
+    expect(await move(request)).toEqual({ moved: false, obstacle });
+    await rm(lock);
+
     const shown = await preview();
     expect(shown).toMatchObject({ branch: 'develop', head, ahead: 1 });
     expect(shown).not.toHaveProperty('interrupted');
@@ -777,9 +817,79 @@ describe.concurrent('a move that stops in the middle', { timeout: 60_000 }, () =
     expect(await move()).toEqual({ moved: false, obstacle: { reason: 'changed-meanwhile' } });
     expect(heads()).toContain(`docs/mine ${from}`);
 
-    const request = { branch: 'develop', head, target, name: 'docs/ours' };
     expect(await move(request)).toMatchObject({ moved: true });
     expect(heads()).toBe(`develop ${target}\ndocs/ours ${head}\nmain ${from}`);
+  });
+
+  describe('while its Git command goes on', () => {
+    /** SpecFlow was stopped, and Git has not moved a file yet. `end`: Git comes to its end. */
+    async function outlived() {
+      const project = await open();
+      const { work, from, to, move } = project;
+      at('moveCheckedOutBranch', work, stop);
+      await expect(move()).rejects.toThrow('SpecFlow was stopped');
+
+      return {
+        ...project,
+        begun: `docs/mine ${from}\nmain ${from}`,
+        done: `docs/mine ${from}\nmain ${to}`,
+        end: () => git(work, 'checkout', '-q', '--detach', to),
+      };
+    }
+
+    it.each([
+      ['a slow one', leaveLock, { reason: 'git-lock', file: 'index.lock' }],
+      [
+        'one that just began',
+        (root: string, file: string) => writeFile(join(root, '.git', file), ''),
+        { reason: 'busy' },
+      ],
+    ])('stays on record and is finished after %s', async (_, lock, obstacle) => {
+      const { work, to, move, preview, heads, begun, done, end } = await outlived();
+      await lock(work, 'index.lock');
+
+      const refused = { moved: false, obstacle };
+      expect(await move()).toEqual(refused);
+      expect(await move()).toEqual(refused);
+      expect(await move({ name: 'docs/other' })).toEqual(refused);
+      expect(heads()).toBe(begun);
+      expect(await preview()).toMatchObject({ interrupted: true, name: 'docs/mine', obstacle });
+
+      await rm(join(work, '.git/index.lock'));
+      end();
+      expect(await preview()).toMatchObject({ interrupted: true });
+      expect(await move()).toMatchObject({ moved: true });
+      expect(stateOf(work)).toEqual(['main', to, '']);
+      expect(heads()).toBe(done);
+    });
+
+    it('stays on record when Git ends while the move is taken back', async () => {
+      const { work, from, to, move, preview, heads, done, end } = await outlived();
+      const mine = join(work, 'mine.txt');
+      await writeFile(mine, 'mine\n');
+      at('containsCommit', work, end);
+
+      const obstacle = { reason: 'dirty', paths: ['mine.txt'] };
+      expect(await move()).toEqual({ moved: false, obstacle });
+      expect(heads()).toBe(`main ${from}`);
+      expect(await preview()).toMatchObject({ interrupted: true, name: 'docs/mine' });
+
+      await rm(mine);
+      expect(await move()).toMatchObject({ moved: true });
+      expect(stateOf(work)).toEqual(['main', to, '']);
+      expect(heads()).toBe(done);
+    });
+
+    it('stays on record when Git ends after the look at the files', async () => {
+      const { work, to, move, heads, begun, done, end } = await outlived();
+      at('resolve refs/heads/main', work, end);
+
+      expect(await move()).toEqual({ moved: false, obstacle: { reason: 'busy' } });
+      expect(heads()).toBe(begun);
+      expect(await move()).toMatchObject({ moved: true });
+      expect(stateOf(work)).toEqual(['main', to, '']);
+      expect(heads()).toBe(done);
+    });
   });
 
   describe('while Git moved the files', () => {
@@ -865,6 +975,27 @@ describe.concurrent('a move that stops in the middle', { timeout: 60_000 }, () =
       expect(await finish.request()).toEqual({ moved: false, obstacle });
       expect(git(work, 'show', ':a.txt')).toBe('mine');
     });
+
+    const dirty = { moved: false, obstacle: { reason: 'dirty', paths: ['a.txt'] } };
+
+    it('takes a staged change of the mode alone for the work of a person', async () => {
+      const { work, finish } = await stopped();
+      git(work, 'add', 'a.txt');
+      git(work, 'update-index', '--chmod=+x', 'a.txt');
+
+      expect(await finish.request()).toEqual(dirty);
+    });
+
+    // Files have no such mode on Windows.
+    it.skipIf(process.platform === 'win32')(
+      'takes a change of the mode alone for the work of a person',
+      async () => {
+        const { work, finish } = await stopped();
+        await chmod(join(work, 'a.txt'), 0o755);
+
+        expect(await finish.request()).toEqual(dirty);
+      },
+    );
 
     it('waits for its lock to be deleted, and goes on', async () => {
       const { work, to, finish, shown } = await stopped();

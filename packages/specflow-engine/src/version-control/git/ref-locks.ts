@@ -45,10 +45,10 @@ async function lockedAt(path: string): Promise<number | undefined> {
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-/** The lock files of the checkout's index and HEAD, the branch's ref and `packed-refs`. */
+/** The lock files of the checkout's index and HEAD, of `refs` (full names) and of `packed-refs`. */
 async function lockPaths(
   root: string,
-  branch: string,
+  refs: readonly string[],
 ): Promise<{ readonly common: string; readonly paths: readonly string[] }> {
   const dirs = await executeGit(root, ['rev-parse', '--git-dir', '--git-common-dir']);
   const [gitDir, commonDir] = dirs.stdout.trim().split(/\r?\n/u);
@@ -64,7 +64,7 @@ async function lockPaths(
     paths: [
       resolve(own, 'index.lock'),
       resolve(own, 'HEAD.lock'),
-      resolve(common, 'refs', 'heads', ...branch.split('/')) + '.lock',
+      ...refs.map((ref) => resolve(common, ...ref.split('/')) + '.lock'),
       resolve(common, 'packed-refs.lock'),
     ],
   };
@@ -76,9 +76,9 @@ export interface GitLock {
   readonly ageMs: number;
 }
 
-/** The locks there are now of the ones that a move of `branch` in the checkout `root` takes. */
-export async function gitLocks(root: string, branch: string): Promise<readonly GitLock[]> {
-  const { common, paths } = await lockPaths(root, branch);
+/** The locks there are now of the ones that a move of `refs` (full names) in the checkout `root` takes. */
+export async function gitLocks(root: string, refs: readonly string[]): Promise<readonly GitLock[]> {
+  const { common, paths } = await lockPaths(root, refs);
   const now = Date.now();
   const found = await Promise.all(
     paths.map(async (path) => {
@@ -106,7 +106,7 @@ export async function awaitGitRefLocks(
 ): Promise<void> {
   const deadline = Date.now() + (options.timeoutMs ?? 10_000);
   let interval = options.intervalMs ?? 50;
-  const { paths } = await lockPaths(root, branch);
+  const { paths } = await lockPaths(root, ['refs/heads/' + branch]);
   for (;;) {
     const held: string[] = [];
     for (const path of paths) {

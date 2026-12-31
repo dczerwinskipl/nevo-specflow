@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { SpecFlowEngine } from '../../src/application';
 import { readProposedWork, type MergedFacts } from '../../src/specs/branch-update';
@@ -157,4 +157,59 @@ it('confirms nothing for another base, no change, or a commit that is not here',
   expect(await readAt(squash, { headCommit: start })).toEqual(not('empty'));
   expect(await readAt(squash, { headCommit: commit([start], {}) })).toEqual(not('empty'));
   expect(await readAt(squash, { headCommit: 'a'.repeat(40) })).toEqual(not('unknown'));
+});
+
+describe('a file whose merge keeps the lines of both sides', () => {
+  const LOG = 'changelog.md';
+  const UNION: Files = { '.gitattributes': `${LOG} merge=union\n` };
+  const wrong = '# Changes\n\n- wrong\n';
+  const removed = { [LOG]: '# Changes\n\n' };
+
+  /**
+   * The change request adds `there` and removes a line. Main took `there`, not the removal, and wrote its
+   * own line below the wrong one.
+   */
+  function readWithout(attributes: Files, there: Files) {
+    const base = commit([start], { ...attributes, [LOG]: wrong });
+    const headCommit = commit([base], { ...there, ...removed });
+
+    return readAt(commit([commit([base], there)], { [LOG]: `${wrong}- theirs\n` }), {
+      headCommit,
+    });
+  }
+
+  it.each<[string, Files]>([
+    ['with other work that main has', { 'new.txt': 'new\n' }],
+    ['as the only work', {}],
+  ])('hides no line that should be gone, %s', async (_, there) => {
+    expect(await readWithout(UNION, there)).toEqual(not('work-missing'));
+    git('config', 'merge.default', 'union');
+    try {
+      expect(await readWithout({}, there)).toEqual(not('work-missing'));
+    } finally {
+      git('config', '--unset', 'merge.default');
+    }
+  });
+
+  it('can have all of the work', async () => {
+    const base = commit([start], { ...UNION, [LOG]: wrong });
+    const headCommit = commit([commit([base], removed)], WORK);
+    const squash = commit([base], { ...WORK, ...removed });
+    const tip = commit([squash], { 'other.txt': 'x\n' });
+    expect(await readAt(tip, { headCommit })).toMatchObject({ state: 'integrated', tip });
+  });
+
+  it('is not confirmed when an attribute outside the commits says so', async () => {
+    const path = join(work, '.git/info/attributes');
+    await mkdir(join(work, '.git/info'), { recursive: true });
+    await writeFile(path, `${LOG} merge=union\n`);
+    try {
+      expect(await readWithout({}, {})).toEqual(not('unknown'));
+      // No file of this work has it.
+      const squash = commit([start], WORK);
+      expect(await readAt(squash)).toEqual(integrated(squash));
+    } finally {
+      await rm(path);
+    }
+  });
 });

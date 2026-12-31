@@ -477,7 +477,7 @@ describe('a pull request of the branch', () => {
       return all;
     }
 
-    it('is closed after a fetch and a second look under the lock', async () => {
+    it('is compared under the lock after a fetch, and read again before it is closed', async () => {
       const { send, host, named } = closing();
       const steps: string[] = [];
       const inOrder = (name: string) => () => void steps.push(name);
@@ -507,7 +507,7 @@ describe('a pull request of the branch', () => {
 
       const response = await send('close');
       expect([response.statusCode, response.json()]).toEqual([200, { result: 'closed' }]);
-      expect(steps).toEqual(['look', 'fetch', 'lock', 'look', 'compare', 'close', 'unlock']);
+      expect(steps).toEqual(['look', 'fetch', 'lock', 'compare', 'unlock', 'look', 'close']);
       expect(host.close).toHaveBeenCalledExactlyOnceWith(7, HEAD);
       expect(host.details).toHaveBeenCalledWith(7, NAME, { fresh: true });
       expect(host.expire).toHaveBeenCalled();
@@ -547,6 +547,9 @@ describe('a pull request of the branch', () => {
       expect((await send('close')).json()).toEqual(newCommits);
       host.details.mockResolvedValueOnce(at()).mockResolvedValueOnce(pushed);
       expect((await send('close')).json()).toEqual(newCommits);
+
+      host.details.mockResolvedValueOnce(at()).mockResolvedValueOnce(at({ base: 'release' }));
+      expect((await send('close')).json()).toEqual({ result: 'not-closed', reason: 'other-base' });
 
       const hostFailure = { result: 'not-closed', reason: 'host-failure', failure };
       host.details.mockResolvedValueOnce({ failure });

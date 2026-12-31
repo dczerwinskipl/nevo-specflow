@@ -157,11 +157,13 @@ know which Git commands move the commits without losing any.
     refused, and the branch moves only from the commit that was merged.
 14. **What a merge in a checkout could do otherwise is refused.** `git merge-tree` does not follow every
     setting of `git merge`, so the preview refuses the update and names the settings (`merge-settings`):
-    - a merge driver (`merge.<name>.driver`), which a preview does not start;
-    - `branch.<name>.mergeOptions` and `pull.twohead`, which choose how to merge;
-    - `merge.verifySignatures`;
-    - a `diff.algorithm` other than `histogram`.
+    - a merge driver (`merge.<name>.driver`) that a file of this merge uses, because a preview does not
+      start it;
+    - `branch.<name>.mergeOptions`, and a `pull.twohead` other than `ort`, which choose how to merge;
+    - `merge.verifySignatures`.
 
+    `diff.algorithm` is not among them. SpecFlow merges with Git's default algorithm, so with another one the
+    same merge in a checkout can place lines or conflicts differently.
     Attributes are read from the commit of the branch and not from a folder. That and the merge need
     Git 2.41 (`git-too-old`). Settings about renames and `merge.renormalize` count for both. What `rerere`
     recorded helps only with conflicts, so it is not used.
@@ -174,19 +176,30 @@ know which Git commands move the commits without losing any.
     - the comparison of a branch ([ADR 0048](0048-what-the-git-host-merges.md), decision 21) finds no work of
       the pull request that is missing, and none that was merged and taken back;
     - merging the commit into the integration branch changes no file. When the integration branch contains the
-      commit already, no file of the work may have changed there since.
+      commit already, no file of the work may have changed there since. This merge goes by the lines alone,
+      without attributes: with `merge=union` a line that the pull request removes would stay without a
+      conflict. When an attribute outside the commits, as in `info/attributes`, merges a file of the work in
+      such a way, nothing is confirmed.
 
     The same title, number of commits or a merged pull request of the same branch prove nothing, and neither
     does the local branch. A pull request without a change, and one whose commits are not here, are not
-    confirmed. So is work whose files the integration branch changed later, although it can be there: nothing
-    tells such a change from one that took the work back.
+    confirmed. Later changes of the same files can stand in the way as well. After a merge commit any of them
+    does, because nothing tells it from one that took the work back. After a squash only a change at the same
+    place does, and one elsewhere in the file does not.
 
 16. **Checked again right before it is closed.** The list of pull requests of the branch says `integrated` with
     the commit it is true for, as of the last fetch and without a further request to the host. The request to
-    close names that commit. SpecFlow fetches, asks the host, and under the control lock asks the host once
-    more and compares again. The pull request is closed only when everything still holds, else the answer has
-    the reason. One that is closed already is said to be closed, and one that was merged meanwhile to be
-    merged.
+    close names that commit. SpecFlow asks the host and fetches, and compares again under the control lock.
+    Then it reads the pull request once more and sends the close. The pull request is closed only when
+    everything still holds, else the answer has the reason. One that is closed already is said to be closed,
+    and one that was merged meanwhile to be merged.
+
+    The lock is not held during requests to the host, so other changes do not wait for it. GitHub takes no
+    commit with a close, as it does with a merge. In the short time between the last read and the close
+    somebody can still push to the pull request or change its base, the integration branch can lose the work
+    on the remote, and a Specification can start on the branch. The pull request is then closed all the
+    same. Nothing is lost by that: its branch stays, and it can be opened again on the host.
+
 17. **Closing deletes nothing.** Both the local branch and the one on the remote stay. Commits that are only on
     the local branch do not stop it, and `localCommits` counts them, so that the screen can name them.
 
@@ -306,8 +319,6 @@ Measured on Windows.
   24).
 - A branch with conflicts is still updated with Git, in a worktree of the user.
 - An update by the name does not look at the definitions of the Project Home or at stashes, as Pull does not.
-- Closing holds the control lock during its last requests to the host, each at most 10 seconds. Other changes wait
-  5 seconds for it and are then refused as busy.
 - After a move the commits are still only on this computer until the new branch is pushed.
 
 ### Known limitations
@@ -320,6 +331,9 @@ Measured on Windows.
 - **An active Specification that works in the project folder makes every branch that is checked out there its
   own.** A branch that somebody made by hand there is pushed with Git, and its pull request is created on the
   host.
+- **A pull request can be closed although a commit of it was reverted.** That happens when the integration
+  branch got that commit by a fast-forward and reverted it later. The host then no longer counts the commit
+  as part of the pull request, and SpecFlow compares only what the host counts.
 - **A move is finished without asking for the right again**, also when the person who started it has lost it
   since.
 - **On Windows a file that another program holds open** can stay in the folder as an untracked one after a

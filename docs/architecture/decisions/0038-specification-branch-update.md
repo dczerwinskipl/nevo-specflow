@@ -26,6 +26,7 @@ related:
   - adr.0037-discarded-work-snapshot
   - adr.0044-git-remote
   - adr.0048-what-the-git-host-merges
+  - adr.0051-repository-of-the-project
   - reference.cli.specflow-specification-commands
   - product.specflow.ui.specification-repository
 ---

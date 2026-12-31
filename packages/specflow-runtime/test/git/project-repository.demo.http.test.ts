@@ -64,6 +64,7 @@ it('shows every state of the Repository in the demo', async () => {
       head: repository.integration?.head,
       target: repository.integration?.remote,
       ahead: 2,
+      activeAgain: 1,
       commits: repository.integration?.comparison?.commits.map(({ sha }) => ({ sha })),
     });
     expect(entries.map(({ name }) => name)).not.toContain(move.name);

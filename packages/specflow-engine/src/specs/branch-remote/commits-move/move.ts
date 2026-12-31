@@ -90,11 +90,13 @@ export async function moveCommitsToBranch(
 
   return withProjectControlLock(engine.context, async () => {
     const record = await readCommitsMoveRecord(engine.context);
-    if (record !== undefined) {
-      if (!(await isIntegrationBranch(engine, record.branch))) {
+    if (record !== undefined && !(await isIntegrationBranch(engine, record.branch))) {
+      if (!(await isIntegrationBranch(engine, branch)) || !(await isUntouched(engine, record))) {
         return refuse({ reason: 'changed-meanwhile' });
       }
 
+      await takeBack(engine, record);
+    } else if (record !== undefined) {
       const isThisOne = isSameMove(record, move);
       const end = await finishFiles(engine, record);
       if (typeof end === 'object') {
@@ -216,12 +218,8 @@ async function attempt(
 ): Promise<CommitsMoveResult> {
   const obstacle = await proceed(engine, move, isResumed);
   const record = obstacle === undefined ? undefined : await readCommitsMoveRecord(engine.context);
-  if (record !== undefined) {
-    const { branch, to, root } = record;
-    const main = await resolveCommit(engine.context.project.homeRoot, HEADS + branch);
-    if (main !== to && (root === undefined || !(await hasMovedFiles(root, to)))) {
-      await takeBack(engine, record);
-    }
+  if (record !== undefined && (await isUntouched(engine, record))) {
+    await takeBack(engine, record);
   }
 
   return resultOf(move, obstacle);
@@ -359,6 +357,16 @@ async function createBranch(home: string, name: string, commit: string): Promise
   });
 
   return exitCode === 0;
+}
+
+/** Whether the move has touched neither the integration branch nor the files, so it can be forgotten. */
+export async function isUntouched(
+  engine: SpecFlowEngine,
+  { branch, to, root }: CommitsMoveRecord,
+): Promise<boolean> {
+  const main = await resolveCommit(engine.context.project.homeRoot, HEADS + branch);
+
+  return main !== to && (root === undefined || !(await hasMovedFiles(root, to)));
 }
 
 /** Whether the checkout at `root` is where a move leaves it before its last steps. */

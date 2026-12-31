@@ -117,7 +117,9 @@ credentials the Engine does not have, and its result is on another machine.
    made again first. Commits with files of an active Specification stay when it is worked on in the
    checkout that has the integration branch, because its files would go back or leave. One with a
    worktree of its own is no obstacle. One that the commits archive is active again in that checkout
-   until the new branch is merged and pulled. On Windows a file that another program holds open can stay
+   until the new branch is merged and pulled; when the remote's commit has it neither as active nor as
+   archived, the commits stay, because SpecFlow does not work without its files. The main folder also
+   needs a configuration at the remote's commit with Git on and the same integration branch. On Windows a file that another program holds open can stay
    in the checkout as an untracked one. The new branch is not pushed.
 9. **No journal for the network.** A remote ref changes atomically and the remote is the truth. After
    a crash or a timeout the next fetch shows whether a push arrived, and repeating it is harmless.

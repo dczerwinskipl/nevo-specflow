@@ -91,6 +91,7 @@ it.each<[CommitsMoveObstacle, object?]>([
   [{ reason: 'name-taken', where: 'remote' }],
   [{ reason: 'checkout-unavailable', cause: 'locked' }],
   [{ reason: 'active-specifications', count: 2 }],
+  [{ reason: 'archived-specifications', count: 1 }],
   [{ reason: 'ignored-file-in-the-way', paths: ['local.env'], count: 1 }],
   [
     { reason: 'dirty', paths },

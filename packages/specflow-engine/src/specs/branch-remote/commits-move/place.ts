@@ -1,6 +1,8 @@
 import type { SpecFlowEngine } from '../../../application';
+import { GitCapabilityError } from '../../../git/errors';
 import { readCheckouts } from '../../../version-control/git/checkouts';
 import { createLocalGitClient } from '../../../version-control/git/client';
+import { projectGitPolicyWith } from '../../../version-control/worktrees/config';
 import { gitRead } from '../../branch-update';
 import { discoverSpecifications } from '../../discovery';
 import { SPECIFICATION_ROOT } from '../../repository';
@@ -21,7 +23,15 @@ export type PlaceObstacle =
     }
   /** These commits have files of `count` Specifications that are worked on in that very checkout. */
   | { readonly reason: 'active-specifications'; readonly count: number }
-  /** The commit of the remote has no `.nevo/config.yaml` that works, and the main folder needs one. */
+  /**
+   * `count` closed Specifications of that checkout are only in these commits: the commit of the remote
+   * has them neither as active nor as archived, and SpecFlow does not work without their files.
+   */
+  | { readonly reason: 'archived-specifications'; readonly count: number }
+  /**
+   * The main folder needs a `.nevo/config.yaml` that works, with Git on and this integration branch,
+   * and the commit of the remote has none.
+   */
   | { readonly reason: 'no-configuration-there' };
 
 export type Place =
@@ -34,7 +44,8 @@ export type Place =
       readonly activeAgain?: number;
     };
 
-const ACTIVE = SPECIFICATION_ROOT + '/active/';
+const ACTIVE = SPECIFICATION_ROOT + '/active';
+const ARCHIVE = SPECIFICATION_ROOT + '/archive';
 
 /** Where `branch` is checked out, and whether it can be moved there without losing anything. */
 export async function placeOf(engine: SpecFlowEngine, move: CommitsMove): Promise<Place> {
@@ -89,66 +100,97 @@ const resourcesFor = ({ branch, name }: CommitsMove): readonly string[] => [
 /** What SpecFlow itself needs of the files that only these commits have. */
 async function neededHere(
   engine: SpecFlowEngine,
-  { from, to }: CommitsMove,
+  move: CommitsMove,
   root: string,
 ): Promise<{ readonly obstacle: PlaceObstacle } | { readonly activeAgain?: number }> {
+  const { from, to } = move;
   const home = engine.context.project.homeRoot;
-  const { workspaces } = await engine.readRegistry();
-  const workspace = workspaces.find((entry) => samePath(entry.root, root));
-  if (workspace === undefined) {
+  const { workspaces, specBindings } = await engine.readRegistry();
+  const workspaceId = workspaces.find((entry) => samePath(entry.root, root))?.workspaceId;
+  if (workspaceId === undefined) {
     return {};
   }
 
-  if (samePath(root, home)) {
-    const { status } = await createLocalGitClient(home).inspectBaseProjectConfig(to);
-    if (status !== 'usable') {
-      return { obstacle: { reason: 'no-configuration-there' } };
-    }
-  }
-
-  const changed = await activeSlugs(home, [
-    'diff',
-    '--no-renames',
-    '--name-only',
-    '-z',
-    `${to}...${from}`,
-  ]);
-  if (changed.size === 0) {
-    return {};
+  if (samePath(root, home) && !(await isConfiguredAt(engine, move))) {
+    return { obstacle: { reason: 'no-configuration-there' } };
   }
 
   // One with a worktree of its own is not among them: its files here are a copy.
-  const here = (await discoverSpecifications(engine)).flatMap((found) =>
-    found.status === 'available' && found.workspaceId === workspace.workspaceId
-      ? [found.specification]
+  const elsewhere = new Set(
+    specBindings.flatMap((entry) => (entry.workspaceId === workspaceId ? [] : [entry.specId])),
+  );
+  const [found, changed, active, archived] = await Promise.all([
+    discoverSpecifications(engine, (specId) => !elsewhere.has(specId)),
+    slugsIn(home, ACTIVE, ['diff', '--no-renames', '--name-only', '-z', `${to}...${from}`]),
+    slugsIn(home, ACTIVE, ['ls-tree', '-r', '--name-only', '-z', to]),
+    slugsIn(home, ARCHIVE, ['ls-tree', '-r', '--name-only', '-z', to]),
+  ]);
+  const here = found.flatMap((entry) =>
+    entry.status === 'available' && entry.workspaceId === workspaceId
+      ? [
+          {
+            isActive: entry.specification.location === 'active',
+            isChanged: changed.has(entry.specification.slug),
+            isActiveThere: active.has(entry.specification.slug),
+            // The registry goes on naming this checkout for it, and nothing can read it there.
+            isLost:
+              entry.binding === 'explicit' &&
+              !active.has(entry.specification.slug) &&
+              !archived.has(entry.specification.slug),
+          },
+        ]
       : [],
   );
-  const touched = (location: 'active' | 'archive') =>
-    here.filter((entry) => entry.location === location && changed.has(entry.slug));
-  const count = touched('active').length;
-  if (count > 0) {
-    return { obstacle: { reason: 'active-specifications', count } };
+  const inUse = here.filter((entry) => entry.isActive && (entry.isChanged || entry.isLost)).length;
+  if (inUse > 0) {
+    return { obstacle: { reason: 'active-specifications', count: inUse } };
   }
 
-  const archived = touched('archive');
-  if (archived.length === 0) {
-    return {};
+  const lost = here.filter(({ isLost }) => isLost).length;
+  if (lost > 0) {
+    return { obstacle: { reason: 'archived-specifications', count: lost } };
   }
 
-  const there = await activeSlugs(home, ['ls-tree', '-r', '--name-only', '-z', to]);
-  const activeAgain = archived.filter(({ slug }) => there.has(slug)).length;
+  const activeAgain = here.filter(
+    (entry) => !entry.isActive && entry.isChanged && entry.isActiveThere,
+  ).length;
 
   return activeAgain === 0 ? {} : { activeAgain };
 }
 
-/** The Specifications with files in `specs/active` that `command` lists. */
-const activeSlugs = async (
+/** Whether SpecFlow goes on in the main folder, and finds this move again, with the settings at `to`. */
+async function isConfiguredAt(
+  engine: SpecFlowEngine,
+  { branch, to }: CommitsMove,
+): Promise<boolean> {
+  const home = engine.context.project.homeRoot;
+  const { status } = await createLocalGitClient(home).inspectBaseProjectConfig(to);
+  if (status !== 'usable') {
+    return false;
+  }
+
+  const raw = await gitRead(home, ['show', `${to}:.nevo/config.yaml`]);
+  try {
+    const policy = await projectGitPolicyWith(engine.context, raw);
+
+    return policy.enabled && policy.integrationTargetBranch === branch;
+  } catch (error) {
+    if (error instanceof GitCapabilityError && error.code === 'GIT_POLICY_INVALID') {
+      return false;
+    }
+
+    throw error;
+  }
+}
+
+/** The Specifications with files in `folder` that `command` lists. */
+const slugsIn = async (
   home: string,
+  folder: string,
   command: readonly string[],
 ): Promise<ReadonlySet<string>> =>
   new Set(
-    (await gitRead(home, [...command, '--', ACTIVE]))
+    (await gitRead(home, [...command, '--', folder + '/']))
       .split('\0')
-      .filter((path) => path.startsWith(ACTIVE))
-      .map((path) => path.slice(ACTIVE.length).split('/')[0]!),
+      .flatMap((path) => (path === '' ? [] : [path.slice(folder.length + 1).split('/')[0]!])),
   );

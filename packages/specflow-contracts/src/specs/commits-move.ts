@@ -31,10 +31,14 @@ export const CommitsMoveObstacleSchema = Type.Union([
         'unfinished-operation',
         /**
          * The branch, or the one of the remote, is not at the commit the caller saw: read it again. In a
-         * preview with `interrupted`: the settings name another integration branch than this move.
+         * preview with `interrupted`: the settings name another integration branch than this move, whose
+         * files or branch have moved already.
          */
         'changed-meanwhile',
-        /** The remote's commit has no usable `.nevo/config.yaml`, without which SpecFlow does not work. */
+        /**
+         * The remote's commit has no usable `.nevo/config.yaml`, or one with Git off or with another
+         * integration branch. The main folder needs it.
+         */
         'no-configuration-there',
       ] as const),
     },
@@ -87,6 +91,17 @@ export const CommitsMoveObstacleSchema = Type.Union([
     },
     closed,
   ),
+  Type.Object(
+    {
+      /**
+       * This many closed Specifications of the checkout are only in these commits: the remote's commit
+       * has them neither as active nor as archived, and SpecFlow does not work without their files.
+       */
+      reason: Type.Literal('archived-specifications'),
+      count: Count,
+    },
+    closed,
+  ),
 ]);
 export type CommitsMoveObstacle = Static<typeof CommitsMoveObstacleSchema>;
 
@@ -103,7 +118,7 @@ export const CommitsMovePreviewSchema = Type.Object(
     behind: Count,
     /** The newest of the `ahead` commits. */
     commits: Type.Array(ProjectCommitSchema, { maxItems: 20 }),
-    /** A free name for the new branch. Absent: nothing to move, or none was found. */
+    /** A free name for the new branch. Absent: nothing to move, or none was found: the caller asks. */
     name: Type.Optional(Type.String()),
     /**
      * A move to `name` stopped before its end. Its commits are on that branch or still on this one, and

@@ -389,13 +389,23 @@ describe.concurrent('a refusal changes nothing', { timeout: 60_000 }, () => {
     expect(await resume()).toBeUndefined();
   });
 
-  it('when the remote has no configuration for the main folder', async () => {
-    const { bare, work, colleague, preview } = await open();
-    git(colleague, 'rm', '-q', '.nevo/config.yaml');
-    git(colleague, 'commit', '-q', '-m', 'without SpecFlow');
-    git(colleague, 'push', '-q', bare, 'main');
-    git(work, 'fetch', '-q', 'origin');
-    expect((await preview()).obstacle).toEqual({ reason: 'no-configuration-there' });
+  it.each([
+    ['no section for the Runtime', 'git:\n  enabled: true\n  integrationTargetBranch: main\n'],
+    ['no Git', 'runtime: {}\n'],
+    ['Git off', 'runtime: {}\ngit:\n  enabled: false\n  integrationTargetBranch: main\n'],
+    ['no integration branch', 'runtime: {}\ngit:\n  enabled: true\n'],
+    ['another one', 'runtime: {}\ngit:\n  enabled: true\n  integrationTargetBranch: develop\n'],
+    ['Git settings that are not valid', 'runtime: {}\ngit: 1\n'],
+  ])('when the configuration of the remote has %s', async (_name, theirs) => {
+    const { work, from, publish, move, preview, heads } = await open();
+    const target = await publish('.nevo/config.yaml', theirs);
+    const was = [heads(), ...stateOf(work)];
+
+    const obstacle = { reason: 'no-configuration-there' };
+    expect((await preview()).obstacle).toEqual(obstacle);
+    expect(await move({ target })).toEqual({ moved: false, obstacle });
+    expect([heads(), ...stateOf(work)]).toEqual(was);
+    expect(was[2]).toBe(from);
   });
 });
 
@@ -448,6 +458,24 @@ describe.concurrent('commits with a Specification', { timeout: 120_000 }, () => 
     expect(shown).not.toHaveProperty('activeAgain');
     expect(await move({ head: head() })).toMatchObject({ moved: true });
     expect(await found(project)).toEqual([[workspaceRoot, 'active']]);
+  });
+
+  it('stay when they create and archive it, and nothing else has it', async () => {
+    const project = await open();
+    const { engine, work, move, preview, heads, resume } = project;
+    const { specId, head } = await specify(project, true);
+    await closeSpecification(engine, { operationId: randomUUID(), specId });
+    const was = [heads(), ...stateOf(work)];
+
+    const obstacle = { reason: 'archived-specifications', count: 1 };
+    expect((await preview()).obstacle).toEqual(obstacle);
+    expect(await move({ head: head() })).toEqual({ moved: false, obstacle });
+    expect([heads(), ...stateOf(work)]).toEqual(was);
+    expect(await resume()).toBeUndefined();
+
+    git(work, 'checkout', '-q', '-b', 'docs/by-hand');
+    git(work, 'branch', '-q', '-f', 'main', 'origin/main');
+    expect(await found(project)).toEqual([[work, 'archive']]);
   });
 
   it('go when they archive it, and it is active until they are merged', async () => {
@@ -655,6 +683,7 @@ describe.concurrent('a move that stops in the middle', { timeout: 60_000 }, () =
       await writeFile(config, settings.replace('Branch: main', 'Branch: develop'));
       const obstacle = { reason: 'changed-meanwhile' };
       expect(await finish[by](project)).toEqual({ moved: false, obstacle });
+      expect(await move({ branch: 'develop' })).toEqual({ moved: false, obstacle });
       expect(await preview()).toMatchObject({ interrupted: true, branch: 'main', obstacle });
       expect(now()).toEqual(left);
 
@@ -662,6 +691,35 @@ describe.concurrent('a move that stops in the middle', { timeout: 60_000 }, () =
       expect(await finish[by](project)).toMatchObject({ moved: true });
       expect(stateOf(work)).toEqual(['main', to, '']);
     });
+  });
+
+  it('is forgotten for a move from another integration branch when it has touched nothing', async () => {
+    const project = await open();
+    const { work, colleague, from, move, preview, heads } = project;
+    at('moveCheckedOutBranch', work, stop);
+    await expect(move()).rejects.toThrow('SpecFlow was stopped');
+
+    // The project goes on with `develop`, on the remote as well.
+    const settings = await readFile(join(work, '.nevo/config.yaml'), 'utf8');
+    const config = settings.replace('Branch: main', 'Branch: develop');
+    git(colleague, 'checkout', '-q', '-b', 'develop');
+    const target = await commit(colleague, '.nevo/config.yaml', config);
+    git(colleague, 'push', '-q', 'origin', 'develop');
+    git(work, 'fetch', '-q', 'origin');
+    git(work, 'checkout', '-q', '-b', 'develop', 'origin/develop');
+    const head = await commit(work, 'ours.txt');
+
+    const shown = await preview();
+    expect(shown).toMatchObject({ branch: 'develop', head, ahead: 1 });
+    expect(shown).not.toHaveProperty('interrupted');
+    expect(shown).not.toHaveProperty('obstacle');
+    // One for the old branch still changes nothing.
+    expect(await move()).toEqual({ moved: false, obstacle: { reason: 'changed-meanwhile' } });
+    expect(heads()).toContain(`docs/mine ${from}`);
+
+    const request = { branch: 'develop', head, target, name: 'docs/ours' };
+    expect(await move(request)).toMatchObject({ moved: true });
+    expect(heads()).toBe(`develop ${target}\ndocs/ours ${head}\nmain ${from}`);
   });
 
   it('has the commits on a branch when the new one is deleted during the move', async () => {

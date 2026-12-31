@@ -50596,6 +50596,26 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "reason",
+                            "count"
+                          ],
+                          "properties": {
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "archived-specifications"
+                              ]
+                            },
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       ]
                     }
@@ -50987,6 +51007,26 @@
                                   "type": "string",
                                   "enum": [
                                     "active-specifications"
+                                  ]
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "reason",
+                                "count"
+                              ],
+                              "properties": {
+                                "reason": {
+                                  "type": "string",
+                                  "enum": [
+                                    "archived-specifications"
                                   ]
                                 },
                                 "count": {

@@ -32,7 +32,7 @@ export interface DemoProjectDeps {
 /** Of commits somebody made on the integration branch here, and never pushed. */
 const OWN_COMMITS = [
   { subject: 'fix: a typing mistake in the start page', age: 3 },
-  { subject: 'chore: try the new formatter', age: 5 },
+  { subject: 'archive(spec): help-center', age: 5 },
 ];
 
 const headOf = ({ name, subject }: Pick<DemoProjectBranch, 'name' | 'subject'>) =>
@@ -180,6 +180,8 @@ export function createDemoProjectReads({
         target,
         ...comparison,
         name: 'fix/a-typing-mistake-in-the-start-page',
+        // The Specification of the commit that archives one.
+        activeAgain: 1,
       };
     },
     contain: (questions, integration) =>

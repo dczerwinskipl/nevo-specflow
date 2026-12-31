@@ -6,7 +6,7 @@ import { useOf } from '../checkout-move';
 import { enabledGitPolicy, projectRemote } from '../fetch';
 import { readProjectIntegrationBranch } from '../pull';
 import { REMOTE_COMMITS_MAX } from '../state';
-import { hasMovedFiles, isIntegrationBranch, type CommitsMoveObstacle } from './move';
+import { hasMovedFiles, isIntegrationBranch, isUntouched, type CommitsMoveObstacle } from './move';
 import { proposeName, readBranchNames } from './name';
 import { checkoutAt, placeOf } from './place';
 import { readCommitsMoveRecord, type CommitsMove } from './record';
@@ -47,10 +47,15 @@ export function previewCommitsMove(engine: SpecFlowEngine): Promise<CommitsMoveP
   return runReadRequest(async () => {
     const home = engine.context.project.homeRoot;
     const integration = await readProjectIntegrationBranch(engine);
-    const [record, remote] = await Promise.all([
+    const [recorded, remote] = await Promise.all([
       readCommitsMoveRecord(engine.context),
       enabledGitPolicy(engine).then((policy) => projectRemote(engine, policy)),
     ]);
+    // A request for another integration branch forgets a move that has touched nothing.
+    const record =
+      recorded && recorded.branch !== integration && (await isUntouched(engine, recorded))
+        ? undefined
+        : recorded;
     const branch = record?.branch ?? integration;
     const [head, targetHead] = record
       ? [record.from, record.to]

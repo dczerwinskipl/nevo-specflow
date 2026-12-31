@@ -1,0 +1,30 @@
+
+ RUN  v5.1.2 D:/repos/git/nevo-specflow-worktrees/spike-git-processes/packages/specflow-runtime
+
+warning: in the working copy of '.nevo/config.yaml', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of '.nevo/local/config.yaml', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'README.md', LF will be replaced by CRLF the next time Git touches it
+stdout | test/spike-runtime-idle.test.ts > spike runtime idle & parallel HTTP > measures 5 minutes of Runtime idle (no UI vs 3 clients) and parallel /api/repository
+[RUNTIME] Startup: wall=991.5ms | procs=0 | sumGit=0.0ms
+
+stdout | test/spike-runtime-idle.test.ts > spike runtime idle & parallel HTTP > measures 5 minutes of Runtime idle (no UI vs 3 clients) and parallel /api/repository
+[RUNTIME] Idle 150s (0 clients): procs=0 | sumGit=0.0ms
+
+stdout | test/spike-runtime-idle.test.ts > spike runtime idle & parallel HTTP > measures 5 minutes of Runtime idle (no UI vs 3 clients) and parallel /api/repository
+[RUNTIME] GET /api/repository (1 client, status=503): wall=16.1ms | procs=0 | sumGit=0.0ms
+
+stdout | test/spike-runtime-idle.test.ts > spike runtime idle & parallel HTTP > measures 5 minutes of Runtime idle (no UI vs 3 clients) and parallel /api/repository
+[RUNTIME] GET /api/repository (3x parallel, statuses=503,503,503): wall=4.1ms | procs=0 | sumGit=0.0ms
+
+stdout | test/spike-runtime-idle.test.ts > spike runtime idle & parallel HTTP > measures 5 minutes of Runtime idle (no UI vs 3 clients) and parallel /api/repository
+[RUNTIME] Idle 150s (3 open clients): procs=0 | sumGit=0.0ms
+
+ ✓ test/spike-runtime-idle.test.ts (1 test) 301271ms
+   ✓ spike runtime idle & parallel HTTP (1)
+     ✓ measures 5 minutes of Runtime idle (no UI vs 3 clients) and parallel /api/repository 301269ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  16:34:23
+   Duration  303.05s (tests 100%)
+

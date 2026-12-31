@@ -1,0 +1,24 @@
+Node v24.20.0 | RSS start: 64.7 MB
+
+=== REPOSITORY: NEvo (.NET repo) (d:/repos/git/nevo) ===
+1. Git CLI: status --porcelain=v2 --branch     | cold=  63.18ms | med= 62.19ms | p90=  65.5ms | p95=  65.5ms | avg=  62.2ms
+2. Git CLI: rev-parse HEAD + for-each-ref      | cold=  76.88ms | med= 78.48ms | p90= 81.82ms | p95= 81.82ms | avg= 78.01ms
+3. Git CLI: log -n 20 --oneline                | cold=  55.35ms | med= 43.22ms | p90= 45.56ms | p95= 45.56ms | avg= 43.38ms
+4. Git CLI: diff --stat HEAD~5..HEAD           | cold= 214.21ms | med=177.16ms | p90=182.74ms | p95=182.74ms | avg=177.09ms
+5. Git CLI: 30x cat-file blob (30 procs)       | cold= 202.01ms | med= 174.7ms | p90=180.34ms | p95=180.34ms | avg=174.08ms
+6. Git batch: 30x cat-file --batch (1 proc)    | cold=  44.59ms | med=  1.34ms | p90=  1.56ms | p95=  1.56ms | avg=  1.37ms
+7. isomorphic-git: resolveRef + listBranches   | cold=   5.04ms | med=  1.84ms | p90=  1.93ms | p95=  1.93ms | avg=  1.79ms
+8. isomorphic-git: log (depth 20)              | cold= 143.86ms | med= 90.56ms | p90= 98.36ms | p95= 98.36ms | avg= 90.85ms
+9. isomorphic-git: 30x readBlob                | cold=1123.14ms | med=1092.42ms | p90=1098.88ms | p95=1098.88ms | avg=1092.84ms
+10. isomorphic-git: statusMatrix               | cold=2636.61ms | med=621.11ms | p90=637.49ms | p95=637.49ms | avg=621.71ms
+
+=== REPOSITORY: SpecFlow (TS repo) (d:/repos/git/nevo-specflow) ===
+1. Git CLI: status --porcelain=v2 --branch     | cold=  53.06ms | med=  59.3ms | p90= 64.68ms | p95= 64.68ms | avg= 58.65ms
+2. Git CLI: rev-parse HEAD + for-each-ref      | cold=   82.8ms | med= 88.47ms | p90=102.36ms | p95=102.36ms | avg= 88.14ms
+3. Git CLI: log -n 20 --oneline                | cold=  41.46ms | med= 44.35ms | p90= 48.29ms | p95= 48.29ms | avg= 44.54ms
+4. Git CLI: diff --stat HEAD~5..HEAD           | cold= 133.46ms | med=132.55ms | p90=145.26ms | p95=145.26ms | avg=133.74ms
+5. Git CLI: 30x cat-file blob (30 procs)       | cold= 238.34ms | med= 199.1ms | p90=219.52ms | p95=219.52ms | avg=204.35ms
+6. Git batch: 30x cat-file --batch (1 proc)    | cold=  37.43ms | med=  1.37ms | p90=  1.72ms | p95=  1.72ms | avg=  1.42ms
+7. isomorphic-git: resolveRef + listBranches   | cold=   2.61ms | med=   2.2ms | p90=  2.34ms | p95=  2.34ms | avg=  2.17ms
+8. isomorphic-git: log (depth 20)              | cold= 318.03ms | med=301.89ms | p90=312.91ms | p95=312.91ms | avg=300.98ms
+9. isomorphic-git: 30x readBlob                | cold=10972.16ms | med=7631.71ms | p90=10938.66ms | p95=10938.66ms | avg=8287.03ms

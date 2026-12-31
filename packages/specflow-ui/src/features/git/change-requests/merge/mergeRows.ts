@@ -100,6 +100,9 @@ function outsideOf({ pull, facts }: MergeSubject, canStart: boolean): readonly M
   ];
 }
 
+const unsettledRow = ({ unsettled }: PullFacts): readonly MergeRow[] =>
+  unsettled ? [{ id: 'outside', tone: 'info', title: unsettled, link: 'branch' }] : [];
+
 /** The conflict first: an update can change everything else that is missing. */
 const conflictFirst = (blockers: readonly MergeBlocker[]) =>
   [...blockers].sort((a, b) => Number(b.kind === 'conflict') - Number(a.kind === 'conflict'));
@@ -268,7 +271,8 @@ export function mergeSection(subject: MergeSubject): MergeSection {
   }
 
   if (merge && isOffered(pull) && can.merge) {
-    const leavesOut = outsideOf(subject, true);
+    const leftOut = outsideOf(subject, true);
+    const leavesOut = leftOut.length > 0 ? leftOut : unsettledRow(facts);
     const ready = readyRow(subject, merge);
 
     return facts.isReading

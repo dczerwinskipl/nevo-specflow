@@ -296,6 +296,9 @@ dashboard configuration). The Overview renders what the reads deliver.
   - While Push is the next action the Branch block reads "20 unpushed commits" in place of "All changes
     committed", and its pull request says only how CI ended: "Ready to merge" is about the commits the
     host has. While Commit is, the Commit of the block is not primary.
+  - "Ready to merge" follows the rule of the [Branch page](specification-repository.md#pull-requests), here
+    and in the Branch block, also while Tasks are open: when something is only here, or a commit on origin was
+    not pulled, it reads "The version on GitHub is ready to merge", as on the CI/CD page.
   - Nothing moves while the reads arrive: the line and the button come from one answer.
 
   <a id="a-close-that-goes-on"></a>**A Close that goes on** (a project that merges through pull requests,

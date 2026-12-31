@@ -92,6 +92,7 @@ The order of the lines:
 | Can be merged, everything is in              | Green: "PR ready to merge"                                                             | "The PR has 5 commits"                                                   |
 | Can be merged, something stays outside       | Amber: "The PR leaves out 5 commits and 2 files."; an agent that works can add to them | "The version on GitHub is ready to merge", "The PR has 5 commits"        |
 | Only commits with files of SpecFlow stay out | The same line with a neutral icon                                                      | As above                                                                 |
+| Can be merged, origin has more than is here  | "1 new commit on origin", or the unfinished Git operation, with **Branch**             | "The version on GitHub is ready to merge", "The PR has 5 commits"        |
 | Cannot be merged                             | "Can't merge: …" with the first reason, and under it the step that helps               | The other reasons, "The PR has 5 commits", what stays out, with no amber |
 | Merged                                       | "Merged today at 10:10 PM"                                                             | "Merged 5 commits", what stayed outside, what is next                    |
 

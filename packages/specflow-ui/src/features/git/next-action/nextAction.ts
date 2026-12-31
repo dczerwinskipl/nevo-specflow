@@ -13,7 +13,13 @@ import type { ActionId, ActionState } from '../repository/model/actions';
 import { branchState, unknownText } from '../repository/model/integration';
 import type { ActionReads, BranchModel, PullRequestList } from '../repository/model/model';
 import { nextStepOf } from '../repository/model/nextStep';
-import { awaitedCi, isIntegrated, outdatedOf, type AfterPush } from '../repository/model/pulls';
+import {
+  awaitedCi,
+  isIntegrated,
+  openStateText,
+  outdatedOf,
+  type AfterPush,
+} from '../repository/model/pulls';
 import type { NextAction, NextLine, NextStep } from './action';
 import { closingAction } from './closing';
 
@@ -428,7 +434,7 @@ function openAction(facts: NextFacts): NextAction | undefined {
     to: { ci: number },
   });
   const said = !awaited
-    ? line(stateText({ changeRequest: pull, provider, integration }, now, locale))
+    ? line(openStateText(model, pull, { list: reads.requests, now, locale }))
     : awaited.isOfCi
       ? line(awaited.text)
       : { text: awaited.text, to: { ci: number } };

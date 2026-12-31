@@ -338,7 +338,20 @@ describe('the next action of finished work', () => {
           ...open({ headline: 'ready', headCommit: BASE }),
         },
       ],
-      ['request-open', 'Pull request #80 · Gotowy do merge ›CI 80', 'merge'],
+      [
+        'request-open',
+        'Pull request #80 · Wersja na GitHubie jest gotowa do merge ›CI 80',
+        'merge',
+      ],
+    ],
+    [
+      'one that is ready has a commit that was not pulled',
+      [{ remote: theirs, ...open({ headline: 'ready', headCommit: 'f'.repeat(40) }) }],
+      [
+        'request-open',
+        'Pull request #80 · Wersja na GitHubie jest gotowa do merge ›CI 80',
+        'merge',
+      ],
     ],
     // 13–16
     [
@@ -390,7 +403,7 @@ describe('the next action of finished work', () => {
           }),
         },
       ],
-      ['request-open', 'Pull request #80 · Gotowy do merge ›CI 80', '–'],
+      ['request-open', 'Pull request #80 · Wersja na GitHubie jest gotowa do merge ›CI 80', '–'],
     ],
     [
       'the host has not seen the push yet',

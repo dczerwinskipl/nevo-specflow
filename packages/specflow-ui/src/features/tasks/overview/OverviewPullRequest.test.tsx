@@ -416,6 +416,44 @@ describe('the pull request on the Overview', () => {
     expect(linkIn(repository())?.textContent).toBe('#82 · CI passed');
   });
 
+  it.each(['closing', 'working'] as const)(
+    'calls it ready in the Branch block only when it has everything of here: %s',
+    async (phase) => {
+      const ready = '#82 · Ready to merge';
+      const there = '#82 · The version on GitHub is ready to merge';
+      const link = () => linkIn(repository())?.textContent;
+      const props = { phase, pullRequest: 'passed' } as const;
+      show(props);
+      await waitFor(() => expect(link()).toBe(ready));
+      cleanup();
+
+      show({ ...props, checkout: 'uncommitted' });
+      await waitFor(() => expect(link()).toBe(there));
+      cleanup();
+
+      // Somebody else pushed a commit that is not here yet.
+      const { branchRemote } = overviewPullRequestSource(props);
+      const state = async (...args: Parameters<NonNullable<typeof branchRemote>['state']>) => {
+        const read = await branchRemote!.state(...args);
+
+        return read.remote && read.branch
+          ? {
+              ...read,
+              branch: {
+                ...read.branch,
+                head: 'e'.repeat(40),
+                state: 'to-pull' as const,
+                incoming: { total: 1, commits: [] },
+              },
+            }
+          : read;
+      };
+
+      show(props, { branchRemote: { ...branchRemote!, state } });
+      await waitFor(() => expect(link()).toBe(there));
+    },
+  );
+
   it('leaves the main Commit to Now', async () => {
     show({ phase: 'closing', pullRequest: 'passed', checkout: 'uncommitted' });
 

@@ -222,7 +222,8 @@ before that it belongs to earlier work, and the Branch page has it. All come fro
 whole list ([`GET /api/change-requests`](../../../reference/api/change-requests.md)), never one per
 row. The words and icons are the
 [Branch page](specification-repository.md#pull-requests)'s, so an open one can also say "Waiting
-for review" or "Ready to merge"; a draft says only "Draft". The list does not wait for this read, and
+for review" or "Ready to merge"; a draft says only "Draft". Ready is the word of the host here: the list
+reads no branch, so what is only on this computer is said on the Overview. The list does not wait for this read, and
 nothing is said in the list when it gives nothing: without a Git host, without a sign-in or without an answer
 the rows stay as they are, and the CI/CD page says why. After a failed read the rows keep the pull
 requests read before and leave out the state ("Open"), which may be old.

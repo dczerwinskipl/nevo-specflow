@@ -386,6 +386,18 @@ describe('CI/CD page', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('names the commits on origin that were not pulled, with the way to them', async () => {
+    await open({ scenario: 'passed', remote: 'to-pull' }, /new commits on origin/);
+
+    expect(mergeRows()).toEqual([
+      '2 new commits on originBranch',
+      'The version on GitHub is ready to merge',
+      CONTENTS,
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Branch' }));
+    expect(onOpenBranch).toHaveBeenCalledOnce();
+  });
+
   it('does not alarm about an optional check that was cancelled', async () => {
     await open({ scenario: 'optional-cancelled' }, 'CI passed');
 

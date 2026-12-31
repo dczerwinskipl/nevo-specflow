@@ -2,6 +2,7 @@ import {
   currentChangeRequest,
   type ChangeRequest,
   type HostingProvider,
+  type SpecChangeRequests,
 } from '@nevo/specflow-contracts/specs';
 import { useChangeRequests, useKnownChangeRequest } from '../read-model';
 
@@ -9,6 +10,8 @@ export interface CurrentPullRequest {
   readonly provider: HostingProvider;
   readonly changeRequest: ChangeRequest;
   readonly integration: string | undefined;
+  /** Absent while only the list of Specifications named it. */
+  readonly can?: Extract<SpecChangeRequests, { status: 'available' }>['can'];
 }
 
 /** What stands in the way is left out of an answer that is old: these places have no room to say when it was true. */
@@ -36,7 +39,7 @@ export function useCurrentPullRequest(
     return undefined;
   }
 
-  const { provider, changeRequests, integration, failure } = data;
+  const { provider, changeRequests, integration, failure, can } = data;
   const changeRequest = currentChangeRequest(changeRequests);
 
   return (
@@ -44,6 +47,7 @@ export function useCurrentPullRequest(
       provider,
       changeRequest: withoutOldResult(changeRequest, isError || failure !== undefined),
       integration,
+      can,
     }
   );
 }

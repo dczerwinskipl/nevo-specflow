@@ -3,6 +3,7 @@ import type {
   HostingProvider,
   SpecChangeRequests,
 } from '@nevo/specflow-contracts/specs';
+import type { Message } from '../../../../i18n/message';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
 import {
   branchUpdateKeys,
@@ -26,6 +27,7 @@ import {
   needsUpdate,
   outdatedOf,
   readyToMerge,
+  unsettledText,
   type AwaitedCi,
   type LeftOutside,
   type MergeJudge,
@@ -46,6 +48,8 @@ export interface PullFacts extends MergeJudge {
   readonly awaitedCi: AwaitedCi | undefined;
   /** That the host would merge it; absent: it does not say so. */
   readonly readiness: PullSummary | undefined;
+  /** Why it is not all there is, although it leaves nothing out. */
+  readonly unsettled: Message | undefined;
   /** Only the host still has the conflict: a merge is open here, or is done and not pushed. */
   readonly conflictHere: 'merging' | 'merged' | undefined;
   /** Update branch, with a reason of its own when it waits. */
@@ -177,6 +181,7 @@ export function usePullFacts(
     outdated: isOpen ? outdatedOf(model, pull, version) : undefined,
     awaitedCi: isOpen ? awaitedCi(model, pull, version) : undefined,
     readiness: isOpen ? readyToMerge(model, pull, merging) : undefined,
+    unsettled: isOpen && hasBranch ? unsettledText(model) : undefined,
     conflictHere: !conflicts
       ? undefined
       : isMerging || (isUpdateRead && status.data?.kind === 'operation')

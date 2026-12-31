@@ -5,6 +5,7 @@ import {
   ciResult,
   endedText,
   headlineText,
+  stateText,
 } from '../../change-requests/changeRequestView';
 import type { BranchCommit } from '../../branch-update/api';
 import { leftOutOf } from '../../remote/leftOut';
@@ -44,6 +45,7 @@ export type PullModel = Pick<
   | 'isPushed'
   | 'isRemoteKnown'
   | 'operation'
+  | 'origin'
   | 'published'
   | 'remote'
   | 'remoteBranch'
@@ -217,6 +219,7 @@ const isEverythingReady = (
   model.held.length === 0 &&
   model.operation === undefined &&
   model.isPushed &&
+  model.origin.total === 0 &&
   headCommit !== undefined &&
   headCommit === model.head &&
   !list.failure &&
@@ -245,6 +248,34 @@ export function readyToMerge(
           icon: 'passed',
           first: message('git.page.pulls.readyThere', { provider: provider.name }),
         };
+}
+
+/**
+ * How an open one stands, in one phrase after its number. That it is ready is said by
+ * {@link readyToMerge}, so no place calls it ready while CI/CD says it of the version there alone.
+ */
+export function openStateText(
+  model: PullModel,
+  pull: ChangeRequest,
+  { now, locale, ...context }: MergeContext & Pick<PullContext, 'now' | 'locale'>,
+): Message {
+  const ready = readyToMerge(model, pull, context);
+
+  return ready && ready.icon !== 'ready'
+    ? ready.first
+    : stateText({ changeRequest: pull, provider: context.list.provider }, now, locale);
+}
+
+/**
+ * Why one that takes everything of here is not all there is: the remote has commits that are not here,
+ * or a Git operation is unfinished. The Branch page has what to do about each.
+ */
+export function unsettledText({ origin, operation, remote }: PullModel): Message | undefined {
+  return origin.total > 0
+    ? message('git.remote.toPullCount', { count: origin.total, remote: remote ?? '' })
+    : operation === 'open'
+      ? message('git.operation.other')
+      : undefined;
 }
 
 /**

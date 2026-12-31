@@ -9,12 +9,26 @@ import { BranchRows, useBranchLines } from './sections/BranchRows';
 import { BranchNotes, HostSilence, OldGit } from './sections/Notes';
 import { useBranchSummary } from './sections/useBranchEntries';
 import type { ShownRepository } from './useProjectRepository';
-import { useKeptSearch } from './visits';
 
 /** Every local branch, the newest commit first, found by its name in the browser. */
-export function AllBranchesPage({ page }: { readonly page: ShownRepository }) {
+export function AllBranchesPage({
+  page,
+  search,
+  onSearch,
+}: {
+  readonly page: ShownRepository;
+  /** From the address: a Back and a reload find the list as it was. */
+  readonly search: string;
+  readonly onSearch: (search: string) => void;
+}) {
   const { t } = useTranslation();
-  const [query, setQuery] = useKeptSearch();
+  // The field does not wait for the address.
+  const [query, setQuery] = useState(search);
+  const ask = (next: string) => {
+    setQuery(next);
+    onSearch(next);
+  };
+
   // A keystroke updates the field at once; the list follows when React has time.
   const asked = useDeferredValue(query).trim().toLowerCase();
   const { entries, summary } = useBranchSummary(page);
@@ -50,8 +64,8 @@ export function AllBranchesPage({ page }: { readonly page: ShownRepository }) {
           className="max-w-96 pointer-coarse:[&_input]:min-h-11"
           label={t('git.project.branches.search')}
           value={query}
-          onChange={setQuery}
-          onClear={() => setQuery('')}
+          onChange={ask}
+          onClear={() => ask('')}
         />
       </div>
       <div ref={setList} className="min-w-0">

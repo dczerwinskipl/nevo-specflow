@@ -32,7 +32,7 @@ import type {
   ListedBranch,
   RepositoryReads,
 } from '../model/model';
-import type { SelectionReads } from '../model/selection';
+import type { SelectionReads, Unread } from '../model/selection';
 import { inTreeOrder, useSourceFiles } from './sourceFiles';
 
 /**
@@ -133,7 +133,7 @@ export function checkoutOf(
     };
   }
 
-  const { uncommittedFiles, canViewWorktree, worktree } = checkout;
+  const { uncommittedFiles, canViewWorktree, worktree, head } = checkout;
 
   return {
     state: {
@@ -141,6 +141,7 @@ export function checkoutOf(
       files: [],
       unnamedFiles: uncommittedFiles,
       canViewWorktree,
+      ...(head === undefined ? {} : { head }),
       ...(worktree.rebasing ? { operation: { kind: 'rebase', startedBy: 'git' } } : {}),
     },
   };
@@ -196,7 +197,11 @@ function useReads(ref: BranchRef, git: CheckoutRead): PageReads<BranchReads> {
 
   // Not `isPending`: one that failed is pending again with its next read, and what the page shows
   // without it stays.
-  const unread = new Set<'files' | 'branch' | 'pulls' | 'comparison'>();
+  const unread = new Set<Unread>();
+  if (!git.isFetched) {
+    unread.add('checkout');
+  }
+
   if (!git.isFetched || (isListRead && !worktree.files && !worktree.isFailed)) {
     unread.add('files');
   }

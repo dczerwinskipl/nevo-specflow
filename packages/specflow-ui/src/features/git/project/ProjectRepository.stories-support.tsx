@@ -21,6 +21,7 @@ import {
   namedBranchApis,
   namedBranchState,
   projectOf,
+  type FolderNow,
   type NamedBranchStateName,
 } from './namedBranch.stories-support';
 import {
@@ -71,6 +72,8 @@ export interface ProjectRepositoryStoryProps {
   readonly requests?: string[];
   /** In place of the state's answers: a test can change them between two reads. */
   readonly answers?: { current: ProjectState };
+  /** What the folder of the branch answers now. */
+  readonly folder?: FolderNow;
   /** What a move of the unpushed commits of `main` answers; a test can change it. */
   readonly move?: MoveStateName | { name: MoveStateName };
   /** Receives every request to move them. */
@@ -118,12 +121,13 @@ function createApplication({
   requests = [],
   answers = { current: stateOf(name, branch) },
   latency = 0,
+  folder,
   move = 'usual',
   moved = [],
   onFetch,
 }: ProjectRepositoryStoryProps) {
   const named = namedBranchState(branch ?? 'not-checked-out');
-  const byName = namedBranchApis(named, branch ? requests : [], branch === undefined);
+  const byName = namedBranchApis(named, branch ? requests : [], branch === undefined, folder);
   const queryClient = createSpecFlowQueryClient();
   queryClient.setQueryDefaults(specificationKeys.all, { staleTime: Infinity });
   if (fromSpecification) {

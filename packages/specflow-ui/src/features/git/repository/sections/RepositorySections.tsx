@@ -57,17 +57,17 @@ export function RepositorySections({
   navigation,
   rows,
   parts: { specId, head, update, details },
-  nothingYet,
+  noChanges,
   onCloseAutoFocus,
 }: BranchPart & {
   readonly parts: SectionParts;
-  /** On a phone the page itself says that nothing was changed yet; beside it the pane does. */
-  readonly nothingYet?: ReactNode;
+  /** On a phone the page itself says that there are no changes; beside it the pane does. */
+  readonly noChanges?: ReactNode;
   /** Of the dialogs that a section opens itself. */
   readonly onCloseAutoFocus: (event: Event) => void;
 }) {
   const { model, unread, failure } = page;
-  if (unread.has('files') || (unread.has('branch') && !failure)) {
+  if (unread.has('checkout') || (unread.has('branch') && !failure)) {
     return <SectionsLoading />;
   }
 
@@ -83,7 +83,7 @@ export function RepositorySections({
     />
   );
   const state = (
-    <BranchState key="state" {...part} saysNothingYet={isNew && nothingYet !== undefined} />
+    <BranchState key="state" {...part} saysNoChanges={isNew && noChanges !== undefined} />
   );
   // Until they are read, the place of an open one is kept: it would push everything down.
   const isPullFirst = unread.has('pulls') || openPullOf(model) !== undefined;
@@ -95,9 +95,9 @@ export function RepositorySections({
       </div>
       {update?.({ navigation, rows })}
       {isPullFirst ? [pull, state] : [state, pull]}
-      {isNew && nothingYet ? (
+      {isNew && noChanges ? (
         <div className="border-t border-divider-section" data-repository-section="empty">
-          {nothingYet}
+          {noChanges}
         </div>
       ) : null}
       <History {...part} details={details} />

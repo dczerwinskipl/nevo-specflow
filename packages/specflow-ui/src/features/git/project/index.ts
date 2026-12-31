@@ -4,6 +4,6 @@ export { pageOfSpecification } from './sections/branchPages';
 export { useBranchEntries } from './sections/useBranchEntries';
 export { ProjectRepositoryFrame } from './ProjectRepositoryFrame';
 export { ProjectRepositoryPage } from './ProjectRepositoryPage';
-export { ProjectRepositoryProvider, useProjectRepositoryScreens } from './ProjectRepositoryContext';
+export { ProjectRepositoryProvider, useProjectRepositoryState } from './ProjectRepositoryContext';
 export { OnceRead } from './RepositoryStates';
 export type { ShownRepository } from './useProjectRepository';

@@ -11,6 +11,7 @@ import { activeSpecification } from '../model/branchWork';
 import type { ShownRepository } from '../useProjectRepository';
 import { BranchRows, useBranchLines } from './BranchRows';
 import { pageOfSpecification } from './branchPages';
+import { useReturnState } from '../visits';
 import { ListRow } from './ListRow';
 import { BranchNotes } from './Notes';
 import { useBranchSummary } from './useBranchEntries';
@@ -30,6 +31,7 @@ export function Branches({
   readonly onToggle: () => void;
 }) {
   const { t } = useTranslation();
+  const returnState = useReturnState();
   const { repository } = page;
   const { entries, summary } = useBranchSummary(page);
   const { total } = repository.branches;
@@ -83,7 +85,7 @@ export function Branches({
             </TextAction>
           ) : null}
           {others > 0 ? (
-            <Link to="/repository/branches" className={textActionClassName}>
+            <Link to="/repository/branches" state={returnState} className={textActionClassName}>
               {t('git.project.branches.all', { count: total })}
             </Link>
           ) : null}

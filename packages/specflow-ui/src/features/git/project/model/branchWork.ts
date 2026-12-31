@@ -55,7 +55,10 @@ export interface BranchEntry {
   readonly branch: ProjectBranch;
   readonly work: BranchWork;
   readonly isIntegration: boolean;
-  /** The active Specification whose Branch page is the page of this branch; none of the integration branch. */
+  /**
+   * The active Specification whose Branch page is the page of this branch. None of the integration
+   * branch, and none without a worktree: then the Specification has no Branch page.
+   */
   readonly specId?: string;
 }
 
@@ -79,7 +82,8 @@ export function branchEntries(
     const found = merges.get(branch.name);
     const merge = found?.head === branch.head ? found : undefined;
     // Everybody's: work of a Specification that is on it does not make it that Specification's.
-    const specId = isIntegration ? undefined : activeSpecification(branch);
+    const hasPage = !isIntegration && branch.worktree !== undefined && !branch.worktree.missing;
+    const specId = hasPage ? activeSpecification(branch) : undefined;
 
     return {
       branch,

@@ -371,6 +371,17 @@ export const earlierPullsOf = (model: Pick<BranchModel, 'pulls'>): readonly Chan
   return model.pulls.filter((pull) => pull !== current);
 };
 
+/**
+ * All that the branch did is in the target, by its content or, after a merge commit, with the commits
+ * themselves; then only a merged pull request tells it from a branch without any.
+ */
+export const isMerged = (model: BranchModel): boolean =>
+  !model.isIntegration &&
+  openPullOf(model) === undefined &&
+  (model.ahead > 0
+    ? model.comparison?.integration.state === 'integrated'
+    : model.preview?.relation?.ahead === 0 && model.pulls.some(({ state }) => state === 'merged'));
+
 /** Nothing was changed on the branch, and nothing was merged from it. */
 export const isUntouched = (model: BranchModel): boolean =>
   !model.isIntegration &&

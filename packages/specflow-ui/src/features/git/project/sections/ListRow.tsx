@@ -3,6 +3,7 @@ import { Icon, cn, useWorkspaceCapabilities } from '@nevo/ui';
 import { Link, type LinkProps } from '@tanstack/react-router';
 import { ExternalLink } from 'lucide-react';
 import { useCoarsePointer } from '../../../../shared/pointer/useCoarsePointer';
+import { useReturnState } from '../visits';
 
 const MOUSE_ROW = 28;
 const TOUCH_ROW = 44;
@@ -69,6 +70,7 @@ function Facts({ icon, facts }: { readonly icon: ReactNode; readonly facts: read
 /** One branch or pull request of the project: its name, how it stands, and a day. */
 export function ListRow({ reference, name, icon, facts, date, to, href }: ListRowProps) {
   const { height, hasTwoLines } = useRowShape();
+  const returnState = useReturnState();
   const isLink = to !== undefined || href !== undefined;
   // Under a finger what opens a screen of its own says so; what leaves the product always does.
   const mark = href ? (
@@ -116,7 +118,7 @@ export function ListRow({ reference, name, icon, facts, date, to, href }: ListRo
   };
 
   return to ? (
-    <Link {...to} {...row}>
+    <Link {...to} {...row} state={returnState}>
       {parts}
     </Link>
   ) : href ? (

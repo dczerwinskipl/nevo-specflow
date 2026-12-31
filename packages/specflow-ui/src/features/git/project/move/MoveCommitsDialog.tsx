@@ -11,6 +11,7 @@ import { CommitLines } from '../../branch-update/CommitLines';
 import { PathList } from '../../branch-update/paths';
 import { FormRows } from '../../change-requests/FormRows';
 import { pageOfName } from '../sections/branchPages';
+import { useReturnState } from '../visits';
 import { MoveByHand } from './MoveByHand';
 import { nameForCommands, obstacleText, stepsByHand } from './obstacles';
 import type { MoveCommits } from './useMoveCommits';
@@ -125,6 +126,7 @@ export function MoveCommitsDialog({
   const { t } = useTranslation();
   const say = useMessage();
   const navigate = useNavigate();
+  const returnState = useReturnState();
   const formId = useId();
   const statusId = useId();
   const { view, name } = move;
@@ -235,7 +237,7 @@ export function MoveCommitsDialog({
   const isSending = view.kind === 'sending';
   const openBranch = () => {
     move.close();
-    void navigate(pageOfName(names.name));
+    void navigate({ ...pageOfName(names.name), state: returnState });
   };
 
   function mainAction(): ReactNode {

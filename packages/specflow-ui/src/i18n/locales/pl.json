@@ -6874,7 +6874,11 @@
       },
       "nothingYet": "Nie ma jeszcze zmian",
       "nothingYetText": "Zobaczysz je tutaj, gdy Ty albo agent zmienicie pliki.",
-      "nothingYetOnBranch": "Zobaczysz je tutaj, gdy pojawi się commit albo zmieniony plik.",
+      "noChanges": {
+        "title": "Nie ma zmian do pokazania",
+        "integration": "{{branch}} nie ma niewypchniętych commitów.",
+        "branch": "Branch nie ma commitów, których nie ma w {{target}}."
+      },
       "gone": {
         "files": "Nie ma niezacommitowanych plików",
         "filesText": "Wszystko jest w commitach. Wybierz commit albo zmiany całego brancha.",
@@ -6995,6 +6999,7 @@
       },
       "branch": {
         "title": "Branch",
+        "specification": "Specyfikacja „{{title}}”",
         "archived": "{{title}} (archiwum)",
         "deleted": "Usunięty na {{remote}}",
         "folderMissing": "Folder worktree „{{name}}” usunięto z dysku",

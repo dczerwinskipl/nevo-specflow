@@ -6874,7 +6874,11 @@
       },
       "nothingYet": "No changes yet",
       "nothingYetText": "They appear here when you or an agent change files.",
-      "nothingYetOnBranch": "They appear here with the first commit or changed file.",
+      "noChanges": {
+        "title": "No changes to show",
+        "integration": "{{branch}} has no unpushed commits.",
+        "branch": "This branch has no commits that {{target}} doesn't have."
+      },
       "gone": {
         "files": "No uncommitted files",
         "filesText": "Everything is committed. Choose a commit or the changes of the whole branch.",
@@ -6995,6 +6999,7 @@
       },
       "branch": {
         "title": "Branch",
+        "specification": "Specification \"{{title}}\"",
         "archived": "{{title}} (archived)",
         "deleted": "Deleted on {{remote}}",
         "folderMissing": "The folder of the worktree \"{{name}}\" was deleted from the disk",

@@ -1,3 +1,4 @@
+import { message, type Message } from '../../../../i18n/message';
 import type { ChangesStackParams } from '../../changes/changesStack';
 import type { ChangesIdentity } from '../../changes/identity/identity';
 import type { ChangesSource } from '../../changes/source';
@@ -30,10 +31,13 @@ export interface SelectionTexts {
 
 export type ReadApart = 'reading' | 'missing' | 'failed';
 
+/** The reads of the page. `files`: their list; `checkout`: how many there are. */
+export type Unread = 'checkout' | 'files' | 'branch' | 'pulls' | 'comparison';
+
 /** What is read apart from the page's model, only when a selection asks for it. */
 export interface SelectionReads {
   /** The first reads of the page that are not there yet. */
-  readonly unread: ReadonlySet<'files' | 'branch' | 'pulls' | 'comparison'>;
+  readonly unread: ReadonlySet<Unread>;
   /** The chosen commit when no list of the page has it: `missing` when the branch does not either. */
   readonly commit?: BranchCommit | ReadApart | undefined;
   /** Where a list longer than its first commits begins. */
@@ -44,8 +48,8 @@ export interface SelectionReads {
 /** What stands beside the page. */
 export type Shown =
   | { readonly kind: 'loading' }
-  /** Nothing was changed yet. */
-  | { readonly kind: 'nothing' }
+  /** Nothing was changed yet. `why`: of a branch by its name, which can also be an old one. */
+  | { readonly kind: 'nothing'; readonly why?: Message }
   | { readonly kind: 'history' }
   /**
    * The commits of a pull request are not in this repository. `allIn`: the integration branch that has
@@ -73,6 +77,24 @@ const unreadable = (what: Extract<Shown, { kind: 'unread' }>['what']): Shown => 
   kind: 'unread',
   what,
 });
+
+/** What there is to read of a branch without changes; {@link Shown} says it beside the page too. */
+export function nothingOf(model: BranchModel): Extract<Shown, { kind: 'nothing' }> {
+  const { ref, branch = '', isIntegration, target, remote, isRemoteKnown, preview } = model;
+  if (typeof ref === 'string') {
+    return { kind: 'nothing' };
+  }
+
+  const why = isIntegration
+    ? isRemoteKnown && remote !== undefined && model.unpushed.total === 0
+      ? message('git.page.noChanges.integration', { branch })
+      : undefined
+    : target !== undefined && preview?.relation?.ahead === 0
+      ? message('git.page.noChanges.branch', { target })
+      : undefined;
+
+  return { kind: 'nothing', ...(why ? { why } : {}) };
+}
 
 const lists = (model: BranchModel) => [model.unpushed, model.origin, model.incoming, model.history];
 
@@ -333,7 +355,7 @@ export function shownFor(
 
   if (!canOpen(model, selection)) {
     return isUntouched(model)
-      ? { kind: 'nothing' }
+      ? nothingOf(model)
       : { kind: 'no-right', what: model.canView ? 'worktree' : 'repository' };
   }
 
@@ -446,7 +468,7 @@ export function shownFor(
         integration: target,
       } as const;
       if (!files || head === undefined) {
-        return state === undefined && !model.merge ? { kind: 'nothing' } : gone('changes');
+        return state === undefined && !model.merge ? nothingOf(model) : gone('changes');
       }
 
       return range(ref, files.base, head, identity, file, files.paths);

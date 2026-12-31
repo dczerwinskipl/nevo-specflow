@@ -20,7 +20,7 @@ import {
   ProjectRepositoryProvider,
   pageOfSpecification,
   useBranchEntries,
-  useProjectRepositoryScreens,
+  useProjectRepositoryState,
   type ShownRepository,
 } from './project';
 import { useRemoteState } from './remote/queries';
@@ -332,6 +332,12 @@ export const projectBranchesRoute = createRoute({
   getParentRoute: () => projectRepositoryLayoutRoute,
   // The slash makes it the index: without it the route of one branch takes this address too.
   path: '/repository/branches/',
+  // What is searched for; the router reads a number or `true` from an address as such.
+  validateSearch: ({ q }: Record<string, unknown>): { q?: string } => {
+    const search = typeof q === 'number' || typeof q === 'boolean' ? String(q) : q;
+
+    return typeof search === 'string' && search !== '' ? { q: search } : {};
+  },
   component: ProjectBranchesRouteScreen,
 });
 
@@ -344,14 +350,21 @@ export const projectBranchRoute = createRoute({
 });
 
 function ProjectRepositoryRouteScreen() {
-  const { state } = useProjectRepositoryScreens();
+  const state = useProjectRepositoryState();
   const isOpen = projectRepositoryRoute.useSearch().show === 'unpushed';
   const navigate = projectRepositoryRoute.useNavigate();
 
   return (
-    <ProjectRepositoryFrame screen="repository">
-      <OnceRead state={state}>
-        {(page) => (
+    <OnceRead
+      state={state}
+      inFrame={(content, kind) => (
+        <ProjectRepositoryFrame screen="repository" isEmpty={kind === 'empty'}>
+          {content}
+        </ProjectRepositoryFrame>
+      )}
+    >
+      {(page) => (
+        <ProjectRepositoryFrame screen="repository">
           <ProjectRepositoryPage
             page={page}
             isOpen={isOpen}
@@ -363,24 +376,49 @@ function ProjectRepositoryRouteScreen() {
               })
             }
           />
-        )}
-      </OnceRead>
-    </ProjectRepositoryFrame>
+        </ProjectRepositoryFrame>
+      )}
+    </OnceRead>
   );
 }
 
 function ProjectBranchesRouteScreen() {
-  const { state } = useProjectRepositoryScreens();
+  const state = useProjectRepositoryState();
+  const { q: search = '' } = projectBranchesRoute.useSearch();
+  const navigate = projectBranchesRoute.useNavigate();
 
   return (
-    <ProjectRepositoryFrame screen="branches">
-      <OnceRead state={state}>{(page) => <AllBranchesPage page={page} />}</OnceRead>
-    </ProjectRepositoryFrame>
+    <OnceRead
+      state={state}
+      inFrame={(content, kind) => (
+        <ProjectRepositoryFrame screen="branches" isEmpty={kind === 'empty'}>
+          {content}
+        </ProjectRepositoryFrame>
+      )}
+    >
+      {(page) => (
+        <ProjectRepositoryFrame screen="branches">
+          <AllBranchesPage
+            page={page}
+            search={search}
+            onSearch={(q) =>
+              // The state is the way back.
+              void navigate({
+                search: q === '' ? {} : { q },
+                state: true,
+                replace: true,
+                resetScroll: false,
+              })
+            }
+          />
+        </ProjectRepositoryFrame>
+      )}
+    </OnceRead>
   );
 }
 
 function ProjectBranchRouteScreen() {
-  const { state } = useProjectRepositoryScreens();
+  const state = useProjectRepositoryState();
   const { _splat: branch = '' } = projectBranchRoute.useParams();
   const of = useMemo(() => ({ branch }), [branch]);
   if (branch === '') {
@@ -392,11 +430,13 @@ function ProjectBranchRouteScreen() {
     <AppWorkspaceProvider key={branch} browserHistory scopeKey={`branch:${branch}`}>
       <OnceRead
         state={state}
-        inFrame={(content, isLoading) =>
-          isLoading ? (
+        inFrame={(content, kind) =>
+          kind === 'loading' ? (
             <BranchPageLoading of={of} />
           ) : (
-            <ProjectRepositoryFrame screen="branch">{content}</ProjectRepositoryFrame>
+            <ProjectRepositoryFrame screen="branch" isEmpty={kind === 'empty'}>
+              {content}
+            </ProjectRepositoryFrame>
           )
         }
       >
@@ -429,7 +469,13 @@ function ListedBranchPage({
       remote={remote?.name}
       inAddress={inAddress}
       onSelect={(selection) =>
-        void navigate({ search: selectionSearch(selection), replace: true, resetScroll: false })
+        // The state is the way back.
+        void navigate({
+          search: selectionSearch(selection),
+          state: true,
+          replace: true,
+          resetScroll: false,
+        })
       }
     />
   );

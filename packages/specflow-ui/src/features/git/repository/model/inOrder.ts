@@ -30,7 +30,7 @@ export function inOrder(
     news,
     isFetched,
     isOld,
-    saysNothingYet,
+    saysNoChanges,
     integrated,
     takenBack,
   }: {
@@ -39,8 +39,8 @@ export function inOrder(
     readonly isFetched: boolean;
     /** Read before the last operation of this page. */
     readonly isOld: boolean;
-    /** The page says elsewhere that nothing was changed yet. */
-    readonly saysNothingYet: boolean;
+    /** The page says elsewhere that there are no changes. */
+    readonly saysNoChanges: boolean;
     /** What of the branch the target has, when it has all of it. */
     readonly integrated?: Message | undefined;
     /** Merged work that the target no longer has; said only when nothing else of the branch waits. */
@@ -84,7 +84,7 @@ export function inOrder(
   }
 
   if (isUntouched(model)) {
-    return { mark: 'quiet', lines: saysNothingYet ? [] : [message('git.page.inOrder.noCommits')] };
+    return { mark: 'quiet', lines: saysNoChanges ? [] : [message('git.page.inOrder.noCommits')] };
   }
 
   return {

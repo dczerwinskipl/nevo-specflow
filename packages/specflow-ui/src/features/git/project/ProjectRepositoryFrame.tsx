@@ -16,8 +16,7 @@ import { LocationLink } from '../../../app/navigation/LocationLink';
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
 import { WorkspaceVisitScroll } from '../../../app/navigation/WorkspaceVisitScroll';
 import { productIcons } from '../../../shared/product-icons';
-import type { ProjectScreen } from './ProjectRepositoryContext';
-import { useProjectVisit } from './visits';
+import { useProjectVisit, type ProjectScreen } from './visits';
 
 const TITLES = {
   repository: 'navigation.repository',
@@ -114,15 +113,18 @@ export interface FramePane {
 export function ProjectRepositoryFrame({
   screen,
   pane,
+  isEmpty = false,
   children,
 }: {
   readonly screen: ProjectScreen;
   readonly pane?: FramePane | undefined;
+  /** The content is one message, in the middle of all there is. */
+  readonly isEmpty?: boolean;
   readonly children: ReactNode;
 }) {
   const { t } = useTranslation();
   const { supportsSplit } = useWorkspaceCapabilities();
-  const visit = useProjectVisit(screen);
+  const visit = useProjectVisit();
   const title = t(TITLES[screen]);
   const labels = useWorkspaceLabels(title);
 
@@ -135,7 +137,9 @@ export function ProjectRepositoryFrame({
             split: 'balanced',
             primaryMaxPx: pane.beside ? 2 * pane.width : pane.width,
           }
-        : {})}
+        : isEmpty
+          ? { scroll: 'content', fit: 'bounded' }
+          : {})}
     >
       <AppWorkspace.Primary
         header={
@@ -155,34 +159,43 @@ export function ProjectRepositoryFrame({
             }
           : {})}
       >
-        <AppContent
-          className={pane?.beside ? 'grid! w-full grid-cols-2 grid-rows-[minmax(0,1fr)]' : 'w-full'}
-        >
-          <AppWorkspaceBody
-            key={pane?.contentKey}
-            scroll="area"
-            {...(pane ? {} : { padding: 'page' })}
+        {isEmpty ? (
+          <AppContent className="h-full w-full">
+            <ViewPageTitle className="sr-only">{title}</ViewPageTitle>
+            {children}
+          </AppContent>
+        ) : (
+          <AppContent
+            className={
+              pane?.beside ? 'grid! w-full grid-cols-2 grid-rows-[minmax(0,1fr)]' : 'w-full'
+            }
           >
-            <WorkspaceVisitScroll id={`project-${screen}`} />
-            <AppContentContainer align="start" size="full">
-              <ViewPageTitle className="sr-only">{title}</ViewPageTitle>
-              {pane ? (
-                children
-              ) : (
-                <div className="grid max-w-content-narrow min-w-0 grid-cols-[minmax(0,1fr)]">
-                  {children}
-                </div>
-              )}
-            </AppContentContainer>
-          </AppWorkspaceBody>
-          {pane?.beside ? (
-            <div className="flex min-h-0 min-w-0 flex-col border-l border-border-subtle">
-              <AppWorkspaceBody scroll="area" scrollMemoryId="beside">
-                {pane.beside}
-              </AppWorkspaceBody>
-            </div>
-          ) : null}
-        </AppContent>
+            <AppWorkspaceBody
+              key={pane?.contentKey}
+              scroll="area"
+              {...(pane ? {} : { padding: 'page' })}
+            >
+              <WorkspaceVisitScroll id={`project-${screen}`} />
+              <AppContentContainer align="start" size="full">
+                <ViewPageTitle className="sr-only">{title}</ViewPageTitle>
+                {pane ? (
+                  children
+                ) : (
+                  <div className="grid max-w-content-narrow min-w-0 grid-cols-[minmax(0,1fr)]">
+                    {children}
+                  </div>
+                )}
+              </AppContentContainer>
+            </AppWorkspaceBody>
+            {pane?.beside ? (
+              <div className="flex min-h-0 min-w-0 flex-col border-l border-border-subtle">
+                <AppWorkspaceBody scroll="area" scrollMemoryId="beside">
+                  {pane.beside}
+                </AppWorkspaceBody>
+              </div>
+            ) : null}
+          </AppContent>
+        )}
       </AppWorkspace.Primary>
       {pane?.secondary}
     </AppWorkspace>

@@ -10,7 +10,7 @@ import type { ActionId } from '../model/actions';
 import { inOrder, type InOrder } from '../model/inOrder';
 import { branchState } from '../model/integration';
 import { isFolded } from '../model/lists';
-import { openPullOf, type PageFile } from '../model/model';
+import { isMerged, openPullOf, type PageFile } from '../model/model';
 import { stateRows, type RowName } from '../model/rows';
 import type { OpenRows } from '../page/useOpenRows';
 import type { BranchPageState } from '../page/branchPageState';
@@ -84,7 +84,10 @@ function Uncommitted({ page, navigation, rows }: BranchPart) {
         marker="uncommitted"
         label={<span>{label}</span>}
         action={action}
-        lead={<Note>{t('git.page.uncommitted.unnamed')}</Note>}
+        // Until their list is read it is no failure that it is not there.
+        lead={
+          page.unread.has('files') ? undefined : <Note>{t('git.page.uncommitted.unnamed')}</Note>
+        }
       />
     );
   }
@@ -303,7 +306,7 @@ function InOrderLine({ state: { lines, mark } }: { readonly state: InOrder }) {
 
 const NOTHING_SAID: InOrder = { mark: 'quiet', lines: [] };
 
-function orderOf(page: BranchPageState, saysNothingYet: boolean): InOrder {
+function orderOf(page: BranchPageState, saysNoChanges: boolean): InOrder {
   const { model, after, remote, reads, update, unread, failure, notRead } = page;
   const isBusy =
     model.merge !== undefined ||
@@ -325,7 +328,7 @@ function orderOf(page: BranchPageState, saysNothingYet: boolean): InOrder {
       reads.remote?.remote === null ||
       (remote !== undefined && !remote.fetch.failure && remote.fetch.at !== undefined),
     isOld: notRead === 'old',
-    saysNothingYet,
+    saysNoChanges,
     // Said of the open pull request already, above it.
     integrated: said?.kind === 'integrated' && !allInText(page) ? said.text : undefined,
     // With something that still waits the branch does not look finished.
@@ -345,20 +348,17 @@ const ROWS = {
  * each, which is both its number and the way to its list, and what is in order in one line.
  */
 export function BranchState({
-  saysNothingYet,
+  saysNoChanges,
   ...part
 }: BranchPart & {
-  /** The page itself says that there is nothing yet. */
-  readonly saysNothingYet: boolean;
+  /** The page itself says that there are no changes. */
+  readonly saysNoChanges: boolean;
 }) {
   const { t } = useTranslation();
   const { model, actions, after, reads } = part.page;
   const isCloseNext = stepOf(part.page) === 'close';
   // Of a branch that brings nothing more, the next commits of the target are nobody's to take.
-  const isDone =
-    part.page.next === undefined &&
-    model.ahead > 0 &&
-    model.comparison?.integration.state === 'integrated';
+  const isDone = part.page.next === undefined && isMerged(model);
   const names = stateRows(model, {
     outdated: after.outdated,
     isPushShown:
@@ -367,7 +367,7 @@ export function BranchState({
       (part.page.run === undefined && model.remoteBranch?.state === 'to-push'),
     isUpdated: !isCloseNext && !isDone && reads.close === undefined,
   });
-  const order = orderOf(part.page, saysNothingYet);
+  const order = orderOf(part.page, saysNoChanges);
   // Of an open pull request its own section names it.
   const hasNextStep = isCloseNext && openPullOf(model) === undefined;
   if (names.length === 0 && order.lines.length === 0 && !hasNextStep) {

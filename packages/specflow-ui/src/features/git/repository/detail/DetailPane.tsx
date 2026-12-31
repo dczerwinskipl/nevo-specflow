@@ -9,7 +9,7 @@ import { sourceKey } from '../../changes/source';
 import { readCheckoutAgain, type BranchRef } from '../../read-model';
 import { mergePartsOf } from '../merge/MergeFileParts';
 import type { Shown } from '../model/selection';
-import { NothingYet, NotShown, ShownLoading } from './ShownState';
+import { NoChanges, NotShown, ShownLoading } from './ShownState';
 
 const ChangesHeading = ({ identity }: Pick<ChangesStackParams, 'identity'>) => (
   <WorkspaceHeader headingLevel={2} title={useChangesTitle(identity)} />
@@ -59,7 +59,7 @@ export function DetailBody({
     case 'loading':
       return <ShownLoading />;
     case 'nothing':
-      return <NothingYet of={of} />;
+      return <NoChanges of={of} shown={shown} />;
     case 'history':
       return (
         <AppContent className="w-full">

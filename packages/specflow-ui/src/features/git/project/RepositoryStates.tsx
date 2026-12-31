@@ -10,12 +10,12 @@ import type { ProjectRepositoryState, ShownRepository } from './useProjectReposi
 /** What stands in place of the page until Git answered, and when it does not. */
 export function OnceRead({
   state,
-  inFrame = (content) => content,
+  inFrame,
   children,
 }: {
   readonly state: ProjectRepositoryState;
-  /** Where the content brings its own frame: the one of what stands in its place. */
-  readonly inFrame?: (content: ReactNode, isLoading: boolean) => ReactNode;
+  /** The frame of what stands in place of the page, which brings its own. */
+  readonly inFrame: (content: ReactNode, kind: 'loading' | 'empty' | 'notice') => ReactNode;
   readonly children: (page: ShownRepository) => ReactNode;
 }) {
   const { t } = useTranslation();
@@ -28,7 +28,7 @@ export function OnceRead({
         title={t('specification.resourceAccessDeniedTitle')}
         description={t('specification.resourceAccessDeniedDescription')}
       />,
-      false,
+      'empty',
     );
   }
 
@@ -49,7 +49,7 @@ export function OnceRead({
         >
           {branchUpdateRefusalText(git.error, t) ?? t('git.page.unread')}
         </InlineNote>,
-        false,
+        'notice',
       )
-    : inFrame(<SectionsLoading />, true);
+    : inFrame(<SectionsLoading />, 'loading');
 }

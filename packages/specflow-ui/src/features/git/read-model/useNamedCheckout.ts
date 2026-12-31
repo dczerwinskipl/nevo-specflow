@@ -3,20 +3,12 @@ import type { RepositoryBranchWorktree } from '@nevo/specflow-contracts/specs';
 import { isApiError } from '../../../api';
 import { useAppServices } from '../../../app/useAppServices';
 import type { NamedBranch } from './branchRef';
+import { followNamedCheckout } from './followCheckout';
 import { checkoutGitKey } from './keys';
 import { useAwaitedRead } from './ownOperation';
-import { readBranchAgain, readUncommittedAgain } from './readAgain';
 import { CHECKOUT_REFRESH_MS, useKnownError } from './useCheckoutGitState';
 
-/** Without the number of files: they change often, and nothing of the branch follows from them. */
-const placeOf = (checkout: RepositoryBranchWorktree): string =>
-  JSON.stringify([checkout.state, checkout.state === 'none' ? undefined : checkout.worktree]);
-
-/**
- * Where a branch by its name is checked out, read as often as a Specification's checkout. Its answer
- * does not say which commit is there, so what else is read of the branch is read again when the
- * folder or a rebase in it changed, and its files each time.
- */
+/** Where a branch by its name is checked out, read as often as a Specification's checkout. */
 export function useNamedCheckout(ref: NamedBranch) {
   const { projectRepositoryApi } = useAppServices();
   const query = useQuery({
@@ -24,12 +16,7 @@ export function useNamedCheckout(ref: NamedBranch) {
     queryFn: async ({ signal, client }) => {
       const before = client.getQueryData<RepositoryBranchWorktree>(checkoutGitKey(ref));
       const checkout = await projectRepositoryApi.checkout(ref, signal);
-      if (before) {
-        void readUncommittedAgain(client, ref);
-        if (placeOf(before) !== placeOf(checkout)) {
-          void readBranchAgain(client, ref);
-        }
-      }
+      followNamedCheckout(client, ref, before, checkout);
 
       return checkout;
     },

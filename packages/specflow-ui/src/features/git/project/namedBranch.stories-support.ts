@@ -63,6 +63,8 @@ const folder = (
   worktree: worktree('repo-page', overrides),
   uncommittedFiles,
   canViewWorktree,
+  // During a rebase HEAD is not the branch.
+  ...(overrides.rebasing ? {} : { head: HEAD }),
 });
 
 const gone = { ref: `origin/${NAME}`, gone: true } as const;
@@ -70,6 +72,19 @@ const archived = {
   specId: 'nevo-4',
   record: { slug: 'nevo-4', title: 'Przypomnienia o wizytach', location: 'archive' },
 } as const;
+const active = {
+  specId: 'nevo-6',
+  record: { slug: 'nevo-6', title: 'Kalendarz rezerwacji', location: 'active' },
+} as const;
+/** Level with `main` or behind it: nothing to compare. */
+const nothingOwn = (behind: number): PageState => ({
+  ...pageStates.clean(),
+  status: statusOf(previewOf({ ahead: 0, behind })),
+  comparison: undefined,
+  remote: remoteOf(),
+  lists: {},
+  requests: requestsOf([]),
+});
 const FILES = ['src/booking/SlotPicker.tsx', 'src/booking/slots.ts'];
 
 const branch = (
@@ -205,6 +220,23 @@ const make = {
       requests: requestsOf([]),
     },
   }),
+  'main-in-sync': (): NamedState => ({
+    name: 'main',
+    checkout: folder({ name: 'booking', kind: 'home' }),
+    reads: { ...nothingOwn(0), status: statusOf(previewOf({ ahead: 0 }), false) },
+  }),
+  /** Its commits are in main, and nobody knows of a pull request. */
+  'old-merged': () => branch(nothingOwn(12)),
+  /** Merged with a merge commit: main has the commits themselves. */
+  'merge-commit': () =>
+    branch({
+      ...nothingOwn(3),
+      requests: requestsOf([
+        pullOf({ state: 'merged', endedAt: minutesAgo(300), headCommit: HEAD }),
+      ]),
+    }),
+  /** Of an active Specification, whose own page needs a worktree. */
+  'specification-elsewhere': () => branch(pageStates.unpushed(), { specifications: [active] }),
   /** As many commits as a branch of another history has. */
   huge: () =>
     branch(
@@ -252,11 +284,24 @@ const refused = (code: string, status = 404) =>
     code,
   });
 
+/** What a test changes between two reads of the folder. */
+export interface FolderNow {
+  /** In place of the state's own answer. */
+  checkout?: RepositoryBranchWorktree | undefined;
+  /** The list of its files comes after this. */
+  files?: Promise<unknown>;
+}
+
 /**
  * Every read of a branch by its name; a read of a Specification is refused. `isAny`: of every branch
  * the same, for a page that leads to one.
  */
-export function namedBranchApis(state: NamedState, requests: string[] = [], isAny = false) {
+export function namedBranchApis(
+  state: NamedState,
+  requests: string[] = [],
+  isAny = false,
+  now: FolderNow = {},
+) {
   const { reads, checkout, isUnknown } = state;
   const git = gitOf({
     files: reads.git?.files ?? [],
@@ -342,14 +387,17 @@ export function namedBranchApis(state: NamedState, requests: string[] = [], isAn
     ),
     worktreeManifest: ofName(
       'files',
-      (...input: Parameters<CommitChangesApi['worktreeManifest']>) =>
-        changes.worktreeManifest(...input),
+      async (...input: Parameters<CommitChangesApi['worktreeManifest']>) => {
+        await now.files;
+
+        return changes.worktreeManifest(...input);
+      },
       'COMMIT_NOT_FOUND',
     ),
   };
 
   return {
-    checkout: ofName('checkout', () => Promise.resolve(checkout)),
+    checkout: ofName('checkout', () => Promise.resolve(now.checkout ?? checkout)),
     services: { branchUpdateApi, branchRemoteApi, changeRequestsApi, commitChangesApi },
   };
 }

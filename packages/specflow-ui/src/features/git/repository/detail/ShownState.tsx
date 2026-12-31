@@ -1,23 +1,32 @@
 import { EmptyState, Skeleton } from '@nevo/ui';
 import { Lock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useMessage } from '../../../../i18n/message';
 import { TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
 import { ExternalLink } from '../../change-requests/ExternalLink';
 import type { BranchRef } from '../../read-model';
 import type { Shown } from '../model/selection';
 
-export function NothingYet({ of }: { readonly of: BranchRef }) {
+/** Nothing was changed yet, or a branch by its name has nothing that is not elsewhere. */
+export function NoChanges({
+  of,
+  shown: { why },
+}: {
+  /** Whose branch it is. */
+  readonly of: BranchRef;
+  readonly shown: Extract<Shown, { kind: 'nothing' }>;
+}) {
   const { t } = useTranslation();
+  const say = useMessage();
+  const isNamed = typeof of !== 'string';
 
   return (
     <EmptyState
       variant="pane"
       icon={productIcons.changes}
-      title={t('git.page.nothingYet')}
-      description={t(
-        typeof of === 'string' ? 'git.page.nothingYetText' : 'git.page.nothingYetOnBranch',
-      )}
+      title={t(isNamed ? 'git.page.noChanges.title' : 'git.page.nothingYet')}
+      description={isNamed ? why && say(why) : t('git.page.nothingYetText')}
     />
   );
 }

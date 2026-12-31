@@ -70,7 +70,22 @@ function folderOf(checkout: RepositoryBranchWorktree | undefined): Message {
   );
 }
 
-/** Under the name in line with it: what else is known of the branch, and its archived Specification. */
+/** The Specification that the branch leads to: the active one before an archived one. */
+function specificationOf({ specifications }: BranchEntry['branch']) {
+  const [found] = ['active', 'archive'].flatMap((location) =>
+    specifications.filter(({ record }) => record?.location === location),
+  );
+
+  return (
+    found?.record && {
+      specId: found.specId,
+      title: found.record.title,
+      isArchived: found.record.location === 'archive',
+    }
+  );
+}
+
+/** Under the name in line with it: what else is known of the branch, and its Specification. */
 function AboutBranch({
   entry,
   remote,
@@ -82,9 +97,7 @@ function AboutBranch({
   readonly checkout: RepositoryBranchWorktree | undefined;
 }) {
   const { t } = useTranslation();
-  const archived = entry?.branch.specifications.find(
-    ({ record }) => record?.location === 'archive',
-  );
+  const specification = entry && specificationOf(entry.branch);
   const facts = [
     entry && remote !== undefined && isDeletedOnRemote(entry, remote)
       ? t('git.project.branch.deleted', { remote })
@@ -94,25 +107,30 @@ function AboutBranch({
       : undefined,
   ].filter((fact) => fact !== undefined);
 
-  return facts.length === 0 && !archived?.record ? null : (
+  return facts.length === 0 && !specification ? null : (
     <div className="grid min-w-0 justify-items-start gap-1 pl-[calc(var(--spacing-icon-md)+0.5rem)] text-body-sm text-content-secondary pointer-coarse:text-body-md">
       {facts.map((fact) => (
         <span key={fact} className="min-w-0 wrap-anywhere">
           {fact}
         </span>
       ))}
-      {archived?.record ? (
+      {specification ? (
         <Link
           to="/specs/$specId"
-          params={{ specId: archived.specId }}
-          search={{ collection: 'archive' }}
+          params={{ specId: specification.specId }}
+          search={{ collection: specification.isArchived ? 'archive' : 'current' }}
           className={cn(
             textActionClassName,
             'inline-flex min-w-0 items-center gap-1 pointer-coarse:min-h-11',
           )}
         >
           <span className="min-w-0 wrap-anywhere">
-            {t('git.project.branch.archived', { title: archived.record.title })}
+            {t(
+              specification.isArchived
+                ? 'git.project.branch.archived'
+                : 'git.project.branch.specification',
+              { title: specification.title },
+            )}
           </span>
           <Icon name="chevron-right" size="sm" aria-hidden="true" className="shrink-0" />
         </Link>
@@ -126,14 +144,17 @@ function UnknownBranch({ name }: { readonly name: string }) {
   const { t } = useTranslation();
 
   return (
-    <ProjectRepositoryFrame screen="branch">
+    <ProjectRepositoryFrame screen="branch" isEmpty>
       <EmptyState
         variant="pane"
         icon={productIcons.repository}
         title={t('git.project.branch.unknown', { name })}
         description={t('git.project.branch.unknownText')}
         actions={
-          <Link to="/repository/branches" className={textActionClassName}>
+          <Link
+            to="/repository/branches"
+            className={cn(textActionClassName, 'text-body-sm pointer-coarse:text-body-md')}
+          >
             {t('git.project.branch.toList')}
           </Link>
         }

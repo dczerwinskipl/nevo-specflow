@@ -1,8 +1,9 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { NothingYet } from '../detail/ShownState';
+import { NoChanges } from '../detail/ShownState';
 import { FullList } from '../list/FullList';
 import { areOutsideNext } from '../model/merge';
 import { rowOf } from '../model/rows';
+import { nothingOf } from '../model/selection';
 import { RepositorySections, type SectionParts } from '../sections/RepositorySections';
 import type { BranchPageState } from './branchPageState';
 import type { OpenList, RepositorySelection } from './repositorySelection';
@@ -89,7 +90,9 @@ export function BranchContent({
           navigation={navigation}
           rows={rows}
           parts={parts}
-          nothingYet={selection.isSplit ? undefined : <NothingYet of={model.ref} />}
+          noChanges={
+            selection.isSplit ? undefined : <NoChanges of={model.ref} shown={nothingOf(model)} />
+          }
           onCloseAutoFocus={onCloseAutoFocus}
         />
       )}

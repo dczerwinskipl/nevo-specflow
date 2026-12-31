@@ -6,6 +6,7 @@ import {
   hostOf,
   pullRequestOf,
   repositoryOf,
+  worktree,
 } from '../projectReads.stories-support';
 import { branchFacts } from './branchFacts';
 import { branchEntries, summaryOf, workOf } from './branchWork';
@@ -104,12 +105,14 @@ describe('what is not pushed', () => {
     });
   });
 
-  it('leads from the integration branch to no Specification', () => {
+  it('leads to a Specification only a branch with a worktree, and never the integration branch', () => {
     const specifications = [
       { specId: 'nevo-6', record: { slug: 'nevo-6', title: 'Kalendarz', location: 'active' } },
     ] as const;
     const { branches, integration } = repositoryOf([
-      branchOf('fix/a', { specifications: [...specifications] }),
+      branchOf('fix/a', { worktree: worktree('fix-a') }),
+      branchOf('fix/nowhere'),
+      branchOf('fix/deleted', { worktree: worktree('deleted', { missing: true }) }),
     ]);
     const entries = branches.entries.map((branch) => ({
       ...branch,
@@ -120,7 +123,12 @@ describe('what is not pushed', () => {
       undefined,
     ).map(({ branch, specId }) => [branch.name, specId]);
 
-    expect(Object.fromEntries(specIds)).toEqual({ main: undefined, 'fix/a': 'nevo-6' });
+    expect(Object.fromEntries(specIds)).toEqual({
+      main: undefined,
+      'fix/a': 'nevo-6',
+      'fix/nowhere': undefined,
+      'fix/deleted': undefined,
+    });
   });
 
   it('says of a row the commits, the deleted branch and the worktree, and nothing of a pushed one', () => {

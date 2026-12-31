@@ -1,8 +1,10 @@
 import { QueryClient } from '@tanstack/react-query';
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
+import type { RepositoryBranchWorktree } from '@nevo/specflow-contracts/specs';
 import { describe, expect, it } from 'vitest';
 import { commitChangesKeys } from '../changes/queries';
-import { followCheckout } from './followCheckout';
+import { branchUpdateKeys } from './keys';
+import { followCheckout, followNamedCheckout } from './followCheckout';
 import { readCheckoutAgain } from './readAgain';
 
 const SPEC = 'nevo-6';
@@ -61,5 +63,53 @@ describe('the diff of the uncommitted files', () => {
 
     expect(page.isOld()).toBe(true);
     expect(page.isCommitOld()).toBe(false);
+  });
+});
+
+describe('the folder of a branch by its name', () => {
+  const REF = { branch: 'feature/repository-page' };
+  const remote = branchUpdateKeys.remote(REF);
+  const [ONE, TWO] = ['1'.repeat(40), '2'.repeat(40)];
+  const at = (head?: string, rebasing = false): RepositoryBranchWorktree => ({
+    state: 'present',
+    worktree: { name: 'repo-page', kind: 'linked', managed: false, ...(rebasing && { rebasing }) },
+    uncommittedFiles: 0,
+    canViewWorktree: true,
+    ...(head === undefined ? {} : { head }),
+  });
+
+  function shownAt(head: string) {
+    const client = new QueryClient();
+    const isOld = () => client.getQueryState(remote)?.isInvalidated;
+    const read = () =>
+      client.setQueryData(remote, { remote: { name: 'origin' }, branch: { head } });
+    read();
+
+    return { client, isOld, read };
+  }
+
+  it('is at another commit with as many files: the branch is read again', () => {
+    const { client, isOld } = shownAt(ONE);
+    followNamedCheckout(client, REF, at(ONE), at(ONE));
+    expect(isOld()).toBe(false);
+
+    followNamedCheckout(client, REF, at(ONE), at(TWO));
+    expect(isOld()).toBe(true);
+  });
+
+  it('contradicts the first read of the page: the branch is read again, once', () => {
+    const { client, isOld, read } = shownAt(ONE);
+    followNamedCheckout(client, REF, undefined, at(TWO));
+    expect(isOld()).toBe(true);
+
+    read();
+    followNamedCheckout(client, REF, at(TWO), at(TWO));
+    expect(isOld()).toBe(false);
+  });
+
+  it('names no commit during a rebase, which contradicts nothing', () => {
+    const { client, isOld } = shownAt(ONE);
+    followNamedCheckout(client, REF, undefined, at(undefined, true));
+    expect(isOld()).toBe(false);
   });
 });

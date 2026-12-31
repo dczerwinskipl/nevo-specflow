@@ -1,12 +1,18 @@
 // @vitest-environment jsdom
 import { createMemoryHistory } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '@nevo/ui';
 import { NearIntersectionObserver } from '../../../../test-support/app/NearIntersectionObserver';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { installWorkspaceWidth } from '../../../test-support/workspaceWidth.test-support';
-import { namedBranchStateNames, type NamedBranchStateName } from './namedBranch.stories-support';
+import {
+  namedBranchState,
+  namedBranchStateNames,
+  type FolderNow,
+  type NamedBranchStateName,
+} from './namedBranch.stories-support';
 import {
   ProjectRepositoryStory,
   type ProjectRepositoryStoryProps,
@@ -76,8 +82,10 @@ describe('the page of a branch by its name', () => {
       open({ branch });
       const shown = await saying(/Repository details/);
       fireEvent.click(within(shown).getByRole('button', { name: 'Repository details' }));
-      // The link to an archived one is all there is.
-      const text = textOf(shown).replace('Przypomnienia o wizytach (archived)', '');
+      // The link to its Specification is all there is.
+      const text = textOf(shown)
+        .replace('Przypomnienia o wizytach (archived)', '')
+        .replace('Specification "Kalendarz rezerwacji"', '');
 
       expect(text).not.toMatch(
         /\b(close|closed|closing|sessions?|tasks?|specifications?|agents?)\b/i,
@@ -199,6 +207,84 @@ describe('the page of a branch by its name', () => {
   });
 });
 
+describe('what happens in the folder while the page is open', () => {
+  const focus = () => act(() => focusManager.onFocus());
+  const clean = { ...namedBranchState('merged-newer').checkout, uncommittedFiles: 0 } as const;
+
+  it('never says that a commit made there is pushed', async () => {
+    const folder: FolderNow = { checkout: clean };
+    const requests: string[] = [];
+    open({ branch: 'pull', folder, requests });
+    await saying(/2 unpushed commits/);
+    cleanup();
+
+    open({ branch: 'managed', folder, requests });
+    await saying(/Everything is committed and pushed/);
+    const before = requests.filter((one) => one === 'remote').length;
+    folder.checkout = { ...clean, head: 'f'.repeat(40) } as typeof clean;
+    focus();
+    await waitFor(async () =>
+      expect(textOf(await page())).not.toMatch(/Everything is committed and pushed/),
+    );
+    expect(requests.filter((one) => one === 'remote').length).toBeGreaterThan(before);
+  });
+
+  it('keeps the page while the first changed files are read', async () => {
+    let answer = () => undefined as void;
+    const files = new Promise<void>((resolve) => (answer = resolve));
+    const folder: FolderNow = { checkout: clean, files };
+    open({ branch: 'pull', folder });
+    await saying(/2 unpushed commits/);
+    const shown = await page();
+
+    folder.checkout = undefined;
+    focus();
+    await saying(/3 uncommitted files/);
+    expect(await page()).toBe(shown);
+    expect(textOf(shown)).not.toContain("Can't show which files these are");
+    expect(within(shown).queryByRole('button', { name: '3 uncommitted files' })).toBeNull();
+
+    answer();
+    expect(await within(shown).findByRole('button', { name: '3 uncommitted files' })).toBeTruthy();
+  });
+});
+
+describe('a branch without changes', () => {
+  it.each<[NamedBranchStateName, string]>([
+    ['main-in-sync', 'main has no unpushed commits.'],
+    ['old-merged', "This branch has no commits that main doesn't have."],
+  ])('%s says why, and promises none', async (branch, text) => {
+    open({ branch });
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(screen.getByText('No changes to show')).toBeTruthy();
+    expect(screen.queryByText(/No changes yet|appear here/)).toBeNull();
+  });
+
+  it('does not offer new commits of main to one that a merge commit finished', async () => {
+    open({ branch: 'merge-commit' });
+    expect(textOf(await saying(/Merged/))).not.toMatch(/new commits in main/);
+    cleanup();
+
+    open({ branch: 'old-merged' });
+    await saying(/12 new commits in main/);
+  });
+});
+
+describe('a branch of an active Specification that has no worktree', () => {
+  it('opens by its name, with the link to the Specification', async () => {
+    const history = goTo('/repository/branches');
+    open({ history, branch: 'specification-elsewhere' });
+    fireEvent.click(await screen.findByRole('link', { name: new RegExp(NAME) }));
+    const shown = await page();
+    expect(history.location.pathname).toBe(`/repository/branches/${NAME}`);
+
+    const link = within(shown).getByRole('link', {
+      name: 'Specification "Kalendarz rezerwacji"',
+    });
+    expect(link.getAttribute('href')).toBe('/specs/nevo-6?collection=current');
+  });
+});
+
 describe('the way back from it', () => {
   it('returns to the list with what was searched for, and a new visit begins anew', async () => {
     layOut(390);
@@ -219,6 +305,35 @@ describe('the way back from it', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Back to Repository' }));
     fireEvent.click(await screen.findByRole('link', { name: 'All branches (127)' }));
     expect((await search()).value).toBe('');
+  });
+
+  it('returns to the search also after a Specification and after a reload', async () => {
+    const history = goTo('/repository/branches');
+    open({ history });
+    const search = () =>
+      screen.findByRole<HTMLInputElement>('searchbox', { name: 'Find a branch' });
+    fireEvent.change(await search(), { target: { value: 'nevo-6' } });
+    await waitFor(() => expect(history.location.search).toBe('?q=nevo-6'));
+    fireEvent.click(await screen.findByRole('link', { name: /nevo-6-kalendarz/ }));
+    await waitFor(() => expect(history.location.pathname).toBe('/specs/nevo-6/repository'));
+    history.back();
+    expect((await search()).value).toBe('nevo-6');
+
+    fireEvent.change(await search(), { target: { value: 'repository-page' } });
+    fireEvent.click(await screen.findByRole('link', { name: new RegExp(NAME) }));
+    await page();
+    cleanup();
+
+    // A reload: the same history, and nothing else.
+    open({ history });
+    await page();
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Application location' })).getByRole('link', {
+        name: 'Branches',
+      }),
+    );
+    expect((await search()).value).toBe('repository-page');
+    expect(history.length).toBe(2);
   });
 
   it('goes to the Repository from an address, and names the list only when it came from there', async () => {

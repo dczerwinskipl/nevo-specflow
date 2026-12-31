@@ -14,16 +14,24 @@ import {
   endOfReads,
   readAfterOperation,
   readCheckoutAndHostAgain,
+  refKey,
+  type BranchRef,
   type ChangeRequestsApi,
 } from '../../read-model';
-import { branchRemoteRefusal, isRefusedByClosing } from '../../remote/outcomes';
+import {
+  branchRemoteRefusal,
+  isLeftToSpecification,
+  isRefusedByClosing,
+} from '../../remote/outcomes';
 
 type NotMerged = Extract<MergeChangeRequestResult, { result: 'not-merged' }>;
 
 /** Why nothing was merged: the answer of the Runtime, or that the request did not get that far. */
 export type MergeRefusal =
   | Omit<NotMerged, 'result'>
-  | { readonly reason: 'closing' | 'not-permitted' | 'not-found' | 'not-sent' };
+  | {
+      readonly reason: 'closing' | 'of-specification' | 'not-permitted' | 'not-found' | 'not-sent';
+    };
 
 /**
  * A merge the user confirmed, until its result shows. One request lasts up to about two minutes and
@@ -104,7 +112,7 @@ const runs = createLocalPreference<Runs>({
 /** The ones whose request this window waits for. */
 const sending = new Set<string>();
 
-const keyOf = (specId: string, number: number) => `${specId}/${number}`;
+const keyOf = (ref: BranchRef, number: number) => `${refKey(ref)}/${number}`;
 
 function keep(key: string, run: MergeRun | undefined): void {
   const { [key]: _old, ...others } = recent(runs.read());
@@ -112,22 +120,22 @@ function keep(key: string, run: MergeRun | undefined): void {
 }
 
 export function useMergeRun(
-  specId: string,
+  ref: BranchRef,
   number: number | undefined,
 ): { readonly run: MergeRun; readonly sending: boolean } | undefined {
-  const key = number === undefined ? undefined : keyOf(specId, number);
+  const key = number === undefined ? undefined : keyOf(ref, number);
   const run = runs.useValue()[key ?? ''];
   const now = useNow();
 
   return run && counts(run, now) ? { run, sending: sending.has(key ?? '') } : undefined;
 }
 
-export const forgetMerge = (specId: string, number: number): void =>
-  keep(keyOf(specId, number), undefined);
+export const forgetMerge = (ref: BranchRef, number: number): void =>
+  keep(keyOf(ref, number), undefined);
 
 /** This tab has read how it ended. */
-export function endMerge(specId: string, number: number): void {
-  const key = keyOf(specId, number);
+export function endMerge(ref: BranchRef, number: number): void {
+  const key = keyOf(ref, number);
   const run = runs.read()[key];
   if (run && run.ended === undefined) {
     keep(key, { ...run, ended: Date.now() });
@@ -174,12 +182,12 @@ export function isShown(
 
 /** Whether the page reads the pull request again by itself because of a run. */
 export const mayStillCome = (
-  specId: string,
+  ref: BranchRef,
   number: number | undefined,
   changeRequest?: ChangeRequest,
   read?: LastRead,
 ): boolean => {
-  const run = number === undefined ? undefined : runs.read()[keyOf(specId, number)];
+  const run = number === undefined ? undefined : runs.read()[keyOf(ref, number)];
 
   return (
     run !== undefined &&
@@ -250,6 +258,10 @@ function outcomeOfError(error: unknown): Outcome {
     return { refusal: { reason: 'closing' } };
   }
 
+  if (isLeftToSpecification(error)) {
+    return { refusal: { reason: 'of-specification' } };
+  }
+
   if (branchRemoteRefusal(error)?.code === 'CHANGE_REQUEST_BUSY') {
     return { until: Date.now() + WATCH_MS, other: {} };
   }
@@ -274,17 +286,17 @@ function outcomeOfError(error: unknown): Outcome {
 export async function startMerge({
   api,
   queryClient,
-  specId,
+  ref,
   number,
   request,
 }: {
   readonly api: ChangeRequestsApi;
   readonly queryClient: QueryClient;
-  readonly specId: string;
+  readonly ref: BranchRef;
   readonly number: number;
   readonly request: MergeChangeRequestRequest;
 }): Promise<void> {
-  const key = keyOf(specId, number);
+  const key = keyOf(ref, number);
   if (sending.has(key)) {
     return;
   }
@@ -293,7 +305,7 @@ export async function startMerge({
   const run: MergeRun = { request, startedAt, until: startedAt + WATCH_MS };
   sending.add(key);
   keep(key, run);
-  const outcome = await api.merge(specId, number, request).then(outcomeOf, outcomeOfError);
+  const outcome = await api.merge(ref, number, request).then(outcomeOf, outcomeOfError);
   const answered = () => {
     sending.delete(key);
     keep(key, { ...run, ...outcome });
@@ -304,9 +316,9 @@ export async function startMerge({
     answered();
   }
 
-  readAfterOperation(queryClient, specId, () => readCheckoutAndHostAgain(queryClient, specId));
+  readAfterOperation(queryClient, ref, () => readCheckoutAndHostAgain(queryClient, ref));
   if (!outcome.done) {
-    await endOfReads(queryClient, [changeRequestKeys.details(specId, number)]);
+    await endOfReads(queryClient, [changeRequestKeys.details(ref, number)]);
     answered();
   }
 }

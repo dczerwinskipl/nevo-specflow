@@ -74,6 +74,11 @@ export function blockerText(
     case 'operation-in-progress':
     case 'attempt-records-unreadable':
     case 'push-target-differs':
+    case 'branch-name-refused':
+    case 'specification-branch':
+    case 'specifications-unknown':
+    case 'worktree-missing':
+    case 'worktree-unmanaged':
       return [message(`git.branchUpdate.blocker.${kind}`)];
     // Named by the checkout's own state.
     case 'git-operation-in-progress':

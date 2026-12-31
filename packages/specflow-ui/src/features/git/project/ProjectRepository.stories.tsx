@@ -79,7 +79,7 @@ export const NoHost: Story = { args: { state: 'no-host' } };
 export const OnlyMain: Story = { args: { state: 'empty' } };
 export const CommitsOnNoBranch: Story = { args: { state: 'detached' } };
 export const ThousandBranches: Story = { args: { state: 'thousand', screen: 'branches' } };
-/** The Branch page of a branch that belongs to no Specification: the same page, only read. */
+/** The Branch page of a branch that belongs to no Specification, with what Git and the host can do. */
 export const Branch: Story = { ...visual, args: { branch: 'pull' } };
 export const BranchOnPhone: Story = { ...Branch, ...onPhone };
 export const BranchCheckedOutNowhere: Story = { args: { branch: 'not-checked-out' } };
@@ -92,7 +92,26 @@ export const BranchMergedAndNewer: Story = { args: { branch: 'merged-newer' } };
 /** Everything is in main but files under `specs/`, which are ordinary ones of such a branch. */
 export const BranchWithSpecsLeft: Story = { args: { branch: 'only-specs' } };
 export const BranchDeletedOnRemote: Story = { args: { branch: 'deleted-on-remote' } };
+/** A pull request that can be merged from here. */
+export const BranchReady: Story = { ...visual, args: { branch: 'ready' } };
+export const BranchReadyOnPhone: Story = { ...BranchReady, ...onPhone };
+export const BranchDraft: Story = { args: { branch: 'draft' } };
+export const BranchWithoutPullRequest: Story = {
+  ...visual,
+  args: { branch: 'no-pull-unpushed' },
+};
+export const BranchToPull: Story = { args: { branch: 'to-pull' } };
+/** SpecFlow changes no files in a worktree that it does not know. */
+export const BranchToPullElsewhere: Story = { args: { branch: 'to-pull-elsewhere' } };
+/** Two histories: this page merges none. */
+export const BranchDiverged: Story = { args: { branch: 'diverged' } };
+/** SpecFlow does not push it, and the host still merges its pull request. */
+export const BranchProtected: Story = { ...visual, args: { branch: 'protected' } };
+export const BranchNameRefused: Story = { args: { branch: 'name-refused' } };
+export const BranchReadOnly: Story = { args: { branch: 'read-only' } };
+export const BranchAgentWorks: Story = { args: { branch: 'agent-works' } };
 export const BranchMain: Story = { args: { branch: 'main' } };
+export const BranchMainToPull: Story = { args: { branch: 'main-to-pull' } };
 export const BranchHuge: Story = { args: { branch: 'huge' } };
 export const BranchUnknown: Story = { args: { branch: 'unknown' } };
 export const NotAllowed: Story = { args: { state: 'forbidden', mayView: false } };

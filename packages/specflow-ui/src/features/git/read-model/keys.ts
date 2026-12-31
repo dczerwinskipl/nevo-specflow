@@ -63,13 +63,13 @@ export const changeRequestKeys = {
   details: (ref: BranchRef, number: number) =>
     ['git', 'change-requests', refKey(ref), 'details', number] as const,
   /** Outside `all`: read when its dialog asks for it, not under the user's hands. */
-  form: (specId: string) => ['git', 'new-change-request', specId] as const,
+  form: (ref: BranchRef) => ['git', 'new-change-request', refKey(ref)] as const,
   /** Outside `all`: the invalidation after the creation never reads it again. */
-  creation: (specId: string, operationId: string) =>
-    ['git', 'new-change-request-progress', specId, operationId] as const,
+  creation: (ref: BranchRef, operationId: string) =>
+    ['git', 'new-change-request-progress', refKey(ref), operationId] as const,
   /** Outside `all`: the text the user confirms does not change under them. */
-  squashMessage: (specId: string, number: number, opening: number) =>
-    ['git', 'squash-message', specId, number, opening] as const,
+  squashMessage: (ref: BranchRef, number: number, opening: number) =>
+    ['git', 'squash-message', refKey(ref), number, opening] as const,
   listed: ['git', 'listed-change-requests'] as const,
 };
 

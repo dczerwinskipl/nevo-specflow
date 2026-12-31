@@ -1,36 +1,15 @@
-import { message } from '../../../../i18n/message';
 import type { RepositoryBranchWorktree } from '@nevo/specflow-contracts/specs';
-import { gitOperationKey, type NamedBranch } from '../../read-model';
-import { useBranchFetch } from '../../remote/useBranchFetch';
-import type { PageCause } from '../model/actions';
-import { modelOf, type BranchReads, type ListedBranch } from '../model/model';
+import { useCreatePullRequest } from '../../change-requests/create/useCreatePullRequest';
+import { useNextOfNamedPage } from '../../next-action/useNextAction';
+import type { NamedBranch } from '../../read-model';
+import { useRemoteActions, type RemoteActions } from '../../remote/useRemoteActions';
+import { pageActions } from '../model/actions';
+import { modelOf, type ListedBranch } from '../model/model';
 import { useComparisonWithHost } from '../reads/useComparisonWithHost';
 import { useNamedBranchReads } from '../reads/useRepositoryReads';
 import type { BranchPageState } from './branchPageState';
-import type { AfterOperation } from './usePageNews';
+import { usePageNews } from './usePageNews';
 import { usePullTotals } from './usePullTotals';
-
-const NOTHING_DONE: AfterOperation = {
-  news: undefined,
-  outdated: new Set(),
-  pushed: undefined,
-};
-
-/** An unfinished operation of Git in the folder of the branch: until it ends, HEAD is not the branch. */
-function causeOf({ git, status }: BranchReads): PageCause | undefined {
-  const isHeld =
-    status?.kind === 'preview' &&
-    status.preview.blockers.some(({ kind }) => kind === 'git-operation-in-progress');
-
-  return git?.operation || isHeld
-    ? {
-        kind: 'operation',
-        text: message('git.page.cause.operation-alone', {
-          operation: message(gitOperationKey(git?.operation)),
-        }),
-      }
-    : undefined;
-}
 
 export interface NamedBranchPageState extends BranchPageState {
   readonly checkout: RepositoryBranchWorktree | undefined;
@@ -38,18 +17,55 @@ export interface NamedBranchPageState extends BranchPageState {
   readonly isUnknown: boolean;
 }
 
-/** One owner of everything the page of a branch by its name reads. */
-export function useNamedBranchPage(ref: NamedBranch, listed: ListedBranch): NamedBranchPageState {
+/**
+ * On the page of the integration branch the pull of the project's local one is the pull of the branch:
+ * its row has the button and says what came of it, and the details do not repeat it.
+ */
+function pulledHere(remote: RemoteActions): RemoteActions {
+  const { local } = remote;
+
+  return {
+    ...remote,
+    pull: () => local?.onPull?.(),
+    pullNotice: local?.notice,
+    running: remote.running ?? (local?.isPulling ? 'pull' : undefined),
+    local: local && { ...local, onPull: undefined, notice: undefined, isPulling: false },
+  };
+}
+
+/** One owner of everything the page of a branch by its name reads and does. */
+export function useNamedBranchPage(
+  ref: NamedBranch,
+  listed: ListedBranch,
+  { onOpenPullRequest }: { readonly onOpenPullRequest: (number: number) => void },
+): NamedBranchPageState {
   const read = useNamedBranchReads(ref, listed);
   useComparisonWithHost(read.reads);
   const model = modelOf(read.reads);
+  const own = useRemoteActions(ref, { isPaused: false });
+  const remote = own && model.isIntegration ? pulledHere(own) : own;
+  const creation = useCreatePullRequest(ref, { onOpenPullRequest });
+  const actions = pageActions(model, read.reads, {
+    running: remote?.running,
+    waiting: read.waiting,
+    isOld: read.isOld,
+  });
+  const { next, isHeld } = useNextOfNamedPage(ref, read, { model, states: actions.states });
 
   return {
     ...read,
     model,
-    actions: { cause: causeOf(read.reads), states: {}, mayMerge: false },
-    after: NOTHING_DONE,
+    actions,
+    next,
+    isNextHeld: isHeld,
+    after: usePageNews(model, read, remote),
     pullTotals: usePullTotals(model),
-    remote: useBranchFetch(ref),
+    remote,
+    creation,
+    run: {
+      push: () => remote?.push(),
+      pull: () => remote?.pull(),
+      create: creation.open,
+    },
   };
 }

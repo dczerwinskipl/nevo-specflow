@@ -18,8 +18,8 @@ export interface BranchRemoteApi {
   state(ref: BranchRef, signal?: AbortSignal): Promise<BranchRemoteState>;
   /** A fetch that failed answers too, with `fetch.failure`. */
   fetch(input: RepositoryFetchRequest): Promise<RepositoryRemoteState>;
-  push(specId: string, input: BranchPushRequest): Promise<BranchPushResult>;
-  pull(specId: string, input: BranchPullRequest): Promise<BranchPullResult>;
+  push(ref: BranchRef, input: BranchPushRequest): Promise<BranchPushResult>;
+  pull(ref: BranchRef, input: BranchPullRequest): Promise<BranchPullResult>;
   /** Fast-forwards the project's local integration branch. */
   pullIntegration(input: IntegrationPullRequest): Promise<IntegrationPullResult>;
 }
@@ -41,13 +41,13 @@ export function createRuntimeBranchRemoteApi(transport: ApiTransport): BranchRem
         operation: 'git.fetch',
         timeoutMs: FETCH_TIMEOUT_MS,
       }),
-    push: (specId, input) =>
-      transport.post(branchPath(specId, 'branch', '/push'), input, {
+    push: (ref, input) =>
+      transport.post(branchPath(ref, 'branch', '/push'), input, {
         operation: 'git.push',
         timeoutMs: PUSH_TIMEOUT_MS,
       }),
-    pull: (specId, input) =>
-      transport.post(branchPath(specId, 'branch', '/pull'), input, {
+    pull: (ref, input) =>
+      transport.post(branchPath(ref, 'branch', '/pull'), input, {
         operation: 'git.pull',
         timeoutMs: PULL_TIMEOUT_MS,
       }),

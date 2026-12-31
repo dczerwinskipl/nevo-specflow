@@ -200,7 +200,7 @@ describe('moving the unpushed commits of main', () => {
 
   it('copies all the steps with what each one is for', async () => {
     const writeText = vi.fn(() => Promise.resolve());
-    vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }));
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     open({ move: 'archived-specifications' });
     const dialog = await start();
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Show commands' }));

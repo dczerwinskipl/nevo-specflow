@@ -6100,6 +6100,11 @@
         "attempt-records-unreadable": "A record of agent work cannot be read. Repair it, or remove it from the project's local state.",
         "branch-protected": "SpecFlow does not commit on {{branch}}. Update the branch with Git, or change git.commits.",
         "push-target-differs": "A push would go to another repository. Check git remote -v.",
+        "branch-name-refused": "SpecFlow does not support this branch name. Use Git, or rename the branch.",
+        "specification-branch": "This branch belongs to a specification, so SpecFlow changes it only through that specification.",
+        "specifications-unknown": "Can't check whether the branch belongs to a specification. Use Git.",
+        "worktree-missing": "The worktree folder was deleted from the disk. Bring it back, or remove the worktree in Git.",
+        "worktree-unmanaged": "This worktree was made outside SpecFlow. Pull there in Git.",
         "spec-records-changed": "SpecFlow's files of this specification changed in {{integration}}. Merge with Git.",
         "spec-records-unknown": "SpecFlow's files of this specification changed in {{integration}}, perhaps by its own merge. Fetch to check, or merge with Git."
       },
@@ -6562,6 +6567,8 @@
         "specflow": "Another SpecFlow operation is running. {{will}} when it ends.",
         "specflow-alone": "Another SpecFlow operation is running.",
         "closing": "The specification is being closed.",
+        "protected": "The project settings protect this branch. Use Git.",
+        "folder-missing": "{{will}} after you bring the worktree folder back or remove the worktree in Git.",
         "closing-stopped": "The closing needs attention."
       },
       "will": {
@@ -6619,6 +6626,8 @@
       "pullFirst": "Pull first: {{remote}} has {{commits}}.",
       "commitFirst": "Commit or stash {{files}} first.",
       "updateFirst": "Update the branch first.",
+      "updateFirstInGit": "Update the branch in Git first.",
+      "divergedInGit": "The branch and {{remote}} have different commits. Merge them in Git.",
       "protected": "The project settings protect the branch {{branch}}. Push it in Git.",
       "otherPushTarget": "A push would go to another repository than the fetch. Check the addresses of {{remote}}: git remote -v.",
       "noTarget": "Set the target branch in the project settings.",

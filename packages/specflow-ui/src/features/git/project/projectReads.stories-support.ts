@@ -126,7 +126,9 @@ export function repositoryOf(
   others: readonly ProjectBranch[],
   overrides: Partial<ProjectRepository> = {},
 ): ProjectRepository {
-  const entries = byDate([MAIN, ...others]);
+  const entries = byDate(
+    others.some(({ name }) => name === MAIN.name) ? others : [MAIN, ...others],
+  );
 
   return {
     remote: { name: 'origin', host: 'github.com' },

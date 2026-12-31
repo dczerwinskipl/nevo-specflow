@@ -141,6 +141,7 @@ export function checkoutOf(
       files: [],
       unnamedFiles: uncommittedFiles,
       canViewWorktree,
+      isForeign: worktree.kind === 'linked' && worktree.workspaceId === undefined,
       ...(head === undefined ? {} : { head }),
       ...(worktree.rebasing ? { operation: { kind: 'rebase', startedBy: 'git' } } : {}),
     },

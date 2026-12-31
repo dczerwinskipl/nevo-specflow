@@ -3,6 +3,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { message, type Message, type MessageKey } from '../../../../i18n/message';
 import { TextAction } from '../../../../shared/actions';
 import type { BranchStep } from '../../next-action/action';
+import { isNamed } from '../../read-model';
 import { leftOutOf, type LeftOut } from '../../remote/leftOut';
 import type { ActionId } from '../model/actions';
 import { openPullOf } from '../model/model';
@@ -34,7 +35,8 @@ export function allInText({
   reads: { requests },
 }: Pick<BranchPageState, 'next' | 'model' | 'reads'>): Message | undefined {
   const integration = requests?.status === 'available' ? requests.integration : undefined;
-  if (!next) {
+  // Of a branch by its name nothing is closed after it, so its own one into the target is judged.
+  if (isNamed(model.ref)) {
     const open = openPullOf(model);
 
     return open && bringsNothing(model, open)
@@ -55,10 +57,6 @@ export function stepOf({
   upstream,
   remote,
 }: BranchPageState): BranchStep | undefined {
-  if (!next) {
-    return undefined;
-  }
-
   const isBusy =
     update?.view !== undefined ||
     update?.isRunning === true ||
@@ -88,7 +86,7 @@ export const FETCH_MARKER = { 'data-fetch-action': '' };
  * in Now, on the Overview.
  */
 export function NextStepLink({
-  page: { actions, remote, links },
+  page: { model, actions, remote, links },
   step,
 }: {
   readonly page: BranchPageState;
@@ -112,7 +110,11 @@ export function NextStepLink({
   const { action, section, label } = IN_STATE[step as keyof typeof IN_STATE];
   const state = actions.states[action];
   // The host knows of commits in the base that the last fetch did not bring.
-  const isFetch = state === undefined && step === 'update' && remote?.fetch.run !== undefined;
+  const isFetch =
+    state === undefined &&
+    step === 'update' &&
+    model.incoming.total === 0 &&
+    remote?.fetch.run !== undefined;
   if (!isFetch && state?.kind !== 'ready') {
     return null;
   }

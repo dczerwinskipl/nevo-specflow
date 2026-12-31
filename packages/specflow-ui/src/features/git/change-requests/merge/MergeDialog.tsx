@@ -14,7 +14,7 @@ import { Row, StatusFact, type DialogStatus } from '../../../../shared/dialog-st
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { LongDialog } from '../../branch-update/BranchUpdateDialogs';
 import { CommitLines } from '../../branch-update/CommitLines';
-import { useSquashMessage, type SquashText } from '../../read-model';
+import { useSquashMessage, type BranchRef, type SquashText } from '../../read-model';
 import type { LeftOut } from '../../remote/leftOut';
 import { ExternalLink } from '../ExternalLink';
 import { hostRefusalText } from '../hostFailure';
@@ -166,7 +166,7 @@ function MethodAndLeftOut({
  * opened (`shown`): the Runtime compares and refuses anything newer. Closing it stops nothing.
  */
 export function MergeDialog({
-  specId,
+  of,
   open,
   opening,
   provider,
@@ -184,7 +184,8 @@ export function MergeDialog({
   onClose,
   onCloseAutoFocus,
 }: {
-  readonly specId: string;
+  /** Whose branch the pull request is of. */
+  readonly of: BranchRef;
   readonly open: boolean;
   /** Counts the openings: each starts from the default method. */
   readonly opening: number;
@@ -227,7 +228,7 @@ export function MergeDialog({
   const isAsking = !progress && isSquash;
   const requestWith = (text: SquashText | undefined) =>
     merge && mergeRequestOf(merge, method, text);
-  const read = useSquashMessage(specId, number, {
+  const read = useSquashMessage(of, number, {
     opening,
     enabled: open && isAsking,
     isUsable: (text) => requestWith(text) !== undefined,

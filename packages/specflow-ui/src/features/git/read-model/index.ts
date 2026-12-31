@@ -1,5 +1,6 @@
 export {
   branchPath,
+  isNamed,
   ofBranch,
   refKey,
   refOf,

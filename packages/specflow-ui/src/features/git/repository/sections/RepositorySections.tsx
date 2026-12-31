@@ -41,8 +41,6 @@ export function SectionsLoading() {
 
 /** What is there only for some branches. */
 export interface SectionParts {
-  /** The Specification whose branch it is. */
-  readonly specId?: string | undefined;
   /** What else belongs to the name of the branch. */
   readonly head?: ReactNode;
   /** An update of the branch that runs or is open. */
@@ -56,7 +54,7 @@ export function RepositorySections({
   page,
   navigation,
   rows,
-  parts: { specId, head, update, details },
+  parts: { head, update, details },
   noChanges,
   onCloseAutoFocus,
 }: BranchPart & {
@@ -78,7 +76,6 @@ export function RepositorySections({
       key="pull"
       page={page}
       navigation={navigation}
-      specId={specId}
       onCloseAutoFocus={onCloseAutoFocus}
     />
   );

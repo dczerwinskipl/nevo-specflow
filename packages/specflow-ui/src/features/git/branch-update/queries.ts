@@ -15,6 +15,7 @@ import {
   awaitedRead,
   branchUpdateKeys,
   checkoutGitKey,
+  isNamed,
   isUpdatingBranch,
   readAfterOperation,
   readCheckoutAgain,
@@ -227,16 +228,18 @@ export function useIncomingCommits(ref: BranchRef, enabled: boolean) {
  */
 export function readAfterBranchUpdate(
   queryClient: QueryClient,
-  specId: string,
+  ref: BranchRef,
   after?: OwnOperation,
 ): void {
   readAfterOperation(
     queryClient,
-    specId,
+    ref,
     () =>
       Promise.all([
-        readCheckoutAgain(queryClient, specId),
-        queryClient.invalidateQueries({ queryKey: specificationKeys.spec(specId) }),
+        readCheckoutAgain(queryClient, ref),
+        ...(isNamed(ref)
+          ? []
+          : [queryClient.invalidateQueries({ queryKey: specificationKeys.spec(ref) })]),
       ]),
     after,
   );

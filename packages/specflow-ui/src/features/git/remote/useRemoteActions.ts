@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { branchUpdateKeys, useAwaitedRead } from '../read-model';
+import { branchUpdateKeys, useAwaitedRead, type BranchRef } from '../read-model';
 import {
   isStale,
   needsPublish,
@@ -50,16 +50,16 @@ export interface RemoteActions {
 }
 
 /**
- * What the Repository page does with the Git remote (ADR 0044): fetches when it opens and on focus,
+ * What the page of a branch does with the Git remote (ADR 0044): fetches when it opens and on focus,
  * pushes and pulls. `undefined` without a remote. `isPaused`: a dialog of the page asks about the
  * branch as it is, so nothing is fetched under it.
  */
 export function useRemoteActions(
-  specId: string,
+  ref: BranchRef,
   { isPaused }: { readonly isPaused: boolean },
 ): RemoteActions | undefined {
-  const state = useRemoteState(specId);
-  const awaited = useAwaitedRead(specId, branchUpdateKeys.remote(specId));
+  const state = useRemoteState(ref);
+  const awaited = useAwaitedRead(ref, branchUpdateKeys.remote(ref));
   const [isPublishing, setPublishing] = useState(false);
   const [sent, setSent] = useState<SentCommits | undefined>(undefined);
   const row = state && remoteRow(state);
@@ -71,8 +71,8 @@ export function useRemoteActions(
     setPublishing(false);
   }
 
-  const push = useBranchPush(specId);
-  const pulls = usePulls(specId);
+  const push = useBranchPush(ref);
+  const pulls = usePulls(ref);
   /** Forgets how the last push and pulls ended, all of them or those whose error `matches`. */
   const forget = (matches?: (error: unknown) => boolean) => {
     for (const { isPending, isError, error, reset } of [push, pulls.branch, pulls.integration]) {
@@ -82,7 +82,7 @@ export function useRemoteActions(
     }
   };
 
-  const remote = useFetchFromRemote(specId, state, {
+  const remote = useFetchFromRemote(ref, state, {
     paused: isPaused || (isFirstPush && isPublishing),
     onFetched: (succeeded) => forget((error) => replacedByFetch(error, succeeded)),
   });

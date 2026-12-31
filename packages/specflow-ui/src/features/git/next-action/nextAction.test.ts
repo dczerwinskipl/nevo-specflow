@@ -8,7 +8,7 @@ import { createSpecFlowI18n } from '../../../i18n';
 import { translateMessage } from '../../../i18n/message';
 import { mergeOf } from '../change-requests/changeRequests.stories-support';
 import { pageActions } from '../repository/model/actions';
-import { modelOf, type RepositoryReads } from '../repository/model/model';
+import { modelOf, type BranchReads, type RepositoryReads } from '../repository/model/model';
 import {
   BASE,
   chain,
@@ -555,5 +555,59 @@ describe('the next action of finished work', () => {
       'specification-changed-in-main': 'update-first',
       'other-archive-in-main': 'update-first',
     });
+  });
+});
+
+describe('the next action of a branch by its name', () => {
+  /** What the page names as its next step, and which kind of answer that is. */
+  function step({ git = {}, ...overrides }: Partial<Omit<BranchReads, 'git'>> & { git?: object }) {
+    const reads: BranchReads = {
+      ...readsOf(),
+      ...open({}),
+      ...overrides,
+      ref: { branch: 'feature/week-view' },
+      git: { canViewWorktree: true, branch: 'feature/week-view', files: [], ...git },
+    };
+    const model = modelOf(reads);
+    const { kind, waitsFor } = nextAction({
+      unread: { files: false, others: false },
+      isGitFailed: false,
+      closesHere: false,
+      reads,
+      model,
+      states: pageActions(model, reads).states,
+      now: Date.now(),
+      locale: 'pl',
+    });
+
+    return [kind, waitsFor];
+  }
+
+  const use = (kind: 'agent-turn' | 'operation-in-progress') => ({
+    remote: remoteOf({
+      unpushed: own,
+      blockers: [{ kind, summary: '-', reason: '-', remedy: '-' }],
+    }),
+  });
+
+  it('is what its pull request waits for, by the rule of a Specification', () => {
+    expect(step({})).toEqual(['request-open', 'merge']);
+    expect(step({ remote: remoteOf({ unpushed: own }) })).toEqual(['push-first', 'push']);
+    expect(step({ ...open({ headline: 'ci-failed', ...ci('failed'), merge: undefined }) })).toEqual(
+      ['request-open', 'ci'],
+    );
+  });
+
+  it('counts the uncommitted files that it only knows the number of', () => {
+    expect(step({ git: { unnamedFiles: 2 } })).toEqual(['uncommitted', 'commit']);
+  });
+
+  it('waits for an agent, another operation of SpecFlow and a rebase', () => {
+    expect(step(use('agent-turn'))).toEqual(['agent-working', undefined]);
+    expect(step(use('operation-in-progress'))).toEqual(['agent-working', undefined]);
+    expect(step({ git: { operation: { kind: 'rebase', startedBy: 'git' } } })).toEqual([
+      'git-operation',
+      undefined,
+    ]);
   });
 });

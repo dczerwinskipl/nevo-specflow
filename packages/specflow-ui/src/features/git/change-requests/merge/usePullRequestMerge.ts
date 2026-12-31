@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppServices } from '../../../../app/useAppServices';
 import type { Message } from '../../../../i18n/message';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
-import { useCheckoutGitState } from '../../read-model';
+import type { BranchRef } from '../../read-model';
 import { hostRefusalText } from '../hostFailure';
 import { isOffered } from './mergeRequest';
 import {
@@ -47,13 +47,16 @@ interface Dialog {
 const SAID_BY_STATE: ReadonlySet<MergeRefusal['reason']> = new Set(['blocked', 'checking']);
 
 export interface MergedPullRequest {
-  readonly specId: string;
+  /** Whose branch it is of. */
+  readonly of: BranchRef;
   readonly provider: HostingProvider;
   readonly changeRequest: ChangeRequest;
   readonly read: PullRequestRead;
   readonly can: { readonly merge: boolean };
   /** What is shown is old: it must not say that it can be merged. */
   readonly stale: boolean;
+  /** Its commits are being replaced here. Another operation of Git only adds some. */
+  readonly rebasing: boolean;
 }
 
 export type PullRequestMerge = ReturnType<typeof usePullRequestMerge>;
@@ -63,19 +66,20 @@ export type PullRequestMerge = ReturnType<typeof usePullRequestMerge>;
  * page says the same of a run as the dialog (`MergeRunLine`), so the dialog can be closed at any time.
  */
 export function usePullRequestMerge({
-  specId,
+  of: ref,
   provider,
   changeRequest,
   read,
   can,
   stale,
+  rebasing,
 }: MergedPullRequest) {
   const { changeRequestsApi: api } = useAppServices();
   const queryClient = useQueryClient();
   const { i18n } = useTranslation();
   const now = useNow();
   const { number, reference, state, merge } = changeRequest;
-  const run = useMergeRun(specId, number);
+  const run = useMergeRun(ref, number);
   // Another `opening` starts from the default method again; closed, the dialog keeps what it says.
   const [dialog, setDialog] = useState<Dialog>({ open: false, opening: 0, shown: changeRequest });
   const closedItself = useRef(false);
@@ -83,21 +87,15 @@ export function usePullRequestMerge({
   /** Why the last "Check again" brought nothing. */
   const [unread, setUnread] = useState<Message>();
 
-  // Another operation adds commits; only a rebase replaces those the host has.
-  const { state: checkout } = useCheckoutGitState(specId, {
-    onlyDuringOperation: true,
-    enabled: can.merge && isOffered(changeRequest),
-  });
-
   const isRunShown = run !== undefined && isShown(run.run, changeRequest, read);
   const progress: MergeProgress | undefined =
     run && !isRunShown ? progressOf(run, read) : undefined;
   const isRunOver = isRunShown && !run.sending;
   useEffect(() => {
     if (isRunOver) {
-      endMerge(specId, number);
+      endMerge(ref, number);
     }
-  }, [isRunOver, specId, number]);
+  }, [isRunOver, ref, number]);
 
   const show = (next: ChangeRequest | undefined) => {
     setUnread(undefined);
@@ -118,7 +116,7 @@ export function usePullRequestMerge({
 
   const send = (request: MergeChangeRequestRequest) => {
     setUnread(undefined);
-    void startMerge({ api, queryClient, specId, number, request });
+    void startMerge({ api, queryClient, ref, number, request });
   };
 
   const readAgain = async () => {
@@ -148,7 +146,7 @@ export function usePullRequestMerge({
     (!isOffered(changeRequest) || SAID_BY_STATE.has(refused.reason));
 
   return {
-    specId,
+    of: ref,
     provider,
     changeRequest,
     canMerge: can.merge,
@@ -171,11 +169,11 @@ export function usePullRequestMerge({
     reading,
     dialog,
     unread,
-    rebasing: checkout?.operation?.kind === 'rebase',
+    rebasing,
     /** Whether what opened the dialog may be gone. */
     isOver: () => isEnded || closedItself.current,
     open: () => {
-      forgetMerge(specId, number);
+      forgetMerge(ref, number);
       closedItself.current = false;
       show(changeRequest);
     },
@@ -186,7 +184,7 @@ export function usePullRequestMerge({
     decideAnew: async () => {
       const { changeRequest: next, failure, error } = await readAgain();
       if (next) {
-        forgetMerge(specId, number);
+        forgetMerge(ref, number);
         show(mayGoOn(next) ? next : undefined);
       } else {
         setUnread(
@@ -214,7 +212,7 @@ export function usePullRequestMerge({
       show(undefined);
       // Read in the dialog: the page need not repeat it.
       if (progress?.kind === 'refused') {
-        forgetMerge(specId, number);
+        forgetMerge(ref, number);
       }
     },
   };

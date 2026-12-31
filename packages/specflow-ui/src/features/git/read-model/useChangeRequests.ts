@@ -39,9 +39,9 @@ const lastPushAt = (queryClient: QueryClient, ref: BranchRef) =>
  * The branch was pushed just now: new checks are expected, so they are read again and followed. The
  * list is read with the branch (`readCheckoutAgain`).
  */
-export function followBranchPush(queryClient: QueryClient, specId: string): void {
-  queryClient.setQueryData(pushedAtKey(specId), Date.now());
-  void queryClient.invalidateQueries({ queryKey: changeRequestKeys.allDetails(specId) });
+export function followBranchPush(queryClient: QueryClient, ref: BranchRef): void {
+  queryClient.setQueryData(pushedAtKey(ref), Date.now());
+  void queryClient.invalidateQueries({ queryKey: changeRequestKeys.allDetails(ref) });
 }
 
 /** The one created here that no read of the list has followed yet. */
@@ -71,21 +71,21 @@ function withCreated(
  */
 export function followCreated(
   queryClient: QueryClient,
-  specId: string,
+  ref: BranchRef,
   created: ChangeRequest,
   /** Commits were pushed for it. */
   isPushed: boolean,
 ): void {
-  queryClient.setQueryData(pushedAtKey(specId), Date.now());
-  queryClient.setQueryData(createdKey(specId), created);
+  queryClient.setQueryData(pushedAtKey(ref), Date.now());
+  queryClient.setQueryData(createdKey(ref), created);
   queryClient.setQueryData<SpecChangeRequests>(
-    changeRequestKeys.list(specId),
+    changeRequestKeys.list(ref),
     (list) => list && withCreated(list, created),
   );
   readAfterOperation(
     queryClient,
-    specId,
-    () => readCheckoutAndHostAgain(queryClient, specId),
+    ref,
+    () => readCheckoutAndHostAgain(queryClient, ref),
     isPushed ? 'push' : undefined,
   );
 }
@@ -218,12 +218,12 @@ export function useKnownChangeRequest(specId: string) {
 }
 
 /** What a new one starts with; read again only on request, as the user edits it. */
-export function useNewChangeRequest(specId: string, { enabled }: { readonly enabled: boolean }) {
+export function useNewChangeRequest(ref: BranchRef, { enabled }: { readonly enabled: boolean }) {
   const { changeRequestsApi } = useAppServices();
 
   return useQuery<NewChangeRequest>({
-    queryKey: changeRequestKeys.form(specId),
-    queryFn: ({ signal }) => changeRequestsApi.form(specId, signal),
+    queryKey: changeRequestKeys.form(ref),
+    queryFn: ({ signal }) => changeRequestsApi.form(ref, signal),
     enabled,
     // Each opening of the dialog reads it.
     staleTime: 0,
@@ -245,11 +245,11 @@ const CREATION_SILENT_MS = 3_000;
 /** The last stage the reads of the creation `operationId` told; `undefined`: none did. */
 export const creationStageRead = (
   queryClient: QueryClient,
-  specId: string,
+  ref: BranchRef,
   operationId: string,
 ): KnownCreationStage | undefined =>
   queryClient.getQueryData<KnownCreationStage | null>(
-    changeRequestKeys.creation(specId, operationId),
+    changeRequestKeys.creation(ref, operationId),
   ) ?? undefined;
 
 /**
@@ -260,7 +260,7 @@ export const creationStageRead = (
  * seconds it is `undefined`, until one does. Only the answer of the request says how it ended.
  */
 export function useCreationStage(
-  specId: string,
+  ref: BranchRef,
   operationId: string | undefined,
   active: boolean,
 ): KnownCreationStage | undefined {
@@ -276,12 +276,12 @@ export function useCreationStage(
     return () => clearTimeout(timer);
   }, [active, operationId]);
   const { data } = useQuery<KnownCreationStage | null>({
-    queryKey: changeRequestKeys.creation(specId, operationId ?? ''),
+    queryKey: changeRequestKeys.creation(ref, operationId ?? ''),
     queryFn: async ({ client, signal }) => {
       const read = await changeRequestsApi
-        .creationStage(specId, operationId!, signal)
+        .creationStage(ref, operationId!, signal)
         .catch(() => undefined);
-      const last = creationStageRead(client, specId, operationId!);
+      const last = creationStageRead(client, ref, operationId!);
 
       return CREATION_STAGES.findLast((stage) => stage === last || stage === read?.stage) ?? null;
     },
@@ -304,7 +304,7 @@ export type SquashText = NonNullable<Extract<SquashMessage, { status: 'available
  * request is read again, then its text. A read nobody waits for any more is cancelled.
  */
 export function useSquashMessage(
-  specId: string,
+  ref: BranchRef,
   number: number,
   {
     opening,
@@ -325,15 +325,15 @@ export function useSquashMessage(
   useEffect(() => {
     if (!enabled) {
       void queryClient.cancelQueries({
-        queryKey: changeRequestKeys.squashMessage(specId, number, opening),
+        queryKey: changeRequestKeys.squashMessage(ref, number, opening),
       });
     }
-  }, [enabled, queryClient, specId, number, opening]);
+  }, [enabled, queryClient, ref, number, opening]);
 
   return useQuery<SquashMessage>({
-    queryKey: changeRequestKeys.squashMessage(specId, number, opening),
+    queryKey: changeRequestKeys.squashMessage(ref, number, opening),
     queryFn: async ({ signal }) => {
-      const answer = await changeRequestsApi.squashMessage(specId, number, signal);
+      const answer = await changeRequestsApi.squashMessage(ref, number, signal);
       if (answer.status !== 'available' || !answer.message || isUsable(answer.message)) {
         return answer;
       }
@@ -343,7 +343,7 @@ export function useSquashMessage(
 
       return failure
         ? { status: 'available', provider: answer.provider, failure }
-        : changeRequestsApi.squashMessage(specId, number, signal);
+        : changeRequestsApi.squashMessage(ref, number, signal);
     },
     enabled,
     staleTime: Infinity,

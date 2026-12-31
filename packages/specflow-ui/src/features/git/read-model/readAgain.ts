@@ -35,6 +35,17 @@ export async function readCheckoutAgain(queryClient: QueryClient, ref: BranchRef
   ]);
 }
 
+/** All that is read of the branch: for another page of it than the one that changed it. */
+export async function readWholeBranchAgain(
+  queryClient: QueryClient,
+  ref: BranchRef,
+): Promise<void> {
+  await Promise.all([
+    readCheckoutAgain(queryClient, ref),
+    queryClient.invalidateQueries({ queryKey: changeRequestKeys.allDetails(ref) }),
+  ]);
+}
+
 /** Something changed at the host alone: what is on the screen is read again; done when it was. */
 export async function readChangeRequestsAgain(
   queryClient: QueryClient,

@@ -1,4 +1,6 @@
 import type {
+  BranchUpdateBlocker,
+  MergeState,
   ProjectBranch,
   ProjectRepository,
   RepositoryBranchWorktree,
@@ -20,10 +22,12 @@ import { pageStates, type PageState } from '../repository/pageStates.stories-sup
 import {
   BASE,
   HEAD,
+  TIP,
   chain,
   comparisonOf,
   filesOf,
   gitOf,
+  mergeOf,
   minutesAgo,
   previewOf,
   pullOf,
@@ -33,6 +37,7 @@ import {
   statusOf,
 } from '../repository/reads.stories-support';
 import { changesApi } from '../repository/RepositoryPage.stories-support';
+import { movingBranch, type Refusals } from './movingBranch.stories-support';
 import { branchOf, repositoryOf, worktree } from './projectReads.stories-support';
 
 /*
@@ -54,6 +59,8 @@ interface NamedState {
 
 const NAME = 'feature/repository-page';
 const NOWHERE: RepositoryBranchWorktree = { state: 'none' };
+/** A checkout that SpecFlow knows; it moves no files in another one. */
+const KNOWN = { workspaceId: 'workspace-7' } as const;
 const folder = (
   overrides: Partial<RepositoryWorktree> = {},
   uncommittedFiles = 0,
@@ -76,6 +83,60 @@ const active = {
   specId: 'nevo-6',
   record: { slug: 'nevo-6', title: 'Kalendarz rezerwacji', location: 'active' },
 } as const;
+/** `kind` stands in the way of the branch, as both reads of it say. */
+const blocked = (
+  { remote, status, ...reads }: PageState,
+  kind: BranchUpdateBlocker['kind'],
+): PageState => {
+  const blockers = [{ kind, summary: '-', reason: '-', remedy: '-' }];
+
+  return {
+    ...reads,
+    remote: remote?.remote ? { ...remote, blockers } : remote,
+    status:
+      status?.kind === 'preview' ? { ...status, preview: { ...status.preview, blockers } } : status,
+  };
+};
+
+/** What the host says, without a pull request that could be created. */
+const hosted = (reads: PageState, overrides: Parameters<typeof requestsOf>[1] = {}): PageState => {
+  if (reads.requests?.status !== 'available') {
+    return reads;
+  }
+
+  const { create: _create, ...requests } = reads.requests;
+
+  return { ...reads, requests: { ...requests, ...overrides } };
+};
+
+/** SpecFlow does not write to it for good. */
+const offLimits = (reads: PageState, kind: BranchUpdateBlocker['kind']) =>
+  hosted(blocked(reads, kind));
+/** Of a Specification that is here: also its pull request is that one's. */
+const OF_SPECIFICATION = { can: { push: false, merge: false } } as const;
+
+const HOME = { name: 'booking', kind: 'home', ...KNOWN } as const;
+const main = (reads: PageState, uncommittedFiles = 0): NamedState => ({
+  name: 'main',
+  checkout: folder(HOME, uncommittedFiles),
+  reads: offLimits(reads, 'on-integration-branch'),
+});
+const draftOf = (blockers: MergeState['blockers']): PageState => {
+  const reads = pageStates['pull-ready']();
+
+  return hosted(reads, {
+    changeRequests: [
+      pullOf({
+        draft: true,
+        headline: 'ci-passed',
+        commits: 149,
+        ci: { result: 'passed', required: true, passed: 5, total: 5 },
+        merge: mergeOf('blocked', { blockers }),
+      }),
+    ],
+  });
+};
+
 /** Level with `main` or behind it: nothing to compare. */
 const nothingOwn = (behind: number): PageState => ({
   ...pageStates.clean(),
@@ -86,6 +147,19 @@ const nothingOwn = (behind: number): PageState => ({
   requests: requestsOf([]),
 });
 const FILES = ['src/booking/SlotPicker.tsx', 'src/booking/slots.ts'];
+/** SpecFlow takes no letters with accents. */
+const REFUSED_NAME = 'feature/godziny-w-święta';
+
+const IN_MAIN = chain(3, { head: TIP, base: HEAD });
+const mainBehind = (): PageState => ({
+  ...nothingOwn(3),
+  status: statusOf(previewOf({ ahead: 0, behind: 3 }), false),
+  remote: remoteOf({
+    origin: IN_MAIN,
+    integration: { branch: 'main', ref: 'origin/main', local: { ahead: 0, behind: 3 } },
+  }),
+  lists: { origin: IN_MAIN, incoming: IN_MAIN },
+});
 
 const branch = (
   reads: PageState,
@@ -140,17 +214,16 @@ const make = {
   'pull-elsewhere': () => branch(pageStates['pull-elsewhere']()),
   /** On the disk nowhere, one commit that is only here. */
   'not-checked-out': () => branch(pageStates.unpushed()),
-  'project-folder': () =>
-    branch(pageStates.uncommitted(), { checkout: folder({ name: 'booking', kind: 'home' }, 2) }),
+  'project-folder': () => branch(pageStates.uncommitted(), { checkout: folder(HOME, 2) }),
   managed: () =>
     branch(mergedWith(0), {
-      checkout: folder({ name: 'nevo-4', managed: true }),
+      checkout: folder({ ...KNOWN, name: 'nevo-4', managed: true }),
       specifications: [archived],
     }),
   /** Files that this person cannot see, or nobody can now. */
   'closed-files': () => branch(pageStates.uncommitted(), { checkout: folder({}, 2, false) }),
   'folder-missing': () =>
-    branch(pageStates.unpushed(), {
+    branch(blocked(pageStates.unpushed(), 'worktree-missing'), {
       checkout: { state: 'missing', worktree: worktree('repo-page', { missing: true }) },
     }),
   rebase: () => branch(pageStates['git-operation'](), { checkout: folder({ rebasing: true }, 2) }),
@@ -208,22 +281,40 @@ const make = {
       },
     });
   },
-  main: (): NamedState => ({
-    name: 'main',
-    checkout: folder({ name: 'booking', kind: 'home' }),
-    reads: {
+  main: () =>
+    main({
       ...pageStates.unpushed(),
       status: statusOf(previewOf({ ahead: 2 }), false),
       comparison: undefined,
       remote: remoteOf({ unpushed: chain(2) }),
       lists: { outgoing: chain(2), branch: chain(2) },
       requests: requestsOf([]),
-    },
-  }),
-  'main-in-sync': (): NamedState => ({
-    name: 'main',
-    checkout: folder({ name: 'booking', kind: 'home' }),
-    reads: { ...nothingOwn(0), status: statusOf(previewOf({ ahead: 0 }), false) },
+    }),
+  'main-in-sync': () =>
+    main({ ...nothingOwn(0), status: statusOf(previewOf({ ahead: 0 }), false) }),
+  'main-to-pull': () => main(mainBehind()),
+  /** Pushed by somebody else, with commits here that nobody pushed: it moves only forward. */
+  'main-diverged': () => {
+    const reads = mainBehind();
+
+    return main({
+      ...reads,
+      remote: remoteOf({
+        unpushed: chain(1),
+        origin: IN_MAIN,
+        integration: { branch: 'main', ref: 'origin/main', local: { ahead: 1, behind: 3 } },
+      }),
+      lists: { ...reads.lists, outgoing: chain(1) },
+    });
+  },
+  /** An active Specification is worked on in the main folder while that is on `main`. */
+  'main-with-specification': (): NamedState => ({
+    ...main({ ...nothingOwn(0), status: statusOf(previewOf({ ahead: 0 }), false) }, 1),
+    listed: branchOf('main', {
+      worktree: worktree('booking', HOME),
+      upstream: { ref: 'origin/main' },
+      specifications: [active],
+    }),
   }),
   /** Its commits are in main, and nobody knows of a pull request. */
   'old-merged': () => branch(nothingOwn(12)),
@@ -236,7 +327,73 @@ const make = {
       ]),
     }),
   /** Of an active Specification, whose own page needs a worktree. */
-  'specification-elsewhere': () => branch(pageStates.unpushed(), { specifications: [active] }),
+  'specification-elsewhere': () =>
+    branch(hosted(blocked(pageStates.unpushed(), 'specification-branch'), OF_SPECIFICATION), {
+      specifications: [active],
+    }),
+  /** Its commits have the files of one that is not here; the host merges it as any other. */
+  'specification-in-commits': () =>
+    branch(offLimits(pageStates.unpushed(), 'specification-branch')),
+  'specifications-unknown': () =>
+    branch(offLimits(pageStates['first-push'](), 'specifications-unknown')),
+  protected: () => branch(offLimits(pageStates['local-work'](), 'branch-protected')),
+  /** The remote has it at an older commit, and every commit is on some branch there. */
+  'protected-remote-older': () => {
+    const { branch: ofRemote, ...remote } = remoteOf();
+
+    return branch(
+      offLimits(
+        {
+          ...pageStates['clean-no-pull'](),
+          remote: {
+            ...remote,
+            branch: { ...ofRemote!, state: 'to-push', ahead: 2, remoteHead: shaOf('head~2') },
+          },
+        },
+        'branch-protected',
+      ),
+    );
+  },
+  /** Everything is pushed, so nothing is missing from the page. */
+  'protected-in-sync': () => branch(offLimits(pageStates['pull-ready'](), 'branch-protected')),
+  'name-refused': (): NamedState => ({
+    ...branch(offLimits(pageStates['first-push'](), 'branch-name-refused'), { ahead: 7 }),
+    name: REFUSED_NAME,
+    listed: branchOf(REFUSED_NAME, { ahead: 7 }),
+  }),
+  'to-pull': () => branch(pageStates.pull(), { checkout: folder(KNOWN) }),
+  /** In a worktree that SpecFlow does not know: it changes no files there. */
+  'to-pull-elsewhere': () => branch(pageStates.pull(), { checkout: folder() }),
+  diverged: () => branch(pageStates.diverged(), { checkout: folder(KNOWN) }),
+  'no-pull': () => branch(pageStates['clean-no-pull'](), { checkout: folder(KNOWN) }),
+  'no-pull-unpushed': () =>
+    branch({
+      ...pageStates.unpushed(),
+      requests: requestsOf([], { create: 'available' }),
+    }),
+  /** New work after a merge that the branch does not have. */
+  'update-first': () => {
+    const reads = pageStates['after-merge']();
+
+    return branch({ ...reads, status: statusOf(previewOf({ ahead: 149, behind: 3 })) });
+  },
+  ready: () => branch(pageStates['pull-ready'](), { checkout: folder(KNOWN) }),
+  /** Merged in Git; its pull request is still open. */
+  'ready-all-in-main': () =>
+    branch({
+      ...pageStates['pull-ready'](),
+      status: statusOf(previewOf({ ahead: 149, behind: 1 })),
+      comparison: comparisonOf({
+        commits: { total: 149, merged: [], rest: 0 },
+        integration: { state: 'integrated' },
+      }),
+    }),
+  draft: () => branch(draftOf([{ kind: 'draft' }])),
+  'draft-review': () =>
+    branch(draftOf([{ kind: 'draft' }, { kind: 'review', approvals: { given: 0, required: 1 } }])),
+  'ci-failed': () => branch(pageStates['pull-ci-failed']()),
+  'agent-works': () => branch(pageStates['agent-works'](), { checkout: folder(KNOWN, 3) }),
+  'read-only': () => branch(pageStates['read-only'](), { checkout: folder(KNOWN, 0, false) }),
   /** As many commits as a branch of another history has. */
   huge: () =>
     branch(
@@ -293,28 +450,35 @@ export interface FolderNow {
 }
 
 /**
- * Every read of a branch by its name; a read of a Specification is refused. `isAny`: of every branch
- * the same, for a page that leads to one.
+ * Every read and command of a branch by its name; one of a Specification is refused. `isAny`: of every
+ * branch the same, for a page that leads to one.
  */
 export function namedBranchApis(
   state: NamedState,
   requests: string[] = [],
   isAny = false,
-  now: FolderNow = {},
+  folderNow: FolderNow = {},
+  refusals: Refusals = {},
 ) {
-  const { reads, checkout, isUnknown } = state;
+  const { checkout, isUnknown } = state;
+  const moving = movingBranch(state.name, state, refusals);
   const git = gitOf({
-    files: reads.git?.files ?? [],
+    files: state.reads.git?.files ?? [],
     canViewWorktree: checkout.state === 'present' && checkout.canViewWorktree,
   });
   const count = checkout.state === 'present' ? checkout.uncommittedFiles : 0;
   const known = count > git.files.length ? filesOf(...FILES, 'src/booking/week.ts') : git.files;
-  const changes = changesApi({ ...reads, git: { ...git, files: known.slice(0, count) } });
-  const updates = fakeBranchUpdateApi(reads.status!, {
-    commits: reads.lists?.branch ?? chain(reads.comparison?.commits.total ?? 0),
-    ...(reads.lists ? { lists: reads.lists } : {}),
-    ...(reads.comparison ? { comparison: () => reads.comparison! } : {}),
-  });
+  const changes = changesApi({ ...state.reads, git: { ...git, files: known.slice(0, count) } });
+  const updates = () => {
+    const { status, lists, comparison } = moving.now().reads;
+
+    return fakeBranchUpdateApi(status!, {
+      commits: lists?.branch ?? chain(comparison?.commits.total ?? 0),
+      ...(lists ? { lists } : {}),
+      ...(comparison ? { comparison: () => comparison } : {}),
+    });
+  };
+
   const remotes = fakeBranchRemoteApi(undefined);
   /** Only of this branch, and only by its name. */
   const ofName =
@@ -334,9 +498,9 @@ export function namedBranchApis(
     };
 
   const branchUpdateApi: BranchUpdateApi = {
-    ...updates,
+    ...updates(),
     statusByName: ofName('status', (ref) => {
-      const { status } = reads;
+      const { status } = moving.now().reads;
       if (status?.kind !== 'preview') {
         throw new Error('A branch by its name has only a preview');
       }
@@ -351,16 +515,16 @@ export function namedBranchApis(
       });
     }),
     comparison: ofName('comparison', (...input: Parameters<BranchUpdateApi['comparison']>) =>
-      updates.comparison(...input),
+      updates().comparison(...input),
     ),
     commits: ofName('commits', (...input: Parameters<BranchUpdateApi['commits']>) =>
-      updates.commits(...input),
+      updates().commits(...input),
     ),
   };
   const branchRemoteApi: BranchRemoteApi = {
     ...remotes,
     state: ofName('remote', (ref) => {
-      const { remote } = reads;
+      const { remote } = moving.now().reads;
 
       return Promise.resolve(
         remote?.remote && remote.branch
@@ -368,10 +532,19 @@ export function namedBranchApis(
           : (remote ?? { remote: null }),
       );
     }),
+    push: ofName('push', moving.remote.push),
+    pull: ofName('pull', moving.remote.pull),
   };
   const changeRequestsApi: ChangeRequestsApi = {
     ...fakeChangeRequestsApi('running'),
-    list: ofName('pulls', () => Promise.resolve(reads.requests!)),
+    list: ofName('pulls', () => Promise.resolve(moving.now().reads.requests!)),
+    details: ofName('pull-details', moving.host.details),
+    form: ofName('form', moving.host.form),
+    create: ofName('create', moving.host.create),
+    creationStage: ofName('creation-stage', moving.host.creationStage),
+    squashMessage: ofName('squash-message', moving.host.squashMessage),
+    markReady: ofName('ready', moving.host.markReady),
+    merge: ofName('merge', moving.host.merge),
   };
   const commitChangesApi: CommitChangesApi = {
     ...changes,
@@ -388,7 +561,7 @@ export function namedBranchApis(
     worktreeManifest: ofName(
       'files',
       async (...input: Parameters<CommitChangesApi['worktreeManifest']>) => {
-        await now.files;
+        await folderNow.files;
 
         return changes.worktreeManifest(...input);
       },
@@ -397,7 +570,10 @@ export function namedBranchApis(
   };
 
   return {
-    checkout: ofName('checkout', () => Promise.resolve(now.checkout ?? checkout)),
+    checkout: ofName('checkout', () =>
+      Promise.resolve(folderNow.checkout ?? moving.now().checkout),
+    ),
+    pullMain: moving.pullMain,
     services: { branchUpdateApi, branchRemoteApi, changeRequestsApi, commitChangesApi },
   };
 }

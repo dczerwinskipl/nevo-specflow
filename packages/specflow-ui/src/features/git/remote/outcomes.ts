@@ -2,6 +2,8 @@ import { isHttpClientError } from '@nevo/http-client';
 import type { BranchRemoteErrorBody, FastForward } from '@nevo/specflow-contracts/specs';
 import { apiErrorMessage, isApiError, isReplacedRepository } from '../../../api';
 import { message, type Message } from '../../../i18n/message';
+import { blockerText } from '../branch-update/blockerText';
+import { gitOperationKey } from '../read-model';
 
 /** What a push or a pull that did not happen says, in one line; Git's own words are details. */
 export interface RemoteNotice {
@@ -34,6 +36,32 @@ export function isRefusedByClosing(error: unknown): boolean {
 
   return body?.code === 'CHANGE_REQUEST_BUSY' && 'reason' in body && body.reason === 'closing';
 }
+
+/**
+ * What stands in the way of a branch by its name, with the way on, when the Runtime refused to change
+ * it. Of a Specification's branch its page knows it before the press.
+ */
+export function blockedText(error: unknown): Message | undefined {
+  const body = branchRemoteRefusal(error);
+  const [blocker] = (body?.code === 'BRANCH_BLOCKED' ? body.blockers : undefined) ?? [];
+  if (!blocker) {
+    return undefined;
+  }
+
+  if (blocker.kind === 'git-operation-in-progress') {
+    return message('git.page.cause.operation-alone', {
+      operation: message(gitOperationKey({ kind: 'rebase' })),
+    });
+  }
+
+  const [first, second] = blockerText(blocker, {}) ?? [];
+
+  return first && second ? message('git.page.sentences', { first, second }) : first;
+}
+
+/** Merging and ending a draft are refused for one reason: the page of a Specification does that. */
+export const isLeftToSpecification = (error: unknown): boolean =>
+  branchRemoteRefusal(error)?.code === 'BRANCH_BLOCKED';
 
 /** The remote has no such branch any more: the push needs the owner's confirmation. */
 export const needsPublish = (error: unknown): boolean =>
@@ -120,6 +148,10 @@ export function pushNotice(error: unknown, remote: string): RemoteNotice | undef
 
 export function pullErrorNotice(error: unknown): RemoteNotice {
   const body = branchRemoteRefusal(error);
+  const blocked = blockedText(error);
+  if (blocked) {
+    return { tone: 'attention', text: blocked };
+  }
 
   return body?.code === 'PULL_STALE'
     ? { tone: 'attention', text: message('git.remote.pullStale') }

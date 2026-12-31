@@ -9,6 +9,7 @@ import { productIcons } from '../../../shared/product-icons';
 import type { NamedBranch } from '../read-model';
 import {
   BranchContent,
+  BranchDialogs,
   Details,
   DetailBody,
   DetailHeader,
@@ -85,7 +86,10 @@ function specificationOf({ specifications }: BranchEntry['branch']) {
   );
 }
 
-/** Under the name in line with it: what else is known of the branch, and its Specification. */
+/**
+ * Under the name in line with it: what else is known of the branch, and its Specification. The ones that
+ * are worked on in the main folder while it is on the integration branch are not that branch's own.
+ */
 function AboutBranch({
   entry,
   remote,
@@ -97,7 +101,7 @@ function AboutBranch({
   readonly checkout: RepositoryBranchWorktree | undefined;
 }) {
   const { t } = useTranslation();
-  const specification = entry && specificationOf(entry.branch);
+  const specification = entry && !entry.isIntegration && specificationOf(entry.branch);
   const facts = [
     entry && remote !== undefined && isDeletedOnRemote(entry, remote)
       ? t('git.project.branch.deleted', { remote })
@@ -201,12 +205,15 @@ function ShownBranch({
           head: about,
           details: <Details page={page} registered={{}} folder={folderOf(page.checkout)} />,
         }}
+        dialogs={(onCloseAutoFocus) => (
+          <BranchDialogs page={page} onCloseAutoFocus={onCloseAutoFocus} />
+        )}
       />
     </ProjectRepositoryFrame>
   );
 }
 
-/** The page of a branch by its name, of whoever made it: the Branch page of a Specification, only read. */
+/** The page of a branch by its name, of whoever made it: the Branch page of a Specification without it. */
 export function ProjectBranchPage({
   of,
   entry,
@@ -225,7 +232,10 @@ export function ProjectBranchPage({
   readonly onSelect: (selection: Selection) => void;
 }) {
   const listed = useMemo(() => ({ isIntegration }), [isIntegration]);
-  const page = useNamedBranchPage(of, listed);
+  const page = useNamedBranchPage(of, listed, {
+    // There is no CI/CD page to open: it is shown here.
+    onOpenPullRequest: (number) => onSelect({ show: 'pull', item: String(number) }),
+  });
 
   return page.isUnknown ? (
     <UnknownBranch name={of.branch} />

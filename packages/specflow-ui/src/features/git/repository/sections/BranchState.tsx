@@ -3,6 +3,7 @@ import { InlineNote, Skeleton, cn } from '@nevo/ui';
 import { Trans, useTranslation } from 'react-i18next';
 import { useMessage, type MessageKey } from '../../../../i18n/message';
 import { FileRow } from '../../changes/list/FileRow';
+import { isNamed } from '../../read-model';
 import { GitNotice } from '../../remote/GitNotice';
 import { leftOutOf } from '../../remote/leftOut';
 import type { RemoteNotice } from '../../remote/outcomes';
@@ -55,7 +56,7 @@ export const inPlace = ({ held, isOpen, onToggle }: OpenRows, row: RowName) => (
 
 function actionOf(page: BranchPageState, id: ActionId, label: string): SectionAction | undefined {
   const state = page.actions.states[id];
-  const onPress = page.run?.[id];
+  const onPress = page.run[id];
 
   return (
     state &&
@@ -358,13 +359,15 @@ export function BranchState({
   const { model, actions, after, reads } = part.page;
   const isCloseNext = stepOf(part.page) === 'close';
   // Of a branch that brings nothing more, the next commits of the target are nobody's to take.
-  const isDone = part.page.next === undefined && isMerged(model);
+  // A Specification is still to be closed, so its page names that instead.
+  const isOfName = isNamed(model.ref);
+  const isDone = isOfName && isMerged(model);
   const names = stateRows(model, {
     outdated: after.outdated,
     isPushShown:
       actions.states.push !== undefined ||
-      // Nothing can be sent from here, and the branch on the remote is older.
-      (part.page.run === undefined && model.remoteBranch?.state === 'to-push'),
+      // SpecFlow does not send this one, and the branch on the remote is older.
+      (isOfName && model.remoteBranch?.state === 'to-push'),
     isUpdated: !isCloseNext && !isDone && reads.close === undefined,
   });
   const order = orderOf(part.page, saysNoChanges);

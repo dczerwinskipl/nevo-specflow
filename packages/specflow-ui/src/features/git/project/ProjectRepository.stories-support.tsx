@@ -24,6 +24,7 @@ import {
   type FolderNow,
   type NamedBranchStateName,
 } from './namedBranch.stories-support';
+import type { Refusals } from './movingBranch.stories-support';
 import {
   PROJECT_SPEC,
   hostOf,
@@ -74,6 +75,8 @@ export interface ProjectRepositoryStoryProps {
   readonly answers?: { current: ProjectState };
   /** What the folder of the branch answers now. */
   readonly folder?: FolderNow;
+  /** What the next command on the branch fails with. */
+  readonly refusals?: Refusals;
   /** What a move of the unpushed commits of `main` answers; a test can change it. */
   readonly move?: MoveStateName | { name: MoveStateName };
   /** Receives every request to move them. */
@@ -106,6 +109,7 @@ function stateOf(name: ProjectStateName, branch: NamedBranchStateName | undefine
 
   return {
     repository,
+    pull: 'moves',
     host: hostOf(repository, { changeRequests: [], merges: { branches: merges } }),
   };
 }
@@ -122,12 +126,19 @@ function createApplication({
   answers = { current: stateOf(name, branch) },
   latency = 0,
   folder,
+  refusals,
   move = 'usual',
   moved = [],
   onFetch,
 }: ProjectRepositoryStoryProps) {
   const named = namedBranchState(branch ?? 'not-checked-out');
-  const byName = namedBranchApis(named, branch ? requests : [], branch === undefined, folder);
+  const byName = namedBranchApis(
+    named,
+    branch ? requests : [],
+    branch === undefined,
+    folder,
+    refusals,
+  );
   const queryClient = createSpecFlowQueryClient();
   queryClient.setQueryDefaults(specificationKeys.all, { staleTime: Infinity });
   if (fromSpecification) {
@@ -223,7 +234,7 @@ function createApplication({
         return { ...answered, fetch: { at: new Date().toISOString() } };
       },
       pullIntegration: async ({ branch }) => {
-        requests.push('pull');
+        requests.push('pull-integration');
         await wait();
         const { repository, pull } = answers.current;
         if (pull !== 'moves' || typeof repository !== 'object') {
@@ -235,6 +246,9 @@ function createApplication({
         }
 
         levelMain();
+        if (named.name === branch) {
+          byName.pullMain();
+        }
 
         return {
           branch,

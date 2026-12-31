@@ -5,8 +5,9 @@ import type {
 } from '@nevo/specflow-contracts/specs';
 import { message, type Message } from '../../../../i18n/message';
 import { blockerText } from '../../branch-update/blockerText';
-import { gitOperationHolding, gitOperationKey } from '../../read-model';
-import { openPullOf, type RepositoryModel, type RepositoryReads } from './model';
+import { gitOperationHolding, gitOperationKey, isNamed } from '../../read-model';
+import { localIntegration } from '../../remote/remoteView';
+import { openPullOf, type ActionReads, type BranchModel, type BranchPreview } from './model';
 
 /** What the page can change. Everything that only shows something is a link or a row. */
 export const ACTIONS = ['commit', 'push', 'pull', 'update', 'create'] as const;
@@ -34,7 +35,7 @@ export type ActionState =
   | { readonly kind: 'running'; readonly label: Message };
 
 export interface PageCause {
-  readonly kind: PageCauseKind | 'closing' | 'closing-stopped';
+  readonly kind: PageCauseKind | 'off-limits' | 'closing' | 'closing-stopped';
   readonly text: Message;
   readonly wayOut?: WayOut | undefined;
 }
@@ -64,15 +65,25 @@ export interface PageActions {
 
 /**
  * Causes that hold the whole page; with more of them the first is named. `operation`: started in Git;
- * `specflow`: an operation of SpecFlow, such as an open branch update.
+ * `specflow`: an operation of SpecFlow, such as an open branch update; `folder-missing`: Git still has
+ * a worktree for the branch, and its folder was deleted.
  */
-const PAGE_CAUSES = ['access', 'operation', 'specflow', 'agent', 'agent-unknown'] as const;
+const PAGE_CAUSES = [
+  'access',
+  'operation',
+  'specflow',
+  'agent',
+  'agent-unknown',
+  'folder-missing',
+] as const;
 type PageCauseKind = (typeof PAGE_CAUSES)[number];
 type Hold =
   | { readonly page: PageCauseKind }
   | { readonly reason: Message; readonly wayOut?: WayOut | undefined }
   /** A read that is on its way. */
-  | 'waits';
+  | 'waits'
+  /** The row next to it says why. */
+  | 'said';
 
 const page = (kind: PageCauseKind): Hold => ({ page: kind });
 const isOnPage = (hold: Hold | undefined): hold is { readonly page: PageCauseKind } =>
@@ -85,7 +96,7 @@ const because = (key: Message['key'], values?: Message['values'], wayOut?: WayOu
 const DOCUMENTS: WayOut = { kind: 'documents' };
 
 /** The Session of the agent that holds the checkout, where a read names it. */
-function sessionOf({ remote, status }: RepositoryReads): WayOut | undefined {
+function sessionOf({ remote, status }: ActionReads): WayOut | undefined {
   const blockers = [
     ...(status?.kind === 'preview' ? status.preview.blockers : []),
     ...(remote?.remote ? remote.blockers : []),
@@ -110,38 +121,48 @@ function pageHold(blocker: Pick<BranchUpdateBlocker, 'kind' | 'holder'>): Hold |
       return page('operation');
     case 'operation-in-progress':
       return page('specflow');
+    case 'worktree-missing':
+      return page('folder-missing');
     default:
       return undefined;
   }
 }
 
 /** The actions this state shows, in the order of the page's sections. */
-export function shownActions(model: RepositoryModel, reads: RepositoryReads): readonly ActionId[] {
+export function shownActions(model: BranchModel, reads: ActionReads): readonly ActionId[] {
   const { requests, close } = reads;
   if (close) {
     return [];
   }
 
+  // Of a branch by its name nothing is committed and nothing is merged into it here.
+  const isOwn = !isNamed(model.ref);
+
   return [
-    ...(model.files.length > 0 ? (['commit'] as const) : []),
+    ...(isOwn && model.files.length > 0 ? (['commit'] as const) : []),
     ...(isPushShown(model, reads) ? (['push'] as const) : []),
-    ...(model.origin.total > 0 ? (['pull'] as const) : []),
+    ...(isPullShown(model, reads) ? (['pull'] as const) : []),
     // The commits of an open merge are on their way already.
-    ...(model.incoming.total > 0 && !model.merge ? (['update'] as const) : []),
+    ...(isOwn && model.incoming.total > 0 && !model.merge ? (['update'] as const) : []),
     ...(isCreateShown(model, requests) ? (['create'] as const) : []),
   ];
 }
 
-const isOnTarget = ({ remote }: RepositoryReads) =>
+const isOnTarget = ({ remote }: ActionReads) =>
   remote?.remote ? remote.blockers.some(({ kind }) => kind === 'on-integration-branch') : false;
 
 /** Also a branch the remote has at an older commit, although none of its commits is new there. */
-export const isPushShown = (model: RepositoryModel, reads: RepositoryReads): boolean =>
+export const isPushShown = (model: BranchModel, reads: ActionReads): boolean =>
   !isOnTarget(reads) &&
   (model.unpushed.total > 0 ||
     (reads.remote?.remote ? reads.remote.branch?.state === 'to-push' : false));
 
-const isCreateShown = (model: RepositoryModel, requests: SpecChangeRequests | undefined) =>
+/** The integration branch has a pull of its own, which only ever moves it forward. */
+const isPullShown = (model: BranchModel, { remote }: ActionReads): boolean =>
+  model.origin.total > 0 &&
+  (!model.isIntegration || (remote?.remote ? localIntegration(remote)?.canPull === true : false));
+
+const isCreateShown = (model: BranchModel, requests: SpecChangeRequests | undefined) =>
   requests !== undefined &&
   openPullOf(model) === undefined &&
   // Nothing to propose is said by the branch's own section: no action waits for it.
@@ -164,13 +185,13 @@ const INCOMPLETE = {
   'status-unreadable': 'git.page.commitHeld.status-unreadable',
 } as const;
 
-function commitHold(reads: RepositoryReads): Hold | undefined {
+function commitHold(reads: ActionReads): Hold | undefined {
   const { git } = reads;
   if (git?.canCommit === false) {
     return because('git.page.noRight.commit');
   }
 
-  const wait = git?.waits.commit;
+  const wait = git?.waits?.commit;
   switch (wait) {
     case 'git-operation-in-progress':
       return page(git?.operation?.startedBy === 'specflow' ? 'specflow' : 'operation');
@@ -200,13 +221,16 @@ function commitHold(reads: RepositoryReads): Hold | undefined {
       );
 }
 
-const pullFirst = ({ remote, origin }: RepositoryModel): Hold =>
+const pullFirst = ({ remote, origin }: BranchModel): Hold =>
   because('git.page.pullFirst', {
     remote: remote ?? '',
     commits: message('git.page.newCommits', { count: origin.total }),
   });
 
-function pushHold(model: RepositoryModel, { remote }: RepositoryReads): Hold | undefined {
+const divergedInGit = ({ remote }: BranchModel): Hold =>
+  because('git.page.divergedInGit', { remote: remote ?? '' });
+
+function pushHold(model: BranchModel, { remote }: ActionReads): Hold | undefined {
   if (!remote) {
     return undefined;
   }
@@ -232,29 +256,44 @@ function pushHold(model: RepositoryModel, { remote }: RepositoryReads): Hold | u
           : blocker.kind === 'integration-target-missing'
             ? because('git.page.noTarget')
             : because('git.page.sentences', { first: blocker.summary, second: blocker.remedy })
-      : model.origin.total > 0
-        ? pullFirst(model)
-        : undefined)
+      : model.origin.total === 0
+        ? undefined
+        : // Both sides have commits, and no pull here would join them.
+          isNamed(model.ref)
+          ? 'said'
+          : pullFirst(model))
   );
 }
 
 function pullHold(
-  model: RepositoryModel,
-  { remote }: RepositoryReads,
+  model: BranchModel,
+  { remote, git }: ActionReads,
   upstream: Upstream,
 ): Hold | undefined {
   if (!remote?.remote) {
     return undefined;
   }
 
-  if (!remote.can.pull) {
+  if (!(model.isIntegration ? remote.can.pullIntegration : remote.can.pull)) {
     return because('git.page.noRight.pull');
   }
 
   const isDiverged = remote.branch?.state === 'diverged';
+  const hold = remote.blockers.map((blocker) => pageHold(blocker)).find((one) => one !== undefined);
+  if (isNamed(model.ref)) {
+    // SpecFlow only moves such a branch forward, and it changes no files of a worktree it does not know.
+    return (
+      hold ??
+      (isDiverged
+        ? divergedInGit(model)
+        : git?.isForeign
+          ? because('git.branchUpdate.blocker.worktree-unmanaged')
+          : undefined)
+    );
+  }
 
   return (
-    remote.blockers.map((blocker) => pageHold(blocker)).find((hold) => hold !== undefined) ??
+    hold ??
     // Only a merge of both sides has reasons of its own: another commit of the branch.
     (!isDiverged
       ? undefined
@@ -267,7 +306,7 @@ function pullHold(
 }
 
 /** `preview`: of this merge, whichever its source is. */
-function updateBlockerHold(preview: BranchUpdatePreview, model: RepositoryModel): Hold | undefined {
+function updateBlockerHold(preview: BranchPreview, model: BranchModel): Hold | undefined {
   const { blockers } = preview;
   const hold = blockers.map((blocker) => pageHold(blocker)).find((one) => one !== undefined);
   const [blocker] = blockers;
@@ -300,13 +339,13 @@ function updateBlockerHold(preview: BranchUpdatePreview, model: RepositoryModel)
     : because('git.page.sentences', { first: blocker.summary, second: blocker.remedy });
 }
 
-function updateHold(model: RepositoryModel, { status }: RepositoryReads): Hold | undefined {
+function updateHold(model: BranchModel, { status }: ActionReads): Hold | undefined {
   return status?.canUpdate === false
     ? because('git.page.noRight.update')
     : model.preview && updateBlockerHold(model.preview, model);
 }
 
-function createHold(model: RepositoryModel, { requests }: RepositoryReads): Hold | undefined {
+function createHold(model: BranchModel, { requests, remote }: ActionReads): Hold | undefined {
   if (requests?.status === 'unavailable') {
     const key = CREATE_UNAVAILABLE[requests.reason];
 
@@ -321,16 +360,50 @@ function createHold(model: RepositoryModel, { requests }: RepositoryReads): Hold
     case 'agent-working':
       return page('agent');
     case 'pull-first':
-      return pullFirst(model);
+      return isNamed(model.ref) && model.remoteBranch?.state === 'diverged'
+        ? divergedInGit(model)
+        : pullFirst(model);
     case 'update-first':
-      return because('git.page.updateFirst');
+      return because(isNamed(model.ref) ? 'git.page.updateFirstInGit' : 'git.page.updateFirst');
     default:
-      return undefined;
+      // The Runtime offers a new one also where the push that it needs is not possible.
+      return isNamed(model.ref) && isPushNeeded(model) && remote?.remote
+        ? remote.blockers.map((blocker) => pageHold(blocker)).find((hold) => hold !== undefined)
+        : undefined;
   }
 }
 
+/** A new pull request would send the branch first. */
+const isPushNeeded = ({ remoteBranch }: BranchModel) =>
+  remoteBranch?.state === 'to-push' || remoteBranch?.state === 'unpublished';
+
+/**
+ * What keeps SpecFlow from a branch by its name for good: whose it is, its name, or the settings of the
+ * project. Nothing on its page would ever start, so nothing is offered. Of the integration branch it is
+ * no news: it only has a pull.
+ */
+function offLimitsOf({ ref }: BranchModel, { remote }: ActionReads): Message | undefined {
+  if (!isNamed(ref) || !remote?.remote) {
+    return undefined;
+  }
+
+  for (const { kind } of remote.blockers) {
+    switch (kind) {
+      case 'branch-protected':
+        return message('git.page.cause.protected');
+      case 'branch-name-refused':
+      case 'specification-branch':
+      case 'specifications-unknown':
+        return message(`git.branchUpdate.blocker.${kind}`);
+      default:
+    }
+  }
+
+  return undefined;
+}
+
 /** Nobody but the project's owner can change that: no action of the page is allowed. */
-function isReadOnly({ git, remote, status, requests }: RepositoryReads): boolean {
+function isReadOnly({ git, remote, status, requests }: ActionReads): boolean {
   return (
     git?.canCommit !== true &&
     status?.canUpdate === false &&
@@ -339,11 +412,7 @@ function isReadOnly({ git, remote, status, requests }: RepositoryReads): boolean
   );
 }
 
-function causeText(
-  kind: PageCauseKind,
-  held: readonly ActionId[],
-  { git }: RepositoryReads,
-): Message {
+function causeText(kind: PageCauseKind, held: readonly ActionId[], { git }: ActionReads): Message {
   // "Commit and push", or one of them in its own words.
   const will =
     held.length === 1
@@ -360,14 +429,14 @@ function causeText(
     case 'operation':
       return isNamed
         ? message('git.page.cause.operation', {
-            operation: message(
-              gitOperationKey(gitOperationHolding(git, 'commit') ?? git?.operation),
-            ),
+            operation: message(gitOperationKey(operationOf(git))),
             will,
           })
         : message('git.page.cause.operation-alone', {
             operation: message(gitOperationKey(git?.operation)),
           });
+    case 'folder-missing':
+      return message('git.page.cause.folder-missing', { will });
     default:
       return isNamed
         ? message(`git.page.cause.${kind}`, { will })
@@ -375,15 +444,32 @@ function causeText(
   }
 }
 
+const operationOf = (git: ActionReads['git']) =>
+  (git?.waits ? gitOperationHolding({ ...git, waits: git.waits }, 'commit') : undefined) ??
+  git?.operation;
+
 /** Something works in the checkout although no action of the page waits for it. */
-function quietCause({ git }: RepositoryReads): PageCauseKind | undefined {
+function quietCause({ ref, git, remote, status }: ActionReads): PageCauseKind | undefined {
+  if (isNamed(ref)) {
+    const blockers = [
+      ...(status?.kind === 'preview' ? status.preview.blockers : []),
+      ...(remote?.remote ? remote.blockers : []),
+    ];
+    const works = blockers.map((blocker) => pageHold(blocker)).filter(isOnPage);
+
+    return git?.operation
+      ? 'operation'
+      : // The deleted folder is said with the name of the branch.
+        works.map((hold) => hold.page).find((kind) => kind !== 'folder-missing');
+  }
+
   return git?.operation?.startedBy === 'git'
     ? 'operation'
     : git?.operation
       ? 'specflow'
-      : git?.waits.commit === 'agent-outcome-unknown'
+      : git?.waits?.commit === 'agent-outcome-unknown'
         ? 'agent-unknown'
-        : git?.waits.commit === 'agent-working' || git?.holder === 'agent'
+        : git?.waits?.commit === 'agent-working' || git?.holder === 'agent'
           ? 'agent'
           : undefined;
 }
@@ -400,8 +486,8 @@ const SAID_BY_UPDATE: ReadonlySet<PageCauseKind | undefined> = new Set(['specflo
  * with the names of what it holds, and any other at its action.
  */
 export function pageActions(
-  model: RepositoryModel,
-  reads: RepositoryReads,
+  model: BranchModel,
+  reads: ActionReads,
   { running, waiting, isOld }: PageProgress = {},
   /** What holds a merge with the branch of the same name on the remote. */
   upstream: Upstream = { preview: undefined, isFailed: false },
@@ -424,10 +510,25 @@ export function pageActions(
   const shown = shownActions(model, reads);
   const mayMerge =
     reads.close === undefined && reads.requests?.status === 'available' && reads.requests.can.merge;
-  if (isReadOnly(reads)) {
+  const offLimits = offLimitsOf(model, reads);
+  if (offLimits) {
     return {
-      cause: { kind: 'access', text: causeText('access', shown, reads) },
-      states: Object.fromEntries(shown.map((id) => [id, { kind: 'held' }])),
+      cause: shown.length > 0 ? { kind: 'off-limits', text: offLimits } : undefined,
+      states: {},
+      mayMerge,
+    };
+  }
+
+  // The integration branch is pulled with a right of its own.
+  if (isReadOnly(reads) && !model.isIntegration) {
+    const isOwn = !isNamed(model.ref);
+
+    return {
+      cause:
+        isOwn || shown.length > 0
+          ? { kind: 'access', text: causeText('access', shown, reads) }
+          : undefined,
+      states: isOwn ? Object.fromEntries(shown.map((id) => [id, { kind: 'held' }])) : {},
       mayMerge,
     };
   }
@@ -474,7 +575,7 @@ export function pageActions(
     const hold = held.get(id);
     if (running === id) {
       states[id] = { kind: 'running', label: message(`git.page.running.${id}`) };
-    } else if (hold && hold !== 'waits' && 'reason' in hold) {
+    } else if (typeof hold === 'object' && 'reason' in hold) {
       states[id] = { kind: 'held', reason: hold.reason, wayOut: hold.wayOut };
     } else if (hold) {
       states[id] = { kind: 'held' };

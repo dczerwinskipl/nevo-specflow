@@ -3,7 +3,7 @@ import type { ResolverSessionOption } from '../../branch-update/ResolveWithAgent
 import { useBranchUpdate } from '../../branch-update/useBranchUpdate';
 import { useCreatePullRequest } from '../../change-requests/create/useCreatePullRequest';
 import { useIsWorkFinished, useNextOfPage } from '../../next-action/useNextAction';
-import { useRemoteActions, type RemoteActions } from '../../remote/useRemoteActions';
+import { useRemoteActions } from '../../remote/useRemoteActions';
 import { useUpstreamMerge } from '../../remote/useUpstreamMerge';
 import type { Selection } from '../address';
 import { useMergeDiff } from '../merge/useMergeDiff';
@@ -12,7 +12,12 @@ import { modelOf, type RepositoryModel } from '../model/model';
 import { firstOfMerge, reviewFiles } from '../model/review';
 import { useComparisonWithHost } from '../reads/useComparisonWithHost';
 import { useRepositoryReads, type PageReads } from '../reads/useRepositoryReads';
-import type { BranchCommands, RepositoryLinks, ShownBranch } from './branchPageState';
+import type {
+  BranchCommands,
+  RepositoryLinks,
+  ShownBranch,
+  SpecificationCommands,
+} from './branchPageState';
 import { usePageNews } from './usePageNews';
 import { usePullTotals } from './usePullTotals';
 
@@ -23,10 +28,10 @@ export interface AskedOperation {
 }
 
 /** Of a Specification: its branch, and everything that can be done with it. */
-export interface RepositoryPageState extends PageReads, Omit<ShownBranch, 'reads'>, BranchCommands {
+export interface RepositoryPageState
+  extends PageReads, Omit<ShownBranch, 'reads'>, BranchCommands, SpecificationCommands {
   readonly specId: string;
   readonly model: RepositoryModel;
-  readonly remote: RemoteActions | undefined;
 }
 
 /** One owner of everything the Repository page reads and does. */
@@ -112,7 +117,7 @@ export function useRepositoryPage(
     next,
     isNextHeld,
     isWorkFinished,
-    after: usePageNews(specId, model, read, remote, update),
+    after: usePageNews(model, read, remote, update),
     pullTotals: usePullTotals(model),
     remote,
     upstream,

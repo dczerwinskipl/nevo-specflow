@@ -18,6 +18,8 @@ import {
   type ProjectRepositoryStoryProps,
 } from './ProjectRepository.stories-support';
 import { branchOf, hostOf, repositoryOf } from './projectReads.stories-support';
+import { forgetMerge } from '../change-requests/merge/mergeRun';
+import { remoteRefusal } from '../remote/remote.stories-support';
 
 const layOut = (width: number) => {
   vi.unstubAllGlobals();
@@ -75,27 +77,82 @@ const textOf = (element: HTMLElement) => element.textContent.replaceAll('\u00a0'
 const goTo = (address: string) => createMemoryHistory({ initialEntries: [address] });
 const NAME = 'feature/repository-page';
 
+/** What the page can start, in its order; in brackets what waits for something. */
+const COMMANDS: Record<Exclude<NamedBranchStateName, 'unknown'>, string> = {
+  pull: 'Merge… Push',
+  'pull-elsewhere': 'Merge…',
+  'not-checked-out': 'Merge… Push',
+  'project-folder': 'Merge…',
+  managed: '',
+  'closed-files': 'Merge…',
+  'folder-missing': 'Merge… (Push)',
+  rebase: 'Merge… (Push)',
+  merged: '',
+  'merged-newer': 'Push',
+  'merge-unknown': '(Create PR)',
+  'never-pushed': 'Push Create PR',
+  'deleted-on-remote': 'Push Create PR',
+  'only-specs': '',
+  'no-remote': '(Push) (Create PR)',
+  'signed-out': 'Push',
+  main: '',
+  'main-in-sync': '',
+  'main-to-pull': 'Pull',
+  'main-diverged': '',
+  'main-with-specification': '',
+  'old-merged': '',
+  'merge-commit': '',
+  'specification-elsewhere': '',
+  'specification-in-commits': 'Merge…',
+  'specifications-unknown': '',
+  protected: 'Merge…',
+  'protected-remote-older': '',
+  'protected-in-sync': 'Merge…',
+  'name-refused': '',
+  'to-pull': 'Merge… Pull',
+  'to-pull-elsewhere': 'Merge… (Pull)',
+  diverged: 'Merge… (Push) (Pull)',
+  'no-pull': 'Create PR',
+  'no-pull-unpushed': 'Push Create PR',
+  'update-first': 'Push (Create PR)',
+  ready: 'Merge…',
+  'ready-all-in-main': 'Merge…',
+  draft: 'Mark as ready',
+  'draft-review': 'Mark as ready',
+  'ci-failed': '',
+  'agent-works': 'Merge… (Push)',
+  'read-only': '',
+  huge: 'Push Create PR',
+};
+/** Why nothing can start names whose the branch is, or who works on it. */
+const REASONS =
+  /The agent is working\.|This branch belongs to a specification, so SpecFlow changes it only through that specification\.|Can't check whether the branch belongs to a specification\./;
+
 describe('the page of a branch by its name', () => {
   it.each(namedBranchStateNames.filter((name) => name !== 'unknown'))(
-    '%s: nothing of a Specification, and no command',
+    '%s: what it can start, and nothing of a Specification',
     async (branch) => {
       open({ branch });
       const shown = await saying(/Repository details/);
       fireEvent.click(within(shown).getByRole('button', { name: 'Repository details' }));
+      const commands = () =>
+        within(shown)
+          .queryAllByRole<HTMLButtonElement>('button')
+          .filter(({ textContent }) =>
+            /^(push|pull|update|commit|merge|create|mark|close)\b(?! request)/i.test(textContent),
+          )
+          .map(({ textContent, disabled }) => (disabled ? `(${textContent})` : textContent))
+          .join(' ');
+      await waitFor(() => expect(commands()).toBe(COMMANDS[branch]));
+
       // The link to its Specification is all there is.
       const text = textOf(shown)
+        .replace(REASONS, '')
         .replace('Przypomnienia o wizytach (archived)', '')
         .replace('Specification "Kalendarz rezerwacji"', '');
-
       expect(text).not.toMatch(
         /\b(close|closed|closing|sessions?|tasks?|specifications?|agents?)\b/i,
       );
-      expect(
-        within(shown)
-          .queryAllByRole('button')
-          .map((button) => button.textContent)
-          .filter((label) => /^(push|pull|update|commit|merge|create)\b(?! request)/i.test(label)),
-      ).toEqual([]);
     },
   );
 
@@ -104,7 +161,18 @@ describe('the page of a branch by its name', () => {
     ['pull', '5 new commits in main'],
     ['closed-files', "2 uncommitted filesCan't show which files these are."],
     ['folder-missing', 'The folder of the worktree "repo-page" was deleted from the disk'],
-    ['rebase', 'Rebase in progress. Finish it in Git.'],
+    [
+      'folder-missing',
+      'You can push after you bring the worktree folder back or remove the worktree in Git.',
+    ],
+    ['rebase', 'Rebase in progress. You can push after you finish it in Git.'],
+    ['protected', 'The project settings protect this branch. Use Git.'],
+    ['protected', '2 unpushed commits'],
+    ['name-refused', 'SpecFlow does not support this branch name.'],
+    ['to-pull-elsewhere', 'This worktree was made outside SpecFlow. Pull there in Git.'],
+    ['diverged', 'The branch and origin have different commits. Merge them in Git.'],
+    ['update-first', 'Update the branch in Git first.'],
+    ['read-only', 'You can only view this page.'],
     ['deleted-on-remote', 'Deleted on origin'],
     ['merged-newer', '2 unpushed commits'],
     ['main', '2 unpushed commits'],
@@ -207,6 +275,157 @@ describe('the page of a branch by its name', () => {
   });
 });
 
+describe('what the page says without its own next step', () => {
+  it('does not say why nothing can start where there is nothing to start', async () => {
+    open({ branch: 'protected-in-sync' });
+    expect(textOf(await saying(/PR ready to merge/))).not.toMatch(/protect/);
+    cleanup();
+
+    open({ branch: 'main' });
+    expect(textOf(await saying(/2 unpushed commits/))).not.toMatch(/Use Git|protect/);
+  });
+
+  it('says that the remote is older also where SpecFlow does not push', async () => {
+    open({ branch: 'protected-remote-older' });
+    await saying(/The branch on origin is behind\./);
+  });
+
+  it('says of an open pull request that it brings nothing more', async () => {
+    open({ branch: 'ready-all-in-main' });
+    const shown = await saying(/All of the work is already in main/);
+    // Once, and not as the state of the branch too.
+    expect(textOf(shown)).not.toMatch(/All changes are in main|ready to merge/);
+  });
+});
+
+describe('what the page changes', () => {
+  // A merge that was asked for is remembered over a reload.
+  afterEach(() => forgetMerge({ branch: NAME }, 80));
+
+  /** Once it can be pressed: a read that takes a moment holds it. */
+  const press = async (name: string) => {
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false),
+    );
+    fireEvent.click(screen.getByRole('button', { name }));
+  };
+
+  const inDialog = async () => within(await screen.findByRole('dialog'));
+
+  it('pushes, and leads to it from the pull request', async () => {
+    const requests: string[] = [];
+    open({ branch: 'not-checked-out', requests });
+    const next = await screen.findByRole('button', { name: 'Next step: Push' });
+    const push = screen.getByRole('button', { name: 'Push' });
+    fireEvent.click(next);
+    expect(document.activeElement).toBe(push);
+    expect(requests).not.toContain('push');
+
+    fireEvent.click(push);
+    await waitFor(async () => expect(textOf(await page())).not.toMatch(/unpushed commit/));
+    await saying(/CI running/);
+    expect(requests.filter((one) => one === 'push')).toHaveLength(1);
+  });
+
+  it('asks before the first push', async () => {
+    const requests: string[] = [];
+    open({ branch: 'never-pushed', requests });
+    await press('Push');
+    const dialog = await inDialog();
+    expect(requests).not.toContain('push');
+    fireEvent.click(dialog.getByRole('button', { name: 'Publish branch' }));
+    await waitFor(async () => expect(textOf(await page())).not.toMatch(/7 unpushed commits/));
+    expect(requests).toContain('push');
+  });
+
+  it('pulls a branch, and the integration branch with the pull of the project', async () => {
+    const requests: string[] = [];
+    open({ branch: 'to-pull', requests });
+    await press('Pull');
+    await waitFor(async () => expect(textOf(await page())).not.toMatch(/new commits on origin/));
+    expect(requests).toContain('pull');
+    cleanup();
+
+    requests.length = 0;
+    open({ branch: 'main-to-pull', requests });
+    await press('Pull');
+    await waitFor(async () => expect(textOf(await page())).not.toMatch(/new commits on origin/));
+    expect(requests).toContain('pull-integration');
+    expect(requests).not.toContain('pull');
+  });
+
+  it('creates a pull request and shows it', async () => {
+    const requests: string[] = [];
+    open({ branch: 'no-pull', requests });
+    await press('Create PR');
+    const dialog = await inDialog();
+    fireEvent.click(await dialog.findByRole('button', { name: /^Create PR/ }));
+    await saying(/Pull request #80/);
+    expect(requests.filter((one) => one === 'create')).toHaveLength(1);
+  });
+
+  it('ends a draft, and then offers the merge', async () => {
+    open({ branch: 'draft' });
+    await press('Mark as ready');
+    expect(await screen.findByRole('button', { name: 'Merge…' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Mark as ready' })).toBeNull();
+  });
+
+  const mergeInDialog = async () => {
+    await press('Merge…');
+    const dialog = await inDialog();
+    const merge = await dialog.findByRole<HTMLButtonElement>('button', { name: 'Merge' });
+    await waitFor(() => expect(merge.disabled).toBe(false));
+
+    return merge;
+  };
+
+  it('merges, and promises to delete nothing', async () => {
+    const requests: string[] = [];
+    open({ branch: 'ready', requests });
+    const merge = await mergeInDialog();
+    expect(textOf(screen.getByRole('dialog'))).not.toMatch(/delet|remov|clos/i);
+    fireEvent.click(merge);
+    const shown = await saying(/All changes are in main/);
+    expect(textOf(shown)).toMatch(/Merged/);
+    expect(textOf(shown)).not.toMatch(/delet|remov|clos/i);
+    expect(within(shown).queryByRole('button', { name: /Merge|Create PR/ })).toBeNull();
+    expect(requests).toContain('merge');
+  });
+
+  const blockedBy = (kind: 'worktree-unmanaged' | 'specification-branch') =>
+    remoteRefusal({
+      error: '-',
+      code: 'BRANCH_BLOCKED',
+      blockers: [{ kind, summary: '-', reason: '-', remedy: '-', branch: NAME }],
+    });
+
+  it('says why the Runtime created no pull request', async () => {
+    open({ branch: 'no-pull', refusals: { create: blockedBy('specification-branch') } });
+    await press('Create PR');
+    const dialog = await inDialog();
+    fireEvent.click(await dialog.findByRole('button', { name: /^Create PR/ }));
+    await waitFor(() =>
+      expect(textOf(screen.getByRole('dialog'))).toMatch(/belongs to a specification/),
+    );
+  });
+
+  it('says why the Runtime refused a merge', async () => {
+    open({ branch: 'ready', refusals: { merge: blockedBy('specification-branch') } });
+    fireEvent.click(await mergeInDialog());
+    expect(await screen.findByText(/belongs to a specification/)).toBeTruthy();
+  });
+
+  it.each([
+    ['pull', 'to-pull', 'Pull', 'worktree-unmanaged', /made outside SpecFlow/],
+    ['ready', 'draft', 'Mark as ready', 'specification-branch', /belongs to a specification/],
+  ] as const)('says why the Runtime refused: %s', async (command, branch, name, kind, text) => {
+    open({ branch, refusals: { [command]: blockedBy(kind) } });
+    await press(name);
+    await saying(text);
+  });
+});
+
 describe('what happens in the folder while the page is open', () => {
   const focus = () => act(() => focusManager.onFocus());
   const clean = { ...namedBranchState('merged-newer').checkout, uncommittedFiles: 0 } as const;
@@ -282,6 +501,15 @@ describe('a branch of an active Specification that has no worktree', () => {
       name: 'Specification "Kalendarz rezerwacji"',
     });
     expect(link.getAttribute('href')).toBe('/specs/nevo-6?collection=current');
+  });
+});
+
+describe('the integration branch while a Specification is worked on in its folder', () => {
+  it('does not name that Specification as its own', async () => {
+    open({ branch: 'main-with-specification' });
+    const shown = await saying(/1 uncommitted file/);
+    expect(within(shown).queryByRole('link', { name: /Kalendarz rezerwacji/ })).toBeNull();
+    expect(textOf(shown)).not.toMatch(/specification/i);
   });
 });
 

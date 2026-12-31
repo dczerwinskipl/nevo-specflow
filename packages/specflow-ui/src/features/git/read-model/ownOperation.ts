@@ -6,6 +6,9 @@ import {
   type QueryKey,
 } from '@tanstack/react-query';
 import { refKey, type BranchRef } from './branchRef';
+import { projectRepositoryKeys } from './keys';
+import { readWholeBranchAgain } from './readAgain';
+import { sameBranch } from './sameBranch';
 
 /** The operations that say what follows them in their own place on the page. */
 export type OwnOperation =
@@ -47,10 +50,19 @@ export async function readAnew(client: QueryClient, read: () => Promise<unknown>
   await Promise.all(reads);
 }
 
+function keepAnswer(client: QueryClient, ref: BranchRef, operation: Answered, at: number): void {
+  const ofClient = answers.get(client) ?? new Map<string, Map<Answered, number>>();
+  answers.set(client, ofClient);
+  const ofRef = ofClient.get(refKey(ref)) ?? new Map<Answered, number>();
+  ofClient.set(refKey(ref), ofRef.set(operation, at));
+}
+
 /**
  * An operation of this page answered, and what it may have changed is read again (`read`). Nobody
  * waits for these reads: the operation ended with its answer, and a read that fails is not its
  * failure. Until each of them is there, {@link useAwaitedRead} says so of what the page still shows.
+ * The other page of the same branch, by its name or of its Specification, waits for its reads too, and
+ * the lists of the project have the branch as well.
  */
 export function readAfterOperation(
   client: QueryClient,
@@ -58,12 +70,21 @@ export function readAfterOperation(
   read: () => Promise<unknown>,
   after?: OwnOperation,
 ): void {
-  const ofClient = answers.get(client) ?? new Map<string, Map<Answered, number>>();
-  answers.set(client, ofClient);
-  const ofRef = ofClient.get(refKey(ref)) ?? new Map<Answered, number>();
-  ofClient.set(refKey(ref), ofRef.set(after ?? 'other', Date.now()));
+  const at = Date.now();
+  const [, ...others] = sameBranch(client, ref);
+  keepAnswer(client, ref, after ?? 'other', at);
+  for (const other of others) {
+    keepAnswer(client, other, after === 'fetch' ? after : 'other', at);
+  }
 
-  void readAnew(client, read);
+  void readAnew(client, () =>
+    Promise.all([
+      read(),
+      ...others.map((other) => readWholeBranchAgain(client, other)),
+      client.invalidateQueries({ queryKey: projectRepositoryKeys.repository }),
+      client.invalidateQueries({ queryKey: projectRepositoryKeys.changeRequests }),
+    ]),
+  );
 }
 
 /** Done when what is shown at `keys` was read, by the read that runs. */

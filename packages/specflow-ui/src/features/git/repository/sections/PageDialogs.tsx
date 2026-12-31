@@ -10,9 +10,47 @@ import { moment } from '../../change-requests/changeRequestView';
 import { CreatePullRequest } from '../../change-requests/create/CreatePullRequest';
 import { CommitPanel } from '../../commit/CommitPanel';
 import { FirstPushDialog } from '../../remote/FirstPushDialog';
+import type { BranchPageState } from '../page/branchPageState';
 import type { RepositoryPageState } from '../page/useRepositoryPage';
 
-/** What the actions of the page ask before they start. */
+/** `asked`: the section whose action the dialog is, when another page can ask for it. */
+type OnCloseAutoFocus = (event: Event, asked?: string) => void;
+
+/** What a first push and a new pull request ask, of every branch. */
+export function BranchDialogs({
+  page: { model, remote, reads, creation },
+  onCloseAutoFocus,
+}: {
+  readonly page: BranchPageState;
+  readonly onCloseAutoFocus: OnCloseAutoFocus;
+}) {
+  return (
+    <>
+      {remote ? (
+        <FirstPushDialog
+          open={remote.firstPush.isOpen}
+          state={remote.state}
+          onCancel={remote.firstPush.onCancel}
+          onConfirm={remote.firstPush.onConfirm}
+          onCloseAutoFocus={onCloseAutoFocus}
+        />
+      ) : null}
+      <CreatePullRequest
+        of={model.ref}
+        creation={creation}
+        uncommitted={
+          reads.git && {
+            paths: model.files.map(({ path }) => path),
+            complete: !reads.git.incompleteCause || reads.worktree !== undefined,
+          }
+        }
+        onCloseAutoFocus={(event) => onCloseAutoFocus(event, 'pulls')}
+      />
+    </>
+  );
+}
+
+/** What the actions of a Specification's page ask before they start. */
 export function PageDialogs({
   page,
   title,
@@ -21,13 +59,12 @@ export function PageDialogs({
   readonly page: RepositoryPageState;
   /** Of the Specification: the commit's prepared message names it. */
   readonly title: string;
-  /** `asked`: the section whose action the dialog is, when another page can ask for it. */
-  readonly onCloseAutoFocus: (event: Event, asked?: string) => void;
+  readonly onCloseAutoFocus: OnCloseAutoFocus;
 }) {
   const { t, i18n } = useTranslation();
   const say = useMessage();
   const now = useNow();
-  const { specId, remote, upstream, update, reads, creation } = page;
+  const { specId, remote, upstream, update } = page;
   const { fetch } = remote ?? {};
   const fetching = fetch?.isRunning
     ? t('git.remote.fetching', { remote: remote?.state.remote.name ?? '' })
@@ -56,15 +93,7 @@ export function PageDialogs({
         defaultMessage={(count) => t('git.commit.defaultMessage', { title, count })}
         onCloseAutoFocus={onCloseAutoFocus}
       />
-      {remote ? (
-        <FirstPushDialog
-          open={remote.firstPush.isOpen}
-          state={remote.state}
-          onCancel={remote.firstPush.onCancel}
-          onConfirm={remote.firstPush.onConfirm}
-          onCloseAutoFocus={onCloseAutoFocus}
-        />
-      ) : null}
+      <BranchDialogs page={page} onCloseAutoFocus={onCloseAutoFocus} />
       {upstream.preview ? (
         <BranchUpdatePreviewDialog
           open={upstream.isOpen}
@@ -95,17 +124,6 @@ export function PageDialogs({
         fetching={fetching}
         fetchNotice={fetchNotice}
         onCloseAutoFocus={(event) => onCloseAutoFocus(event, 'incoming')}
-      />
-      <CreatePullRequest
-        specId={specId}
-        creation={creation}
-        uncommitted={
-          reads.git && {
-            paths: page.model.files.map(({ path }) => path),
-            complete: !reads.git.incompleteCause || reads.worktree !== undefined,
-          }
-        }
-        onCloseAutoFocus={(event) => onCloseAutoFocus(event, 'pulls')}
       />
     </>
   );

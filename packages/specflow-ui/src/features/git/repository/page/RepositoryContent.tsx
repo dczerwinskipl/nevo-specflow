@@ -22,7 +22,6 @@ export const RepositoryContent = ({
     page={page}
     selection={selection}
     parts={{
-      specId: page.specId,
       update: (part) => <OpenUpdateSection page={page} {...part} />,
       details: <Details page={page} registered={registered} />,
     }}

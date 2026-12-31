@@ -20,6 +20,8 @@ const CAUSE_ICONS = {
   agent: { icon: productIcons.agent, tone: 'text-content-primary' },
   'agent-unknown': { icon: productIcons.agent, tone: 'text-content-primary' },
   access: { icon: Lock, tone: 'text-content-muted' },
+  'off-limits': { icon: Lock, tone: 'text-content-muted' },
+  'folder-missing': { icon: 'triangle-alert', tone: 'text-status-attention' },
   operation: { icon: 'triangle-alert', tone: 'text-status-attention' },
   specflow: { icon: 'info', tone: 'text-content-muted' },
   closing: { icon: 'info', tone: 'text-content-muted' },

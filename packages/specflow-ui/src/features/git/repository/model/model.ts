@@ -21,13 +21,16 @@ import type { Selection } from '../address';
 
 export type GitOn = Extract<CheckoutGitState, { git: 'on' }>;
 /**
- * What the page reads of the folder that a branch is checked out in: all of the state of a
- * Specification's checkout that a branch by its name has too.
+ * What the page reads of the folder that a branch is checked out in. A branch by its name has no
+ * `waits`, `canCommit` and `holder`: nothing is committed or closed from its page.
  */
 export type BranchCheckout = Pick<GitOn, 'files'> &
-  Partial<Pick<GitOn, 'branch' | 'head' | 'operation' | 'canViewWorktree' | 'incompleteCause'>> & {
+  Partial<Pick<GitOn, 'branch' | 'head' | 'operation' | 'canViewWorktree' | 'incompleteCause'>> &
+  Partial<Pick<GitOn, 'waits' | 'canCommit' | 'holder'>> & {
     /** How many files are not committed there, where `files` does not name them. */
     readonly unnamedFiles?: number | undefined;
+    /** A worktree that SpecFlow does not know: it changes no files there. */
+    readonly isForeign?: boolean | undefined;
   };
 
 /** What the project's list of branches says of one, which its own reads do not. */
@@ -96,6 +99,9 @@ export interface RepositoryReads extends BranchReads {
    */
   readonly close?: 'going-on' | 'stopped' | 'done' | undefined;
 }
+
+/** What the actions of a page follow from, whoever made the branch. */
+export type ActionReads = BranchReads & Pick<RepositoryReads, 'close'>;
 
 /**
  * A branch, its target, its lists and its pull requests, in one shape for every state of the reads.

@@ -15,8 +15,14 @@ import {
   requestsOf,
   statusOf,
 } from '../reads.stories-support';
-import { pageActions, type ActionId, type PageProgress, type Upstream } from './actions';
-import { modelOf, type RepositoryReads } from './model';
+import {
+  pageActions,
+  type ActionId,
+  type PageActions,
+  type PageProgress,
+  type Upstream,
+} from './actions';
+import { modelOf, type BranchReads, type RepositoryReads } from './model';
 
 const pl = createSpecFlowI18n('pl');
 const say = (text: Message) => translateMessage(pl.t, text, 'pl').replaceAll('\u00a0', ' ');
@@ -39,14 +45,9 @@ function actionsOf(
   return pageActions(modelOf(reads), reads, progress, upstream);
 }
 
-function decided(
-  overrides: Partial<RepositoryReads>,
-  progress: PageProgress = {},
-  upstream: Upstream = { preview: upstreamOf(), isFailed: false },
-) {
-  const { cause, states } = actionsOf(overrides, progress, upstream);
-
-  return {
+/** What a person reads: the reason where one is given. */
+const worded = ({ cause, states }: PageActions) =>
+  ({
     cause: cause && say(cause.text),
     ...Object.fromEntries(
       Object.entries(states).map(([id, state]) => [
@@ -54,7 +55,14 @@ function decided(
         state.kind === 'held' && state.reason ? say(state.reason) : state.kind,
       ]),
     ),
-  } as { cause: string | undefined } & Partial<Record<ActionId, string>>;
+  }) as { cause: string | undefined } & Partial<Record<ActionId, string>>;
+
+function decided(
+  overrides: Partial<RepositoryReads>,
+  progress: PageProgress = {},
+  upstream: Upstream = { preview: upstreamOf(), isFailed: false },
+) {
+  return worded(actionsOf(overrides, progress, upstream));
 }
 
 const blocker = (kind: BranchUpdateBlocker['kind'], more: Partial<BranchUpdateBlocker> = {}) => ({
@@ -329,5 +337,126 @@ describe('what the page can change', () => {
     expect(
       decided({ git: { ...git, waits: { commit: 'document-commit-failed' } } }).commit,
     ).toMatch(/^Nie masz uprawnienia/);
+  });
+});
+
+/** What the page of a branch by its name reads: of the checkout only what Git says. */
+function namedOf(
+  { git = {}, ...overrides }: Partial<Omit<BranchReads, 'git'>> & { git?: object },
+  progress?: PageProgress,
+) {
+  const reads: BranchReads = {
+    ...readsOf(),
+    ...overrides,
+    ref: { branch: PAGE_BRANCH },
+    git: { canViewWorktree: true, branch: PAGE_BRANCH, head: HEAD, files: [], ...git },
+  };
+
+  return worded(pageActions(modelOf(reads), reads, progress));
+}
+
+const unpushed = (...kinds: BranchUpdateBlocker['kind'][]) =>
+  remoteOf({ unpushed: chain(1), blockers: kinds.map((kind) => blocker(kind)) });
+const toPull = (more: Parameters<typeof remoteOf>[0] = {}) => ({
+  remote: remoteOf({ origin, ...more }),
+  requests: requestsOf([pullOf()]),
+});
+
+describe('what the page of a branch by its name can change', () => {
+  it('sends and opens, and neither commits nor updates', () => {
+    expect(
+      namedOf({
+        git: { files: filesOf('a', 'b') },
+        remote: unpushed(),
+        status: statusOf(previewOf({ behind: 3, blockers: [blocker('uncommitted-changes')] })),
+        requests: requestsOf([], { create: 'available' }),
+      }),
+    ).toEqual({ cause: undefined, push: 'ready', create: 'ready' });
+  });
+
+  it.each<[BranchUpdateBlocker['kind'], string]>([
+    ['branch-protected', 'Ustawienia projektu chronią ten branch. Użyj Gita.'],
+    [
+      'branch-name-refused',
+      'SpecFlow nie obsługuje takiej nazwy brancha. Użyj Gita albo zmień nazwę.',
+    ],
+    [
+      'specification-branch',
+      'Ten branch należy do specyfikacji, więc SpecFlow zmienia go tylko przez nią.',
+    ],
+    [
+      'specifications-unknown',
+      'Nie da się sprawdzić, czy branch należy do specyfikacji. Użyj Gita.',
+    ],
+  ])('says once why it offers nothing, and only where it would: %s', (kind, text) => {
+    const requests = requestsOf([]);
+    expect(namedOf({ remote: unpushed(kind), requests })).toEqual({ cause: text });
+    expect(namedOf({ remote: remoteOf({ blockers: [blocker(kind)] }), requests })).toEqual({
+      cause: undefined,
+    });
+  });
+
+  it('waits for the folder of its worktree, a rebase and an agent', () => {
+    const requests = requestsOf([], { create: 'available' });
+
+    expect(namedOf({ remote: unpushed('worktree-missing'), requests })).toEqual({
+      cause:
+        'Push i nowy PR będą możliwe, gdy przywrócisz folder worktree albo usuniesz ten worktree w Gicie.',
+      push: 'held',
+      create: 'held',
+    });
+    expect(namedOf({ remote: unpushed('git-operation-in-progress'), requests }).push).toBe('held');
+    expect(namedOf({ remote: unpushed('agent-turn'), requests }).cause).toMatch(/^Agent pracuje/);
+    // One that sends nothing does not wait for the folder.
+    expect(
+      namedOf({ remote: remoteOf({ blockers: [blocker('worktree-missing')] }), requests }),
+    ).toEqual({ cause: undefined, create: 'ready' });
+  });
+
+  it('only moves forward, and only where it knows the worktree', () => {
+    expect(namedOf(toPull())).toEqual({ cause: undefined, pull: 'ready' });
+    expect(namedOf({ ...toPull(), git: { isForeign: true } })).toEqual({
+      cause: undefined,
+      pull: 'Ten worktree powstał poza SpecFlow. Zrób w nim pull w Gicie.',
+    });
+    // No pull here would join the two, so the push does not ask for one.
+    const apart = 'Branch i origin mają różne commity. Połącz je w Gicie.';
+    expect(
+      namedOf({
+        ...toPull({ unpushed: chain(1) }),
+        requests: requestsOf([], { create: 'pull-first' }),
+      }),
+    ).toEqual({ cause: undefined, push: 'held', pull: apart, create: apart });
+  });
+
+  it('pulls the integration branch with the right to that, and offers nothing else', () => {
+    const main = (canPull: boolean, ahead = 0) => ({
+      listed: { isIntegration: true },
+      requests: requestsOf([]),
+      status: statusOf(previewOf({ ahead, behind: 2 }), false),
+      remote: remoteOf({
+        origin,
+        ...(ahead > 0 ? { unpushed: chain(ahead) } : {}),
+        blockers: [blocker('on-integration-branch')],
+        integration: { branch: 'main', ref: 'origin/main', local: { ahead, behind: 2 } },
+        can: { fetch: true, push: false, pull: false, pullIntegration: canPull },
+      }),
+    });
+
+    expect(namedOf(main(true))).toEqual({ cause: undefined, pull: 'ready' });
+    expect(namedOf(main(false))).toEqual({ cause: undefined });
+    expect(namedOf(main(true, 1))).toEqual({ cause: undefined });
+  });
+
+  it('tells a reader so only where something could start', () => {
+    const none = {
+      status: statusOf(previewOf(), false),
+      requests: requestsOf([], { can: { push: false, merge: false } }),
+    };
+    const can = { fetch: false, push: false, pull: false, pullIntegration: false };
+
+    expect(namedOf({ ...none, remote: remoteOf({ can, unpushed: chain(1) }) })).toEqual({
+      cause: say({ key: 'git.page.cause.access' }),
+    });
   });
 });

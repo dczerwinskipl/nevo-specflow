@@ -6100,6 +6100,11 @@
         "attempt-records-unreadable": "Nie można odczytać zapisu pracy agenta. Napraw go albo usuń z lokalnego stanu projektu.",
         "branch-protected": "SpecFlow nie robi commitów na {{branch}}. Zaktualizuj branch w Gicie albo zmień git.commits.",
         "push-target-differs": "Push trafiłby do innego repozytorium. Sprawdź git remote -v.",
+        "branch-name-refused": "SpecFlow nie obsługuje takiej nazwy brancha. Użyj Gita albo zmień nazwę.",
+        "specification-branch": "Ten branch należy do specyfikacji, więc SpecFlow zmienia go tylko przez nią.",
+        "specifications-unknown": "Nie da się sprawdzić, czy branch należy do specyfikacji. Użyj Gita.",
+        "worktree-missing": "Folder worktree usunięto z dysku. Przywróć go albo usuń ten worktree w Gicie.",
+        "worktree-unmanaged": "Ten worktree powstał poza SpecFlow. Zrób w nim pull w Gicie.",
         "spec-records-changed": "W {{integration}} zmieniły się pliki SpecFlow tej specyfikacji. Zrób merge w Gicie.",
         "spec-records-unknown": "W {{integration}} zmieniły się pliki SpecFlow tej specyfikacji, być może przez jej merge. Zrób fetch, żeby to sprawdzić, albo zrób merge w Gicie."
       },
@@ -6562,6 +6567,8 @@
         "specflow": "Trwa inna operacja SpecFlow. {{will}} po jej zakończeniu.",
         "specflow-alone": "Trwa inna operacja SpecFlow.",
         "closing": "Trwa zamykanie specyfikacji.",
+        "protected": "Ustawienia projektu chronią ten branch. Użyj Gita.",
+        "folder-missing": "{{will}}, gdy przywrócisz folder worktree albo usuniesz ten worktree w Gicie.",
         "closing-stopped": "Zamykanie wymaga uwagi."
       },
       "will": {
@@ -6619,6 +6626,8 @@
       "pullFirst": "Najpierw zrób pull: {{remote}} ma {{commits}}.",
       "commitFirst": "Najpierw zacommituj {{files}} albo zrób stash.",
       "updateFirst": "Najpierw zaktualizuj branch.",
+      "updateFirstInGit": "Najpierw zaktualizuj branch w Gicie.",
+      "divergedInGit": "Branch i {{remote}} mają różne commity. Połącz je w Gicie.",
       "protected": "Ustawienia projektu chronią branch {{branch}}. Zrób push w Gicie.",
       "otherPushTarget": "Push trafiłby do innego repozytorium niż fetch. Sprawdź adresy {{remote}}: git remote -v.",
       "noTarget": "Ustaw branch docelowy w ustawieniach projektu.",

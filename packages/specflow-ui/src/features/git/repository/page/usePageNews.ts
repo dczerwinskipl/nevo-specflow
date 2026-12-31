@@ -4,7 +4,7 @@ import type { BranchUpdate } from '../../branch-update/useBranchUpdate';
 import { isReadAfter, useLastAnswer } from '../../read-model';
 import type { RemoteActions } from '../../remote/useRemoteActions';
 import type { PageNews } from '../model/inOrder';
-import { openPullOf, type RepositoryModel } from '../model/model';
+import { openPullOf, type BranchModel, type BranchReads } from '../model/model';
 import { isOfOtherCommit } from '../model/pulls';
 import type { PageReads } from '../reads/useRepositoryReads';
 
@@ -24,25 +24,30 @@ export interface AfterOperation {
 
 /** What the last operation of this page did, until the page reads it from Git and from the host. */
 export function usePageNews(
-  specId: string,
-  model: RepositoryModel,
-  { afterRemote, afterUpdate }: Pick<PageReads, 'afterRemote' | 'afterUpdate'>,
+  model: BranchModel,
+  { afterRemote, afterUpdate }: Pick<PageReads<BranchReads>, 'afterRemote' | 'afterUpdate'>,
   remote: RemoteActions | undefined,
-  update: BranchUpdate,
+  /** Absent of a branch by its name: nothing is merged into it here. */
+  update?: BranchUpdate,
 ): AfterOperation {
+  const { ref } = model;
   const now = useNow();
   const sent = remote?.sent;
   const isPushOutdated = afterRemote?.after.includes('push') === true;
-  const isPulled =
-    afterRemote?.after.includes('pull') === true ||
-    afterRemote?.after.includes('pull-and-merge') === true;
+  // On the page of the integration branch the pull of the local one is the pull of the branch.
+  const pulls = [
+    'pull',
+    'pull-and-merge',
+    ...(model.isIntegration ? (['pull-integration'] as const) : []),
+  ] as const;
+  const isPulled = pulls.some((one) => afterRemote?.after.includes(one));
   const isUpdated = afterUpdate?.after.includes('update') === true;
   const awaitsHost =
     sent !== undefined && (isPushOutdated || isOfOtherCommit(model, openPullOf(model)));
   // The line says the last operation: a push or a pull after an update takes its place.
-  const updatedAt = useLastAnswer(specId, 'update');
-  const isUpdateLast = useLastAnswer(specId, 'push', 'pull', 'pull-and-merge') <= updatedAt;
-  const how = isUpdateLast ? update.ended : undefined;
+  const updatedAt = useLastAnswer(ref, 'update');
+  const isUpdateLast = useLastAnswer(ref, 'push', ...pulls) <= updatedAt;
+  const how = isUpdateLast ? update?.ended : undefined;
   const ended = how?.kind === 'completed' ? how : undefined;
   const aborted = how?.kind === 'aborted' ? how.report : undefined;
 
@@ -58,7 +63,7 @@ export function usePageNews(
         ? { kind: 'updated', target: ended?.target ?? model.target ?? '' }
         : awaitsHost
           ? { kind: 'pushed', count: sent.count }
-          : isReadAfter(afterRemote, 'pull', 'pull-and-merge')
+          : isReadAfter(afterRemote, ...pulls)
             ? { kind: 'pulled' }
             : undefined,
     outdated: new Set([

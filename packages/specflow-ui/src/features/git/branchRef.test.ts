@@ -14,6 +14,7 @@ import {
   createRuntimeBranchRemoteApi,
   createRuntimeChangeRequestsApi,
   ofBranch,
+  projectRepositoryKeys,
   readAfterOperation,
   readChangeRequestsAgain,
   readCheckoutAgain,
@@ -22,9 +23,7 @@ import {
   UNCOMMITTED,
   type BranchRef,
   type BranchRemoteApi,
-  type ChangeRequestsApi,
 } from './read-model';
-import { useBranchPush, usePulls } from './remote/queries';
 
 const SPEC = 'nevo-6';
 /** A branch with the name of the Specification, and one with a name that looks like a key. */
@@ -128,7 +127,62 @@ describe('the cache of a branch', () => {
   });
 });
 
-describe('the path of a read of a branch', () => {
+describe('two pages of one branch', () => {
+  const remoteOn = (name: string) => ({ remote: { name: 'origin' }, branch: { name } });
+
+  it.each([
+    ['its Specification', SPEC, { branch: 'feature/a' }],
+    ['its name', { branch: 'feature/a' }, SPEC],
+  ])('both read again after an operation on the one of %s', async (_page, ref, other) => {
+    const { client, invalidatedOf } = clientWithAllOf(REFS);
+    for (const [name, key] of Object.entries(keysOf({ branch: 'feature/a' }))) {
+      client.setQueryData(key, name);
+    }
+
+    client.setQueryData(branchUpdateKeys.remote(SPEC), remoteOn('feature/a'));
+    client.setQueryData(branchUpdateKeys.remote('nevo-7'), remoteOn('feature/b'));
+    client.setQueryData(projectRepositoryKeys.repository, 'read');
+    client.setQueryData(projectRepositoryKeys.changeRequests, 'read');
+
+    readAfterOperation(client, ref, () => readCheckoutAgain(client, ref), 'push');
+    await Promise.resolve();
+
+    expect(invalidatedOf(other)).toEqual(['checkout', 'uncommitted', ...BRANCH, 'list', 'details']);
+    // It did not do it, and starts nothing from what is old.
+    expect(awaitedRead(client, other, branchUpdateKeys.remote(other))).toMatchObject({
+      after: [],
+      holds: true,
+    });
+    expect(['nevo-7', SAME_NAME].flatMap(invalidatedOf)).toEqual([]);
+    // The way back to the lists of the project shows it too.
+    expect(client.getQueryState(projectRepositoryKeys.repository)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(projectRepositoryKeys.changeRequests)?.isInvalidated).toBe(true);
+  });
+
+  it('know each other by the checkout too, where nothing was read of the remote', () => {
+    const { client, invalidatedOf } = clientWithAllOf([SPEC]);
+    client.setQueryData(checkoutGitKey(SPEC), { git: 'on', branch: 'feature/a' });
+    const ref = { branch: 'feature/a' };
+
+    readAfterOperation(client, ref, () => readCheckoutAgain(client, ref));
+
+    expect(invalidatedOf(SPEC)).toContain('status');
+  });
+
+  it('do not hold each other after a fetch, which changes nothing of the branch', () => {
+    const { client } = clientWithAllOf([SPEC]);
+    client.setQueryData(branchUpdateKeys.remote(SPEC), remoteOn('feature/a'));
+    const ref = { branch: 'feature/a' };
+
+    readAfterOperation(client, ref, () => readCheckoutAgain(client, ref), 'fetch');
+
+    expect(awaitedRead(client, SPEC, branchUpdateKeys.remote(SPEC))).toMatchObject({
+      holds: false,
+    });
+  });
+});
+
+describe('the path of a read of a branch, or of a command on it', () => {
   async function pathsOf(ref: BranchRef) {
     const paths: string[] = [];
     const answer = (path: string) => {
@@ -148,6 +202,15 @@ describe('the path of a read of a branch', () => {
     await createRuntimeBranchRemoteApi(transport).state(ref);
     await requests.list(ref);
     await requests.details(ref, 7);
+    const seen = { branch: 'a', head: 'a1' };
+    await createRuntimeBranchRemoteApi(transport).push(ref, seen);
+    await createRuntimeBranchRemoteApi(transport).pull(ref, seen);
+    await requests.form(ref);
+    await requests.create(ref, { ...seen, operationId: 'o1', base: 'main', title: 'A' } as never);
+    await requests.creationStage(ref, 'o/1');
+    await requests.squashMessage(ref, 7);
+    await requests.markReady(ref, 7);
+    await requests.merge(ref, 7, {} as never);
     await changes.manifest(ref, 'a1');
     await changes.patches(ref, 'a1', { readKey: 'k', files: [] });
     await changes.rangeManifest(ref, 'a1', 'b2');
@@ -167,6 +230,14 @@ describe('the path of a read of a branch', () => {
       '/api/specs/nevo%206/branch/remote',
       '/api/specs/nevo%206/change-requests',
       '/api/specs/nevo%206/change-requests/7',
+      '/api/specs/nevo%206/branch/push',
+      '/api/specs/nevo%206/branch/pull',
+      '/api/specs/nevo%206/change-requests/new',
+      '/api/specs/nevo%206/change-requests',
+      '/api/specs/nevo%206/change-requests/new/o%2F1/stage',
+      '/api/specs/nevo%206/change-requests/7/squash-message',
+      '/api/specs/nevo%206/change-requests/7/ready',
+      '/api/specs/nevo%206/change-requests/7/merge',
       '/api/specs/nevo%206/git/commits/a1/changes',
       '/api/specs/nevo%206/git/commits/a1/patches',
       '/api/specs/nevo%206/git/compare/a1/b2/changes',
@@ -192,6 +263,14 @@ describe('the path of a read of a branch', () => {
       `/api/repository/branch/remote?branch=${encoded}`,
       `/api/repository/branch/change-requests?branch=${encoded}`,
       `/api/repository/branch/change-requests/7?branch=${encoded}`,
+      `/api/repository/branch/push?branch=${encoded}`,
+      `/api/repository/branch/pull?branch=${encoded}`,
+      `/api/repository/branch/change-requests/new?branch=${encoded}`,
+      `/api/repository/branch/change-requests?branch=${encoded}`,
+      `/api/repository/branch/change-requests/new/o%2F1/stage?branch=${encoded}`,
+      `/api/repository/branch/change-requests/7/squash-message?branch=${encoded}`,
+      `/api/repository/branch/change-requests/7/ready?branch=${encoded}`,
+      `/api/repository/branch/change-requests/7/merge?branch=${encoded}`,
       `/api/repository/branch/commits/a1/changes?branch=${encoded}`,
       `/api/repository/branch/commits/a1/patches?branch=${encoded}`,
       `/api/repository/branch/compare/a1/b2/changes?branch=${encoded}`,
@@ -206,19 +285,13 @@ describe('the path of a read of a branch', () => {
   });
 });
 
-it('has no write for a branch by its name', () => {
+it('has no commit and no update for a branch by its name', () => {
   // Checked by the compiler: each of them takes the id of a Specification alone.
   type Of<Write extends (...input: never) => unknown> = Parameters<Write>[0];
 
-  expectTypeOf<Of<BranchRemoteApi['push' | 'pull']>>().toEqualTypeOf<string>();
   expectTypeOf<
     Of<BranchUpdateApi['update' | 'continue' | 'abort' | 'recover' | 'resolver' | 'stopAndAbort']>
   >().toEqualTypeOf<string>();
-  expectTypeOf<
-    Of<ChangeRequestsApi['form' | 'create' | 'squashMessage' | 'markReady' | 'merge']>
-  >().toEqualTypeOf<string>();
-  expectTypeOf<
-    Of<typeof useBranchPush | typeof usePulls | typeof useBranchUpdateCommands>
-  >().toEqualTypeOf<string>();
-  expectTypeOf<Of<BranchRemoteApi['state']>>().toEqualTypeOf<BranchRef>();
+  expectTypeOf<Of<typeof useBranchUpdateCommands>>().toEqualTypeOf<string>();
+  expectTypeOf<Of<BranchRemoteApi['state' | 'push' | 'pull']>>().toEqualTypeOf<BranchRef>();
 });

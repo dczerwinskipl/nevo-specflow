@@ -1,14 +1,16 @@
 import type { RepositoryBranchQuery } from '@nevo/specflow-contracts/specs';
 
-/** A branch of the repository by its raw name, whoever made it. SpecFlow only reads it. */
+/** A branch of the repository by its raw name, whoever made it. */
 export type NamedBranch = RepositoryBranchQuery;
 
 /**
- * Whose branch is read: a Specification's, by the id of the Specification, or one by its name. What
- * only a Specification has (a command, its checkout, Close, Sessions, Tasks) takes a `specId: string`,
- * so it cannot be asked for a branch by its name.
+ * Whose branch it is: a Specification's, by the id of the Specification, or one by its name. What only
+ * a Specification has (commits of files, updates, Close, Sessions, Tasks) takes a `specId: string`, so
+ * it cannot be asked for a branch by its name.
  */
 export type BranchRef = string | NamedBranch;
+
+export const isNamed = (ref: BranchRef): ref is NamedBranch => typeof ref !== 'string';
 
 /** One text for each branch, for cache keys and maps. No Specification id begins with a brace. */
 export const refKey = (ref: BranchRef): string =>
@@ -25,7 +27,7 @@ export const ofBranch = (ref: BranchRef): OfBranch =>
 export const refOf = (of: OfBranch): BranchRef =>
   of.branch === undefined ? of.specId : { branch: of.branch };
 
-/** The groups of routes of a Specification's branch, and where the same reads of a named one are. */
+/** The groups of routes of a Specification's branch, and where the same ones of a named one are. */
 const GROUPS = {
   git: '',
   branch: '',
@@ -34,9 +36,9 @@ const GROUPS = {
 } as const;
 
 /**
- * The path of a read of the branch, or of a command of a Specification's. The name goes in the query,
- * because it can hold slashes and be longer than a path parameter may be. `query`: parts that are
- * encoded already.
+ * The path of a read of the branch, or of a command on it. The name goes in the query, because
+ * it can hold slashes and be longer than a path parameter may be. `query`: parts that are encoded
+ * already.
  */
 export function branchPath(
   ref: BranchRef,

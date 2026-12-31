@@ -10,7 +10,6 @@ import { readAfterBranchUpdate } from '../branch-update/queries';
 import {
   branchUpdateKeys,
   followBranchPush,
-  projectRepositoryKeys,
   readAfterOperation,
   readAnew,
   readCheckoutAgain,
@@ -87,11 +86,7 @@ export function useFetchFromRemote(
   const fetch = useMutation({
     mutationFn: () => branchRemoteApi.fetch({}),
     // One that failed changed nothing either.
-    onSettled: () => {
-      // The lists of the project's branches and pull requests, where they are open under the page.
-      void queryClient.invalidateQueries({ queryKey: projectRepositoryKeys.all });
-      readAfterOperation(queryClient, ref, refresh, 'fetch');
-    },
+    onSettled: () => readAfterOperation(queryClient, ref, refresh, 'fetch'),
   });
 
   return {
@@ -104,34 +99,34 @@ export function useFetchFromRemote(
 }
 
 /** Sends the branch as the screen shows it; the branch is read again after the answer. */
-export function useBranchPush(specId: string) {
+export function useBranchPush(ref: BranchRef) {
   const { branchRemoteApi } = useAppServices();
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (input: BranchPushRequest) => branchRemoteApi.push(specId, input),
-    onSuccess: () => followBranchPush(queryClient, specId),
+    mutationFn: (input: BranchPushRequest) => branchRemoteApi.push(ref, input),
+    onSuccess: () => followBranchPush(queryClient, ref),
     onSettled: (_result, error) =>
       readAfterOperation(
         queryClient,
-        specId,
-        () => readCheckoutAgain(queryClient, specId),
+        ref,
+        () => readCheckoutAgain(queryClient, ref),
         error ? undefined : 'push',
       ),
   });
 }
 
 /** Moves the branch, or the project's local integration branch, to the commit the remote has. */
-export function usePulls(specId: string) {
+export function usePulls(ref: BranchRef) {
   const { branchRemoteApi } = useAppServices();
   const queryClient = useQueryClient();
   const readAfter =
     (operation: 'pull' | 'pull-integration') => (_result: unknown, error: unknown) =>
-      readAfterBranchUpdate(queryClient, specId, error ? undefined : operation);
+      readAfterBranchUpdate(queryClient, ref, error ? undefined : operation);
 
   return {
     branch: useMutation({
-      mutationFn: (input: BranchPullRequest) => branchRemoteApi.pull(specId, input),
+      mutationFn: (input: BranchPullRequest) => branchRemoteApi.pull(ref, input),
       onSettled: readAfter('pull'),
     }),
     integration: useMutation({

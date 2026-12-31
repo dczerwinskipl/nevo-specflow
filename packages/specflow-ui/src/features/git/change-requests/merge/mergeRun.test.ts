@@ -44,7 +44,7 @@ const start = (answer: ChangeRequestAnswer, queryClient = new QueryClient()) =>
   startMerge({
     api: fakeChangeRequestsApi('passed', [], changeRequestAnswers[answer]),
     queryClient,
-    specId: 'nevo-6',
+    ref: 'nevo-6',
     number: 82,
     request,
   });
@@ -202,7 +202,7 @@ describe('a merge that was asked for', () => {
     await startMerge({
       api: { ...fakeChangeRequestsApi('passed'), merge },
       queryClient: new QueryClient(),
-      specId: 'nevo-6',
+      ref: 'nevo-6',
       number: 82,
       request,
     });

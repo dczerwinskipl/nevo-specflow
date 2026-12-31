@@ -20,6 +20,7 @@ related:
   - adr.0038-specification-branch-update
   - adr.0039-branch-commits-readable-with-repository-view
   - adr.0048-what-the-git-host-merges
+  - adr.0051-repository-of-the-project
   - architecture.runtime.authorization
   - reference.cli.specflow-specification-commands
 ---
@@ -37,7 +38,9 @@ ADR 0038: the integration branch of an update is the remote's when there is one,
 merge the branch's own remote counterpart. It is **amended by**
 [ADR 0048](0048-what-the-git-host-merges.md): the commits of a merged pull request are not `outgoing`,
 and by [ADR 0050](0050-close-through-a-pull-request.md): where Close merges, and how the local
-integration branch follows the remote after it.
+integration branch follows the remote after it. It is **extended by**
+[ADR 0051](0051-repository-of-the-project.md): all branches of the project are read, and one that belongs
+to no Specification is pushed and pulled by its name.
 
 ## Context
 
@@ -95,7 +98,8 @@ credentials the Engine does not have, and its result is on another machine.
    The user's `pre-push` hook runs, unlike the hooks of Engine commits, because Git LFS uploads its
    files there.
    A branch that belongs to no Specification is pushed, and pulled as in decision 8, by its name with the
-   same rules (extended 2026-12-31). The rights are then needed at the project.
+   same rules (extended 2026-12-31). The rights are then needed at the project
+   ([ADR 0051](0051-repository-of-the-project.md)).
 8. **Pull** is a fast-forward or nothing, for the Specification's branch and for the local integration
    branch. A **diverged** branch is merged by the branch update with the remote's branch as its
    source: the same preview, conflicts, Continue, Abort and recovery.
@@ -122,7 +126,8 @@ credentials the Engine does not have, and its result is on another machine.
    until the new branch is merged and pulled; when the remote's commit has it neither as active nor as
    archived, the commits stay, because SpecFlow does not work without its files. The main folder also
    needs a configuration at the remote's commit with Git on and the same integration branch. On Windows a file that another program holds open can stay
-   in the checkout as an untracked one. The new branch is not pushed.
+   in the checkout as an untracked one. The new branch is not pushed. What to do in Git when SpecFlow
+   refuses the move is in [ADR 0051](0051-repository-of-the-project.md), decision 17.
 9. **No journal for the network.** A remote ref changes atomically and the remote is the truth. After
    a crash or a timeout the next fetch shows whether a push arrived, and repeating it is harmless.
 10. **Access.** Reading the state needs `spec.view`, its commit lists also `repository.view`. Fetch

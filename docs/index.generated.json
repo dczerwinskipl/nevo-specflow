@@ -3626,6 +3626,7 @@
         "adr.0029-owner-commit-of-checkout-files",
         "adr.0038-specification-branch-update",
         "adr.0044-git-remote",
+        "adr.0051-repository-of-the-project",
         "architecture.runtime.authorization",
         "reference.configuration.authorization",
         "reference.api.specification-documents",
@@ -3784,6 +3785,7 @@
         "adr.0038-specification-branch-update",
         "adr.0039-branch-commits-readable-with-repository-view",
         "adr.0048-what-the-git-host-merges",
+        "adr.0051-repository-of-the-project",
         "architecture.runtime.authorization",
         "reference.cli.specflow-specification-commands"
       ],
@@ -3848,6 +3850,7 @@
         "adr.0039-branch-commits-readable-with-repository-view",
         "adr.0044-git-remote",
         "adr.0048-what-the-git-host-merges",
+        "adr.0051-repository-of-the-project",
         "architecture.runtime.authorization",
         "reference.api.change-requests",
         "reference.configuration.git-hosting"
@@ -3916,6 +3919,7 @@
         "adr.0038-specification-branch-update",
         "adr.0044-git-remote",
         "adr.0046-pull-requests-of-the-git-host",
+        "adr.0051-repository-of-the-project",
         "reference.api.change-requests"
       ],
       "scope": "specflow",
@@ -3997,6 +4001,43 @@
         "pull-request",
         "merge",
         "worktree",
+        "recovery"
+      ]
+    },
+    {
+      "id": "adr.0051-repository-of-the-project",
+      "type": "adr",
+      "title": "The Repository of the project reads Git and the Git host apart, and a branch is read and written by its name",
+      "status": "current",
+      "file": "docs/architecture/decisions/0051-repository-of-the-project.md",
+      "read_when": [],
+      "summary": "All branches of the project's repository are read, whoever made them. Git and the Git host are two reads, so a slow host delays no branch. \"Not pushed\" comes from Git and \"merged\" from the host's pull requests compared with the commits here, and what cannot be told is unknown. A branch that belongs to no Specification is read, pushed, pulled, proposed and merged by its name, with rights at the project. Commits that only the local integration branch has are moved to a new branch, which has them before the integration branch moves.",
+      "related": [
+        "adr.0039-branch-commits-readable-with-repository-view",
+        "adr.0044-git-remote",
+        "adr.0046-pull-requests-of-the-git-host",
+        "adr.0048-what-the-git-host-merges",
+        "adr.0050-close-through-a-pull-request",
+        "architecture.runtime.authorization",
+        "architecture.runtime.specflow-project-home",
+        "reference.api.change-requests"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "workflow",
+        "security"
+      ],
+      "tags": [
+        "git",
+        "github",
+        "branch",
+        "worktree",
+        "integration-branch",
+        "pull-request",
+        "push",
+        "pull",
+        "merge",
         "recovery"
       ]
     },
@@ -8451,6 +8492,7 @@
       "related": [
         "adr.0046-pull-requests-of-the-git-host",
         "adr.0048-what-the-git-host-merges",
+        "adr.0051-repository-of-the-project",
         "reference.configuration.git-hosting",
         "architecture.runtime.authorization",
         "reference.api.openapi"

@@ -19,6 +19,7 @@ related:
   - adr.0029-owner-commit-of-checkout-files
   - adr.0038-specification-branch-update
   - adr.0044-git-remote
+  - adr.0051-repository-of-the-project
   - architecture.runtime.authorization
   - reference.configuration.authorization
   - reference.api.specification-documents
@@ -31,7 +32,9 @@ related:
 ## Status
 
 Current. Owner decisions of issue #428, step B3 (2026-12-18). It extends the commit changes reads
-of #418, which serve only the agent attempt commits a Specification's attempts recorded.
+of #418, which serve only the agent attempt commits a Specification's attempts recorded. It is **extended
+by** [ADR 0051](0051-repository-of-the-project.md): the capability also opens the list of all branches
+and pull requests of the project, and each branch by its name.
 
 ## Context
 

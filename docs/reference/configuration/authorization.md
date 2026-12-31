@@ -110,7 +110,8 @@ branch changes, View incoming changes) and its pull requests with their checks
 ([ADR 0046](../../architecture/decisions/0046-pull-requests-of-the-git-host.md)), while a Specification- or Session-scoped assignment keeps
 the attempt-only rule, its agent attempt commits, and compares nothing
 ([ADR 0039](../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
-It also opens every branch of the repository by its name, without `spec.view`. The records of a
+It also opens the list of all branches and open pull requests of the project, and every branch by its
+name, without `spec.view`. The records of a
 Specification (`specs/`) in the commits of a branch are files as any other, so a role with
 project-wide `repository.view` and without `spec.view` on a Specification can read the records
 committed on its branch, also before it is merged. Do not grant `repository.view` to somebody who
@@ -134,6 +135,9 @@ same three capabilities and `repository.view`, all at `{projectId}`. An assignme
 only does not reach such a branch. The branch of an active Specification is refused there, whatever the
 caller has. What the host
 allows is decided by the rights of the same Git host account.
+`project-git.integrate` (pull the local integration branch, and move the commits that only it has to a new
+branch) is checked at `{projectId}`. Its preview lists these commits, so it shows them without
+`repository.view` ([ADR 0051](../../architecture/decisions/0051-repository-of-the-project.md)).
 
 Two Session capabilities gate provider authority rather than Session access:
 `session.execute-write` admits write-mode create, Turn start and interaction responses (denial,

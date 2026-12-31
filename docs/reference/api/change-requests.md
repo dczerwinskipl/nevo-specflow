@@ -21,6 +21,7 @@ summary: >
 related:
   - adr.0046-pull-requests-of-the-git-host
   - adr.0048-what-the-git-host-merges
+  - adr.0051-repository-of-the-project
   - reference.configuration.git-hosting
   - architecture.runtime.authorization
   - reference.api.openapi
@@ -51,7 +52,7 @@ give `range` (`base` and `head`), what the pull request brings, for
 [the changes read of a range](specification-documents.md#write-and-observe-commits). It is there only when
 both commits are in this repository and readable; nothing is fetched for it, so without it link to `url`.
 
-Pull requests from forks are left out. The integration branch, a protected branch and a detached HEAD
+Pull requests from forks are left out here. The integration branch, a protected branch and a detached HEAD
 belong to no Specification, so they have none. An unfinished rebase detaches HEAD too, but its branch is
 known: its pull requests are read, marked as ready and merged as before, and none is created. An id of no Specification is 404 `SPEC_NOT_FOUND`, a
 text that is no id 400 `SPEC_VALIDATION_ERROR`.
@@ -88,6 +89,12 @@ A branch that belongs to no Specification has the same reads and writes by its n
   `create` is only for ending a draft.
 - The title and the description start from the commits of the branch, and every file counts as something
   to propose, also under `specs/`.
+
+The whole project has a read of its own, `GET /api/repository/change-requests`, for `repository.view` at the
+project scope. It lists the open pull requests, those of forks too, with CI of the integration branch, and
+says of each local branch whether it was merged (`merges`). Use an entry of `merges` only when `name` and
+`head` are the ones `GET /api/repository` gives for the branch now. For any other branch or commit it is
+unknown whether it was merged ([ADR 0051](../../architecture/decisions/0051-repository-of-the-project.md)).
 
 From the start of a [Close](specflow-specification-operations.md#close) until it is cancelled or over,
 SpecFlow alone settles the pull requests of the branch. `can` and `create` offer nothing then, and

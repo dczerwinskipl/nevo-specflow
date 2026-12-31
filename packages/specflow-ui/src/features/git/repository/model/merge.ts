@@ -150,7 +150,7 @@ export function mergeRows(
 export type ShownDiff = 'current' | 'loading' | 'unread' | 'reading' | 'behind';
 
 export interface FinishState {
-  /** What the one button does: opens the next file to read, or ends the merge. */
+  /** What the one button does: opens the next file to answer about, or ends the merge. */
   readonly does: 'review' | 'finish';
   readonly action: ActionState;
   /** What to know beside a button that can be pressed. */
@@ -210,6 +210,11 @@ export function finishState(
     canReview: false,
     ...more,
   });
+  /** What is still to be answered is under the diffs: the button leads there, where they can be opened. */
+  const answer = (note: Message): FinishState =>
+    canOpenFiles
+      ? { does: 'review', action: { kind: 'ready' }, note, canReview: false }
+      : held(note);
   const left = leftOf(merge, view);
   const { readiness } = view;
   if (view.busy) {
@@ -217,7 +222,7 @@ export function finishState(
   }
 
   if (left.choices > 0) {
-    return held(message('git.page.merge.chooseFirst', { count: left.choices }));
+    return answer(message('git.page.merge.chooseFirst', { count: left.choices }));
   }
 
   if (left.staged > 0) {
@@ -225,7 +230,7 @@ export function finishState(
   }
 
   if (left.outside > 0) {
-    return held(message('git.page.merge.outsideFirst'));
+    return answer(message('git.page.merge.outsideFirst'));
   }
 
   const { done, all } = reviewProgress(reviewFiles(merge, view));

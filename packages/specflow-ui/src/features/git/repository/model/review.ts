@@ -125,11 +125,27 @@ function asShown(files: readonly ReviewFile[], kindOf: KindOf): readonly ReviewF
   );
 }
 
+/**
+ * Where the button of the merge leads: to what its line asks for. A version is chosen first, then what
+ * is outside the conflict is taken in, then the rest is read.
+ */
+export function firstToAnswer(
+  answered: readonly ReviewFile[],
+  kindOf: KindOf,
+): MergeFile | undefined {
+  const files = asShown(answered, kindOf);
+  const first = (['choice', 'left', 'ready'] as const)
+    .map((state) => files.find((file) => file.state === state))
+    .find((file) => file !== undefined);
+
+  return first && { show: first.show, item: first.item };
+}
+
 /** The next file down that waits for an answer: to the end, then from the beginning. */
 export function nextToReview(
   answered: readonly ReviewFile[],
   kindOf: KindOf,
-  after?: MergeFile,
+  after: MergeFile,
 ): MergeFile | undefined {
   const files = asShown(answered, kindOf);
   const at = files.findIndex((file) => isSameFile(file, after));

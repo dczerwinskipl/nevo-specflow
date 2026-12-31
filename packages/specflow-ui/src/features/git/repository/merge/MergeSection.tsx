@@ -15,7 +15,7 @@ import {
   type FinishState,
 } from '../model/merge';
 import type { OpenMerge, OutsideFile } from '../model/model';
-import { nextToReview, reviewFiles, unreadFirst, type ReviewState } from '../model/review';
+import { firstToAnswer, reviewFiles, unreadFirst, type ReviewState } from '../model/review';
 import { statusOf } from '../model/selection';
 import { Counted, inPlace, type BranchPart } from '../sections/BranchState';
 import { entryOf } from '../sections/navigation';
@@ -215,7 +215,7 @@ export function MergeSection({ refusal, ...part }: Props) {
             label: t('git.page.merge.reviewFiles'),
             state: finish.action,
             onPress: () => {
-              const next = nextToReview(files, mergeDiff.kindOf);
+              const next = firstToAnswer(files, mergeDiff.kindOf);
               if (next) {
                 navigation.onShow(next);
               }

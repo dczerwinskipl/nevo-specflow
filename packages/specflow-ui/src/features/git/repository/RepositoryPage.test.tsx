@@ -980,6 +980,23 @@ describe('a merge that waits', () => {
     expect(await screen.findByText(/^Merged main\./)).toBeTruthy();
   });
 
+  it.each([
+    ['a version to choose', 'conflict-choice', 'docs/images/kalendarz.png', 'desktop'],
+    ['a version to choose', 'conflict-choice', 'docs/images/kalendarz.png', 'phone'],
+    // Its files in conflict wait to be read, and stand first among the changes.
+    ['a file outside the conflict', 'merge-many-last', 'docs/booking.md', 'desktop'],
+    ['a file outside the conflict', 'merge-many-last', 'docs/booking.md', 'phone'],
+  ] as const)('leads to %s: %s, %s, on a %s', async (_what, state, path, on) => {
+    const page = open(state, '', on);
+    const merge = await section('conflict');
+    fireEvent.click(await merge.findByRole('button', { name: 'Review files' }));
+
+    // Among the files of its own list; over the page of a phone it is no address.
+    await canPress(path);
+    expect(page.search().get('item')).toBe(on === 'desktop' ? path : null);
+    expect(fileButton(path)?.textContent).toMatch(/^(?:Keep the version|Include in the merge)/);
+  });
+
   it('takes the mark of one file back, and keeps the others', async () => {
     open('conflict-resolved');
     await review(API, ROUTES);

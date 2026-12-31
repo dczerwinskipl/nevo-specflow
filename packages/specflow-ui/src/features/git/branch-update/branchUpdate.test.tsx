@@ -198,7 +198,7 @@ const resolvedOperation = (): BranchUpdateStatusView => {
 };
 
 describe('the branch update of the Branch page', () => {
-  it('offers Continue when the owner is back at once from resolving in the editor', async () => {
+  it('offers the next step when the owner is back at once from resolving in the editor', async () => {
     const control: { moveTo?: (next: BranchUpdateStatusView) => void } = {};
     renderPanel(
       branchUpdateScenarios.conflicts(),
@@ -209,14 +209,14 @@ describe('the branch update of the Branch page', () => {
       control,
     );
     expect(await stopped()).toBeTruthy();
-    expect(screen.queryByRole('button', { name: FINISH })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Review files' })).toBeNull();
 
     // Seconds after the last read, which is not old yet.
     fireEvent.blur(window);
     control.moveTo?.(branchUpdateScenarios.ready());
     fireEvent.focus(window);
 
-    expect(await button(FINISH)).toBeTruthy();
+    expect(await button('Review files')).toBeTruthy();
   });
 
   it('updates after the preview is confirmed and shows the conflicts the merge stopped on', async () => {
@@ -613,7 +613,7 @@ describe('the branch update of the Branch page', () => {
         await screen.findByRole('button', { name: /OutboxWriter\.cs.*To choose$/ }),
       ).toBeTruthy();
       // A file outside the conflict is not decided yet, and that comes first.
-      expect(finish().disabled).toBe(true);
+      expect(screen.queryByRole('button', { name: FINISH })).toBeNull();
       expect(screen.getByText(/Include or undo the changes outside the conflict/)).toBeTruthy();
 
       await answer(OUTSIDE);
@@ -623,7 +623,8 @@ describe('the branch update of the Branch page', () => {
       await waitFor(() => expect(finish().disabled).toBe(false));
 
       await answer(OUTSIDE, 'Take back');
-      expect(finish().disabled).toBe(true);
+      expect(await toReview()).toBeTruthy();
+      expect(screen.queryByRole('button', { name: FINISH })).toBeNull();
       await answer(OUTSIDE);
       await waitFor(() => expect(finish().disabled).toBe(false));
       fireEvent.click(finish());
@@ -764,13 +765,13 @@ describe('the branch update of the Branch page', () => {
     const calls = renderPanel(toChoose(paths));
     const continueButton = async () => (await button(FINISH)) as HTMLButtonElement;
     expect(await screen.findByText(first)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Review files' })).toBeNull();
+    expect(screen.queryByRole('button', { name: FINISH })).toBeNull();
 
     for (const path of paths) {
       await answer(path);
     }
 
-    expect(await button('Review files')).toBeTruthy();
+    expect(await screen.findByText(/^Reviewed: \d of 6\./)).toBeTruthy();
     await review();
     await waitFor(async () => expect((await continueButton()).disabled).toBe(false));
     fireEvent.click(await continueButton());

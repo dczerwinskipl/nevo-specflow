@@ -376,8 +376,9 @@ export const Ready: Story = {
   beforeEach: () => sessionStorage.clear(),
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
-    await expect(block.getByRole('button', { name: 'Finish merge' })).toBeDisabled();
-    // The answer is under its diff; the page says that one is needed.
+    // The answer is under its diff: the page says that one is needed, and leads there.
+    await expect(block.getByText(/^Include or undo the changes outside/)).toBeVisible();
+    await expect(block.getByRole('button', { name: 'Review files' })).toBeEnabled();
     await expect(block.getByRole('button', { name: /OutboxWriter\.cs.*To choose$/ })).toBeVisible();
     await expect(block.queryByRole('checkbox')).toBeNull();
   },
@@ -390,6 +391,7 @@ export const ChooseVersion: Story = {
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
     await expect(block.getByText(/^Decide about 3 files first/)).toBeVisible();
+    await expect(block.getByRole('button', { name: 'Review files' })).toBeEnabled();
     await expect(block.getAllByRole('button', { name: /To choose$/ })).toHaveLength(3);
     await expect(block.queryByRole('checkbox')).toBeNull();
   },

@@ -562,7 +562,9 @@ The heading has the one way forward, and the line under it says what that waits 
 1. **Resolve with agent**, while a file has conflict markers. The files can as well be edited in an IDE or
    a terminal: Git's own mid-merge state is kept, so merge tools work.
 2. **Stop agent**, while an agent works.
-3. **Finish merge**, held while a version is to be chosen or a file outside the conflict to be decided.
+3. **Review files**, while a version is to be chosen or a file outside the conflict to be decided, which the
+   line asks for. It opens the next such file, where its answer is. **Finish merge** stands there, held, when
+   the files do not open here or when staged changes have to be taken out of the index first.
 4. **Review files**, until every file of the merge commit is reviewed ("Reviewed: 12 of 38. Then you finish
    the merge."). It opens the next one.
 5. **Finish merge**.

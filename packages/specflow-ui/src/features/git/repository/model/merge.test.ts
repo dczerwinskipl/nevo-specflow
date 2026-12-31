@@ -80,11 +80,17 @@ describe('what the end of a merge waits for', () => {
     const conflicts = [choice, file('src/a.ts')];
     const outside = [changed, staged];
 
-    expect(reasonOf(finish(NOT_READ, { conflicts, outside }))).toBe('chooseFirst');
+    const leadsTo = (key: string) => ({
+      does: 'review',
+      action: { kind: 'ready' },
+      note: { key: `git.page.merge.${key}` },
+      canReview: false,
+    });
+    expect(finish(NOT_READ, { conflicts, outside })).toMatchObject(leadsTo('chooseFirst'));
     const accepted = new Set([choice.path]);
     expect(reasonOf(finish({ ...NOT_READ, accepted }, { conflicts, outside }))).toBe('stagedFirst');
-    expect(reasonOf(finish({ ...NOT_READ, accepted }, { conflicts, outside: [changed] }))).toBe(
-      'outsideFirst',
+    expect(finish({ ...NOT_READ, accepted }, { conflicts, outside: [changed] })).toMatchObject(
+      leadsTo('outsideFirst'),
     );
     const answered = { ...NOT_READ, accepted, included: new Set([changed.path]) };
     expect(finish(answered, { conflicts, outside: [changed] })).toMatchObject({
@@ -92,6 +98,15 @@ describe('what the end of a merge waits for', () => {
       action: { kind: 'ready' },
       note: { key: 'git.page.merge.toReview', values: { done: 0, all: 3 } },
     });
+  });
+
+  it('is answered on the page by somebody who cannot open the files: nothing leads to them', () => {
+    const conflicts = [choice, file('src/a.ts')];
+    const accepted = new Set([choice.path]);
+    const closed = { conflicts, outside: [changed], ...TOGETHER };
+
+    expect(reasonOf(finish(NOT_READ, closed))).toBe('chooseFirst');
+    expect(reasonOf(finish({ ...NOT_READ, accepted }, closed))).toBe('outsideFirst');
   });
 
   it('is to read the file that was taken in, when only that one is left', () => {

@@ -153,6 +153,8 @@ const args = [
   'run',
   ...selected.files,
   '--testTimeout=120000',
+  // A hook that removes the repositories of a whole file (up to 70) needs more than the default 10 s.
+  '--hookTimeout=60000',
   '--maxWorkers=1',
   '--no-file-parallelism',
   // Each `concurrent` scenario starts hundreds of Git processes. Five at once starve the reads of a

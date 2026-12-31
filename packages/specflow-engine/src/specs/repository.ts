@@ -146,10 +146,11 @@ export async function readSpecificationFolder(
     } finally {
       await handle.close();
     }
-  } catch {
+  } catch (error) {
     throw new SpecificationError(
       'SPEC_SOURCE_INVALID',
       `Specification "${slug}" manifest could not be read.`,
+      { cause: error },
     );
   }
 

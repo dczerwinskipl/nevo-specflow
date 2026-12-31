@@ -162,6 +162,8 @@ sub-capability.
 Engine's verified Project Home registry selects the authoritative checkout. The manifest in that
 checkout supplies canonical Specification metadata. Runtime only projects Engine reads and MUST
 NOT fall back to demo data or an unbound primary duplicate if a bound workspace is unavailable.
+The Overview marks that Specification as unreadable and answers for the others
+([Canonical discovery](project-home-and-workspaces.md#canonical-discovery)).
 For an authorized, scoped Overview, discovery skips manifest reads from explicitly bound linked
 worktrees outside the authorized Spec set. Primary still must be validated as a whole because
 unbound canonical Specs are discovered there and cannot be enumerated by registry bindings alone.

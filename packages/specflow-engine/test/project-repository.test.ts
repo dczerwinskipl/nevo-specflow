@@ -417,6 +417,7 @@ describe('the Specification of a branch', () => {
     const first = await create(engine, 'First of two');
     const { name, workspaceRoot: root, workspaceId } = first;
     const second = await create(engine, 'Second of two', { kind: 'existing', workspaceId });
+    const other = await create(engine, 'In another worktree');
     const ids = [first.specId, second.specId].sort();
     const specIds = async (of = name) =>
       (await branch(of))?.specifications.map(({ specId }) => specId).sort();
@@ -452,8 +453,16 @@ describe('the Specification of a branch', () => {
     await writeFile(manifest, 'specId: [');
     const broken = await read();
     expect(broken.specificationsUnknown).toBe(true);
-    expect(broken.branches.total).toBe(2);
+    expect(broken.branches.total).toBe(3);
     expect(await specIds()).toEqual(ids);
+    // Another branch keeps its Specification with its title, and every write stays refused.
+    expect((await branch(other.name))?.specifications).toMatchObject([
+      { record: { title: 'In another worktree' } },
+    ]);
+    expect(await writableIn(engine, name)).toBe('specification-branch');
+    git(work, 'branch', 'unrelated', 'main');
+    expect(await writableIn(engine, 'unrelated')).toBe('specifications-unknown');
+    git(work, 'branch', '-D', 'unrelated');
     expect(JSON.stringify(broken)).not.toContain(basename(sandbox));
     await writeFile(manifest, text);
     expect(await read()).not.toHaveProperty('specificationsUnknown');

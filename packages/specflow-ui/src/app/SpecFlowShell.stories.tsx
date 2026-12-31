@@ -269,7 +269,7 @@ export function RoutedApplication({
 
               return Promise.resolve(
                 catalogueFailure === 'wrong-collection'
-                  ? { ...data, collection: 'archive' as const }
+                  ? createSpecsFixture('archive')
                   : {
                       ...data,
                       items: data.items.map((item) => ({

@@ -4,7 +4,7 @@ import { readCheckouts, samePath } from '../../../version-control/git/checkouts'
 import { createLocalGitClient } from '../../../version-control/git/client';
 import { projectGitPolicyWith } from '../../../version-control/worktrees/config';
 import { gitRead } from '../../branch-update';
-import { discoverSpecifications } from '../../discovery';
+import { requireSpecificationsIn } from '../../discovery';
 import { gitWorkIn, isHeld, refResource, resourcesOf, type Checkout } from '../checkout';
 import { uncommittedIn, type CheckoutObstacle } from '../checkout-move';
 import { ACTIVE_FOLDER, ARCHIVE_FOLDER, slugsAt, slugsIn } from '../specification-folders';
@@ -168,13 +168,13 @@ async function neededHere(
     specBindings.flatMap((entry) => (entry.workspaceId === workspaceId ? [] : [entry.specId])),
   );
   const [found, changed, active, archived] = await Promise.all([
-    discoverSpecifications(engine, (specId) => !elsewhere.has(specId)),
+    requireSpecificationsIn(engine, workspaceId, (specId) => !elsewhere.has(specId)),
     slugsIn(home, ACTIVE_FOLDER, ['diff', '--no-renames', '--name-only', '-z', `${to}...${from}`]),
     slugsAt(home, ACTIVE_FOLDER, to),
     slugsAt(home, ARCHIVE_FOLDER, to),
   ]);
   const here = found.flatMap((entry) =>
-    entry.status === 'available' && entry.workspaceId === workspaceId
+    entry.status === 'available'
       ? [
           {
             isActive: entry.specification.location === 'active',

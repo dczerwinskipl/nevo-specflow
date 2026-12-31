@@ -16,6 +16,7 @@ import {
   readContinueReadiness,
   resolveSpecificationForRead,
   SpecificationError,
+  WorkspaceRegistryError,
   updateBranch,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
@@ -583,6 +584,22 @@ describe('branch update routes', () => {
       const response = await app.inject(`/api/specs/${SPEC}/branch-update`);
       expect(response.statusCode).toBe(status);
       expect(response.json()).toEqual({ error: code, code, message: 'No such.' });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it.each([
+    new SpecificationError('SPEC_SOURCE_INVALID', 'No manifest: /private/path'),
+    new WorkspaceRegistryError('REGISTRY_WORKSPACE_MISMATCH', 'Not it: /private/path'),
+  ])('answer $code of a checkout that cannot be used as its unavailable source', async (error) => {
+    vi.mocked(readBranchUpdateStatus).mockRejectedValue(error);
+    const app = appWithEngine(() => undefined);
+    try {
+      const response = await app.inject(`/api/specs/${SPEC}/branch-update`);
+      expect(response.statusCode).toBe(503);
+      expect(response.json()).toMatchObject({ code: 'SPEC_SOURCE_UNAVAILABLE' });
+      expect(response.body).not.toContain('private');
     } finally {
       await app.close();
     }

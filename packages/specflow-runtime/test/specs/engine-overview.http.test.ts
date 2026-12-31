@@ -339,8 +339,18 @@ describe('E2.T06 — production Engine-backed specification reads', () => {
     const unrestricted = await createRuntimeApp(trustedLocalConfig(), { specs: { engine } });
     try {
       const result = await unrestricted.inject('/api/specs/overview');
-      expect(result.statusCode, result.body).toBe(503);
-      expect(result.json()).toMatchObject({ code: 'SPEC_SOURCE_UNAVAILABLE' });
+      expect(result.statusCode, result.body).toBe(200);
+      const { items } = result.json<CurrentSpecsOverview>();
+      expect(items).toHaveLength(2);
+      expect(items.find(({ id }) => id === visible.specId)).not.toHaveProperty('unreadable');
+      expect(items.find(({ id }) => id === deniedSpecId)).toMatchObject({
+        unreadable: { reason: 'manifest-invalid' },
+      });
+      const page = await unrestricted.inject('/api/specs/' + deniedSpecId + '/workspace');
+      expect([page.statusCode, page.json()]).toEqual([
+        503,
+        { error: 'specification_source_unavailable', code: 'SPEC_MANIFEST_INVALID' },
+      ]);
     } finally {
       await unrestricted.close();
     }
@@ -400,9 +410,15 @@ describe('E2.T06 — production Engine-backed specification reads', () => {
     const app = await createRuntimeApp(trustedLocalConfig(), { specs: { engine } });
     try {
       const response = await app.inject('/api/specs/overview');
-      expect(response.statusCode, response.body).toBe(503);
-      expect(response.json()).toMatchObject({ code: 'SPEC_MANIFEST_MISSING' });
-      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json<CurrentSpecsOverview>().items).toMatchObject([
+        { id: missingSpecId, title: missingSpecId, unreadable: { reason: 'manifest-missing' } },
+      ]);
+      const page = await app.inject('/api/specs/' + missingSpecId + '/workspace');
+      expect([page.statusCode, page.json()]).toEqual([
+        503,
+        { error: 'specification_source_unavailable', code: 'SPEC_MANIFEST_MISSING' },
+      ]);
     } finally {
       await app.close();
     }
@@ -431,8 +447,30 @@ describe('E2.T06 — production Engine-backed specification reads', () => {
     const app = await createRuntimeApp(trustedLocalConfig(), { specs: { engine } });
     try {
       const response = await app.inject('/api/specs/overview');
-      expect(response.statusCode, response.body).toBe(503);
-      expect(response.json()).toMatchObject({ code: 'SPEC_WORKSPACE_UNAVAILABLE' });
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json<CurrentSpecsOverview>().items).toMatchObject([
+        { id: specId, title: specId, unreadable: { reason: 'worktree-missing' } },
+      ]);
+      const archive = await app.inject('/api/specs/overview?collection=archive');
+      expect([archive.statusCode, archive.json<ArchiveSpecsOverview>().items]).toEqual([200, []]);
+      const page = await app.inject('/api/specs/' + specId + '/workspace');
+      expect([page.statusCode, page.json()]).toEqual([
+        503,
+        { error: 'specification_source_unavailable', code: 'SPEC_WORKSPACE_UNAVAILABLE' },
+      ]);
+
+      // Made again with Git, the folder is there but is not the registered worktree.
+      git(root, 'worktree', 'add', '-q', linked, 'test/read-linked');
+      const again = await app.inject('/api/specs/overview');
+      expect(again.statusCode, again.body).toBe(200);
+      expect(again.json<CurrentSpecsOverview>().items).toMatchObject([
+        { id: specId, unreadable: { reason: 'worktree-mismatch' } },
+      ]);
+      const pageAgain = await app.inject('/api/specs/' + specId + '/workspace');
+      expect([pageAgain.statusCode, pageAgain.json()]).toEqual([
+        503,
+        { error: 'specification_source_unavailable', code: 'SPEC_WORKSPACE_MISMATCH' },
+      ]);
     } finally {
       await app.close();
     }

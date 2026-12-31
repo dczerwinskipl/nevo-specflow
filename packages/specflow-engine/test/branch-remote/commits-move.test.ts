@@ -21,6 +21,7 @@ import {
   bootstrapProjectHome,
   closeSpecification,
   createSpecificationForTesting,
+  installDefinitionsForTesting,
 } from '../../src/testing';
 
 type Step = 'keepCommit' | 'awaitedGitRefLocks' | 'moveCheckedOutBranch';
@@ -116,14 +117,23 @@ beforeAll(async () => {
 
 afterAll(() => rm(directory, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 }));
 
-/** A project whose local main has two commits of its own, and whose remote has one that it has not. */
-async function open() {
+/**
+ * A project whose local main has two commits of its own, and whose remote has one that it has not.
+ * `definitions`: both have the ones the project works by.
+ */
+async function open({ definitions = false } = {}) {
   const sandbox = await mkdtemp(join(directory, 'case-'));
   const bare = join(sandbox, 'origin.git');
   await cp(remote, bare, { recursive: true });
   const work = clone(bare, join(sandbox, 'work'));
   const colleague = clone(bare, join(sandbox, 'colleague'));
   const engine = await bootstrapProjectHome(work);
+  if (definitions) {
+    await installDefinitionsForTesting(engine);
+    git(work, 'push', '-q', 'origin', 'main');
+    git(colleague, 'pull', '-q', '--ff-only');
+  }
+
   await commit(work, 'one.txt');
   const from = await commit(work, 'two.txt');
   const publish = async (path: string, content?: string) => {
@@ -450,7 +460,7 @@ describe.concurrent('commits with a Specification', { timeout: 120_000 }, () => 
     );
 
   it('stay while it is worked on in the main folder, which can go to the new branch by hand', async () => {
-    const project = await open();
+    const project = await open({ definitions: true });
     const { work, move, preview } = project;
     const { head } = await specify(project, true);
     const obstacle = { reason: 'active-specifications', count: 1 };
@@ -464,7 +474,7 @@ describe.concurrent('commits with a Specification', { timeout: 120_000 }, () => 
   });
 
   it('go when it has a worktree of its own', async () => {
-    const project = await open();
+    const project = await open({ definitions: true });
     const { work, move, preview } = project;
     const { workspaceRoot, head } = await specify(project, false);
     git(work, 'merge', '-q', '--ff-only', git(workspaceRoot, 'branch', '--show-current'));
@@ -477,7 +487,7 @@ describe.concurrent('commits with a Specification', { timeout: 120_000 }, () => 
   });
 
   it('stay when they create and archive it, and nothing else has it', async () => {
-    const project = await open();
+    const project = await open({ definitions: true });
     const { engine, work, move, preview, heads, resume } = project;
     const { specId, head } = await specify(project, true);
     await closeSpecification(engine, { operationId: randomUUID(), specId });
@@ -495,7 +505,7 @@ describe.concurrent('commits with a Specification', { timeout: 120_000 }, () => 
   });
 
   it('go when they archive it, and it is active until they are merged', async () => {
-    const project = await open();
+    const project = await open({ definitions: true });
     const { engine, bare, work, colleague, move, preview } = project;
     const { specId, head } = await specify(project, true);
     git(work, 'merge', '-q', '--no-edit', 'origin/main');

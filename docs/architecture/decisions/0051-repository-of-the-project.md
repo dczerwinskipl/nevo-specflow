@@ -73,7 +73,8 @@ know which Git commands move the commits without losing any.
 2. **The Git read gives facts and no verdict.** It lists the 1,000 branches with the newest commits, and
    `total` counts all. Each has its last commit, the branch of the same name on the remote, its worktree and
    its Specifications. A worktree is named by its folder, never by its path. A worktree on no branch is
-   listed only when its commits are on no branch, here or on a remote, because nothing else shows them. When
+   listed only when its commits are on no branch, here or on a remote, because nothing else shows them. One in
+   the middle of a rebase or a bisect belongs to that branch and is shown there. When
    the Specifications cannot all be read, the answer says so (`specificationsUnknown`).
 3. **"Not pushed" counts against the remote.** `notOnRemote` is the number of commits of a branch that no
    branch of the project's remote has, as of the last fetch. It has three forms: a number, "at least" a
@@ -143,6 +144,7 @@ know which Git commands move the commits without losing any.
     | -------------------------------------------------- | ---------------------------------------------- |
     | List the branches and pull requests, read a branch | `repository.view`                              |
     | Read what the uncommitted files of its folder hold | also `repository.view-worktree`                |
+    | Fetch                                              | `repository.fetch`                             |
     | Push, create a pull request, mark it as ready      | `repository.view`, `spec.push-branch`          |
     | Pull                                               | `repository.view`, `spec.update-branch`        |
     | Merge a pull request                               | `repository.view`, `spec.merge-change-request` |
@@ -167,7 +169,18 @@ know which Git commands move the commits without losing any.
 15. **A stop in the middle is finished.** A record in the local state names the move. The next start of the
     Runtime finishes it, or the same request does. When something is in the way by then, the record stays
     and the preview names the reason. A refused move that touched neither the integration branch nor a file
-    is taken back, with the new branch.
+    is taken back, with the new branch. While Git cannot delete that branch, the record stays too.
+
+    - **Git goes on when SpecFlow is stopped.** On Windows Node puts its child processes into a job object
+      that ends with it, so a stopped Runtime also ended the Git that was moving files. The commands that
+      move a checkout or a branch are started outside that job. This holds for Pull and Close as well. On
+      Linux and macOS they went on before.
+    - **Half-moved files are finished** after a loss of power, when Git stops as well. They count as moved by
+      SpecFlow when each has exactly the content of one of the two commits, or is gone. Files with any other
+      content are somebody's work: nothing is moved, and the preview names only those.
+    - **A lock file that Git left is named** (`git-lock`) once it is 10 seconds old, and never deleted by
+      SpecFlow. A slow Git command has the same file, and nothing tells the two apart for certain.
+
 16. **SpecFlow keeps the files it needs.** Moving the integration branch back takes the files of these
     commits out of its folder. The move is refused when they
     - hold work of a Specification that is active in that very folder (`active-specifications`);
@@ -209,17 +222,16 @@ Measured on Windows.
 | -------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | Branches (Git)                   | 7 or 8 Git processes, 3 more when the integration branch has commits of its own                      | The same number for 2 and 1,002 branches; about 0.12 s with about 130 branches |
 | Merged facts, the comparison     | At most 3 Git processes for all branches                                                             | Not measured on its own                                                        |
-| Open pull requests and CI (host) | One request for each 25 pull requests, at most 200, and more pages for a commit with over 100 checks | 1 request, 2 points of GitHub's 5,000 an hour, when a page still had 50        |
-| Merged facts (host)              | One request for each 100 branches                                                                    | 1 point for each request                                                       |
+| Open pull requests and CI (host) | One request for each 25 pull requests, at most 200, and more pages for a commit with over 100 checks | 1 point of GitHub's 5,000 an hour for each request, 0.7 to 1.1 s               |
+| Merged facts (host)              | One request for each 100 branches                                                                    | 1 point for each request, 0.7 to 1.1 s                                         |
 | Whose branch it is, for a write  | 4 Git processes; 3 before a merge, 2 in the list of its pull requests                                | One checkout                                                                   |
 
 - **Pages of 25.** GitHub answered a page of 100 pull requests with a time-out. The time grows with the
   number of checks.
 - **An answer of the host is given again for 60 seconds**, to every client. Equal reads at the same time are
-  one request.
-- **Not measured:** the points after the page became 25, a repository with more than 100 open pull requests,
-  and the first host read with close to 1,000 branches. The last one sends 10 requests one after another;
-  about 10 seconds is an estimate.
+  one request. Opening the page sends 2 requests, and opening it again in that time none.
+- **Not measured:** a repository with more than 100 open pull requests, and the first host read with close to
+  1,000 branches. The last one sends 10 requests one after another; about 10 seconds is an estimate.
 
 ## Consequences
 
@@ -239,6 +251,9 @@ Measured on Windows.
 - **A Specification in the main folder can be missing from its branch.** That happens when the folder was
   switched to a branch without its files. The writes of decision 8 look at the commits of the branch for
   this reason.
+- **An active Specification that works in the project folder makes every branch that is checked out there its
+  own.** A branch that somebody made by hand there is pushed with Git, and its pull request is created on the
+  host.
 - **A move is finished without asking for the right again**, also when the person who started it has lost it
   since.
 - **On Windows a file that another program holds open** can stay in the folder as an untracked one after a

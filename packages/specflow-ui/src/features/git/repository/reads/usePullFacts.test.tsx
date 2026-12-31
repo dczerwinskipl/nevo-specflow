@@ -268,12 +268,16 @@ describe('the facts of a pull request on CI/CD', () => {
       expect(fetches).toHaveBeenCalledTimes(2);
     });
 
-    it('ask once more a minute after an answer from before', async () => {
+    it.each([
+      ['of this page', undefined],
+      ['of another window, a moment before the push', '2026-01-01T12:10:00.000Z'],
+    ])('ask once more a minute after the answer is a fetch %s', async (_, at) => {
       vi.useFakeTimers({
         toFake: ['Date', 'setTimeout', 'clearTimeout'],
         shouldAdvanceTime: true,
       });
       const { result, rerender, fetches, there } = await start();
+      there.fetched = at === undefined ? there.remote : { ...there.remote, fetch: { at } };
       rerender(newer);
       await waitFor(() => expect(fetches).toHaveBeenCalledTimes(2));
       // It does not look as if it was still reading until then.
@@ -282,6 +286,7 @@ describe('the facts of a pull request on CI/CD', () => {
       there.fetched = withTheirs();
       await act(() => vi.advanceTimersByTimeAsync(60_000));
       await waitFor(() => expect(result.current.outdated).toBeUndefined());
+      await act(() => vi.advanceTimersByTimeAsync(120_000));
       expect(fetches).toHaveBeenCalledTimes(3);
     });
   });

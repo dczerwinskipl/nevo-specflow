@@ -327,6 +327,21 @@ describe('SpecListRow situation', () => {
     ).toBe('Could not read this Specification | Its workflow files could not be read.');
   });
 
+  it('says what to do about missing files as attention, also in the archive', () => {
+    const unreadable = { reason: 'worktree-missing' } as const;
+    const said =
+      'The worktree folder was deleted from disk | Restore it from the trash or a backup.';
+    expect(situation({ workflow: null, classification: { section: 'unknown' }, unreadable })).toBe(
+      said,
+    );
+    const line = () => document.querySelector('[data-spec-unreadable="worktree-missing"]');
+    expect(line()?.className).toContain('text-status-attention');
+    cleanup();
+
+    renderRow({ item: archiveRow(createArchiveItem({ unreadable })) });
+    expect(line()?.parentElement?.textContent).toBe(said.replace(' | ', ''));
+  });
+
   it('names the recovery command when the project lock needs a recovery', () => {
     expect(
       situation({

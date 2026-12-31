@@ -21,6 +21,60 @@ const closing: PublicClosing = {
   workspaceId: 'worktree',
 };
 
+it('names a Specification whose files are missing by what Git still knows, and keeps the others', async () => {
+  const missing = (specId: string, rest: object) =>
+    ({
+      status: 'workspace_unavailable',
+      specId,
+      binding: 'explicit',
+      ...rest,
+    }) as unknown as CanonicalSpecSource;
+  const branch = 'feature/checkout';
+  vi.mocked(readCanonicalSpecSources).mockResolvedValueOnce([
+    {
+      status: 'available',
+      specId: 'there',
+      sourceUpdatedAt: '2026-12-29T08:00:00Z',
+      specification: { title: 'Checkout', location: 'active' },
+    } as unknown as CanonicalSpecSource,
+    missing('committed', {
+      committed: {
+        branch,
+        specification: { title: 'Payments', key: 'shop-2', location: 'active' },
+      },
+    }),
+    missing('branch', { committed: { branch } }),
+    missing('nothing', { status: 'manifest_missing' }),
+    missing('archived', {
+      committed: { branch, specification: { title: 'Cart', location: 'archive' } },
+    }),
+  ]);
+  const execution = vi.fn(() => Promise.resolve(new Map()));
+  const repository = createEngineSpecsOverviewRepository({} as SpecFlowEngine, execution);
+  const isVisible = () => true;
+  const { items } = await repository.readCurrent(isVisible);
+
+  expect(readCanonicalSpecSources).toHaveBeenLastCalledWith({}, isVisible, { committed: true });
+  expect(execution).toHaveBeenCalledWith(['there']);
+  const worktree = { workflow: null, unreadable: { reason: 'worktree-missing' } };
+  expect(items).toMatchObject([
+    { id: 'there', title: 'Checkout' },
+    { id: 'committed', title: 'Payments', key: 'shop-2', ...worktree },
+    { id: 'branch', title: branch, ...worktree },
+    { id: 'nothing', title: 'nothing', unreadable: { reason: 'manifest-missing' } },
+  ]);
+  expect(items[1]).not.toHaveProperty('updatedAt');
+
+  vi.mocked(readCanonicalSpecSources).mockResolvedValueOnce([
+    missing('archived', {
+      committed: { branch, specification: { title: 'Cart', location: 'archive' } },
+    }),
+  ]);
+  expect((await repository.readArchive()).items).toMatchObject([
+    { id: 'archived', title: 'Cart', unreadable: { reason: 'worktree-missing' } },
+  ]);
+});
+
 it('has a Specification in the archive once its archive is in the integration branch', async () => {
   // The worktree has its files as active until it is removed.
   vi.mocked(readCanonicalSpecSources).mockResolvedValue([

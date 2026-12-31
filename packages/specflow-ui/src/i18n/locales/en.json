@@ -1880,6 +1880,14 @@
     "back": "Go back"
   },
   "unreadable": {
+    "worktreeMissing": {
+      "title": "The worktree folder was deleted from disk",
+      "description": "Restore it from the trash or a backup."
+    },
+    "manifestMissing": {
+      "title": "The files of this Specification are missing from its checkout",
+      "description": "Restore them from Git, or switch the checkout to its branch."
+    },
     "busy": {
       "title": "SpecFlow is busy",
       "description": "SpecFlow is busy or recovering from a stop, so this can't be read right now. Try again in a moment. If it keeps happening, restart SpecFlow."

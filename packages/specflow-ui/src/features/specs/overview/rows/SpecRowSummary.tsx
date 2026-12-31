@@ -2,13 +2,70 @@ import { Icon, cn } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { collectionWide } from '../../../../shared/operational-list';
 import { ClosingLeft, ClosingSituation, SpecificationSituation } from '../../../tasks';
-import type { SpecRowModel } from '../presentation';
+import type { CurrentSpecUnreadableReason, SpecRowModel } from '../presentation';
 import { formatSpecDate } from './specDate';
 import { productIcons } from '../../../../shared/product-icons';
+import { unreadableCopy } from '../../../../shared/unreadable/unreadable';
+
+/**
+ * How a row says that it could not be read. Busy is transient (another writer, a recovery after a
+ * stop): a quiet marker. Missing files wait for a person: the tone of attention, in the words of the
+ * page of the Specification. Only files that are there and cannot be read have the danger line.
+ */
+function unreadableLine(reason: CurrentSpecUnreadableReason) {
+  switch (reason) {
+    case 'busy':
+      return {
+        icon: 'clock',
+        tone: 'text-content-secondary',
+        title: 'specifications.unreadable.busyTitle',
+        description: 'specifications.unreadable.reason.busy',
+      } as const;
+    case 'worktree-missing':
+    case 'manifest-missing':
+      return {
+        icon: 'triangle-alert',
+        tone: 'text-status-attention',
+        ...unreadableCopy(reason === 'worktree-missing' ? 'worktreeMissing' : 'manifestMissing'),
+      } as const;
+    default:
+      return {
+        icon: 'circle-alert',
+        tone: 'text-status-danger',
+        title: 'specifications.unreadable.title',
+        description: `specifications.unreadable.reason.${reason}`,
+      } as const;
+  }
+}
+
+function Unreadable({ reason }: { readonly reason: CurrentSpecUnreadableReason }) {
+  const { t } = useTranslation();
+  const { icon, tone, title, description } = unreadableLine(reason);
+
+  return (
+    <span className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]" data-spec-reason>
+      <span className={cn('font-medium', tone)} data-spec-unreadable={reason}>
+        <Icon name={icon} size="sm" className="mr-1 inline-block align-text-bottom" />
+        {t(title)}
+      </span>
+      <span className="text-content-secondary">{t(description)}</span>
+    </span>
+  );
+}
 
 export function SpecRowSummary({ item }: { readonly item: SpecRowModel }) {
   const { t, i18n } = useTranslation();
   if (item.collection === 'archive') {
+    if (item.unreadable) {
+      // When it was closed is in the missing files too: the reason says so, no line of its own.
+      return (
+        <span className="flex min-w-0 flex-col gap-1">
+          <span>{t('specifications.closed')}</span>
+          <Unreadable reason={item.unreadable.reason} />
+        </span>
+      );
+    }
+
     const { closedAt } = item;
     const date =
       closedAt !== undefined && Number.isFinite(Date.parse(closedAt))
@@ -54,32 +111,8 @@ export function SpecRowSummary({ item }: { readonly item: SpecRowModel }) {
     );
   }
 
-  if (summary.kind === 'unreadable' && summary.reason === 'busy') {
-    // Busy is transient (another writer, a recovery after a stop), not a broken Specification: a
-    // quiet marker, not the danger line of files that cannot be read.
-    return (
-      <span className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]" data-spec-reason>
-        <span className="font-medium text-content-secondary" data-spec-unreadable="busy">
-          <Icon name="clock" size="sm" className="mr-1 inline-block align-text-bottom" />
-          {t('specifications.unreadable.busyTitle')}
-        </span>
-        <span className="text-content-secondary">{t('specifications.unreadable.reason.busy')}</span>
-      </span>
-    );
-  }
-
   if (summary.kind === 'unreadable') {
-    return (
-      <span className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]" data-spec-reason>
-        <span className="font-medium text-status-danger" data-spec-unreadable={summary.reason}>
-          <Icon name="circle-alert" size="sm" className="mr-1 inline-block align-text-bottom" />
-          {t('specifications.unreadable.title')}
-        </span>
-        <span className="text-content-secondary">
-          {t(`specifications.unreadable.reason.${summary.reason}`)}
-        </span>
-      </span>
-    );
+    return <Unreadable reason={summary.reason} />;
   }
 
   // Evidence that is not the workflow's (the demo's Sessions): its signal, then the step.

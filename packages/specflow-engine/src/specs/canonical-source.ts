@@ -13,6 +13,7 @@ import {
 } from './discovery';
 import { runReadRequest } from '../project/request-verification-memo';
 import { readBoundedBytes, readManifestTextBounded } from './bounded-read';
+import { readCommittedSpecification, type CommittedSpecification } from './committed-specification';
 import { integrationBranchOf, type IntegrationBranch } from './integration-branch';
 import { OVERVIEW_DOCUMENT_ID } from './documents';
 import { parseSpecificationManifestText, SpecificationError } from './model';
@@ -20,7 +21,10 @@ import { parseSpecificationManifestText, SpecificationError } from './model';
 type AvailableSpec = Extract<DiscoveredSpecification, { readonly status: 'available' }>;
 
 export type CanonicalSpecSource =
-  | Exclude<DiscoveredSpecification, { readonly status: 'available' }>
+  | (Exclude<DiscoveredSpecification, { readonly status: 'available' }> & {
+      /** What Git still knows of it, when the caller asked (`committed`); absent with Git off. */
+      readonly committed?: CommittedSpecification;
+    })
   | (AvailableSpec & {
       readonly sourceUpdatedAt: string;
       readonly sourceRevision: string;
@@ -63,6 +67,11 @@ export interface CanonicalSpecSourceReadOptions {
    * branch: the reads that need Git are then still asked, and refuse with the policy's error.
    */
   readonly checkout?: boolean;
+  /**
+   * Name each Specification whose worktree or manifest is missing by its last commit, with Git. Every
+   * other one is read without a Git process.
+   */
+  readonly committed?: boolean;
 }
 
 export type CanonicalDocumentRead =
@@ -100,12 +109,21 @@ async function readSourcesInRequest(
   const registry = await engine.readRegistry();
   const [discovered, policy] = await Promise.all([
     discoverSpecifications(engine, isIncluded),
-    options?.checkout ? readGitPolicyForCheckout(engine) : undefined,
+    options?.checkout || options?.committed ? readGitPolicyForCheckout(engine) : undefined,
   ]);
   const sources = await Promise.all(
     discovered.map(async (item): Promise<CanonicalSpecSource> => {
       if (item.status !== 'available') {
-        return item;
+        return options?.committed && policy?.enabled !== false
+          ? {
+              ...item,
+              committed: await readCommittedSpecification(
+                engine.context,
+                registry.workspaces.find(({ workspaceId }) => workspaceId === item.workspaceId),
+                item.specId,
+              ),
+            }
+          : item;
       }
 
       const source = await readPhysicalDocument(item, 'manifest');

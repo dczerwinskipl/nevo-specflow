@@ -26,7 +26,7 @@ import {
   installDefinitionsForTesting,
   resolveProjectHome,
 } from '../src/testing';
-import { createGitTestProject, git } from './support/git-project';
+import { commitStaged, createGitTestProject, git } from './support/git-project';
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -254,13 +254,38 @@ describe('filesystem-only availability on reads', () => {
       target: { kind: 'new-worktree', baseRef: 'HEAD' },
     });
     const registry = await engine.readRegistry();
-    const root = registry.workspaces.find((w) => w.workspaceId === linked.workspaceId)!.root;
+    const { root, ...workspace } = registry.workspaces.find(
+      (w) => w.workspaceId === linked.workspaceId,
+    )!;
+    git(root, 'add', '-A');
+    commitStaged(root, 'Specification source');
     await rename(root, root + '-moved');
     roots.push(root + '-moved');
 
     const { spawns, result } = await countGit(() => readCanonicalSpecSources(engine));
     expect(spawns).toEqual([]);
     expect(result.find((s) => s.specId === linked.specId)?.status).toBe('workspace_unavailable');
+
+    // A list names it by the last commit of its branch, which outlives the folder.
+    const committed = async () => {
+      const read = await countGit(() =>
+        readCanonicalSpecSources(engine, undefined, { committed: true }),
+      );
+
+      return [read.spawns.length, read.result.find((s) => s.specId === linked.specId)];
+    };
+
+    const branch = 'branch' in workspace ? workspace.branch! : '';
+    expect(branch).not.toBe('');
+    const [spawned, named] = await committed();
+    expect(spawned).toBe(2);
+    expect(named).toMatchObject({
+      status: 'workspace_unavailable',
+      committed: { branch, specification: { title: 'Linked gone', location: 'active' } },
+    });
+    git(engine.context.project.homeRoot, 'update-ref', '-d', `refs/heads/${branch}`);
+    expect((await committed())[1]).toMatchObject({ committed: { branch } });
+    expect((await committed())[1]).not.toHaveProperty('committed.specification');
   }, 240000);
 
   it('reopening the Engine re-verifies Project Home with Git exactly where it is opened', async () => {

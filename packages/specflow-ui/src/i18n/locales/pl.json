@@ -1880,6 +1880,14 @@
     "back": "Wróć"
   },
   "unreadable": {
+    "worktreeMissing": {
+      "title": "Folder worktree usunięto z dysku",
+      "description": "Przywróć go z kosza albo z kopii zapasowej."
+    },
+    "manifestMissing": {
+      "title": "Brak plików tej specyfikacji w jej checkoucie",
+      "description": "Przywróć je z Gita albo przełącz checkout na jej branch."
+    },
     "busy": {
       "title": "SpecFlow jest zajęty",
       "description": "SpecFlow jest zajęty albo wznawia pracę po zatrzymaniu, więc nie można tego teraz odczytać. Spróbuj ponownie za chwilę. Jeśli to się powtarza, uruchom SpecFlow ponownie."

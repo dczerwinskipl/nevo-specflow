@@ -81,7 +81,16 @@ recovering from a stop) is the quiet marker **State unavailable · busy** with "
 moment. If it keeps happening, restart SpecFlow.", not the danger line of files that cannot be read. A `recovery` read (the project lock
 is held by a process nothing proves stopped) keeps the danger line and names the exact command
 (`nevo-specflow specs documents recover --confirmed-stopped`, after stopping every SpecFlow
-process of the project). An empty collection shows only the empty state, without column headers.
+process of the project).
+
+A Specification whose files are missing keeps its row, and the other rows are as always:
+`worktree-missing` when the folder of its worktree was deleted from disk, `manifest-missing` when the
+checkout is there without the files of the Specification. The row has the tone of attention, not of
+danger, and says what to do in the words its own page uses; in the archive the line stands under
+**Closed**, without a date. Title and key come from the last commit of its branch. A Specification
+that no commit has is named by its branch, or by its id when the branch is not known either.
+
+An empty collection shows only the empty state, without column headers.
 
 ## Row anatomy and information budget
 

@@ -16,6 +16,18 @@ export const ArchivedSpecOverviewItemSchema = Type.Object(
         description: 'Authoritative archive timestamp when known; never derive it from updatedAt.',
       }),
     ),
+    unreadable: Type.Optional(
+      Type.Object(
+        {
+          reason: Type.Union([Type.Literal('worktree-missing'), Type.Literal('manifest-missing')]),
+        },
+        {
+          additionalProperties: false,
+          description:
+            'The files of the Specification are missing, as in the current collection. Its archive is known from the last commit of its branch.',
+        },
+      ),
+    ),
   },
   { additionalProperties: false },
 );

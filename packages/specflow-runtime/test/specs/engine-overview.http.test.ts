@@ -400,9 +400,15 @@ describe('E2.T06 — production Engine-backed specification reads', () => {
     const app = await createRuntimeApp(trustedLocalConfig(), { specs: { engine } });
     try {
       const response = await app.inject('/api/specs/overview');
-      expect(response.statusCode, response.body).toBe(503);
-      expect(response.json()).toMatchObject({ code: 'SPEC_MANIFEST_MISSING' });
-      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json<CurrentSpecsOverview>().items).toMatchObject([
+        { id: missingSpecId, title: missingSpecId, unreadable: { reason: 'manifest-missing' } },
+      ]);
+      const page = await app.inject('/api/specs/' + missingSpecId + '/workspace');
+      expect([page.statusCode, page.json()]).toEqual([
+        503,
+        { error: 'specification_source_unavailable', code: 'SPEC_MANIFEST_MISSING' },
+      ]);
     } finally {
       await app.close();
     }
@@ -431,8 +437,17 @@ describe('E2.T06 — production Engine-backed specification reads', () => {
     const app = await createRuntimeApp(trustedLocalConfig(), { specs: { engine } });
     try {
       const response = await app.inject('/api/specs/overview');
-      expect(response.statusCode, response.body).toBe(503);
-      expect(response.json()).toMatchObject({ code: 'SPEC_WORKSPACE_UNAVAILABLE' });
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json<CurrentSpecsOverview>().items).toMatchObject([
+        { id: specId, title: specId, unreadable: { reason: 'worktree-missing' } },
+      ]);
+      const archive = await app.inject('/api/specs/overview?collection=archive');
+      expect([archive.statusCode, archive.json<ArchiveSpecsOverview>().items]).toEqual([200, []]);
+      const page = await app.inject('/api/specs/' + specId + '/workspace');
+      expect([page.statusCode, page.json()]).toEqual([
+        503,
+        { error: 'specification_source_unavailable', code: 'SPEC_WORKSPACE_UNAVAILABLE' },
+      ]);
     } finally {
       await app.close();
     }

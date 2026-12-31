@@ -12,11 +12,20 @@ import type { MessageKey } from '../../i18n/message';
  *   only an operator's recovery helps, and the copy names the command;
  * - `replaced`: the project's Git repository is another one than when SpecFlow started
  *   (`PROJECT_HOME_MISMATCH`): only a restart helps;
+ * - `worktreeMissing`, `manifestMissing`: the folder of the worktree, or the files of the
+ *   Specification in it, are not on disk: a person puts them back;
  * - `unreachable`: no answer from the Runtime (offline, timeout);
  * - `failed`: anything else (an unexpected server error or answer).
  */
 export type UnreadableCause =
-  'busy' | 'recovery' | 'source' | 'replaced' | 'unreachable' | 'failed';
+  | 'busy'
+  | 'recovery'
+  | 'source'
+  | 'replaced'
+  | 'worktreeMissing'
+  | 'manifestMissing'
+  | 'unreachable'
+  | 'failed';
 
 /** The cause of a failed read, from the classified error of its request. */
 export function unreadableCauseOf(error: unknown): UnreadableCause {
@@ -34,9 +43,13 @@ export function unreadableCauseOf(error: unknown): UnreadableCause {
         ? 'busy'
         : failure.code === 'CONTROL_LOCK_RECOVERY_REQUIRED'
           ? 'recovery'
-          : isReplacedRepository(failure)
-            ? 'replaced'
-            : 'source';
+          : failure.code === 'SPEC_WORKSPACE_UNAVAILABLE'
+            ? 'worktreeMissing'
+            : failure.code === 'SPEC_MANIFEST_MISSING'
+              ? 'manifestMissing'
+              : isReplacedRepository(failure)
+                ? 'replaced'
+                : 'source';
     default:
       return 'failed';
   }

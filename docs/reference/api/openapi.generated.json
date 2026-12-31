@@ -18353,9 +18353,25 @@
             ]
           },
           "code": {
-            "type": "string",
-            "enum": [
-              "CONTROL_LOCK_RECOVERY_REQUIRED"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "CONTROL_LOCK_RECOVERY_REQUIRED"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "SPEC_WORKSPACE_UNAVAILABLE"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "SPEC_MANIFEST_MISSING"
+                ]
+              }
             ]
           }
         }
@@ -75177,7 +75193,6 @@
                             "required": [
                               "id",
                               "title",
-                              "updatedAt",
                               "progress",
                               "workflow",
                               "classification",
@@ -75219,7 +75234,8 @@
                                 }
                               },
                               "updatedAt": {
-                                "type": "string"
+                                "type": "string",
+                                "description": "Absent when the files of the Specification are missing."
                               },
                               "progress": {
                                 "anyOf": [
@@ -76981,12 +76997,24 @@
                                         "enum": [
                                           "unexpected"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "worktree-missing"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "manifest-missing"
+                                        ]
                                       }
                                     ]
                                   }
                                 },
                                 "additionalProperties": false,
-                                "description": "Why the Specification's workflow could not be read (workflow is then null): invalid (its files hold no valid state), filesystem (a file could not be read), busy (another writer held the project longer than a read waits), recovery (the project lock is held by a process nothing proves stopped, or is corrupt: only an operator's recovery helps) or unexpected."
+                                "description": "Why the Specification's workflow could not be read (workflow is then null): invalid (its files hold no valid state), filesystem (a file could not be read), busy (another writer held the project longer than a read waits), recovery (the project lock is held by a process nothing proves stopped, or is corrupt: only an operator's recovery helps), unexpected, worktree-missing (the folder of its worktree is not on disk) or manifest-missing (the folder has no specification.yaml of it). With the last two, title and key come from the last commit of its branch; without one the title is the branch or the id."
                               },
                               "signals": {
                                 "anyOf": [
@@ -77233,7 +77261,6 @@
                             "required": [
                               "id",
                               "title",
-                              "updatedAt",
                               "progress"
                             ],
                             "properties": {
@@ -77271,7 +77298,8 @@
                                 }
                               },
                               "updatedAt": {
-                                "type": "string"
+                                "type": "string",
+                                "description": "Absent when the files of the Specification are missing."
                               },
                               "progress": {
                                 "anyOf": [
@@ -77799,6 +77827,32 @@
                               "archivedAt": {
                                 "type": "string",
                                 "description": "Authoritative archive timestamp when known; never derive it from updatedAt."
+                              },
+                              "unreadable": {
+                                "type": "object",
+                                "required": [
+                                  "reason"
+                                ],
+                                "properties": {
+                                  "reason": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "worktree-missing"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "manifest-missing"
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "description": "The files of the Specification are missing, as in the current collection. Its archive is known from the last commit of its branch."
                               }
                             },
                             "additionalProperties": false
@@ -77908,18 +77962,6 @@
                               "type": "string",
                               "enum": [
                                 "ENGINE_UNAVAILABLE"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "SPEC_WORKSPACE_UNAVAILABLE"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "SPEC_MANIFEST_MISSING"
                               ]
                             },
                             {

@@ -41,6 +41,19 @@ describe('why a read failed', () => {
       http(503, { error: 'PROJECT_HOME_MISMATCH', code: 'PROJECT_HOME_MISMATCH' }),
       'replaced',
     ],
+    [
+      'a worktree that was deleted from disk',
+      http(503, {
+        error: 'specification_source_unavailable',
+        code: 'SPEC_WORKSPACE_UNAVAILABLE',
+      }),
+      'worktreeMissing',
+    ],
+    [
+      'a checkout without the files of the Specification',
+      http(503, { error: 'specification_source_unavailable', code: 'SPEC_MANIFEST_MISSING' }),
+      'manifestMissing',
+    ],
     ['no answer', new HttpClientError('offline', { kind: 'network' }), 'unreachable'],
     ['an unexpected server error', http(500), 'failed'],
     ['not an HTTP failure', new Error('boom'), 'failed'],
@@ -54,6 +67,8 @@ describe('why a read failed', () => {
       'recovery',
       'source',
       'replaced',
+      'worktreeMissing',
+      'manifestMissing',
       'unreachable',
       'failed',
     ] as UnreadableCause[]) {

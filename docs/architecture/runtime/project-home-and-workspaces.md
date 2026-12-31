@@ -160,7 +160,14 @@ A bound Specification is read from the registered verified checkout's
 `specs/active/<slug>/specification.yaml` or `specs/archive/<slug>/specification.yaml`.
 There is one canonical `specId` per binding. Unsupported legacy manifests, duplicate identities
 and redirected source paths fail closed. A bound unavailable checkout stays unavailable rather
-than falling back to primary or to an index. Read projections recheck registry authority and
+than falling back to primary or to an index: its content is not read and every change of it is
+refused. It does not take the others with it. The Specs list and the archive answer with every other
+Specification and keep the affected one as a row, `unreadable: worktree-missing` (the folder is gone)
+or `unreadable: manifest-missing` (the checkout is there, the manifest is not). Only for such a row the
+list asks Git, with two processes, for the title, the key and the active or archived location in the
+last commit of the registered branch; without a commit, or with Git off, the row has the branch or the
+id and stands in the current list. Nothing is repaired or pruned: the registry keeps the binding, also
+after `git worktree remove`, until the folder is back. Read projections recheck registry authority and
 must not claim an atomic multi-file filesystem snapshot.
 
 A managed linked worktree may contain multiple Specifications, with a **1024 canonical binding**

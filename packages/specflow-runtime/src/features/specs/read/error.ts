@@ -23,6 +23,15 @@ export class SpecsReadError extends Error {
   }
 }
 
+/** The code of a read that failed because the files are missing: only a person can put them back. */
+export function missingFilesOf(error: unknown): {
+  readonly code?: 'SPEC_WORKSPACE_UNAVAILABLE' | 'SPEC_MANIFEST_MISSING';
+} {
+  const code = error instanceof SpecsReadError ? error.code : undefined;
+
+  return code === 'SPEC_WORKSPACE_UNAVAILABLE' || code === 'SPEC_MANIFEST_MISSING' ? { code } : {};
+}
+
 /** Failures of the canonical source (Engine, registry, Project Home, Git) that a read answers with 503. */
 export function isSpecsSourceError(error: unknown): boolean {
   if (isReplacedRepository(error)) {

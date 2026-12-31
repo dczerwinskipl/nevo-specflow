@@ -687,7 +687,12 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
     // The owner's Git state and commit of a checkout; the demo answers what it can from memory.
     createGitFeature({
       ...(demo
-        ? { source: demo.git.checkout, remote: demo.git.remote, project: demo.git.project }
+        ? {
+            source: demo.git.checkout,
+            remote: demo.git.remote,
+            project: demo.git.project,
+            branch: demo.git.branch,
+          }
         : engine
           ? {
               engine,

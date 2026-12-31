@@ -1,4 +1,5 @@
 import type {
+  BranchCommitsQuery,
   BranchComparison,
   ConflictPatches,
   ConflictPatchesRequest,
@@ -10,6 +11,7 @@ import {
   readBranchUpdateStatus,
   readConflictPatches,
   runBranchRead,
+  type BranchCommitPage,
   type MergedChange,
   type MergedFacts,
   type SpecFlowEngine,
@@ -37,11 +39,16 @@ export type MergedChangesOf = (
 /** As {@link MergedChangesOf} said last, at once: for what is only shown. Never rejects. */
 export type LastMergedChangesOf = (specId: string) => Promise<readonly MergedChange[]>;
 
+type SpecificationCommits = Extract<
+  Parameters<typeof readBranchCommits>[1],
+  { readonly specId: string }
+>;
+
 /** What the Repository screen reads of a branch: its status, one update's stage and its commits. */
 export interface BranchReads {
   readonly status: Read<typeof readBranchUpdateStatus>;
   readonly progress: Read<typeof readBranchUpdateProgress>;
-  readonly commits: Read<typeof readBranchCommits>;
+  readonly commits: (input: SpecificationCommits) => Promise<BranchCommitPage>;
   readonly comparison: (specId: string, merged: MergedFacts) => Promise<BranchComparison>;
   readonly conflictPatches: (
     specId: string,
@@ -49,6 +56,14 @@ export interface BranchReads {
     request: ConflictPatchesRequest,
   ) => Promise<ConflictPatches>;
 }
+
+/** What a request for a list of commits asks of the Engine, of whichever branch. */
+export const commitsAsked = ({ range, q, limit, cursor }: BranchCommitsQuery) => ({
+  range,
+  ...(q !== undefined ? { search: q } : {}),
+  ...(limit !== undefined ? { limit: Number(limit) } : {}),
+  ...(cursor !== undefined ? { cursor } : {}),
+});
 
 export const engineBranchReads = (engine: SpecFlowEngine): BranchReads => ({
   status: (...input) => runBranchRead(() => readBranchUpdateStatus(engine, ...input)),

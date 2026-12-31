@@ -25,6 +25,8 @@ export interface RepositoryWorktree {
 }
 
 export interface CheckedOut {
+  /** For reads in it: never a part of an answer. */
+  readonly root: string;
   readonly worktree: RepositoryWorktree;
   readonly head: string;
   /** The branch it is on, or the one it rebases; absent: neither. */
@@ -64,6 +66,7 @@ export async function readRepositoryWorktrees(
           : operation?.branch;
 
         return {
+          root,
           worktree: {
             name: basename(root),
             kind: samePath(root, homeRoot) ? 'home' : 'linked',
@@ -78,6 +81,16 @@ export async function readRepositoryWorktrees(
         };
       }),
   );
+}
+
+/** `git worktree add --force` gives a branch several: one whose folder is there says more. */
+export function worktreeOf(
+  worktrees: readonly CheckedOut[],
+  branch: string,
+): CheckedOut | undefined {
+  const found = worktrees.filter((entry) => entry.branch === branch);
+
+  return found.find(({ worktree }) => !worktree.missing) ?? found[0];
 }
 
 const hasCheckout = (root: string): boolean => existsSync(join(root, '.git'));

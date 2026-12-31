@@ -9,10 +9,13 @@ import {
   ChangeRequestErrorSchema,
   ProjectChangeRequestsSchema,
   ProjectRepositorySchema,
+  type ProjectChangeRequests,
+  type ProjectRepository as ShownRepository,
 } from '@nevo/specflow-contracts/specs';
 import {
   runBranchRead,
   type BranchSpecification,
+  type ProjectIntegrationBranch,
   type ProjectRepository,
 } from '@nevo/specflow-engine';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
@@ -67,7 +70,7 @@ export const projectRepositoryEndpoint: FastifyPluginCallback<ProjectRepositoryE
 
   async function answer(
     reply: FastifyReply,
-    action: (() => Promise<unknown>) | undefined,
+    action: (() => Promise<ShownRepository | ProjectChangeRequests>) | undefined,
   ): Promise<void> {
     reply.header('Cache-Control', 'no-store');
     if (!action) {
@@ -89,7 +92,7 @@ export const projectRepositoryEndpoint: FastifyPluginCallback<ProjectRepositoryE
   }
 
   /** Without what this caller may not read, and with what they may do. */
-  function present(request: FastifyRequest, state: ProjectRepository) {
+  function present(request: FastifyRequest, state: ProjectRepository): ShownRepository {
     const { authz } = request;
     const isKnown = projectId() !== undefined;
     const shown = <T extends { readonly specifications: readonly BranchSpecification[] }>(
@@ -117,7 +120,7 @@ export const projectRepositoryEndpoint: FastifyPluginCallback<ProjectRepositoryE
     return {
       remote: state.remote,
       ...(state.remote !== null && state.fetch ? { fetch: shownFetch(state.fetch) } : {}),
-      ...(integration ? { integration } : {}),
+      ...(integration ? { integration: shownIntegration(integration) } : {}),
       branches: { total: branches.total, entries: branches.entries.map(shown) },
       detached: detached.map(shown),
       ...(specificationsUnknown ? { specificationsUnknown } : {}),
@@ -164,7 +167,7 @@ export const projectRepositoryEndpoint: FastifyPluginCallback<ProjectRepositoryE
         tags: ['Repository'],
         summary: 'Read the open pull requests of the project and what was merged',
         description:
-          "The open pull requests of the project's repository, newest first (at most 200, `more` when there are others), with those of forks; CI of the newest commit of the integration branch at the host, by every check; and for each local branch (`merges`) whether its work was merged: `merged` only when a pull request into the integration branch has a head that contains the commit the branch is at (`head`), `not-merged` when none has, and `unknown` when that cannot be told, for example because the merged commit is not in this repository. Compare `head` with the one of `/api/repository`: about another commit nothing is known. `status: unavailable` with a `reason` when there is no supported host; nothing is sent then. A host that cannot be read is 200 with `failure` and what was read before, as of `readAt`; `merges` has its own. An answer is repeated for 60 seconds. Needs `repository.view` at the project scope `{projectId}`.",
+          "The open pull requests of the project's repository, newest first (at most 200, `more` when there are others), with those of forks; CI of the newest commit of the integration branch at the host, by every check; and for each local branch (`merges`) whether its work was merged: `merged` only when a pull request into the integration branch has a head that contains the commit the branch is at (`head`) and the integration branch, as of the last fetch, has its merge commit; `not-merged` when there is none; and `unknown` when that cannot be told, for example because one of these commits is not in this repository, as after a merge that was not fetched yet. Compare `head` with the one of `/api/repository`: about another commit nothing is known. `status: unavailable` with a `reason` when there is no supported host; nothing is sent then. A host that cannot be read is 200 with `failure` and what was read before, as of `readAt`; `merges` has its own. An answer is repeated for 60 seconds. Needs `repository.view` at the project scope `{projectId}`.",
         response: { 200: ProjectChangeRequestsSchema, ...errors },
       },
     },
@@ -174,6 +177,25 @@ export const projectRepositoryEndpoint: FastifyPluginCallback<ProjectRepositoryE
 
   done();
 };
+
+/** The record of a commit names Specifications, which the caller may not be allowed to view. */
+const shownIntegration = ({
+  comparison,
+  ...integration
+}: ProjectIntegrationBranch): NonNullable<ShownRepository['integration']> => ({
+  ...integration,
+  ...(comparison
+    ? {
+        comparison: {
+          ...comparison,
+          commits: comparison.commits.map(({ specflow: _specflow, parents, ...commit }) => ({
+            ...commit,
+            parents: [...parents],
+          })),
+        },
+      }
+    : {}),
+});
 
 /** What Git printed can name paths of the workstation. */
 const shownFetch = ({

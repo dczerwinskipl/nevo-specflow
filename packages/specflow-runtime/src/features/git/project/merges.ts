@@ -1,14 +1,15 @@
 import type { BranchMerge } from '@nevo/specflow-contracts/specs';
-import type { ProjectBranchHeads } from '@nevo/specflow-engine';
+import type { Containment, ProjectBranchHeads } from '@nevo/specflow-engine';
 
-import type { HostedMerges } from '../hosting/port';
+import type { HostedMergedChange, HostedMerges } from '../hosting/port';
 import type { ProjectRepositoryReads } from './reads';
 
 /**
- * What the host says of the work of each local branch but the integration branch. It is merged when a
- * change request brought it into the integration branch at a commit that contains the one the branch is
- * at now: a branch that went on, or a new one with an old name, is not. Whatever cannot be compared is
- * `unknown`, never `not-merged`.
+ * What became of the work of each local branch but the integration branch. A change request merged it
+ * when two things hold: the merged head contains the commit the branch is at now, so a branch that went
+ * on, or a new one with an old name, is not merged; and the integration branch has the merge commit,
+ * which it does not after it was reset or made anew. Whatever cannot be compared is `unknown`, never
+ * `not-merged`: also a merge at the host until the next fetch brings it.
  */
 export async function mergesOf(
   { integration, branches }: ProjectBranchHeads,
@@ -25,27 +26,45 @@ export async function mergesOf(
         ? merged?.get(branch.name)?.filter(({ base }) => base === integration.branch)
         : undefined,
     }));
-  const answers = await reads.contain(
-    own.flatMap(({ head: commit, candidates = [] }) =>
-      candidates.map(({ headCommit: head }) => ({ commit, head })),
-    ),
-    integration?.head,
+  const into = integration?.head;
+  const questions = own.flatMap(({ head: commit, candidates = [] }) =>
+    candidates.flatMap(({ headCommit, mergeCommit }) => [
+      { commit, head: headCommit },
+      ...(mergeCommit !== undefined && into !== undefined
+        ? [{ commit: mergeCommit, head: into }]
+        : []),
+    ]),
   );
-  let next = 0;
+  const answers = await reads.contain(questions, into);
+  const known = new Map(
+    questions.map(({ commit, head }, index) => [`${commit} ${head}`, answers[index]]),
+  );
+
+  function proofOf(commit: string, { headCommit, mergeCommit }: HostedMergedChange): Containment {
+    const both = [`${commit} ${headCommit}`, `${mergeCommit} ${into}`].map(
+      (question) => known.get(question) ?? 'unknown',
+    );
+
+    return (
+      both.find((one) => one === 'not-contained') ??
+      both.find((one) => one === 'unknown') ??
+      'contained'
+    );
+  }
 
   return own.map(({ name, head, candidates }): BranchMerge => {
     if (!candidates) {
       return { name, head, state: 'unknown' };
     }
 
-    const found = answers.slice(next, (next += candidates.length));
-    const by = candidates[found.indexOf('contained')];
+    const proofs = candidates.map((change) => proofOf(head, change));
+    const by = candidates[proofs.indexOf('contained')];
     if (by) {
       const { number, reference, title, url } = by;
 
       return { name, head, state: 'merged', changeRequest: { number, reference, title, url } };
     }
 
-    return { name, head, state: found.includes('unknown') ? 'unknown' : 'not-merged' };
+    return { name, head, state: proofs.includes('unknown') ? 'unknown' : 'not-merged' };
   });
 }

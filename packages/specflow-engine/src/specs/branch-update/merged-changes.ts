@@ -91,6 +91,8 @@ interface Input {
   readonly merged: readonly MergedChange[];
   /** Whether a path is a record of a Specification of the checkout. */
   readonly isRecord: (path: string) => boolean;
+  /** The branch of `head`; absent: the one checked out at `root`. */
+  readonly name?: string;
   /**
    * `false`: only the `update` that follows the integration branch is asked for. What was taken back,
    * `rewritten` and `foreignRecords` stay empty; to find them takes most of the time.
@@ -112,12 +114,12 @@ interface Work {
  */
 export async function readMergedChanges(
   root: string,
-  { head, integration: { branch, commit }, merged, isRecord, asksTakenBack = true }: Input,
+  { head, integration: { branch, commit }, merged, isRecord, name, asksTakenBack = true }: Input,
 ): Promise<MergedChanges | undefined> {
   const merges = await mergesToLearn(root, head, { branch, commit }, merged, isRecord);
   const pending = merges.filter((change): change is PendingChange => change.lastHere !== undefined);
   const unsure = merges.filter(({ lastHere }) => lastHere === undefined);
-  const input = { head, commit, isRecord };
+  const input = { head, commit, isRecord, ...(name !== undefined ? { name } : {}) };
   const isUnsureTakenBack = async () => {
     for (const { mergeCommit, headCommit: last } of unsure) {
       const base = await mergeBase(root, `${mergeCommit}^`, last);
@@ -238,14 +240,19 @@ export interface UpstreamChanges {
  */
 export async function readUpstream(
   root: string,
-  { head, commit, isRecord }: { readonly head: string; readonly commit: string } & Records,
+  {
+    head,
+    commit,
+    isRecord,
+    name,
+  }: { readonly head: string; readonly commit: string } & Records & Pick<Input, 'name'>,
 ): Promise<UpstreamChanges | undefined> {
   const base = await mergeBase(root, head, commit);
   if (base === undefined) {
     return undefined;
   }
 
-  const known = await lastKnown(root, head, commit, await branchLog(root));
+  const known = await lastKnown(root, head, commit, await branchLog(root, name));
 
   return {
     replacedHere: known === commit,
@@ -280,12 +287,17 @@ export async function updateOf(
  */
 async function foreignRecordsOf(
   root: string,
-  { head, commit, isRecord }: { readonly head: string; readonly commit: string } & Records,
+  {
+    head,
+    commit,
+    isRecord,
+    name,
+  }: { readonly head: string; readonly commit: string } & Records & Pick<Input, 'name'>,
   base: string,
   merges: readonly OwnMerge[],
   isTakenBack: () => Promise<boolean>,
 ): Promise<readonly string[]> {
-  const log = await branchLog(root);
+  const log = await branchLog(root, name);
   const found = await Promise.all(
     merges.map(
       async ({ headCommit, lastHere }) =>
@@ -333,9 +345,9 @@ async function recordsBetween(
   return changed.filter((path) => differs.has(path)).sort();
 }
 
-/** The commits the checked out branch itself was at, also before a rebase or a reset. */
-async function branchLog(root: string): Promise<ReadonlySet<string>> {
-  const branch = await attachedBranch(root);
+/** The commits `name`, else the checked out branch, itself was at, also before a rebase or a reset. */
+async function branchLog(root: string, name?: string): Promise<ReadonlySet<string>> {
+  const branch = name ?? (await attachedBranch(root));
   if (branch === undefined) {
     return new Set();
   }

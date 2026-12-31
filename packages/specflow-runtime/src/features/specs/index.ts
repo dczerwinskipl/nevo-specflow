@@ -14,7 +14,9 @@ export { ProjectGitCapabilities, SpecCapabilities } from '@nevo/specflow-contrac
 export { specScope, type ProjectIdSource } from './scope';
 export { canViewWorktree, requireViewWorktree } from './worktree-access';
 export { authorizeCheckout } from './branch-update/authorize-checkout';
+export { answerOfBranch, BRANCH_ERRORS } from './branch-update/answer';
 export { branchUpdateRefusal } from './branch-update/errors';
+export { commitsAsked } from './branch-update/reads';
 export type { FirstStepStarter } from './create/first-step';
 export { readRecordFile, writeRecordFile } from './create/record-file';
 export { composeWorkspaceActivity } from './workspace/activity';
@@ -26,7 +28,15 @@ export { createDemoSpecsRepositories, type DemoSpecsRepositoriesDeps } from './d
 export { createDemoSpecs, type DemoSpecs } from './demo/operations';
 export { registerDemoSpecRoutes } from './demo/endpoints';
 export { createDemoBranchReads } from './demo/branch';
-export { demoBranch, type DemoBranch, type DemoFileChange } from './demo/branch-history';
+export type { DemoCommit, DemoFile } from './demo/branch-contents';
+export {
+  demoBranch,
+  demoBranchOf,
+  demoCommitId,
+  shownDemoCommits,
+  type DemoBranch,
+  type DemoFileChange,
+} from './demo/branch-history';
 export { demoSpecCheckout, type DemoSpecCheckout } from './demo/checkout';
 export { seededSpecWorkspace } from './demo/seed';
 export { createDemoWorkspaceList } from './demo/workspace-list';

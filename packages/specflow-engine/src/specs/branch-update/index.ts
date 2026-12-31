@@ -60,9 +60,14 @@ export {
   type TakenBackChoice,
 } from './model';
 export {
+  attachedBranchOf,
+  currentBranchOf,
   readBranchUpdateOccupants,
   readCheckoutSpecifications,
   resolveBranchUpdateTarget,
+  resourcesOf,
+  type BranchRef,
+  type BranchTarget,
   type BranchUpdateOccupant,
   type BranchUpdateTarget,
 } from './target';
@@ -94,6 +99,7 @@ export {
   recordBranchUpdateResolverAgentInLock,
   type ResolverAgentInput,
 } from './resolver';
+export { readBranchPreview, type BranchPreview } from './named-preview';
 export {
   readBranchUpdateStatus,
   type BranchUpdateReadOptions,
@@ -103,6 +109,7 @@ export { readBranchUpdateProgress, type BranchUpdateProgress } from './stage';
 export { updateBranch, type BranchUpdateRequest, type BranchUpdateResult } from './update';
 export {
   claimBlocker,
+  withoutHolder,
   previewBranchUpdate,
   type BothSides,
   type BranchUpdateBlocker,

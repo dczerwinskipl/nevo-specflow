@@ -27,7 +27,28 @@ const failure = { kind: 'unreachable' } as const;
 const state: ProjectRepository = {
   remote: { name: 'origin', host: 'host.example' },
   fetch: { at: READ_AT, failure: { kind: 'other', detail: `fatal: cannot open ${PATH}` } },
-  integration: { branch: 'main', head: MAIN, remote: { ref: 'origin/main', head: MAIN } },
+  integration: {
+    branch: 'main',
+    head: HEAD,
+    remote: { ref: 'origin/main', head: MAIN },
+    comparison: {
+      behind: 0,
+      ahead: 1,
+      commits: [
+        {
+          sha: HEAD,
+          shortSha: HEAD.slice(0, 7),
+          subject: 'docs: a page',
+          author: { name: 'Ann', email: 'ann@example.com' },
+          authoredAt: READ_AT,
+          parents: [MAIN],
+          merge: false,
+          recordsOnly: true,
+          specflow: { task: { taskId: 'task-1', specId: FOREIGN }, resolvers: [] },
+        },
+      ],
+    },
+  },
   branches: {
     total: 1,
     entries: [
@@ -88,7 +109,10 @@ const hosted: HostedProject = {
 };
 const { number, reference, title, url } = open;
 const merged = new Map([
-  ['feature', [{ number, reference, title, url, base: 'main', headCommit: HEAD }]],
+  [
+    'feature',
+    [{ number, reference, title, url, base: 'main', headCommit: HEAD, mergeCommit: MAIN }],
+  ],
 ]);
 
 const host = {
@@ -118,9 +142,14 @@ describe('the branches of the project', () => {
     expect(answer.headers['cache-control']).toBe('no-store');
     expect(Value.Check(ProjectRepositorySchema, answer.json())).toBe(true);
     const [branch] = state.branches.entries;
+    const { specflow: _specflow, ...commit } = state.integration!.comparison!.commits[0]!;
     expect(answer.json()).toEqual({
       ...state,
       fetch: { at: READ_AT, failure: { kind: 'other' } },
+      integration: {
+        ...state.integration,
+        comparison: { behind: 0, ahead: 1, commits: [commit] },
+      },
       branches: {
         total: 1,
         entries: [
@@ -134,6 +163,7 @@ describe('the branches of the project', () => {
       can: { fetch: true, pullIntegration: false },
     });
     expect(answer.body).not.toContain(PATH);
+    expect(answer.body).not.toContain(FOREIGN);
   });
 
   it('do not wait for a host that does not answer', async () => {

@@ -50,7 +50,7 @@ type ManifestBody = Omit<CommitChanges, 'sha' | 'parent'>;
  * The manifest of the commit `sha` in the repository of `root`, compared with its first parent:
  * every changed file with its status, line counts, modes, what it holds, the sizes of binary blobs,
  * symbolic link targets and gitlink ids, and whether it is a SpecFlow record of the Specification
- * folder `directory` (`isSpecFlowRecord`). A file whose path or previous path `isHidden` names is
+ * folder `directory` (`isSpecFlowRecord`; without one no file is). A file whose path or previous path `isHidden` names is
  * listed `hidden` with its paths, status, object and kind alone: no line counts, modes, sizes,
  * link targets or gitlink ids, and none of its objects is read. `COMMIT_NOT_FOUND` when the
  * repository has no such commit. Reads only. `readKey` is taken before the changes are read, so a
@@ -60,7 +60,7 @@ type ManifestBody = Omit<CommitChanges, 'sha' | 'parent'>;
 export async function readCommitManifest(
   root: string,
   sha: string,
-  directory: string,
+  directory: string | undefined,
   isHidden: (path: string) => boolean,
 ): Promise<CommitChanges> {
   const [parent, readKey] = await Promise.all([readCommitParent(root, sha), readSettingsKey(root)]);
@@ -77,7 +77,7 @@ export async function readRangeManifest(
   root: string,
   base: string,
   head: string,
-  directory: string,
+  directory: string | undefined,
   isHidden: (path: string) => boolean,
 ): Promise<RangeChanges> {
   const [, , readKey] = await Promise.all([
@@ -184,12 +184,15 @@ export function isHiddenChange(
 /** A changed file as a manifest lists it; `held` absent: hidden, so with nothing it holds. */
 export function changedFileOf(
   change: DiffTreeChange,
-  directory: string,
+  directory: string | undefined,
   held: HeldSides | undefined,
 ): CommitChangedFile {
   const { oldMode, newMode, oldObject, newObject } = change;
   const object = objectOf(change.status === 'D' ? oldMode : newMode);
-  const kind = isSpecFlowRecord(change.path, directory) ? 'specflow-record' : 'code';
+  const kind =
+    directory !== undefined && isSpecFlowRecord(change.path, directory)
+      ? 'specflow-record'
+      : 'code';
   const named = {
     path: change.path,
     ...(change.previousPath !== undefined ? { previousPath: change.previousPath } : {}),
@@ -248,7 +251,7 @@ async function readManifest(
   sha: string,
   parent: string | null,
   readKey: string,
-  directory: string,
+  directory: string | undefined,
   isHidden: (path: string) => boolean,
 ): Promise<ManifestBody> {
   const [repository, changes] = await Promise.all([

@@ -549,19 +549,22 @@ The owner confirms "I confirm the work of `<commit>` is already in `main`" befor
 
 A merge that stops shows **Conflict with main** right under the branch, with the files in conflict and their
 state: To resolve, To choose, Chosen, Resolved, Reviewed or Staged. A triangle marks what still needs an
-answer, a grey tick what has one, and a green tick what somebody has read. A file that Git left without markers says what
-happened ("One side deleted this file, the other changed it.") and has the answer under it: **Keep the
-file**, **Keep it deleted** or **Keep the version that is in the worktree now**. Another version is chosen in
-Git (`git add`, `git rm`). A file with conflict markers opens beside the page with the lines of both sides
-named after their branches; a resolved one opens with what the merge commit will change in it. All files in
-conflict open together, and the ones changed outside the conflict together too.
+answer, a grey tick what has one, and a green tick what somebody has read. The list has the state alone; the
+answer is given [under the diff](#checks-and-review). There a file that Git left without markers says what
+happened ("One side deleted this file, the other changed it.") and offers **Keep the file**, **Keep it
+deleted** or **Keep the version that is in the worktree now**. Another version is chosen in Git (`git add`,
+`git rm`). A file with conflict markers opens beside the page with the lines of both sides named after their
+branches; a resolved one opens with what the merge commit will change in it. All files in conflict open
+together, and the ones changed outside the conflict together too.
 
 The heading has the one way forward, and the line under it says what that waits for:
 
 1. **Resolve with agent**, while a file has conflict markers. The files can as well be edited in an IDE or
    a terminal: Git's own mid-merge state is kept, so merge tools work.
 2. **Stop agent**, while an agent works.
-3. **Finish merge**, held while a version is to be chosen or a file outside the conflict to be decided.
+3. **Review files**, while a version is to be chosen or a file outside the conflict to be decided, which the
+   line asks for. It opens the next such file, where its answer is. **Finish merge** stands there, held, when
+   the files do not open here or when staged changes have to be taken out of the index first.
 4. **Review files**, until every file of the merge commit is reviewed ("Reviewed: 12 of 38. Then you finish
    the merge."). It opens the next one.
 5. **Finish merge**.
@@ -585,14 +588,14 @@ cut has the files that are not reviewed before the reviewed ones. So that a merg
 the pull request off the screen, a page in one column shows only a few, and **Show all (38)** opens all of them
 as changes:
 
-| The merge                                     | Files in conflict shown                                    | Changed outside the conflict |
-| --------------------------------------------- | ---------------------------------------------------------- | ---------------------------- |
-| Something is still to resolve or to choose    | 3, or 2 when one of the first needs a version to be chosen | one closed row               |
-| All are done, changes outside wait for a word | 1                                                          | an open row with 2 files     |
-| All are done, nothing outside waits           | 3                                                          | none, or the closed row      |
+| The merge                                     | Files in conflict shown | Changed outside the conflict |
+| --------------------------------------------- | ----------------------- | ---------------------------- |
+| Something is still to resolve or to choose    | 3                       | one closed row               |
+| All are done, changes outside wait for a word | 1                       | an open row with 3 files     |
+| All are done, nothing outside waits           | 3                       | none, or the closed row      |
 
 Another line above the list, for example that the agent was stopped, takes one file from the longer of the two
-lists. The link never stands for one plain row. Beside the changes both lists have the usual five of eight.
+lists. The link never stands for one row. Beside the changes both lists have the usual five of eight.
 Without `repository.view-worktree` the page shows every file of the merge, because nothing opens.
 
 **Stop agent and abort merge…** asks for confirmation, stops the agent first and aborts only once its stop is
@@ -625,7 +628,7 @@ on the screen and is as new as the file on the disk; a collapsed file has no but
 shown with **Load diff** first. After the press the next file that waits for an answer is scrolled to and its
 header has the focus; a key that is held down, or a double click, marks one file only. After the last file the
 focus is on **Finish merge**. A marked file says **Reviewed** and has **Undo**, which takes back the whole
-answer, the choice included. Another choice about a file on the page takes its mark away.
+answer, the choice included.
 
 The marks stay in this tab when the page is loaded again (`sessionStorage`, by person and by merge). Each one
 names the content that was shown, so it falls when the file has another. They only save the reading: the
@@ -646,12 +649,16 @@ is then **Merge with main** and nothing is offered to an agent. One tick, **The 
 are reviewed**, stands for all of its files. It falls with every change of the merge. The uncommitted files open
 beside it, and with **View merged files**.
 
-Without `repository.view-worktree` the files do not open here. The page then asks for a review in the editor
-with one tick for all of them, **The resolved files are reviewed**, and their content is sent as not shown.
+Without `repository.view-worktree` the files do not open here, so there is no diff to answer under. The list
+then has what happened and a checkbox under each file that needs a choice, and one under each file outside the
+conflict (**Include in the merge commit**). After that the page asks for a review in the editor with one tick
+for all of them, **The resolved files are reviewed**, and their content is sent as not shown.
 
 While the merge cannot be finished, the first of these reasons stands under the heading: a version to choose,
 staged changes, changes outside the conflict, a check that could not be read, the files to review, changes that
-are still loading or are older than the files, files that Git cannot stage. An answer the Engine can no longer take, such
+are still loading or are older than the files, files that Git cannot stage. Where the answer is under a diff, a
+check that could not be read and changes that are older than the files come before it: **Review files** is held,
+and the line says why, with **Refresh** under it. An answer the Engine can no longer take, such
 as a file kept earlier and staged since, is dropped before it is sent.
 
 ### Abort

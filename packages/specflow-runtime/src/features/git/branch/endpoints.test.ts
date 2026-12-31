@@ -2,7 +2,7 @@
 // boundary, what the answers leave out and the refusals. The reads: specflow-engine
 // test/branch-by-name.test.ts.
 import {
-  assertBranchWritable,
+  assertNoSpecificationHere,
   BranchRemoteError,
   BranchUpdateError,
   DocumentError,
@@ -31,7 +31,7 @@ import { details, HEAD, list, pull, run } from '../hosting/github/answers.test-s
 
 vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
-  assertBranchWritable: vi.fn(),
+  assertNoSpecificationHere: vi.fn(),
   fetchMergedHeads: vi.fn(),
   readBranchCommits: vi.fn(),
   readBranchComparison: vi.fn(),
@@ -104,7 +104,7 @@ beforeEach(() => {
   });
   vi.mocked(readProposedRanges).mockResolvedValue([]);
   vi.mocked(fetchMergedHeads).mockResolvedValue();
-  vi.mocked(assertBranchWritable).mockResolvedValue();
+  vi.mocked(assertNoSpecificationHere).mockResolvedValue();
 });
 
 afterEach(() => {
@@ -373,8 +373,8 @@ describe('the pull requests of a branch by its name', () => {
     vi.mocked(readCommitsBehind).mockResolvedValue(2);
 
     const response = await appFor([...VIEW, ...OF_SPECIFICATIONS]).inject(at('change-requests'));
-    // Nobody is asked whether SpecFlow writes to it when the caller may not.
-    expect(assertBranchWritable).not.toHaveBeenCalled();
+    // Whose branch it is does not matter for a caller who may do nothing with it.
+    expect(assertNoSpecificationHere).not.toHaveBeenCalled();
     expect(response.json()).toMatchObject({
       status: 'available',
       integration: 'main',
@@ -394,7 +394,7 @@ describe('the pull requests of a branch by its name', () => {
     expect(readNewChangeRequest).not.toHaveBeenCalled();
   });
 
-  it('are offered a new one, and nothing for a branch SpecFlow does not write to', async () => {
+  it('are offered a new one, and nothing for the branch of a Specification', async () => {
     answers(list([]));
     vi.mocked(readNewChangeRequest).mockResolvedValue('available');
     const app = appFor([...VIEW, ...WRITES]);
@@ -404,7 +404,15 @@ describe('the pull requests of a branch by its name', () => {
     });
     expect(vi.mocked(readNewChangeRequest).mock.lastCall?.slice(1)).toEqual([ref, []]);
 
-    vi.mocked(assertBranchWritable).mockRejectedValue(new BranchRemoteError('BRANCH_BLOCKED', ''));
+    // It takes no new one here, as a protected one does not. The ones it has are for the host.
+    vi.mocked(readNewChangeRequest).mockResolvedValue(undefined);
+    const other = (await app.inject(at('change-requests'))).json<object>();
+    expect(other).toMatchObject({ can: { push: true, merge: true } });
+    expect(other).not.toHaveProperty('create');
+
+    vi.mocked(assertNoSpecificationHere).mockRejectedValue(
+      new BranchRemoteError('BRANCH_BLOCKED', ''),
+    );
     const blocked = (await app.inject(at('change-requests'))).json<object>();
     expect(blocked).toMatchObject({ can: { push: false, merge: false } });
     expect(blocked).not.toHaveProperty('create');

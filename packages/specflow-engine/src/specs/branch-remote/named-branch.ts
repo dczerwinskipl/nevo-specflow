@@ -1,4 +1,6 @@
 import type { SpecFlowEngine } from '../../application';
+import { runReadRequest } from '../../project/request-verification-memo';
+import type { WorkspaceRegistry } from '../../project/workspace/registry/types';
 import { matchesBranchPattern } from '../../version-control/commits/branch-patterns';
 import { isAcceptedBranchName } from '../../version-control/git/refs';
 import {
@@ -37,6 +39,13 @@ const OF_SPECIFICATION: BranchUpdateBlocker = {
   summary: 'The branch belongs to a specification.',
   reason: 'Its own page checks what the specification needs.',
   remedy: 'Open the specification.',
+};
+/** SpecFlow does not have that one here, so there may be no page to open. */
+const OF_ACTIVE_FILES: BranchUpdateBlocker = {
+  kind: 'specification-branch',
+  summary: 'The branch changes files of an active specification.',
+  reason: 'SpecFlow writes to it only through that specification.',
+  remedy: 'Use Git, or work on it through that specification.',
 };
 const UNKNOWN: BranchUpdateBlocker = {
   kind: 'specifications-unknown',
@@ -82,12 +91,14 @@ export async function ownershipBlockers(
     return [NAME_REFUSED];
   }
 
-  switch (await belongsToSpecification(engine, target)) {
-    case true:
+  switch (await ownershipOf(engine, target)) {
+    case 'here':
       return [OF_SPECIFICATION];
+    case 'in-commits':
+      return [OF_ACTIVE_FILES];
     case 'unknown':
       return [UNKNOWN];
-    case false:
+    case 'none':
       return [];
   }
 }
@@ -119,6 +130,38 @@ export async function assertBranchWritable(engine: SpecFlowEngine, ref: BranchRe
   }
 }
 
+/**
+ * Refuses (`BRANCH_BLOCKED`) to merge a change request of the branch, or to end its draft, when the page of
+ * a Specification does that: an active one that can be read, with the folder of the branch there. Also
+ * while a Close of one has still something to do. Nothing is sent from here, so in every other case the
+ * host alone decides, or nothing in SpecFlow could merge what the host allows. The change requests of
+ * the integration branch and of a protected one belong to no Specification.
+ */
+export async function assertNoSpecificationHere(
+  engine: SpecFlowEngine,
+  ref: Exclude<BranchRef, string>,
+): Promise<void> {
+  const target = await resolveBranchUpdateTarget(engine, ref);
+  if (sharedBranchBlockers(target).length > 0) {
+    return;
+  }
+
+  const { registry, named } = target;
+  const isThere = named.checkout !== undefined && !named.checkout.worktree.missing;
+  const isSettledThere = await runReadRequest(async () => {
+    const found = await readSpecificationsHere(engine, target);
+
+    return hasOneOn(
+      found,
+      named.name,
+      async (one) =>
+        (isThere && one.record !== undefined && isActive(found, one)) ||
+        (await hasUnfinishedClose(engine, registry, found, one)),
+    );
+  });
+  assertNoBlockers(isSettledThere ? [OF_SPECIFICATION] : []);
+}
+
 export function assertNoBlockers(blockers: readonly BranchUpdateBlocker[]): void {
   if (blockers.length > 0) {
     throw new BranchRemoteError('BRANCH_BLOCKED', blockers[0]!.summary, { blockers });
@@ -129,7 +172,17 @@ export async function writeBlockers(
   engine: SpecFlowEngine,
   target: NamedBranchTarget,
 ): Promise<readonly BranchUpdateBlocker[]> {
-  const { integration, policy, named } = target;
+  const shared = sharedBranchBlockers(target);
+
+  return shared.length > 0 ? shared : ownershipBlockers(engine, target);
+}
+
+/** The integration branch and a protected one. */
+function sharedBranchBlockers({
+  integration,
+  policy,
+  named,
+}: NamedBranchTarget): readonly BranchUpdateBlocker[] {
   const branch = named.name;
   const isIntegration =
     branch === policy.integrationTargetBranch ||
@@ -158,61 +211,104 @@ export async function writeBlockers(
     ];
   }
 
-  return ownershipBlockers(engine, target);
+  return [];
 }
 
-/** Of an active Specification, or of a closed one whose Close has still something to do. */
-async function belongsToSpecification(
+/**
+ * Whose branch it is: of a Specification that SpecFlow has here, active or closed with a Close that has
+ * still something to do; of one that only the commits of the branch show; or of none. `unknown`: files of
+ * a Specification or the journals of the Closes cannot be read.
+ */
+type Ownership = 'here' | 'in-commits' | 'unknown' | 'none';
+
+/** Checkouts are verified from disk, as for every read: nothing is written by it. */
+const ownershipOf = (engine: SpecFlowEngine, target: NamedBranchTarget): Promise<Ownership> =>
+  runReadRequest(async () => {
+    const { registry, policy, named } = target;
+    const found = await readSpecificationsHere(engine, target);
+    const isOwned = await hasOneOn(
+      found,
+      named.name,
+      async (one) =>
+        isActive(found, one) || (await hasUnfinishedClose(engine, registry, found, one)),
+    );
+    if (isOwned) {
+      return 'here';
+    }
+
+    if (found.incomplete) {
+      return 'unknown';
+    }
+
+    // Work of another branch that this one was started from, or that was merged into it.
+    const elsewhere = new Set(
+      [...found.onBranch].flatMap(([branch, entries]) =>
+        branch === named.name || branch === policy.integrationTargetBranch
+          ? []
+          : entries.flatMap(({ record }) => (record ? [record.slug] : [])),
+      ),
+    );
+
+    return (await activeInCommits(target)).some((slug) => !elsewhere.has(slug))
+      ? 'in-commits'
+      : 'none';
+  });
+
+/** The Specifications SpecFlow has here, with the ones of the branch under its name. */
+async function readSpecificationsHere(
   engine: SpecFlowEngine,
-  target: NamedBranchTarget,
-): Promise<boolean | 'unknown'> {
-  const { registry, root, policy, named } = target;
-  const { name, head } = named;
+  { registry, root, policy, named: { name, head } }: NamedBranchTarget,
+): Promise<RepositorySpecifications> {
   const { unusable } = await verifyWorkspacesForRead(engine, registry);
   const listed = await readRepositoryWorktrees(engine, registry, unusable);
   const own = await findWorktreeOf(root, listed, name);
-  const found = await readRepositorySpecifications(engine, registry, {
+
+  return readRepositorySpecifications(engine, registry, {
     unusable,
     worktrees: listed.map((entry) => (entry.root === own?.root ? own : entry)),
     branches: [{ name, head }],
     integrationBranch: policy.integrationTargetBranch,
   });
-  for (const specification of found.onBranch.get(name) ?? []) {
-    if (await isInWork(engine, target, found, specification)) {
+}
+
+async function hasOneOn(
+  { onBranch }: RepositorySpecifications,
+  branch: string,
+  isMeant: (specification: BranchSpecification) => Promise<boolean>,
+): Promise<boolean> {
+  for (const specification of onBranch.get(branch) ?? []) {
+    if (await isMeant(specification)) {
       return true;
     }
   }
 
-  if (found.incomplete) {
-    return 'unknown';
-  }
-
-  // Work of another branch that this one was started from, or that was merged into it.
-  const elsewhere = new Set(
-    [...found.onBranch].flatMap(([branch, entries]) =>
-      branch === name || branch === policy.integrationTargetBranch
-        ? []
-        : entries.flatMap(({ record }) => (record ? [record.slug] : [])),
-    ),
-  );
-
-  return (await activeInCommits(target)).some((slug) => !elsewhere.has(slug));
+  return false;
 }
 
-async function isInWork(
-  engine: SpecFlowEngine,
-  { registry }: NamedBranchTarget,
+/** Also one whose files cannot be read, unless a Close is done with it. */
+const isActive = (
   { closed }: RepositorySpecifications,
   { specId, record }: BranchSpecification,
-): Promise<boolean> {
-  if (record?.location !== 'archive' && !closed.has(specId)) {
-    return true;
-  }
+): boolean => record?.location !== 'archive' && !closed.has(specId);
 
-  return (
-    (await findPendingClose(engine, specId)) !== undefined ||
-    (await isUnmergedArchive(engine, registry, specId))
-  );
+async function hasUnfinishedClose(
+  engine: SpecFlowEngine,
+  registry: WorkspaceRegistry,
+  { incomplete }: RepositorySpecifications,
+  { specId }: BranchSpecification,
+): Promise<boolean> {
+  try {
+    return (
+      (await findPendingClose(engine, specId)) !== undefined ||
+      (await isUnmergedArchive(engine, registry, specId))
+    );
+  } catch (error) {
+    if (incomplete) {
+      return false;
+    }
+
+    throw error;
+  }
 }
 
 /**

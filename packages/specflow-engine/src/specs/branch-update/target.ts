@@ -95,6 +95,8 @@ export interface NamedCheckout {
   /** For reads in it, unless the `worktree` is `missing`: never a part of an answer. */
   readonly root: string;
   readonly worktree: RepositoryWorktree;
+  /** The commit it is on, from the list of worktrees; absent: HEAD is on no branch, as during a rebase. */
+  readonly head?: string;
   readonly workspace?: WorkspaceRegistration;
 }
 
@@ -329,6 +331,7 @@ async function readNamedTarget(engine: SpecFlowEngine, name: string): Promise<Na
             checkout: {
               root: checkedOut.root,
               worktree: checkedOut.worktree,
+              ...(checkedOut.detached ? {} : { head: checkedOut.head }),
               ...(workspace ? { workspace } : {}),
             },
           }

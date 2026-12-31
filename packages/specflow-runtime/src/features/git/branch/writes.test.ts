@@ -117,6 +117,9 @@ function setUp(granted: readonly string[] = ALL, options: { readonly noEngine?: 
     publish: vi.fn<NamedBranchWrites['publish']>(),
     fetch: vi.fn<NamedBranchWrites['fetch']>(() => Promise.resolve(undefined)),
     assertWritable: vi.fn<NamedBranchWrites['assertWritable']>(() => Promise.resolve()),
+    assertNoSpecificationHere: vi.fn<NamedBranchWrites['assertNoSpecificationHere']>(() =>
+      Promise.resolve(),
+    ),
   };
   const engine = { context: { project: { projectId: PROJECT } } } as unknown as SpecFlowEngine;
   const app = gitAppFor(granted, {
@@ -196,33 +199,35 @@ it.each(['push', 'pull', 'create'] as const)(
   },
 );
 
-it.each(['create', 'ready', 'merge'] as const)(
-  '%s asks no host about a branch SpecFlow does not write to',
-  async (route) => {
-    const { send, named, untouched } = setUp();
-    named.assertWritable.mockRejectedValue(
-      new BranchRemoteError('BRANCH_BLOCKED', blockers[0]!.summary, { blockers }),
-    );
-    const response = await send(route);
-    expect([response.statusCode, response.json()]).toEqual([
-      409,
-      {
-        error: 'BRANCH_BLOCKED',
-        code: 'BRANCH_BLOCKED',
-        message: blockers[0]!.summary,
-        blockers,
-      },
-    ]);
-    expect(named.assertWritable).toHaveBeenCalledWith(ref);
-    untouched();
+it.each([
+  ['create', 'assertWritable'],
+  // Only the host acts: SpecFlow is not stricter than it is.
+  ['ready', 'assertNoSpecificationHere'],
+  ['merge', 'assertNoSpecificationHere'],
+] as const)('%s asks no host when %s refuses the branch', async (route, gate) => {
+  const { send, named, untouched } = setUp();
+  named[gate].mockRejectedValue(
+    new BranchRemoteError('BRANCH_BLOCKED', blockers[0]!.summary, { blockers }),
+  );
+  const response = await send(route);
+  expect([response.statusCode, response.json()]).toEqual([
+    409,
+    {
+      error: 'BRANCH_BLOCKED',
+      code: 'BRANCH_BLOCKED',
+      message: blockers[0]!.summary,
+      blockers,
+    },
+  ]);
+  expect(named[gate]).toHaveBeenCalledWith(ref);
+  untouched();
 
-    named.assertWritable.mockRejectedValue(
-      new BranchUpdateError('BRANCH_UPDATE_NOT_FOUND', 'There is no such branch.'),
-    );
-    expect((await send(route)).statusCode).toBe(404);
-    untouched();
-  },
-);
+  named[gate].mockRejectedValue(
+    new BranchUpdateError('BRANCH_UPDATE_NOT_FOUND', 'There is no such branch.'),
+  );
+  expect((await send(route)).statusCode).toBe(404);
+  untouched();
+});
 
 describe('push and pull', () => {
   it('get the branch by its name, and the state goes out as this caller may see it', async () => {

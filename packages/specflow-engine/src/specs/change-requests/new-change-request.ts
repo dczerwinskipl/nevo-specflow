@@ -91,7 +91,8 @@ export function readProposedBranch(
       ownBranch(branch, integration, policy) === undefined ||
       state.remote === null ||
       state.branch === undefined ||
-      (target.named && isOffLimits(state.blockers))
+      (target.named &&
+        (target.named.checkout?.worktree.rebasing === true || isOffLimits(state.blockers)))
     ) {
       return undefined;
     }

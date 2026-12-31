@@ -135,6 +135,10 @@ it('says of each branch what the Repository lists', async () => {
       expect(checkout.worktree).toEqual(worktree);
     }
 
+    if (checkout.state === 'present') {
+      expect([name, checkout.head]).toEqual([name, worktree?.rebasing ? undefined : head]);
+    }
+
     if (pulls.status !== 'available') {
       throw new Error(pulls.status);
     }
@@ -245,7 +249,7 @@ it('says what stands in the way of a branch', async () => {
   expect(await worktreeOf('feature/legacy')).toMatchObject({ state: 'missing' });
 });
 
-it('says which branches SpecFlow does not write to, and offers nothing for them', async () => {
+it('says which branches SpecFlow does not write to, and leaves their pull requests to the host', async () => {
   const ofSpecification = repository.branches.entries.find(
     ({ specifications, worktree }) =>
       worktree && specifications.some(({ record }) => record?.location === 'active'),
@@ -257,7 +261,10 @@ it('says which branches SpecFlow does not write to, and offers nothing for them'
     ['poprawki/zażółć', ['branch-name-refused']],
   ] as const) {
     expect([name, kindsOf(await remoteOf(name))]).toEqual([name, kinds]);
-    expect(await pullsOf(name)).toMatchObject({ can: { push: false, merge: false } });
+    const isOffered = name !== ofSpecification;
+    const pulls = await pullsOf(name);
+    expect([name, pulls]).toMatchObject([name, { can: { push: isOffered, merge: isOffered } }]);
+    expect(pulls).not.toHaveProperty('create');
   }
 
   // These wait for something in their folder.

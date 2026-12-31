@@ -286,6 +286,7 @@ describe('a branch in a worktree SpecFlow does not know', () => {
     expect(await readBranchWorktree(engine, ref)).toEqual({
       state: 'present',
       worktree: { name: 'made-by-hand', kind: 'linked', managed: false },
+      head: secret,
       uncommittedFiles: 4,
     });
     const changes = await readWorktreeChanges(engine, ref, hidden);
@@ -361,6 +362,31 @@ describe('a branch in a worktree SpecFlow does not know', () => {
       'git-operation-in-progress',
       'uncommitted-changes',
     ]);
+  });
+
+  it('says which commit it is on, also when a new one leaves the number of files the same', async () => {
+    const ref = { branch: 'committed-there' };
+    git(work, 'branch', ref.branch, 'main');
+    const folder = byHand(ref.branch, ref.branch);
+    const read = async () => {
+      const found = await readBranchWorktree(engine, ref);
+
+      return found.state === 'present' ? [found.head, found.uncommittedFiles] : [];
+    };
+
+    expect(await read()).toEqual([git(work, 'rev-parse', 'main'), 0]);
+    await writeFile(join(folder, 'there.txt'), 'mine\n');
+    git(folder, 'add', '.');
+    git(folder, 'commit', '-q', '-m', 'there');
+    expect(await read()).toEqual([git(folder, 'rev-parse', 'HEAD'), 0]);
+
+    // HEAD is not the branch until the rebase is over.
+    const onto = commit('main', 'onto', { 'there.txt': 'theirs\n' });
+    expect(() => git(folder, 'rebase', onto)).toThrow();
+    const rebased = await readBranchWorktree(engine, ref);
+    expect(rebased).toMatchObject({ state: 'present', worktree: { rebasing: true } });
+    expect(rebased).not.toHaveProperty('head');
+    git(folder, 'rebase', '--abort');
   });
 
   it.each(['gone', 'gone-and-locked'])('says that its folder is %s', async (name) => {

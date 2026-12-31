@@ -76,9 +76,16 @@ A branch that belongs to no Specification has the same reads and writes by its n
 - `repository.view` and the capability of a write are needed at the project scope. An assignment for one
   Specification only is not enough.
 - The body of a creation repeats the branch. Another one than in `branch` is 400 `BRANCH_UPDATE_INVALID`.
-- Creating, ending a draft and merging are 409 `BRANCH_BLOCKED` with `blockers`, before the host is asked,
-  for the integration branch, a protected one, one of an active Specification and one with a name SpecFlow
-  does not take. `can` and `create` offer nothing then.
+- Creating is 409 `BRANCH_BLOCKED` with `blockers`, before the host is asked, for the integration branch, a
+  protected one, one of an active Specification and one with a name SpecFlow does not take. `create` is
+  absent then.
+- Ending a draft and merging send nothing from this computer, so the host decides, also for these branches.
+  They are 409 `BRANCH_BLOCKED` in two cases. The branch has an active Specification of this computer whose
+  files can be read, and its folder is there: then the page of the Specification does both. Or a Close of
+  such a Specification has still something to do. `can` offers nothing then. Where the folder was deleted or
+  is on no branch, or the files of the Specification cannot be read, its page cannot merge, so this one does.
+  In every other case `can.push` and `can.merge` are the rights of the caller, and `can.push` without
+  `create` is only for ending a draft.
 - The title and the description start from the commits of the branch, and every file counts as something
   to propose, also under `specs/`.
 

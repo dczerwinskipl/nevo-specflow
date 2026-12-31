@@ -22,7 +22,7 @@ export {
   type LevelResult,
 } from './level';
 export { fetchMergedHeads } from './merged-heads';
-export { assertBranchWritable, isOffLimits } from './named-branch';
+export { assertBranchWritable, assertNoSpecificationHere, isOffLimits } from './named-branch';
 export {
   pullBranch,
   pullIntegrationBranch,

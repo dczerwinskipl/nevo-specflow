@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -14,6 +14,7 @@ import type { SpecFlowEngine } from '../src/application';
 import { abandonWorkspaceExecutionAdmission, admitWorkspaceExecution } from '../src/execution';
 import {
   assertBranchWritable,
+  assertNoSpecificationHere,
   pullBranch,
   pushBranch,
   readBranchRemoteState,
@@ -25,6 +26,8 @@ import {
 } from '../src/specs/change-requests';
 import {
   bootstrapProjectHome,
+  closeJournalPath,
+  createSpecificationForTesting,
   createSpecificationScaffold,
   seedCatalogueForTesting,
 } from '../src/testing';
@@ -103,6 +106,8 @@ const refused = async (action: Promise<unknown>) =>
 
 const push = (branch: string) =>
   refused(pushBranch(engine, { branch, head: headOf(branch), publish: true }));
+/** Whether a merge and the end of a draft are for the host alone: nothing else is asked first. */
+const settle = (branch: string) => refused(assertNoSpecificationHere(engine, { branch }));
 const pull = (branch: string, head = headOf(branch)) => pullBranch(engine, { branch, head });
 
 beforeAll(async () => {
@@ -168,12 +173,9 @@ describe('a push', () => {
       details: { state: { branch: { head: later, state: 'to-push' } } },
     });
     expect(remoteHeadOf(branch)).toBe(head);
-    const [first, second] = await Promise.allSettled([
-      pushBranch(engine, { branch, head: later }),
-      pushBranch(engine, { branch, head: later }),
-    ]);
-    expect(first.status).toBe('fulfilled');
-    expect(second).toMatchObject({ status: 'rejected', reason: { code: 'PUSH_BUSY' } });
+    // Whichever comes to it first is the one that pushes.
+    const both = [1, 2].map(() => refused(pushBranch(engine, { branch, head: later })));
+    expect((await Promise.all(both)).flat().sort()).toEqual(['PUSH_BUSY', 'done']);
     expect(remoteHeadOf(branch)).toBe(later);
     expect([headOf('main'), git(work, 'status', '--porcelain')]).toEqual([main, '']);
   });
@@ -228,6 +230,43 @@ describe('a branch SpecFlow does not write to', () => {
       blockers: [{ kind: blocked[1] }],
     });
     expect([headOf(branch), git(remote, 'for-each-ref')]).toEqual([head, before]);
+    // A merge of its change request sends nothing from here, and none of them has a page here.
+    expect(await settle(branch)).toEqual(['done']);
+  });
+
+  it('says of one with files of a Specification that is not here how to go on', async () => {
+    git(work, 'branch', 'not-here', commit('main', 'work', recordsOf('not-here')));
+    await expect(assertBranchWritable(engine, { branch: 'not-here' })).rejects.toMatchObject({
+      details: {
+        blockers: [
+          {
+            kind: 'specification-branch',
+            summary: 'The branch changes files of an active specification.',
+            remedy: 'Use Git, or work on it through that specification.',
+          },
+        ],
+      },
+    });
+  });
+
+  it('is every one while a manifest or the record of a Close cannot be read', async () => {
+    git(work, 'branch', 'any', commit('main', 'work', { 'any.txt': 'a\n' }));
+    const unknown = ['BRANCH_BLOCKED', 'specifications-unknown'];
+    const check = async (path: string) => {
+      const was = await readFile(path, 'utf8').catch(() => undefined);
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, '{');
+      try {
+        expect(await refused(assertBranchWritable(engine, { branch: 'any' }))).toEqual(unknown);
+        expect(await settle('any')).toEqual(['done']);
+      } finally {
+        await (was === undefined ? rm(path) : writeFile(path, was));
+      }
+    };
+
+    await check(join(work, 'specs/active/of-main/specification.yaml'));
+    await check(closeJournalPath(engine.context, randomUUID()));
+    expect(await refused(assertBranchWritable(engine, { branch: 'any' }))).toEqual(['done']);
   });
 
   it('is the integration branch', async () => {
@@ -237,6 +276,8 @@ describe('a branch SpecFlow does not write to', () => {
       'branch-protected',
     ]);
     expect(await refused(pull('main'))).toEqual(['BRANCH_BLOCKED', 'on-integration-branch']);
+    // The main folder is on it with an active Specification, whose page has no change requests of it.
+    expect(await settle('main')).toEqual(['done']);
   });
 
   it('is not one with old records of a Specification that is over', async () => {
@@ -303,6 +344,11 @@ describe('a pull', () => {
       git(work, 'branch', 'with-records', 'main');
       git(work, 'checkout', '-q', 'with-records');
       expect(await push('with-records')).toEqual(['PUSH_BLOCKED', 'specification-branch']);
+      expect(await settle('with-records')).toEqual(['BRANCH_BLOCKED', 'specification-branch']);
+      const own = { branch: 'with-records' };
+      await expect(assertBranchWritable(engine, own)).rejects.toMatchObject({
+        details: { blockers: [{ remedy: 'Open the specification.' }] },
+      });
     } finally {
       git(work, 'checkout', '-q', '-f', 'main');
     }
@@ -365,6 +411,25 @@ describe('a new change request', () => {
     expect(await readNewChangeRequest(engine, { branch: 'nothing' }, [])).toBe('nothing-new');
   });
 
+  it('waits for the end of a rebase, also when the remote has every commit', async () => {
+    const branch = 'in-sync';
+    const head = commit('main', 'mine', { 'in-sync.txt': 'mine\n' });
+    git(work, 'branch', branch, head);
+    git(work, 'push', '-q', 'origin', branch);
+    const folder = worktree(branch);
+    const publication = { branch, head, base: 'main', merged: [] };
+    expect(await publishChangeRequestBranch(engine, publication)).toEqual({ pushed: false });
+
+    const onto = commit('main', 'onto', { 'in-sync.txt': 'onto\n' });
+    expect(() => git(folder, 'rebase', onto)).toThrow();
+    expect(await readNewChangeRequest(engine, { branch }, [])).toBeUndefined();
+    expect(await refused(publishChangeRequestBranch(engine, publication))).toEqual([
+      'PUSH_BLOCKED',
+      'git-operation-in-progress',
+    ]);
+    expect(await settle(branch)).toEqual(['done']);
+  });
+
   it('says why the push it needs is blocked', async () => {
     git(work, 'branch', 'folder-gone', commit('main', 'x', { 'gone.txt': 'x\n' }));
     await rm(worktree('folder-gone'), { recursive: true, maxRetries: 6, retryDelay: 100 });
@@ -377,4 +442,30 @@ describe('a new change request', () => {
       'worktree-missing',
     ]);
   });
+});
+
+it('leaves a merge to the host when the folder of a Specification is gone or on no branch', async () => {
+  // It installs the definitions with a commit, which main does not take.
+  git(work, 'checkout', '-q', '-b', 'with-definitions');
+  const { workspaceRoot } = await createSpecificationForTesting(engine, {
+    ...{ operationId: randomUUID(), title: 'Folder removed', created: '2026-12-31' },
+    archetype: { id: 'minimal', version: 1 },
+    target: { kind: 'new-worktree', baseRef: 'HEAD' },
+  }).finally(() => git(work, 'checkout', '-q', 'main'));
+  const branch = git(workspaceRoot, 'symbolic-ref', '--short', 'HEAD');
+  const refusal = ['BRANCH_BLOCKED', 'specification-branch'];
+  expect(await settle(branch)).toEqual(refusal);
+
+  git(workspaceRoot, 'checkout', '-q', '--detach');
+  expect(await settle(branch)).toEqual(['done']);
+  git(workspaceRoot, 'checkout', '-q', branch);
+  expect(await settle(branch)).toEqual(refusal);
+
+  await rm(workspaceRoot, { recursive: true, maxRetries: 6, retryDelay: 100 });
+  expect(await settle(branch)).toEqual(['done']);
+  // What sends or moves commits still leaves the branch to its Specification.
+  expect(await refused(assertBranchWritable(engine, { branch }))).toEqual(refusal);
+  expect(await push(branch)).toEqual(['PUSH_BLOCKED', 'specification-branch', 'worktree-missing']);
+  expect(await refused(pull(branch))).toEqual(refusal);
+  expect(await readNewChangeRequest(engine, { branch }, [])).toBeUndefined();
 });

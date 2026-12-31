@@ -382,7 +382,8 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
   integration branch has all of its content.
 - Any merge driver in the Git configuration makes the comparison `unknown`, also when no file uses it. So
   does an attribute outside the commits, such as `merge=union` in `info/attributes`, on a file that both
-  sides changed, when nothing else is missing.
+  sides changed, when nothing else is missing. It is not noticed when the
+  integration branch renamed the file and the attribute names only the new path.
 - A file with `merge=union` in the commits counts like every other one. When others wrote beside the work and
   the host does not say that it was merged, it is not `integrated`, although Update branch has no conflict.
 - The comparison needs Git 2.38 for the conflicts and Git 2.43 for the content. An older Git gives

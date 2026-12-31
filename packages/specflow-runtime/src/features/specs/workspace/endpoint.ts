@@ -14,7 +14,7 @@ import { requireCapability } from '../../auth';
 import type { Closings } from '../closing/closings';
 import { seesRepository } from '../closing/shown';
 import { specScope, type ProjectIdSource } from '../scope';
-import { isSpecsSourceError, missingFilesOf } from '../read/error';
+import { checkoutProblemOf, isSpecsSourceError } from '../read/error';
 import type { SpecificationWorkspaceRepository, WorkspaceContributions } from './repository';
 import { readAuthorizedWorkspace } from './read-authorized-workspace';
 import type { SessionReferenceOwner } from '../../sessions';
@@ -79,7 +79,7 @@ export const specificationWorkspaceEndpoint: FastifyPluginCallback<
 
         return reply.code(503).send({
           error: 'specification_source_unavailable',
-          ...missingFilesOf(error),
+          ...checkoutProblemOf(error),
         });
       }
 

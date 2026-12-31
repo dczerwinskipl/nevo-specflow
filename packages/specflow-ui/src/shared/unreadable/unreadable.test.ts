@@ -50,6 +50,11 @@ describe('why a read failed', () => {
       'worktreeMissing',
     ],
     [
+      'a folder that is not the registered worktree',
+      http(503, { error: 'specification_source_unavailable', code: 'SPEC_WORKSPACE_MISMATCH' }),
+      'worktreeMismatch',
+    ],
+    [
       'a checkout without the files of the Specification',
       http(503, { error: 'specification_source_unavailable', code: 'SPEC_MANIFEST_MISSING' }),
       'manifestMissing',
@@ -68,6 +73,7 @@ describe('why a read failed', () => {
       'source',
       'replaced',
       'worktreeMissing',
+      'worktreeMismatch',
       'manifestMissing',
       'unreachable',
       'failed',

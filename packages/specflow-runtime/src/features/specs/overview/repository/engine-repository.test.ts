@@ -21,7 +21,7 @@ const closing: PublicClosing = {
   workspaceId: 'worktree',
 };
 
-it('names a Specification whose files are missing by what Git still knows, and keeps the others', async () => {
+it('names a Specification whose checkout cannot be read by what Git still knows, and keeps the others', async () => {
   const missing = (specId: string, rest: object) =>
     ({
       status: 'workspace_unavailable',
@@ -45,6 +45,8 @@ it('names a Specification whose files are missing by what Git still knows, and k
     }),
     missing('branch', { committed: { branch } }),
     missing('nothing', { status: 'manifest_missing' }),
+    missing('replaced', { status: 'workspace_unusable', cause: 'mismatch' }),
+    missing('locked', { status: 'workspace_unusable', cause: 'unreadable' }),
     missing('archived', {
       committed: { branch, specification: { title: 'Cart', location: 'archive' } },
     }),
@@ -62,6 +64,8 @@ it('names a Specification whose files are missing by what Git still knows, and k
     { id: 'committed', title: 'Payments', key: 'shop-2', ...worktree },
     { id: 'branch', title: branch, ...worktree },
     { id: 'nothing', title: 'nothing', unreadable: { reason: 'manifest-missing' } },
+    { id: 'replaced', unreadable: { reason: 'worktree-mismatch' } },
+    { id: 'locked', unreadable: { reason: 'filesystem' } },
   ]);
   expect(items[1]).not.toHaveProperty('updatedAt');
 

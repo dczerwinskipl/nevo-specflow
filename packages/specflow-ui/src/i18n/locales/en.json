@@ -1881,8 +1881,12 @@
   },
   "unreadable": {
     "worktreeMissing": {
-      "title": "The worktree folder was deleted from disk",
-      "description": "Restore it from the trash or a backup."
+      "title": "The worktree folder is missing",
+      "description": "It was deleted or moved. Put it back in the same place."
+    },
+    "worktreeMismatch": {
+      "title": "SpecFlow does not recognize this worktree",
+      "description": "Its folder was created again or changed outside SpecFlow. Restore the previous one from the trash or a backup."
     },
     "manifestMissing": {
       "title": "The files of this Specification are missing from its checkout",

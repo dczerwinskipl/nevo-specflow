@@ -1881,8 +1881,12 @@
   },
   "unreadable": {
     "worktreeMissing": {
-      "title": "Folder worktree usunięto z dysku",
-      "description": "Przywróć go z kosza albo z kopii zapasowej."
+      "title": "Brak folderu worktree",
+      "description": "Usunięto go albo przeniesiono. Przywróć go w to samo miejsce."
+    },
+    "worktreeMismatch": {
+      "title": "SpecFlow nie rozpoznaje tego worktree",
+      "description": "Folder utworzono na nowo albo zmieniono poza SpecFlow. Przywróć poprzedni z kosza albo z kopii zapasowej."
     },
     "manifestMissing": {
       "title": "Brak plików tej specyfikacji w jej checkoucie",

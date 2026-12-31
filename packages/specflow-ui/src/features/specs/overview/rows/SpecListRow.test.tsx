@@ -327,10 +327,10 @@ describe('SpecListRow situation', () => {
     ).toBe('Could not read this Specification | Its workflow files could not be read.');
   });
 
-  it('says what to do about missing files as attention, also in the archive', () => {
+  it('says what to do about its checkout as attention, also in the archive', () => {
     const unreadable = { reason: 'worktree-missing' } as const;
     const said =
-      'The worktree folder was deleted from disk | Restore it from the trash or a backup.';
+      'The worktree folder is missing | It was deleted or moved. Put it back in the same place.';
     expect(situation({ workflow: null, classification: { section: 'unknown' }, unreadable })).toBe(
       said,
     );

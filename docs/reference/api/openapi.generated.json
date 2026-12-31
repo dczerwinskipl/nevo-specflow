@@ -18369,6 +18369,12 @@
               {
                 "type": "string",
                 "enum": [
+                  "SPEC_WORKSPACE_MISMATCH"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
                   "SPEC_MANIFEST_MISSING"
                 ]
               }
@@ -75235,7 +75241,7 @@
                               },
                               "updatedAt": {
                                 "type": "string",
-                                "description": "Absent when the files of the Specification are missing."
+                                "description": "Absent when the checkout of the Specification could not be read."
                               },
                               "progress": {
                                 "anyOf": [
@@ -77007,6 +77013,12 @@
                                       {
                                         "type": "string",
                                         "enum": [
+                                          "worktree-mismatch"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
                                           "manifest-missing"
                                         ]
                                       }
@@ -77014,7 +77026,7 @@
                                   }
                                 },
                                 "additionalProperties": false,
-                                "description": "Why the Specification's workflow could not be read (workflow is then null): invalid (its files hold no valid state), filesystem (a file could not be read), busy (another writer held the project longer than a read waits), recovery (the project lock is held by a process nothing proves stopped, or is corrupt: only an operator's recovery helps), unexpected, worktree-missing (the folder of its worktree is not on disk) or manifest-missing (the folder has no specification.yaml of it). With the last two, title and key come from the last commit of its branch; without one the title is the branch or the id."
+                                "description": "Why the Specification's workflow could not be read (workflow is then null): invalid (its files hold no valid state), filesystem (a file could not be read), busy (another writer held the project longer than a read waits), recovery (the project lock is held by a process nothing proves stopped, or is corrupt: only an operator's recovery helps), unexpected, worktree-missing (the folder of its worktree is not at its place), worktree-mismatch (the folder there is not the worktree SpecFlow registered) or manifest-missing (the folder has no specification.yaml of it). When the checkout itself could not be read, title and key come from the last commit of its branch; without one the title is the branch or the id."
                               },
                               "signals": {
                                 "anyOf": [
@@ -77299,7 +77311,7 @@
                               },
                               "updatedAt": {
                                 "type": "string",
-                                "description": "Absent when the files of the Specification are missing."
+                                "description": "Absent when the checkout of the Specification could not be read."
                               },
                               "progress": {
                                 "anyOf": [
@@ -77845,14 +77857,26 @@
                                       {
                                         "type": "string",
                                         "enum": [
+                                          "worktree-mismatch"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
                                           "manifest-missing"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "filesystem"
                                         ]
                                       }
                                     ]
                                   }
                                 },
                                 "additionalProperties": false,
-                                "description": "The files of the Specification are missing, as in the current collection. Its archive is known from the last commit of its branch."
+                                "description": "Why the checkout of the Specification could not be read, as in the current collection. Its archive is known from the last commit of its branch."
                               }
                             },
                             "additionalProperties": false

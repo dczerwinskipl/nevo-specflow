@@ -138,7 +138,7 @@ replaced Git executable, the Runtime process's own environment and file ownershi
 
 A stale open-time identity can only cause the following on a read, never a write: a deleted or
 moved workspace is reported `workspace_unavailable` by the filesystem check; a replaced or
-foreign checkout fails the `.git` link or identity-marker check and the read is refused; a repository
+foreign checkout fails the `.git` link or identity-marker check and its read is refused; a repository
 re-initialised at the same path fails the Git instance sentinel. A rebound repository, a second
 Project Home designation or a weakened ignore rule is NOT detected by reads; it is detected by the
 next mutation or by reopening the Engine. Reads in a Git-disabled project answer from the registry
@@ -162,13 +162,27 @@ There is one canonical `specId` per binding. Unsupported legacy manifests, dupli
 and redirected source paths fail closed. A bound unavailable checkout stays unavailable rather
 than falling back to primary or to an index: its content is not read and every change of it is
 refused. It does not take the others with it. The Specs list and the archive answer with every other
-Specification and keep the affected one as a row, `unreadable: worktree-missing` (the folder is gone)
-or `unreadable: manifest-missing` (the checkout is there, the manifest is not). Only for such a row the
-list asks Git, with two processes, for the title, the key and the active or archived location in the
-last commit of the registered branch; without a commit, or with Git off, the row has the branch or the
-id and stands in the current list. Nothing is repaired or pruned: the registry keeps the binding, also
-after `git worktree remove`, until the folder is back. Read projections recheck registry authority and
-must not claim an atomic multi-file filesystem snapshot.
+Specification and keep the affected one as a row, `unreadable: worktree-missing` (the folder is gone),
+`worktree-mismatch` (the folder there is not the registered checkout), `filesystem` (the system does
+not let SpecFlow read it) or `manifest-missing` (the checkout is there, the manifest is not). Only a
+failure about that one checkout becomes a row: an unreadable registry, a replaced repository or a Git
+that does not answer fails the whole list, and a Git that does not answer is never a mismatch.
+
+Only for such a row the list asks Git, with two processes, for the title, the key and the active or
+archived location in the last commit of the registered branch; without a commit, or with Git off, the
+row has the branch or the id and stands in the current list. Nothing is repaired or pruned: the registry keeps the binding, also
+after `git worktree remove`, until the folder is back.
+
+What brings a checkout back:
+
+- the previous folder in the same place, also instead of one made again with `git worktree add`; its
+  `.nevo/local` alone when only that was removed (for example by `git clean -x`);
+- after a move, `git worktree move` back, or `git worktree repair <folder>` when it was moved by hand;
+- when Git has pruned the worktree meanwhile, `git worktree add` at that path first, then the previous
+  folder in its place.
+
+Read projections recheck registry authority and must not claim an atomic multi-file filesystem
+snapshot.
 
 A managed linked worktree may contain multiple Specifications, with a **1024 canonical binding**
 admission limit. Create counts committed bindings and in-flight Create reservations under the

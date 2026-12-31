@@ -916,7 +916,7 @@ export const WorkflowPhases: Story = {
       ['unreadable', 'Could not read this Specification | Its workflow files are not valid.'],
       [
         'worktree-missing',
-        'The worktree folder was deleted from disk | Restore it from the trash or a backup.',
+        'The worktree folder is missing | It was deleted or moved. Put it back in the same place.',
       ],
       ['dropped', /^Abandoned \| \S/],
     ] as const) {

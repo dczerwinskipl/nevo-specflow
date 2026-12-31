@@ -23,7 +23,7 @@ type PullRequests =
  * - `closing`: it is being closed through a pull request, unless the workflow needs a person;
  * - `attention`: an attention signal that is not the workflow's (a Session, demo evidence only);
  * - `sessions`: Sessions execute while the workflow position is unknown (demo evidence only);
- * - `unreadable`: the workflow could not be read, or the files are missing, and why;
+ * - `unreadable`: the workflow or the checkout could not be read, and why;
  * - `unknown`: no work status.
  */
 export type CurrentSummary =
@@ -67,7 +67,7 @@ export interface ArchiveSpecRowModel extends RowIdentity {
   readonly closedAt: string | undefined;
   /** What a Close through a pull request still has to do. */
   readonly closing?: SpecificationClosing;
-  /** Its files are missing. */
+  /** Its checkout could not be read, and why. */
   readonly unreadable?: ArchivedSpecOverviewItem['unreadable'];
 }
 

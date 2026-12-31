@@ -46,6 +46,18 @@ export function createEngineWorkspaceRepository(
         );
       }
 
+      if (source.status === 'workspace_unusable') {
+        throw source.cause === 'mismatch'
+          ? new SpecsReadError(
+              'SPEC_WORKSPACE_MISMATCH',
+              'The folder of the workspace is not the registered one.',
+            )
+          : new SpecsReadError(
+              'SPEC_SOURCE_UNAVAILABLE',
+              'The specification workspace could not be read.',
+            );
+      }
+
       if (source.status === 'manifest_missing') {
         throw new SpecsReadError('SPEC_MANIFEST_MISSING', 'The specification manifest is missing.');
       }

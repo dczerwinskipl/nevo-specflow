@@ -24,7 +24,7 @@ import {
   withCheckoutQuiescence,
   withClosing,
   type CreateSpecificationRequest,
-  type DiscoveredSpecification,
+  type ListedSpecification,
   type PublicCloseOperation,
   type SpecFlowEngine,
   type WorktreeFiles,
@@ -76,9 +76,9 @@ export interface SpecsCommandContext extends Partial<
   readonly osUser?: string;
 }
 
-function summary(item: DiscoveredSpecification): Record<string, unknown> {
+function summary(item: ListedSpecification): Record<string, unknown> {
   if (item.status !== 'available') {
-    return item;
+    return { ...item };
   }
 
   return {

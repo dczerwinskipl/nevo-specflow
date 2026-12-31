@@ -28,7 +28,9 @@ export const SpecOverviewItemSchema = Type.Object({
   ),
   tags: Type.Optional(Type.Array(Type.String())),
   updatedAt: Type.Optional(
-    Type.String({ description: 'Absent when the files of the Specification are missing.' }),
+    Type.String({
+      description: 'Absent when the checkout of the Specification could not be read.',
+    }),
   ),
   // Null means progress was not projected, not zero completed tasks.
   progress: Type.Union(

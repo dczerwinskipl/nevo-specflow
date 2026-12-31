@@ -5,11 +5,17 @@ import { ClosingLeft, ClosingSituation, SpecificationSituation } from '../../../
 import type { CurrentSpecUnreadableReason, SpecRowModel } from '../presentation';
 import { formatSpecDate } from './specDate';
 import { productIcons } from '../../../../shared/product-icons';
-import { unreadableCopy } from '../../../../shared/unreadable/unreadable';
+import { unreadableCopy, type UnreadableCause } from '../../../../shared/unreadable/unreadable';
+
+const checkoutCause = {
+  'worktree-missing': 'worktreeMissing',
+  'worktree-mismatch': 'worktreeMismatch',
+  'manifest-missing': 'manifestMissing',
+} as const satisfies Partial<Record<CurrentSpecUnreadableReason, UnreadableCause>>;
 
 /**
  * How a row says that it could not be read. Busy is transient (another writer, a recovery after a
- * stop): a quiet marker. Missing files wait for a person: the tone of attention, in the words of the
+ * stop): a quiet marker. A checkout to put right waits for a person: the tone of attention, in the words of the
  * page of the Specification. Only files that are there and cannot be read have the danger line.
  */
 function unreadableLine(reason: CurrentSpecUnreadableReason) {
@@ -22,11 +28,12 @@ function unreadableLine(reason: CurrentSpecUnreadableReason) {
         description: 'specifications.unreadable.reason.busy',
       } as const;
     case 'worktree-missing':
+    case 'worktree-mismatch':
     case 'manifest-missing':
       return {
         icon: 'triangle-alert',
         tone: 'text-status-attention',
-        ...unreadableCopy(reason === 'worktree-missing' ? 'worktreeMissing' : 'manifestMissing'),
+        ...unreadableCopy(checkoutCause[reason]),
       } as const;
     default:
       return {
@@ -57,7 +64,7 @@ export function SpecRowSummary({ item }: { readonly item: SpecRowModel }) {
   const { t, i18n } = useTranslation();
   if (item.collection === 'archive') {
     if (item.unreadable) {
-      // When it was closed is in the missing files too: the reason says so, no line of its own.
+      // When it was closed is in the files that cannot be read too: no line of its own.
       return (
         <span className="flex min-w-0 flex-col gap-1">
           <span>{t('specifications.closed')}</span>

@@ -637,6 +637,7 @@ export const SpecificationReadErrorSchema = Type.Object(
       Type.Union([
         Type.Literal('CONTROL_LOCK_RECOVERY_REQUIRED'),
         Type.Literal('SPEC_WORKSPACE_UNAVAILABLE'),
+        Type.Literal('SPEC_WORKSPACE_MISMATCH'),
         Type.Literal('SPEC_MANIFEST_MISSING'),
       ]),
     ),

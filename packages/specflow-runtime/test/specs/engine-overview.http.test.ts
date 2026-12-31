@@ -448,6 +448,19 @@ describe('E2.T06 — production Engine-backed specification reads', () => {
         503,
         { error: 'specification_source_unavailable', code: 'SPEC_WORKSPACE_UNAVAILABLE' },
       ]);
+
+      // Made again with Git, the folder is there but is not the registered worktree.
+      git(root, 'worktree', 'add', '-q', linked, 'test/read-linked');
+      const again = await app.inject('/api/specs/overview');
+      expect(again.statusCode, again.body).toBe(200);
+      expect(again.json<CurrentSpecsOverview>().items).toMatchObject([
+        { id: specId, unreadable: { reason: 'worktree-mismatch' } },
+      ]);
+      const pageAgain = await app.inject('/api/specs/' + specId + '/workspace');
+      expect([pageAgain.statusCode, pageAgain.json()]).toEqual([
+        503,
+        { error: 'specification_source_unavailable', code: 'SPEC_WORKSPACE_MISMATCH' },
+      ]);
     } finally {
       await app.close();
     }

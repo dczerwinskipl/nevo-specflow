@@ -10,6 +10,7 @@ import {
   discoverSpecifications,
   resolveSpecification,
   type DiscoveredSpecification,
+  type ListedSpecification,
 } from './discovery';
 import { runReadRequest } from '../project/request-verification-memo';
 import { readBoundedBytes, readManifestTextBounded } from './bounded-read';
@@ -21,7 +22,7 @@ import { parseSpecificationManifestText, SpecificationError } from './model';
 type AvailableSpec = Extract<DiscoveredSpecification, { readonly status: 'available' }>;
 
 export type CanonicalSpecSource =
-  | (Exclude<DiscoveredSpecification, { readonly status: 'available' }> & {
+  | (Exclude<ListedSpecification, { readonly status: 'available' }> & {
       /** What Git still knows of it, when the caller asked (`committed`); absent with Git off. */
       readonly committed?: CommittedSpecification;
     })
@@ -68,7 +69,7 @@ export interface CanonicalSpecSourceReadOptions {
    */
   readonly checkout?: boolean;
   /**
-   * Name each Specification whose worktree or manifest is missing by its last commit, with Git. Every
+   * Name each Specification that cannot be read from its checkout by its last commit, with Git. Every
    * other one is read without a Git process.
    */
   readonly committed?: boolean;

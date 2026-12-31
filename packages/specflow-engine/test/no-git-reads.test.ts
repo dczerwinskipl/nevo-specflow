@@ -266,6 +266,12 @@ describe('filesystem-only availability on reads', () => {
     expect(spawns).toEqual([]);
     expect(result.find((s) => s.specId === linked.specId)?.status).toBe('workspace_unavailable');
 
+    await expect(
+      readCheckoutGitState(engine, await openAgentAttempts(engine), linked.specId),
+    ).rejects.toMatchObject({
+      code: 'SPEC_SOURCE_UNAVAILABLE',
+    });
+
     // A list names it by the last commit of its branch, which outlives the folder.
     const committed = async () => {
       const read = await countGit(() =>
@@ -360,7 +366,7 @@ describe('verification split between reads and mutations', () => {
     240000,
   );
 
-  it('refuses a read of a linked checkout whose Git link was redirected, without Git', async () => {
+  it('lists a linked checkout whose Git link was redirected as unusable, without Git', async () => {
     const { engine } = await project(true);
     const linked = await createSpecificationForTesting(engine, {
       operationId: randomUUID(),
@@ -375,9 +381,12 @@ describe('verification split between reads and mutations', () => {
     await writeFile(join(root, '.git'), 'gitdir: ' + join(root, 'elsewhere') + '\n');
 
     const { spawns } = await countGit(async () => {
-      await expect(readCanonicalSpecSources(engine)).rejects.toMatchObject({
-        code: 'REGISTRY_WORKSPACE_MISMATCH',
-      });
+      expect(await readCanonicalSpecSources(engine)).toMatchObject([
+        { status: 'workspace_unusable', specId: linked.specId, cause: 'mismatch' },
+      ]);
+      await expect(
+        readCanonicalSpecDocument(engine, linked.specId, 'manifest'),
+      ).rejects.toMatchObject({ code: 'REGISTRY_WORKSPACE_MISMATCH' });
     });
     expect(spawns).toEqual([]);
   }, 240000);

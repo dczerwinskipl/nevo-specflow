@@ -24,6 +24,7 @@ import {
   type SpecificationScaffold,
   seedCatalogueForTesting,
 } from '../src/testing';
+import { discoverSpecificationsForCreateAdmission } from '../src/specs/discovery';
 
 const catalogue = await seedCatalogueForTesting();
 
@@ -264,8 +265,10 @@ describe('E2.T03 — canonical Specification binding and discovery (real Git)', 
     });
   });
 
-  it('rejects replaced linked checkout identities rather than treating them as missing', async () => {
-    const { engine } = await project();
+  it('lists a replaced linked checkout as unusable beside the others, and refuses to act on it', async () => {
+    const { root, engine } = await project();
+    const other = randomUUID();
+    await persist(root, scaffold(other, 'Other source'));
     const linked = await linkedWorkspace(engine);
     const specId = randomUUID();
     await persist(linked.root, scaffold(specId, 'Protected source'));
@@ -273,9 +276,22 @@ describe('E2.T03 — canonical Specification binding and discovery (real Git)', 
       bindSpecToWorkspace(registry, specId, linked.workspaceId),
     );
     await writeFile(join(linked.root, '.nevo/local/state/workspace-identity.json'), '{}\n');
-    await expect(discoverSpecifications(engine)).rejects.toMatchObject({
+    const listed = await discoverSpecifications(engine);
+    expect(listed).toHaveLength(2);
+    expect(listed.find((item) => item.specId === other)?.status).toBe('available');
+    expect(listed.find((item) => item.specId === specId)).toEqual({
+      status: 'workspace_unusable',
+      specId,
+      workspaceId: linked.workspaceId,
+      binding: 'explicit',
+      cause: 'mismatch',
+    });
+    await expect(resolveSpecification(engine, specId)).rejects.toMatchObject({
       code: 'REGISTRY_WORKSPACE_MISMATCH',
     });
+    await expect(discoverSpecificationsForCreateAdmission(engine, new Map())).rejects.toMatchObject(
+      { code: 'REGISTRY_WORKSPACE_MISMATCH' },
+    );
   });
 
   it('refreshes manifest edits between reads, without relying on an index or cache', async () => {

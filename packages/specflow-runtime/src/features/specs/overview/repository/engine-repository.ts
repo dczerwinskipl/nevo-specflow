@@ -67,7 +67,7 @@ export function workflowAttentionSignal(
 
 /**
  * Live Overview projection of Engine-verified canonical manifests, with the execution the workflow
- * owner reports. One whose worktree or manifest is missing keeps a row that says so. Never reads
+ * owner reports. One whose checkout cannot be read keeps a row that says why. Never reads
  * generated indexes, primary fallbacks or demonstration records.
  */
 export function createEngineSpecsOverviewRepository(
@@ -93,7 +93,7 @@ export function createEngineSpecsOverviewRepository(
 
       return item.status === 'available'
         ? project(item, executions.get(item.specId), closes)
-        : projectMissing(item, closes);
+        : projectUnreadable(item, closes);
     });
     const unreadable = isUnreadable ? { closingsUnreadable: true as const } : {};
     const revision = createHash('sha256')
@@ -134,11 +134,21 @@ interface Closes {
   readonly closed: ClosedSpecification | undefined;
 }
 
+type UnreadableSource = Exclude<CanonicalSpecSource, AvailableSource>;
+
+function unreadableReasonOf(item: UnreadableSource) {
+  switch (item.status) {
+    case 'workspace_unavailable':
+      return 'worktree-missing';
+    case 'workspace_unusable':
+      return item.cause === 'mismatch' ? 'worktree-mismatch' : 'filesystem';
+    case 'manifest_missing':
+      return 'manifest-missing';
+  }
+}
+
 /** Only named, by what Git still knows of it; its branch or its id when that is nothing. */
-function projectMissing(
-  item: Exclude<CanonicalSpecSource, AvailableSource>,
-  { closing, closed }: Closes,
-) {
+function projectUnreadable(item: UnreadableSource, { closing, closed }: Closes) {
   const { branch, specification } = item.committed ?? {};
   const common: SpecOverviewRecord = {
     id: item.specId,
@@ -147,12 +157,7 @@ function projectMissing(
     progress: null,
     ...(closing ? { closing } : {}),
   };
-  const unreadable = {
-    reason:
-      item.status === 'manifest_missing'
-        ? ('manifest-missing' as const)
-        : ('worktree-missing' as const),
-  };
+  const unreadable = { reason: unreadableReasonOf(item) } as const;
   const current: CurrentSpecRecord = {
     ...common,
     workflow: null,

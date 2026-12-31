@@ -196,13 +196,14 @@ export const CurrentSpecOverviewItemSchema = Type.Object(
             Type.Literal('recovery'),
             Type.Literal('unexpected'),
             Type.Literal('worktree-missing'),
+            Type.Literal('worktree-mismatch'),
             Type.Literal('manifest-missing'),
           ]),
         },
         {
           additionalProperties: false,
           description:
-            "Why the Specification's workflow could not be read (workflow is then null): invalid (its files hold no valid state), filesystem (a file could not be read), busy (another writer held the project longer than a read waits), recovery (the project lock is held by a process nothing proves stopped, or is corrupt: only an operator's recovery helps), unexpected, worktree-missing (the folder of its worktree is not on disk) or manifest-missing (the folder has no specification.yaml of it). With the last two, title and key come from the last commit of its branch; without one the title is the branch or the id.",
+            "Why the Specification's workflow could not be read (workflow is then null): invalid (its files hold no valid state), filesystem (a file could not be read), busy (another writer held the project longer than a read waits), recovery (the project lock is held by a process nothing proves stopped, or is corrupt: only an operator's recovery helps), unexpected, worktree-missing (the folder of its worktree is not at its place), worktree-mismatch (the folder there is not the worktree SpecFlow registered) or manifest-missing (the folder has no specification.yaml of it). When the checkout itself could not be read, title and key come from the last commit of its branch; without one the title is the branch or the id.",
         },
       ),
     ),

@@ -134,6 +134,7 @@ export {
   resolveSpecification,
   resolveSpecificationForRead,
   type DiscoveredSpecification,
+  type ListedSpecification,
 } from './specs/discovery';
 
 export {

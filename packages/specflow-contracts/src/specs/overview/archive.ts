@@ -19,12 +19,17 @@ export const ArchivedSpecOverviewItemSchema = Type.Object(
     unreadable: Type.Optional(
       Type.Object(
         {
-          reason: Type.Union([Type.Literal('worktree-missing'), Type.Literal('manifest-missing')]),
+          reason: Type.Union([
+            Type.Literal('worktree-missing'),
+            Type.Literal('worktree-mismatch'),
+            Type.Literal('manifest-missing'),
+            Type.Literal('filesystem'),
+          ]),
         },
         {
           additionalProperties: false,
           description:
-            'The files of the Specification are missing, as in the current collection. Its archive is known from the last commit of its branch.',
+            'Why the checkout of the Specification could not be read, as in the current collection. Its archive is known from the last commit of its branch.',
         },
       ),
     ),

@@ -21,7 +21,7 @@ export interface SpecOverviewRecord {
   readonly key?: string;
   readonly pullRequests?: readonly SpecPullRequestRecord[];
   readonly tags?: readonly string[];
-  /** Absent when its files are missing. */
+  /** Absent when its checkout could not be read. */
   readonly updatedAt?: string;
   readonly progress: SpecProgressRecord | null;
   /** It is being closed through a pull request; with `closedAt` it is closed. */

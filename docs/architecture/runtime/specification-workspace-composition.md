@@ -40,7 +40,8 @@ and contribute through narrow ports. Project mode never falls back to demo fixtu
   repositories behind the same read route.
 - Unknown valid Specifications return 404 `specification_not_found`; unavailable canonical
   checkout, manifest, registry or source returns 503 `specification_source_unavailable`, with the
-  code `SPEC_WORKSPACE_UNAVAILABLE` when the folder of its worktree is gone and
+  code `SPEC_WORKSPACE_UNAVAILABLE` when the folder of its worktree is gone,
+  `SPEC_WORKSPACE_MISMATCH` when the folder is not the registered worktree and
   `SPEC_MANIFEST_MISSING` when the checkout has no manifest of it.
   The latter cannot distinguish an outage from an unconfigured source. No mock data is substituted.
 - Section states are `available`, `unavailable` (reason `not_implemented`, `source_unavailable`, or

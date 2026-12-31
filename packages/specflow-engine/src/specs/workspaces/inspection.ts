@@ -8,10 +8,10 @@ import { discoverSpecifications } from '../discovery';
 import { createLocalGitClient } from '../../version-control/git/client';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import { ProjectHomeError } from '../../project/home/error';
+import { unusableCheckout } from '../../project/workspace/unusable';
 import { runReadRequest } from '../../project/request-verification-memo';
 import {
   inspectRegisteredWorkspace,
-  WorkspaceRegistryError,
   type RegisteredWorkspaceInspection,
   type WorkspaceRegistry,
 } from '../../project/workspace/registry/registry';
@@ -104,14 +104,15 @@ async function verifyForRead(
   try {
     return await inspectRegisteredWorkspace(engine.context, registry, workspaceId);
   } catch (error) {
-    if (
-      (error instanceof WorkspaceRegistryError && error.code === 'REGISTRY_WORKSPACE_MISMATCH') ||
-      (error instanceof ProjectHomeError && error.code === 'PROJECT_HOME_MISMATCH')
-    ) {
+    const cause =
+      error instanceof ProjectHomeError && error.code === 'PROJECT_HOME_MISMATCH'
+        ? 'mismatch'
+        : unusableCheckout(error);
+    if (cause !== undefined) {
       return {
-        status: 'mismatch',
+        status: cause === 'mismatch' ? 'mismatch' : 'unavailable',
         workspace: registry.workspaces.find((item) => item.workspaceId === workspaceId)!,
-        reason: error.message,
+        reason: (error as Error).message,
       };
     }
 
@@ -138,7 +139,7 @@ export async function inspectRegistryWorkspaces(
     ),
   ]);
   // One bad checkout never fails the list: Specifications bound to a checkout that failed its
-  // verification are not discovered (discovery would rethrow a mismatch); they are only counted.
+  // verification are not discovered, only counted.
   const unusable = new Set(
     registry.workspaces
       .filter((_, index) => verified[index]!.status !== 'available')

@@ -136,6 +136,13 @@ export function SpecificationAggregatePage({
     availability === 'unavailable' &&
     section !== undefined &&
     query.data?.sectionUnavailableReason?.[section] === 'not_implemented';
+  const retry = (
+    <div className="mt-3">
+      <Button variant="secondary" size="sm" onClick={() => void query.refetch()}>
+        {t('common.retry')}
+      </Button>
+    </div>
+  );
 
   return (
     <AppWorkspace
@@ -192,9 +199,7 @@ export function SpecificationAggregatePage({
               ) : mustShowError ? (
                 <Alert role="alert" tone="attention" title={errorCopy.title}>
                   <Typography variant="body-sm">{errorCopy.message}</Typography>
-                  <Button variant="secondary" size="sm" onClick={() => void query.refetch()}>
-                    {t('common.retry')}
-                  </Button>
+                  {retry}
                 </Alert>
               ) : (
                 <>
@@ -205,9 +210,7 @@ export function SpecificationAggregatePage({
                           ? unavailableCopy.message
                           : t('specification.staleDataDescription')}
                       </Typography>
-                      <Button variant="secondary" size="sm" onClick={() => void query.refetch()}>
-                        {t('common.retry')}
-                      </Button>
+                      {retry}
                     </Alert>
                   ) : null}
                   {sectionNotInRuntime ? (
@@ -215,11 +218,7 @@ export function SpecificationAggregatePage({
                   ) : availability && availability !== 'available' ? (
                     <Alert role="status" tone="attention" title={sectionCopy.title}>
                       <Typography variant="body-sm">{sectionCopy.message}</Typography>
-                      {sectionDenied ? null : (
-                        <Button variant="secondary" size="sm" onClick={() => void query.refetch()}>
-                          {t('common.retry')}
-                        </Button>
-                      )}
+                      {sectionDenied ? null : retry}
                     </Alert>
                   ) : query.data ? (
                     children(query.data)

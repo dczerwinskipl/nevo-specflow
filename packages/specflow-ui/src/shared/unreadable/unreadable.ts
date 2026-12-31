@@ -12,8 +12,9 @@ import type { MessageKey } from '../../i18n/message';
  *   only an operator's recovery helps, and the copy names the command;
  * - `replaced`: the project's Git repository is another one than when SpecFlow started
  *   (`PROJECT_HOME_MISMATCH`): only a restart helps;
- * - `worktreeMissing`, `manifestMissing`: the folder of the worktree, or the files of the
- *   Specification in it, are not on disk: a person puts them back;
+ * - `worktreeMissing`, `worktreeMismatch`, `manifestMissing`: the folder of the worktree is not at its
+ *   place, is another one than SpecFlow registered, or has no files of the Specification: a person
+ *   puts them back;
  * - `unreachable`: no answer from the Runtime (offline, timeout);
  * - `failed`: anything else (an unexpected server error or answer).
  */
@@ -23,6 +24,7 @@ export type UnreadableCause =
   | 'source'
   | 'replaced'
   | 'worktreeMissing'
+  | 'worktreeMismatch'
   | 'manifestMissing'
   | 'unreachable'
   | 'failed';
@@ -45,11 +47,13 @@ export function unreadableCauseOf(error: unknown): UnreadableCause {
           ? 'recovery'
           : failure.code === 'SPEC_WORKSPACE_UNAVAILABLE'
             ? 'worktreeMissing'
-            : failure.code === 'SPEC_MANIFEST_MISSING'
-              ? 'manifestMissing'
-              : isReplacedRepository(failure)
-                ? 'replaced'
-                : 'source';
+            : failure.code === 'SPEC_WORKSPACE_MISMATCH'
+              ? 'worktreeMismatch'
+              : failure.code === 'SPEC_MANIFEST_MISSING'
+                ? 'manifestMissing'
+                : isReplacedRepository(failure)
+                  ? 'replaced'
+                  : 'source';
     default:
       return 'failed';
   }

@@ -235,7 +235,8 @@ The Specification's current pull request, merged into its integration branch, ha
 is next. When the workflow ended, it is the line and the action that
 [Now has](specification-overview.md#actions-of-finished-work). With everything integrated it is "Next
 step: Close specification", a link to the Overview, and while the Specification is being closed the line
-of the closing with **Open Overview**. While the workflow goes on:
+of the closing with **Open Overview**. Of a closed one nothing is next, and without its worktree the page
+names no branch and has no **View changes**. While the workflow goes on:
 
 | Branch                                                 | Says                                   | Action                         |
 | ------------------------------------------------------ | -------------------------------------- | ------------------------------ |

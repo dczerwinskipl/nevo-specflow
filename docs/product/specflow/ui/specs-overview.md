@@ -244,7 +244,9 @@ field. Archive has no sections and no disclosure.
 
 A Specification that was closed through a pull request links the one that brought its archive, as the
 Details of its Overview do. Like there, it needs `repository.view`. The place stays empty for one that was
-closed without a pull request or in another clone. The list never asks the Git host for it.
+closed without a pull request or in another clone. The list never asks the Git host for it. One
+whose files were moved back by hand and that was then closed without a pull request keeps the earlier
+link.
 
 ## Search, counts and disclosure
 

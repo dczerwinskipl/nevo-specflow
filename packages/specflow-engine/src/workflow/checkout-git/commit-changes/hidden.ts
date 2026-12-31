@@ -40,7 +40,8 @@ export async function readCommittedFile(
   maxBytes: number,
 ): Promise<string | undefined> {
   const listed = await readGit(root, ['ls-tree', '-z', '-l', '--full-tree', commit, '--', path]);
-  const [, id, size] = /^100\d{3} blob ([a-f0-9]+) +(\d+)\t/u.exec(listed) ?? [];
+  // Git lists a blob it does not have with a size that is no number; reading it then fails.
+  const [, id, size] = /^100\d{3} blob ([a-f0-9]+) +(\S+)\t/u.exec(listed) ?? [];
 
   return id === undefined || Number(size) > maxBytes
     ? undefined

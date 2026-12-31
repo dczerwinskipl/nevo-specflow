@@ -250,6 +250,15 @@ describe('a branch that is checked out nowhere', () => {
     await expect(readCommittedFile(work, head, '.nevoignore', 8)).resolves.toBeUndefined();
     await expect(readCommittedFile(work, first, 'none', 1024)).resolves.toBeUndefined();
     await expect(readCommittedFile(work, '0'.repeat(40), 'none', 1024)).rejects.toThrow();
+    const missing = `100644 blob ${'1'.repeat(40)}\t.nevoignore\n`;
+    const damaged = git(
+      work,
+      'commit-tree',
+      plumb(['mktree', '--missing'], missing),
+      '-m',
+      'damaged',
+    );
+    await expect(readCommittedFile(work, damaged, '.nevoignore', 1024)).rejects.toThrow();
   });
 
   it('has no uncommitted files', async () => {

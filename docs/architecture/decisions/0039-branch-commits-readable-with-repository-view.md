@@ -95,7 +95,8 @@ Specification-scoped grant or a viewer can read, and without rebuilding the auth
      chosen, because only some of them have a known owner.
    - **A branch by its name.** The reads under `/api/repository/branch/worktree` follow the same rule. Every
      Specification bound to the folder counts, also when its files or the identity of the checkout were
-     deleted there, because the deletion itself shows what the files held. When it cannot be read whose
+     deleted there, because the deletion itself shows what the files held. A Specification that was never
+     bound here is known only by its files in the folder. When it cannot be read whose
      work is there, the contents are refused and `canViewWorktree` is false.
    - The Git state keeps naming the files and their kinds under `spec.view` alone, as before, and tells
      the client with `canViewWorktree` whether the caller may read what they hold. The rule is in one

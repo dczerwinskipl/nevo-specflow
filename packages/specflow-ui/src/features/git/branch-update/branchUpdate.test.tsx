@@ -56,7 +56,12 @@ const SESSIONS: readonly ResolverSessionOption[] = [
   },
 ];
 
-/** In place of the diffs beside the page: reads every file that is still to be read, in one press. */
+const CHOSEN = { choice: 'accepted', left: 'included' } as const;
+
+/**
+ * In place of the diffs beside the page: the answer about one file that waits for a choice, and one press
+ * that reads every file that is still to be read.
+ */
 function ReadEveryFile({ page: { model, update, mergeDiff } }: { page: RepositoryPageState }) {
   const files =
     model.merge && update.view?.kind === 'merge' ? reviewFiles(model.merge, update.view) : [];
@@ -69,9 +74,34 @@ function ReadEveryFile({ page: { model, update, mergeDiff } }: { page: Repositor
     shown.length > 0 && shown.length === files.filter(({ state }) => state === 'ready').length;
 
   return (
-    <button type="button" disabled={!isReadable} onClick={() => update.actions.onReview(shown)}>
-      {READ_FILES}
-    </button>
+    <>
+      {files.map(({ show, item: path, state }) => {
+        const content = mergeDiff.shownOf(path);
+        if (show === 'outside' && state === 'reviewed') {
+          return (
+            <button key={path} type="button" onClick={() => update.actions.onInclude(path, false)}>
+              {`Take back: ${path}`}
+            </button>
+          );
+        }
+
+        return state === 'choice' || state === 'left' ? (
+          <button
+            key={path}
+            type="button"
+            disabled={content === undefined}
+            onClick={() =>
+              update.actions.onReview([{ path, shown: content!, chosen: CHOSEN[state] }])
+            }
+          >
+            {`Choose: ${path}`}
+          </button>
+        ) : null;
+      })}
+      <button type="button" disabled={!isReadable} onClick={() => update.actions.onReview(shown)}>
+        {READ_FILES}
+      </button>
+    </>
   );
 }
 
@@ -117,14 +147,22 @@ function renderPanel(
 const button = (name: string | RegExp) => screen.findByRole('button', { name });
 const stopped = () => screen.findByRole('heading', { name: 'Conflict with main' });
 const FINISH = 'Finish merge';
-const INCLUDE = 'Include in the merge commit: src/Persistence/OutboxWriter.cs';
-const KEEPS = [
-  'Keep the version that is in the worktree now: docs/assets/sign-in-flow.png',
-  'Keep it deleted: src/Identity/LegacyTokenStore.cs',
-  'Keep the version that is in the worktree now: src/Identity/Providers/Saml/EnterpriseSamlProvider.cs',
+const OUTSIDE = 'src/Persistence/OutboxWriter.cs';
+/** Files of which a version is kept: a binary one, one deleted by a side, and a renamed one. */
+const TO_KEEP = [
+  'docs/assets/sign-in-flow.png',
+  'src/Identity/LegacyTokenStore.cs',
+  'src/Identity/Providers/Saml/EnterpriseSamlProvider.cs',
 ];
-const pathOf = (name: string) => name.slice(name.indexOf(': ') + 2);
-const box = (name: string) => screen.findByRole<HTMLButtonElement>('checkbox', { name });
+/** Answers about one file beside the page, as under its diff. */
+const answer = async (path: string, how: 'Choose' | 'Take back' = 'Choose') => {
+  const name = `${how}: ${path}`;
+  await waitFor(() =>
+    expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false),
+  );
+  fireEvent.click(screen.getByRole('button', { name }));
+};
+
 /** Reads the files, once the page shows them as the merge has them. */
 const review = async () => {
   const read = await screen.findByRole<HTMLButtonElement>('button', { name: READ_FILES });
@@ -132,7 +170,7 @@ const review = async () => {
   fireEvent.click(read);
 };
 
-/** All resolved but for these files, of which a version has to be kept: {@link KEEPS}. */
+/** All resolved but for these files, of which a version has to be kept: {@link TO_KEEP}. */
 const toChoose = (paths: readonly string[]): BranchUpdateStatusView => {
   const operation = operationOf();
   const rest = operation.conflicts.map(({ path }) => path).filter((path) => !paths.includes(path));
@@ -160,7 +198,7 @@ const resolvedOperation = (): BranchUpdateStatusView => {
 };
 
 describe('the branch update of the Branch page', () => {
-  it('offers Continue when the owner is back at once from resolving in the editor', async () => {
+  it('offers the next step when the owner is back at once from resolving in the editor', async () => {
     const control: { moveTo?: (next: BranchUpdateStatusView) => void } = {};
     renderPanel(
       branchUpdateScenarios.conflicts(),
@@ -171,14 +209,14 @@ describe('the branch update of the Branch page', () => {
       control,
     );
     expect(await stopped()).toBeTruthy();
-    expect(screen.queryByRole('button', { name: FINISH })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Review files' })).toBeNull();
 
     // Seconds after the last read, which is not old yet.
     fireEvent.blur(window);
     control.moveTo?.(branchUpdateScenarios.ready());
     fireEvent.focus(window);
 
-    expect(await button(FINISH)).toBeTruthy();
+    expect(await button('Review files')).toBeTruthy();
   });
 
   it('updates after the preview is confirmed and shows the conflicts the merge stopped on', async () => {
@@ -569,24 +607,25 @@ describe('the branch update of the Branch page', () => {
       fireEvent.focus(window);
     };
 
-    it('waits for the changes outside the conflict, and falls with another choice', async () => {
+    it('waits for the changes outside the conflict, and again when one is taken back', async () => {
       const calls = renderPanel(branchUpdateScenarios.ready());
-      const include = await box(INCLUDE);
+      expect(
+        await screen.findByRole('button', { name: /OutboxWriter\.cs.*To choose$/ }),
+      ).toBeTruthy();
       // A file outside the conflict is not decided yet, and that comes first.
-      expect(finish().disabled).toBe(true);
+      expect(screen.queryByRole('button', { name: FINISH })).toBeNull();
       expect(screen.getByText(/Include or undo the changes outside the conflict/)).toBeTruthy();
 
-      fireEvent.click(include);
+      await answer(OUTSIDE);
+      expect(await toReview()).toBeTruthy();
+      expect(await screen.findByText(/^Reviewed: 1 of 7\./)).toBeTruthy();
       await review();
       await waitFor(() => expect(finish().disabled).toBe(false));
 
-      fireEvent.click(include);
-      expect(finish().disabled).toBe(true);
-      fireEvent.click(include);
+      await answer(OUTSIDE, 'Take back');
       expect(await toReview()).toBeTruthy();
-      expect(await screen.findByText(/^Reviewed: 6 of 7\./)).toBeTruthy();
-
-      await review();
+      expect(screen.queryByRole('button', { name: FINISH })).toBeNull();
+      await answer(OUTSIDE);
       await waitFor(() => expect(finish().disabled).toBe(false));
       fireEvent.click(finish());
       expect(await screen.findByText('Merged main.')).toBeTruthy();
@@ -679,10 +718,10 @@ describe('the branch update of the Branch page', () => {
   });
 
   it('drops an acceptance of a file staged since, so a refused Continue never blocks for good', async () => {
-    const names = KEEPS.slice(0, 2);
+    const paths = TO_KEEP.slice(0, 2);
     const control: { stage?: (path: string) => void } = {};
     const calls = renderPanel(
-      toChoose(names.map(pathOf)),
+      toChoose(paths),
       {
         continue: {
           error: 'The index changed while the merge commit was prepared.',
@@ -696,8 +735,8 @@ describe('the branch update of the Branch page', () => {
       control,
     );
     const continueButton = async () => (await button(FINISH)) as HTMLButtonElement;
-    for (const name of names) {
-      fireEvent.click(await box(name));
+    for (const path of paths) {
+      await answer(path);
     }
 
     await review();
@@ -705,10 +744,9 @@ describe('the branch update of the Branch page', () => {
     // Meanwhile the image is staged in the editor; the Continue is refused and the status read again.
     control.stage?.('docs/assets/sign-in-flow.png');
     fireEvent.click(await continueButton());
-    await waitFor(() => expect(screen.queryByRole('checkbox', { name: KEEPS[0]! })).toBeNull());
 
     // The files are the ones that were read: the Engine says why, and nothing is asked again.
-    expect(screen.getByText(/^The index changed while/)).toBeTruthy();
+    expect(await screen.findByText(/^The index changed while/)).toBeTruthy();
     await waitFor(async () => expect((await continueButton()).disabled).toBe(false));
     fireEvent.click(await continueButton());
     expect(await screen.findByText('Merged main.')).toBeTruthy();
@@ -721,19 +759,19 @@ describe('the branch update of the Branch page', () => {
   });
 
   it.each([
-    ['a binary or a delete/modify', KEEPS.slice(0, 2), /^Decide about 2 files first/],
-    ['a rename', KEEPS.slice(2), /^Decide about 1 file first/],
-  ])('continues past %s conflict only once its version is kept', async (_what, names, first) => {
-    const calls = renderPanel(toChoose(names.map(pathOf)));
+    ['a binary or a delete/modify', TO_KEEP.slice(0, 2), /^Decide about 2 files first/],
+    ['a rename', TO_KEEP.slice(2), /^Decide about 1 file first/],
+  ])('continues past %s conflict only once its version is kept', async (_what, paths, first) => {
+    const calls = renderPanel(toChoose(paths));
     const continueButton = async () => (await button(FINISH)) as HTMLButtonElement;
     expect(await screen.findByText(first)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Review files' })).toBeNull();
+    expect(screen.queryByRole('button', { name: FINISH })).toBeNull();
 
-    for (const name of names) {
-      fireEvent.click(await box(name));
+    for (const path of paths) {
+      await answer(path);
     }
 
-    expect(await button('Review files')).toBeTruthy();
+    expect(await screen.findByText(/^Reviewed: \d of 6\./)).toBeTruthy();
     await review();
     await waitFor(async () => expect((await continueButton()).disabled).toBe(false));
     fireEvent.click(await continueButton());
@@ -741,7 +779,7 @@ describe('the branch update of the Branch page', () => {
     expect(await screen.findByText('Merged main.')).toBeTruthy();
     expect(calls[0]).toMatchObject({
       name: 'continue',
-      input: { acceptedAsIs: names.map(pathOf) },
+      input: { acceptedAsIs: paths },
     });
   });
 

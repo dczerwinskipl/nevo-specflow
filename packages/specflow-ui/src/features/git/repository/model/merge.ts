@@ -99,14 +99,11 @@ export function areOutsideNext(
 
 /** Rows of the page in one column, where the pull request has to stay on the first screen. */
 const IN_ONE_COLUMN = 3;
-/** A row with a choice under it is as high as three. */
-const WITH_A_CHOICE = 2;
 /** At the end the files outside the conflict are what the merge waits for. */
-const AT_THE_END = { conflicts: 1, outside: 2 };
+const AT_THE_END = { conflicts: 1, outside: 3 };
 
-/** A list with one more row than the limit shows it: a link never stands for a single plain row. */
-const upTo = (limit: number, isPlain: readonly boolean[]): number =>
-  isPlain.length - limit === 1 && isPlain[limit] === true ? isPlain.length : limit;
+/** A list with one more row than the limit shows it: a link never stands for a single row. */
+const upTo = (limit: number, total: number): number => (total - limit === 1 ? total : limit);
 
 /**
  * How many rows of its two lists an open merge shows on the page. The rest is among the changes, so
@@ -132,27 +129,17 @@ export function mergeRows(
     return { conflicts: inFull(conflicts), outside: inFull(outside) };
   }
 
-  const isPlainConflict = conflicts.map((file) => !isChoice(file));
-  const isPlainOutside = outside.map(({ change }) => change === 'staged');
   const isEnding = areConflictsDone(left) && isOutsideOpen;
   const limits = isEnding
-    ? { ...AT_THE_END, conflicts: isPlainConflict[0] === true ? AT_THE_END.conflicts : 0 }
-    : {
-        conflicts:
-          !areConflictsDone(left) && isPlainConflict.slice(0, IN_ONE_COLUMN).includes(false)
-            ? WITH_A_CHOICE
-            : IN_ONE_COLUMN,
-        // Opened by the reader before its turn: as every other list of the page.
-        outside: inFull(outside),
-      };
-  for (let line = 0; line < linesAbove; line += 1) {
-    const longer = isEnding && limits.outside > limits.conflicts ? 'outside' : 'conflicts';
-    limits[longer] = Math.max(limits[longer], 1) === 1 ? limits[longer] : limits[longer] - 1;
-  }
+    ? { ...AT_THE_END }
+    : // Opened by the reader before its turn, the files outside are as every other list of the page.
+      { conflicts: IN_ONE_COLUMN, outside: inFull(outside) };
+  const longer = isEnding ? 'outside' : 'conflicts';
+  limits[longer] = Math.max(limits[longer] - linesAbove, 1);
 
   return {
-    conflicts: Math.min(upTo(limits.conflicts, isPlainConflict), conflicts.length),
-    outside: Math.min(upTo(limits.outside, isPlainOutside), outside.length),
+    conflicts: Math.min(upTo(limits.conflicts, conflicts.length), conflicts.length),
+    outside: Math.min(upTo(limits.outside, outside.length), outside.length),
   };
 }
 
@@ -163,7 +150,7 @@ export function mergeRows(
 export type ShownDiff = 'current' | 'loading' | 'unread' | 'reading' | 'behind';
 
 export interface FinishState {
-  /** What the one button does: opens the next file to read, or ends the merge. */
+  /** What the one button does: opens the next file to answer about, or ends the merge. */
   readonly does: 'review' | 'finish';
   readonly action: ActionState;
   /** What to know beside a button that can be pressed. */
@@ -223,14 +210,45 @@ export function finishState(
     canReview: false,
     ...more,
   });
-  const left = leftOf(merge, view);
   const { readiness } = view;
+  /**
+   * What the button waits for while the changes beside the page are not those of the files. Only a list
+   * that is read right now leads to them already: the button under the diff waits for it.
+   */
+  const notShown = (does: FinishState['does']): FinishState | undefined => {
+    if (view.isUnread || diff === 'unread') {
+      return held(message('git.page.merge.unread'), { does, canReadAgain: true });
+    }
+
+    if (does === 'review' && diff !== 'behind') {
+      return undefined;
+    }
+
+    // A read that takes a moment: the button waits, and nothing appears to say so.
+    if (!readiness || view.rechecking || diff === 'loading') {
+      return held();
+    }
+
+    if (diff === 'reading') {
+      return held(message('git.page.merge.readingChanges'));
+    }
+
+    return diff === 'behind'
+      ? held(message('git.page.merge.oldChanges'), { does, canReadAgain: true })
+      : undefined;
+  };
+
+  /** The answers are under the diffs: the button leads there. */
+  const review = (note: Message): FinishState =>
+    notShown('review') ?? { does: 'review', action: { kind: 'ready' }, note, canReview: false };
+  const answer = (note: Message) => (canOpenFiles ? review(note) : held(note));
+  const left = leftOf(merge, view);
   if (view.busy) {
     return held();
   }
 
   if (left.choices > 0) {
-    return held(message('git.page.merge.chooseFirst', { count: left.choices }));
+    return answer(message('git.page.merge.chooseFirst', { count: left.choices }));
   }
 
   if (left.staged > 0) {
@@ -238,41 +256,26 @@ export function finishState(
   }
 
   if (left.outside > 0) {
-    return held(message('git.page.merge.outsideFirst'));
+    return answer(message('git.page.merge.outsideFirst'));
   }
 
   const { done, all } = reviewProgress(reviewFiles(merge, view));
   const isWholeLeft = isWithoutConflicts(readiness) && !view.reviewed.has(WHOLE_MERGE);
-  const does = canOpenFiles && done < all ? 'review' : 'finish';
-  if (view.isUnread || diff === 'unread') {
-    return held(message('git.page.merge.unread'), { does, canReadAgain: true });
+  if (canOpenFiles && done < all) {
+    return review(
+      view.changed && view.changed.length > 0
+        ? message('git.page.merge.changedAndReviewed', {
+            changed: changedText(view.changed),
+            done,
+            all,
+          })
+        : message('git.page.merge.toReview', { done, all }),
+    );
   }
 
-  if (does === 'review' && diff !== 'behind') {
-    return {
-      does,
-      action: { kind: 'ready' },
-      note:
-        view.changed && view.changed.length > 0
-          ? message('git.page.merge.changedAndReviewed', {
-              changed: changedText(view.changed),
-              done,
-              all,
-            })
-          : message('git.page.merge.toReview', { done, all }),
-      canReview: false,
-    };
-  }
-
-  // A read that takes a moment: the button waits, and nothing appears to say so.
-  if (!readiness || view.rechecking || diff === 'loading') {
-    return held();
-  }
-
-  if (diff !== 'current') {
-    return diff === 'reading'
-      ? held(message('git.page.merge.readingChanges'))
-      : held(message('git.page.merge.oldChanges'), { does, canReadAgain: true });
+  const waits = notShown('finish');
+  if (waits) {
+    return waits;
   }
 
   if (done < all || isWholeLeft) {
@@ -287,9 +290,9 @@ export function finishState(
     );
   }
 
-  return readiness.ready
+  return readiness?.ready
     ? {
-        does,
+        does: 'finish',
         action: { kind: 'ready' },
         note: message('git.page.merge.willFinish'),
         canReview: true,

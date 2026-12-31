@@ -1,5 +1,5 @@
 import type { AuthSessionResponse } from '@nevo/specflow-contracts/authentication';
-import type { CommitFilePatch } from '@nevo/specflow-contracts/documents';
+import { COMMIT_PATCH_LARGE_LINES, type CommitFilePatch } from '@nevo/specflow-contracts/documents';
 import type {
   BranchUpdateErrorBody,
   ContinueReadiness,
@@ -83,6 +83,10 @@ export interface MergeDisk {
   listAfter?: Promise<void>;
   /** So do the diffs of the files on that list. */
   readonly diffsAfter?: Promise<void>;
+  /** They cannot be read now. */
+  diffsFail?: boolean;
+  /** Files with too many changed lines to show their diff at once. */
+  readonly large?: ReadonlySet<string>;
 }
 
 const FIRST = '1'.repeat(64);
@@ -169,6 +173,7 @@ export function changesApi(
               : isDeleted(path)
                 ? { status: 'D', additions: 0, deletions: deletionOf(path).deletions }
                 : {}),
+            ...(disk?.large?.has(path) ? { additions: COMMIT_PATCH_LARGE_LINES + 1 } : {}),
             content: disk?.files.has(path)
               ? disk.files.get(path)
               : isDeleted(path)
@@ -180,6 +185,9 @@ export function changesApi(
     },
     worktreePatches: async (_spec, { files }) => {
       await disk?.diffsAfter;
+      if (disk?.diffsFail) {
+        throw noAnswer();
+      }
 
       return {
         files: files.map(({ path, content }) => {

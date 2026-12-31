@@ -80,11 +80,17 @@ describe('what the end of a merge waits for', () => {
     const conflicts = [choice, file('src/a.ts')];
     const outside = [changed, staged];
 
-    expect(reasonOf(finish(NOT_READ, { conflicts, outside }))).toBe('chooseFirst');
+    const leadsTo = (key: string) => ({
+      does: 'review',
+      action: { kind: 'ready' },
+      note: { key: `git.page.merge.${key}` },
+      canReview: false,
+    });
+    expect(finish(NOT_READ, { conflicts, outside })).toMatchObject(leadsTo('chooseFirst'));
     const accepted = new Set([choice.path]);
     expect(reasonOf(finish({ ...NOT_READ, accepted }, { conflicts, outside }))).toBe('stagedFirst');
-    expect(reasonOf(finish({ ...NOT_READ, accepted }, { conflicts, outside: [changed] }))).toBe(
-      'outsideFirst',
+    expect(finish({ ...NOT_READ, accepted }, { conflicts, outside: [changed] })).toMatchObject(
+      leadsTo('outsideFirst'),
     );
     const answered = { ...NOT_READ, accepted, included: new Set([changed.path]) };
     expect(finish(answered, { conflicts, outside: [changed] })).toMatchObject({
@@ -92,6 +98,31 @@ describe('what the end of a merge waits for', () => {
       action: { kind: 'ready' },
       note: { key: 'git.page.merge.toReview', values: { done: 0, all: 3 } },
     });
+  });
+
+  it('is answered on the page by somebody who cannot open the files: nothing leads to them', () => {
+    const conflicts = [choice, file('src/a.ts')];
+    const accepted = new Set([choice.path]);
+    const closed = { conflicts, outside: [changed], ...TOGETHER };
+
+    expect(reasonOf(finish(NOT_READ, closed))).toBe('chooseFirst');
+    expect(reasonOf(finish({ ...NOT_READ, accepted }, closed))).toBe('outsideFirst');
+  });
+
+  it.each([
+    ['whose merge could not be read', { isUnread: true }, 'current', 'unread'],
+    ['whose changes could not be read', {}, 'unread', 'unread'],
+    ['whose changes are old', {}, 'behind', 'oldChanges'],
+  ] as const)('is a read, before an answer about files %s', (_what, overrides, diff, reason) => {
+    const accepted = new Set([choice.path]);
+    for (const state of [
+      finish({ ...NOT_READ, ...overrides }, { conflicts: [choice], diff }),
+      finish({ ...NOT_READ, ...overrides, accepted }, { outside: [changed], diff }),
+      finish({ ...NOT_READ, ...overrides }, { diff }),
+    ]) {
+      expect(state).toMatchObject({ does: 'review', canReadAgain: true, canReview: false });
+      expect(reasonOf(state)).toBe(reason);
+    }
   });
 
   it('is to read the file that was taken in, when only that one is left', () => {
@@ -218,13 +249,11 @@ describe('how much of a merge the page shows', () => {
     ['many to solve', plain(38), [], [3, 0]],
     ['no link for a single row', plain(4), [], [4, 0]],
     ['a link for two', plain(5), [], [3, 0]],
-    ['a choice among the first', [...choices(1), ...plain(37)], [], [2, 0]],
-    ['a choice further down', [...plain(3), ...choices(35)], [], [3, 0]],
-    ['choices alone', choices(3), [], [2, 0]],
-    ['two choices', choices(2), [], [2, 0]],
-    ['the last step', plain(38, 'resolved'), outsideOf(3), [1, 2]],
+    ['a choice among the first', [...choices(1), ...plain(37)], [], [3, 0]],
+    ['choices alone', choices(3), [], [3, 0]],
+    ['the last step', plain(38, 'resolved'), outsideOf(5), [1, 3]],
     ['the last step with little', plain(2, 'resolved'), outsideOf(2), [2, 2]],
-    ['the last step with a staged file more', plain(1, 'resolved'), outsideOf(3, 'staged'), [1, 3]],
+    ['the last step with one file more', plain(1, 'resolved'), outsideOf(4), [1, 4]],
     ['all done', plain(38, 'resolved'), [], [3, 0]],
   ] as const)('on a phone: %s', (_what, conflicts, outside, rows) => {
     expect(shown(conflicts, outside)).toEqual(rows);
@@ -233,8 +262,8 @@ describe('how much of a merge the page shows', () => {
   it('gives up a row for every other line of the section, and never the last one', () => {
     expect(shown(plain(38), [], { linesAbove: 1 })).toEqual([2, 0]);
     expect(shown(plain(38), [], { linesAbove: 4 })).toEqual([1, 0]);
-    expect(shown(plain(38, 'resolved'), outsideOf(3), { linesAbove: 1 })).toEqual([1, 1]);
-    expect(shown(plain(38, 'resolved'), outsideOf(3), { linesAbove: 3 })).toEqual([1, 1]);
+    expect(shown(plain(38, 'resolved'), outsideOf(5), { linesAbove: 1 })).toEqual([1, 2]);
+    expect(shown(plain(38, 'resolved'), outsideOf(5), { linesAbove: 3 })).toEqual([1, 1]);
   });
 
   it('folds beside the changes from eight files on, whatever is left to do', () => {

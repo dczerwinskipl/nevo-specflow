@@ -376,14 +376,11 @@ export const Ready: Story = {
   beforeEach: () => sessionStorage.clear(),
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
-    await expect(block.getByRole('button', { name: 'Finish merge' })).toBeDisabled();
-    await userEvent.click(
-      block.getByRole('checkbox', {
-        name: 'Include in the merge commit: src/Persistence/OutboxWriter.cs',
-      }),
-    );
-    // Every file has its answer: what is left is to read them.
-    await waitFor(() => expect(block.getByRole('button', { name: 'Review files' })).toBeEnabled());
+    // The answer is under its diff: the page says that one is needed, and leads there.
+    await expect(block.getByText(/^Include or undo the changes outside/)).toBeVisible();
+    await expect(block.getByRole('button', { name: 'Review files' })).toBeEnabled();
+    await expect(block.getByRole('button', { name: /OutboxWriter\.cs.*To choose$/ })).toBeVisible();
+    await expect(block.queryByRole('checkbox')).toBeNull();
   },
 };
 
@@ -394,12 +391,9 @@ export const ChooseVersion: Story = {
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
     await expect(block.getByText(/^Decide about 3 files first/)).toBeVisible();
-    await userEvent.click(
-      block.getByRole('checkbox', {
-        name: 'Keep the version that is in the worktree now: docs/assets/sign-in-flow.png',
-      }),
-    );
-    await expect(await block.findByText(/^Decide about 2 files first/)).toBeVisible();
+    await expect(block.getByRole('button', { name: 'Review files' })).toBeEnabled();
+    await expect(block.getAllByRole('button', { name: /To choose$/ })).toHaveLength(3);
+    await expect(block.queryByRole('checkbox')).toBeNull();
   },
 };
 
@@ -492,12 +486,13 @@ export const Completed: Story = {
       await userEvent.click(button);
     };
 
+    const ANSWER = /^(?:Mark as reviewed|Include in the merge commit): /;
     const press = async (name: string) => pressIt(await block.findByRole('button', { name }));
     // Each open file has an answer of its own under its diff.
     const nextFile = () =>
       waitFor(() => {
         const left = [...canvasElement.querySelectorAll<HTMLElement>('[data-merge-file]')].find(
-          (file) => within(file).queryByRole('button', { name: /^Mark as reviewed: / }),
+          (file) => within(file).queryByRole('button', { name: ANSWER }),
         );
         if (!left) {
           throw new Error('No open file is left to review.');
@@ -506,16 +501,10 @@ export const Completed: Story = {
         return left;
       });
 
-    await userEvent.click(
-      block.getByRole('checkbox', {
-        name: 'Include in the merge commit: src/Persistence/OutboxWriter.cs',
-      }),
-    );
-    await press('Review files');
+    // The six in conflict, then the one outside of it, which the same press takes in.
     for (let done = 0; done < 7; done += 1) {
-      await expect(await block.findByText(new RegExp(`^Reviewed: ${done} of 7\\.`))).toBeVisible();
       const file = within(await nextFile());
-      await pressIt(file.getByRole('button', { name: /^Mark as reviewed: / }));
+      await pressIt(file.getByRole('button', { name: ANSWER }));
     }
 
     await press('Finish merge');
@@ -543,13 +532,14 @@ export const AgentLimit: Story = {
   },
 };
 
+/** Why there is a choice stands under the diff of the file. */
 export const RenamedFrom: Story = {
   tags: ['contract'],
   args: { scenario: 'choose-renamed' },
-  play: async ({ canvasElement }) => {
-    const block = await section(canvasElement);
+  render: ({ scenario, locale }) => <RepositoryPageFixture {...{ scenario, locale }} />,
+  play: async ({ canvas }) => {
     await expect(
-      block.getByText('One side renamed this file from EnterpriseSaml.cs.'),
+      await canvas.findByText('One side renamed this file from EnterpriseSaml.cs.'),
     ).toBeVisible();
   },
 };

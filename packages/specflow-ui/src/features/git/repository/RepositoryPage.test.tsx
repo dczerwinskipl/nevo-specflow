@@ -209,7 +209,7 @@ describe('the pull request while it is read again', () => {
     open('pull-before-push');
     fireEvent.click(await screen.findByRole('button', { name: 'Push' }));
 
-    expect(await screen.findByText('Checking the PR…')).toBeTruthy();
+    expect(await screen.findByText('Waiting for CI of the new commit')).toBeTruthy();
     expect(screen.queryByText(/^CI passed/)).toBeNull();
     expect(await action()).toBeNull();
   });

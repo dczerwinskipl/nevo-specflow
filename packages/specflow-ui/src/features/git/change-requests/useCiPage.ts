@@ -41,6 +41,8 @@ export type CiPageContent =
       readonly failure: HostingFailure | undefined;
       /** The Runtime itself did not answer for this one. */
       readonly unread: boolean;
+      /** The Specification's current one, not an older one chosen in the select. */
+      readonly isCurrent: boolean;
       /** What the caller may do in SpecFlow. */
       readonly can: AvailableList['can'];
       /** What is next once the Specification's current one is merged; absent for any other. */
@@ -108,6 +110,7 @@ function contentOf(
     readAt: read?.changeRequest ? read.readAt : list.readAt,
     failure: read ? read.failure : failure,
     unread: detailsFailed,
+    isCurrent,
     can,
     next:
       isCurrent && selected.state === 'merged' && selected.base === integration
@@ -135,6 +138,7 @@ export function useCiPage(specId: string, number: number | undefined) {
             provider: content.provider,
             can: content.can,
             isOld: content.failure !== undefined || content.unread,
+            isCurrent: content.isCurrent,
           }
         : undefined,
     ),

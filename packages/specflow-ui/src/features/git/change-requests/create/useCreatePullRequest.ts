@@ -106,7 +106,7 @@ export function useCreatePullRequest(
   function follow(
     { number, reference, title, url }: ChangeRequestReference,
     { base, draft }: { readonly base: string; readonly draft: boolean },
-    isPushed: boolean,
+    pushed: string | undefined,
   ) {
     followCreated(
       queryClient,
@@ -121,7 +121,7 @@ export function useCreatePullRequest(
         base,
         openedAt: new Date().toISOString(),
       },
-      isPushed,
+      pushed,
     );
   }
 
@@ -160,7 +160,7 @@ export function useCreatePullRequest(
     try {
       const result = await api.create(ref, input);
       if (result.result === 'created') {
-        follow(result.changeRequest, input, result.pushed);
+        follow(result.changeRequest, input, result.pushed ? head : undefined);
         // The page can have been left: the form is then read by the dialog of the one that came back.
         if (openings.current === asked) {
           setOutcome(undefined);
@@ -184,7 +184,7 @@ export function useCreatePullRequest(
           i18n.language,
         ),
       );
-      readAfterOperation(queryClient, ref, readAgain, result.pushed ? 'push' : undefined);
+      readAfterOperation(queryClient, ref, readAgain, result.pushed ? 'push' : undefined, head);
     } catch (error) {
       setOutcome(
         outcomeOfError(
@@ -196,7 +196,7 @@ export function useCreatePullRequest(
         ),
       );
       const isPushed = branchRemoteRefusal(error)?.pushed === true;
-      readAfterOperation(queryClient, ref, readAgain, isPushed ? 'push' : undefined);
+      readAfterOperation(queryClient, ref, readAgain, isPushed ? 'push' : undefined, head);
     } finally {
       inFlight.current = false;
       setWorking(undefined);

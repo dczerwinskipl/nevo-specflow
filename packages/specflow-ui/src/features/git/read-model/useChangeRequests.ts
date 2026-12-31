@@ -74,8 +74,8 @@ export function followCreated(
   queryClient: QueryClient,
   ref: BranchRef,
   created: ChangeRequest,
-  /** Commits were pushed for it. */
-  isPushed: boolean,
+  /** The commit that was pushed for it. */
+  pushed: string | undefined,
 ): void {
   queryClient.setQueryData(pushedAtKey(ref), Date.now());
   queryClient.setQueryData(createdKey(ref), created);
@@ -87,7 +87,8 @@ export function followCreated(
     queryClient,
     ref,
     () => readCheckoutAndHostAgain(queryClient, ref),
-    isPushed ? 'push' : undefined,
+    pushed === undefined ? undefined : 'push',
+    pushed,
   );
 }
 

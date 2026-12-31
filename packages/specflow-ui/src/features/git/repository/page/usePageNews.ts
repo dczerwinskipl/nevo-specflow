@@ -1,24 +1,20 @@
-import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { targetName } from '../../branch-update/source';
 import type { BranchUpdate } from '../../branch-update/useBranchUpdate';
 import { isReadAfter, useLastAnswer } from '../../read-model';
 import type { RemoteActions } from '../../remote/useRemoteActions';
 import type { PageNews } from '../model/inOrder';
 import { openPullOf, type BranchModel, type BranchReads } from '../model/model';
-import { hostAfterPush, isPushAwaited, usePushedHere } from '../reads/afterPush';
+import type { AfterPush } from '../model/pulls';
+import { isPushAwaited, useAfterPush } from '../reads/afterPush';
 import type { PageReads } from '../reads/useRepositoryReads';
 
 /** A list of commits that is of before the page's last operation. */
 export type Outdated = 'unpushed' | 'origin' | 'incoming';
 
-export interface AfterOperation {
+export interface AfterOperation extends AfterPush {
   readonly news: PageNews | undefined;
   /** Not shown as if they still waited. */
   readonly outdated: ReadonlySet<Outdated>;
-  /** What the host says of the pull request is about the version before the push. */
-  readonly pushed: 'reading' | 'failed' | undefined;
-  /** The commit on the remote was pushed here: its checks can still be to come. */
-  readonly hasPushed: boolean;
 }
 
 /** What the last operation of this page did, until the page reads it from Git and from the host. */
@@ -30,7 +26,6 @@ export function usePageNews(
   update?: BranchUpdate,
 ): AfterOperation {
   const { ref } = model;
-  const now = useNow();
   const sent = remote?.sent;
   const isPushOutdated = isPushAwaited(afterRemote);
   // On the page of the integration branch the pull of the local one is the pull of the branch.
@@ -41,13 +36,7 @@ export function usePageNews(
   ] as const;
   const isPulled = pulls.some((one) => afterRemote?.after.includes(one));
   const isUpdated = afterUpdate?.after.includes('update') === true;
-  const pushed = hostAfterPush({
-    model,
-    pull: openPullOf(model),
-    sentAt: sent?.at,
-    afterRemote,
-    now,
-  });
+  const afterPush = useAfterPush(ref, { model, pull: openPullOf(model), afterRemote });
   // The line says the last operation: a push or a pull after an update takes its place.
   const updatedAt = useLastAnswer(ref, 'update');
   const isUpdateLast = useLastAnswer(ref, 'push', ...pulls) <= updatedAt;
@@ -65,7 +54,7 @@ export function usePageNews(
         }
       : ended || (isUpdateLast && isReadAfter(afterUpdate, 'update'))
         ? { kind: 'updated', target: ended?.target ?? model.target ?? '' }
-        : sent && pushed
+        : sent && afterPush.pushed
           ? { kind: 'pushed', count: sent.count }
           : isReadAfter(afterRemote, ...pulls)
             ? { kind: 'pulled' }
@@ -75,7 +64,6 @@ export function usePageNews(
       ...(isPulled ? (['origin'] as const) : []),
       ...(isUpdated ? (['incoming'] as const) : []),
     ]),
-    pushed,
-    hasPushed: usePushedHere(ref, model) !== undefined,
+    ...afterPush,
   };
 }

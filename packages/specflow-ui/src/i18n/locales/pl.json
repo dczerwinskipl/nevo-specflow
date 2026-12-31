@@ -5935,7 +5935,6 @@
       "leavesOut_few": "{{request}} {{reference}} nie obejmuje {{count}} commitów",
       "leavesOut_many": "{{request}} {{reference}} nie obejmuje {{count}} commitów",
       "leavesOut_other": "{{request}} {{reference}} nie obejmuje {{count}} commita",
-      "otherCommit": "{{provider}} ma inny commit",
       "commitsMissing_one": "{{count}} commita nie ma w {{target}}",
       "commitsMissing_few": "{{count}} commitów nie ma w {{target}}",
       "commitsMissing_many": "{{count}} commitów nie ma w {{target}}",
@@ -6879,7 +6878,8 @@
           "merge-request": "Stan MR dotyczy innego commita niż {{remote}}. Zrób fetch."
         },
         "awaitedCi": "Oczekiwanie na CI nowego commita",
-        "earlierCi": "Poprzedni commit {{commit}}: {{result}}"
+        "earlierCi": "Poprzedni commit {{commit}}: {{result}}",
+        "commitCi": "Commit {{commit}}: {{result}}"
       },
       "branch": {
         "historyMerged_one": "{{commits}}, {{count}} z nich wszedł przez {{references}}",

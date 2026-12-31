@@ -244,5 +244,7 @@ minutes without a check. Dismissing the line is remembered for the project in th
 The page reads when it opens and when its window gets the focus back. Beyond that it reads every 15
 seconds, only while visible and only while a check is queued or running, or for 2 minutes after a
 push or while a required check is still expected, the host works out whether it can be merged, or a
-merge queue, auto-merge or a merge without an answer has it; then it stops. The navigation item reads once and
+merge queue, auto-merge or a merge without an answer has it; then it stops. It also fetches when it opens
+and gets the focus back, at most once a minute, as the [Branch page](specification-repository.md) does:
+only then it is known whether the commit on the host is newer. The navigation item reads once and
 never on an interval (`changeRequestRefresh.ts`).

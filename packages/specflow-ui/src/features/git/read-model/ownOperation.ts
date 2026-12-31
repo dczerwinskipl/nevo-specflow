@@ -27,8 +27,14 @@ export interface AwaitedRead {
 /** `other`: it failed, or says nothing in a place of its own. */
 type Answered = OwnOperation | 'other';
 
-/** When the operations of this page answered last, by branch. */
-const answers = new WeakMap<QueryClient, Map<string, Map<Answered, number>>>();
+interface Answer {
+  readonly at: number;
+  /** The one that a push sent. */
+  readonly commit?: string | undefined;
+}
+
+/** The last answers to the operations of this page, by branch. */
+const answers = new WeakMap<QueryClient, Map<string, Map<Answered, Answer>>>();
 
 /**
  * Reads again what `read` invalidates, also where a read runs already. TanStack starts a running read
@@ -50,11 +56,16 @@ export async function readAnew(client: QueryClient, read: () => Promise<unknown>
   await Promise.all(reads);
 }
 
-function keepAnswer(client: QueryClient, ref: BranchRef, operation: Answered, at: number): void {
-  const ofClient = answers.get(client) ?? new Map<string, Map<Answered, number>>();
+function keepAnswer(
+  client: QueryClient,
+  ref: BranchRef,
+  operation: Answered,
+  answer: Answer,
+): void {
+  const ofClient = answers.get(client) ?? new Map<string, Map<Answered, Answer>>();
   answers.set(client, ofClient);
-  const ofRef = ofClient.get(refKey(ref)) ?? new Map<Answered, number>();
-  ofClient.set(refKey(ref), ofRef.set(operation, at));
+  const ofRef = ofClient.get(refKey(ref)) ?? new Map<Answered, Answer>();
+  ofClient.set(refKey(ref), ofRef.set(operation, answer));
 }
 
 /**
@@ -69,12 +80,14 @@ export function readAfterOperation(
   ref: BranchRef,
   read: () => Promise<unknown>,
   after?: OwnOperation,
+  /** The commit that a push sent. */
+  commit?: string,
 ): void {
   const at = Date.now();
   const [, ...others] = sameBranch(client, ref);
-  keepAnswer(client, ref, after ?? 'other', at);
+  keepAnswer(client, ref, after ?? 'other', { at, commit });
   for (const other of others) {
-    keepAnswer(client, other, after === 'fetch' ? after : 'other', at);
+    keepAnswer(client, other, after === 'fetch' ? after : 'other', { at });
   }
 
   void readAnew(client, () =>
@@ -104,7 +117,7 @@ function snapshotOf(client: QueryClient, ref: BranchRef, queryKey: QueryKey): st
     return undefined;
   }
 
-  const since = [...ofRef].filter(([, at]) => query.dataUpdatedAt <= at).map(([one]) => one);
+  const since = [...ofRef].filter(([, { at }]) => query.dataUpdatedAt <= at).map(([one]) => one);
   const state = query.status === 'error' && query.fetchStatus === 'idle' ? 'failed' : 'reading';
 
   return since.length > 0 ? [state, ...since].join(' ') : undefined;
@@ -147,18 +160,26 @@ export function useAwaitedRead(ref: BranchRef, queryKey: QueryKey): AwaitedRead 
   return useMemo(() => parsed(snapshot), [snapshot]);
 }
 
-/** When the last of these operations of this page answered; 0: none did. */
-export function useLastAnswer(ref: BranchRef, ...operations: readonly OwnOperation[]): number {
+function useAnswers<T>(ref: BranchRef, pick: (ofRef: ReadonlyMap<Answered, Answer>) => T): T {
   const client = useQueryClient();
   const subscribe = useCallback(
     (changed: () => void) => client.getQueryCache().subscribe(notifyManager.batchCalls(changed)),
     [client],
   );
-  const ofRef = () => answers.get(client)?.get(refKey(ref));
-  const read = () => Math.max(0, ...operations.map((one) => ofRef()?.get(one) ?? 0));
+  const read = () => pick(answers.get(client)?.get(refKey(ref)) ?? NO_ANSWERS);
 
   return useSyncExternalStore(subscribe, read, read);
 }
+
+const NO_ANSWERS: ReadonlyMap<Answered, Answer> = new Map();
+
+/** When the last of these operations of this page answered; 0: none did. */
+export const useLastAnswer = (ref: BranchRef, ...operations: readonly OwnOperation[]): number =>
+  useAnswers(ref, (ofRef) => Math.max(0, ...operations.map((one) => ofRef.get(one)?.at ?? 0)));
+
+/** The last push of this window that was answered, on whichever page of the branch. */
+export const useLastPush = (ref: BranchRef): Answer | undefined =>
+  useAnswers(ref, (ofRef) => ofRef.get('push'));
 
 /** The operation that ran in this place succeeded, and the read that shows what it did is on. */
 export const isReadAfter = (awaited: AwaitedRead | undefined, ...operations: OwnOperation[]) =>

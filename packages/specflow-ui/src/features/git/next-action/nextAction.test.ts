@@ -393,9 +393,19 @@ describe('the next action of finished work', () => {
       ['request-open', 'Pull request #80 · Gotowy do merge ›CI 80', '–'],
     ],
     [
+      'the host has not seen the push yet',
+      [open({ headCommit: shaOf('older'), ...ci('passed') }), { afterPush: { pushed: 'reading' } }],
+      ['request-open', 'Pull request #80 · Oczekiwanie na CI nowego commita ›CI 80', 'open-ci'],
+    ],
+    [
+      'no check of the push has started',
+      [open(ci('not-started')), { afterPush: { hasPushed: true } }],
+      ['request-open', 'Pull request #80 · Oczekiwanie na CI nowego commita ›CI 80', 'open-ci'],
+    ],
+    [
       'the host speaks about another commit',
       [open({ headline: 'ready', headCommit: BASE })],
-      ['request-open', 'Pull request #80 · GitHub ma inny commit ›CI 80', 'open-branch'],
+      ['request-open', 'Stan PR dotyczy innego commita niż ten na origin. ›CI 80', 'open-branch'],
     ],
     // 17, 18
     [

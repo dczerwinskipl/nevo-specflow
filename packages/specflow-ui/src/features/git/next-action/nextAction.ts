@@ -13,7 +13,7 @@ import type { ActionId, ActionState } from '../repository/model/actions';
 import { branchState, unknownText } from '../repository/model/integration';
 import type { ActionReads, BranchModel, PullRequestList } from '../repository/model/model';
 import { nextStepOf } from '../repository/model/nextStep';
-import { isIntegrated, isOfOtherCommit } from '../repository/model/pulls';
+import { awaitedCi, isIntegrated, outdatedOf, type AfterPush } from '../repository/model/pulls';
 import type { NextAction, NextLine, NextStep } from './action';
 import { closingAction } from './closing';
 
@@ -46,6 +46,8 @@ export interface NextFacts {
    * `isOverdue`: it should by now, and only another read can tell.
    */
   readonly mergeRun?: { readonly progress: MergeProgress; readonly isOverdue: boolean } | undefined;
+  /** Of that pull request too: what the host says of it can be of before a push. */
+  readonly afterPush?: AfterPush | undefined;
   /** What the Branch page offers, and what it holds (`pageActions`). */
   readonly states: Partial<Record<ActionId, ActionState>>;
   readonly now: number;
@@ -406,7 +408,9 @@ function openAction(facts: NextFacts): NextAction | undefined {
 
   const { number, url, base, merge, headline } = pull;
   const leftOut = leftOutOf(model.remoteBranch, pull);
-  const isOutdated = isOfOtherCommit(model, pull);
+  const version = { list: { provider }, ...facts.afterPush };
+  const isOutdated = outdatedOf(model, pull, version) !== undefined;
+  const awaited = awaitedCi(model, pull, version);
   const step = nextStepOf({
     // What works in the checkout has had its answer already.
     isBusy: false,
@@ -422,7 +426,11 @@ function openAction(facts: NextFacts): NextAction | undefined {
     text: requestText(provider, pull, state),
     to: { ci: number },
   });
-  const said = line(stateText({ changeRequest: pull, provider, integration }, now, locale));
+  const said = !awaited
+    ? line(stateText({ changeRequest: pull, provider, integration }, now, locale))
+    : awaited.isOfCi
+      ? line(awaited.text)
+      : { text: awaited.text, to: { ci: number } };
   const request = (action?: NextStep, text = said): NextAction => ({
     kind: 'request-open',
     line: text,
@@ -472,7 +480,7 @@ function openAction(facts: NextFacts): NextAction | undefined {
         ? UNREAD
         : isOutdated
           ? // Nothing it says of checks and conflicts is about the branch as it is.
-            request(OPEN_BRANCH, line(message('git.next.otherCommit', { provider: provider.name })))
+            request(awaited?.isOfCi ? { do: 'open-ci', number } : OPEN_BRANCH)
           : // It waits for the host, or for somebody who may merge.
             request();
   }

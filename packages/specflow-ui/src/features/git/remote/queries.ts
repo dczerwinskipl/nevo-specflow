@@ -113,12 +113,13 @@ export function useBranchPush(ref: BranchRef) {
   return useMutation({
     mutationFn: (input: BranchPushRequest) => branchRemoteApi.push(ref, input),
     onSuccess: () => followBranchPush(queryClient, ref),
-    onSettled: (_result, error) =>
+    onSettled: (_result, error, { head }) =>
       readAfterOperation(
         queryClient,
         ref,
         () => readCheckoutAgain(queryClient, ref),
         error ? undefined : 'push',
+        head,
       ),
   });
 }

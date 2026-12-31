@@ -9,20 +9,21 @@ import {
 import { leftOutOf } from '../../remote/leftOut';
 import type { BranchModel, PullRequestList } from './model';
 
+/** How what the host says of the pull request stands to a push of this window. */
+export interface AfterPush {
+  /** Of the version before it: `reading` while the host is asked again, `failed` when it stays so. */
+  readonly pushed?: 'reading' | 'failed' | undefined;
+  /** The remote has the pushed commit, and its checks can still be to come. */
+  readonly hasPushed?: boolean | undefined;
+}
+
 /** What is asked about the version the host has, and when it was read. */
-export interface PullContext {
+export interface PullContext extends AfterPush {
   readonly list: Pick<PullRequestList, 'provider' | 'integration' | 'failure' | 'can' | 'readAt'>;
   readonly now: number;
   readonly locale: string;
-  /**
-   * After a push of this page: `reading` while the host is asked for the pushed commit, `failed` when
-   * it did not say it.
-   */
-  readonly pushed?: 'reading' | 'failed' | undefined;
   /** A fetch, which also asks the host again: it runs now, or the reader may start one. */
   readonly fetch?: 'running' | 'allowed' | undefined;
-  /** This window pushed the commit that the remote has: its checks are still to come. */
-  readonly hasPushed?: boolean | undefined;
   /** The Specification is being closed, or is closed: nothing of its work is merged any more. */
   readonly isClosing?: boolean | undefined;
 }
@@ -303,7 +304,9 @@ export function outdatedOf(
 export interface AwaitedCi {
   readonly icon: 'reading' | 'info';
   readonly text: Message;
-  /** What came of the commit before, which says nothing about this one. */
+  /** It names CI alone, not the pull request. */
+  readonly isOfCi: boolean;
+  /** What came of the commit that the host has, which says nothing about the newest one. */
   readonly earlier?: Message | undefined;
 }
 
@@ -317,7 +320,11 @@ export function awaitedCi(
   { headCommit, ci }: Pick<ChangeRequest, 'headCommit' | 'ci'>,
   context: VersionContext,
 ): AwaitedCi | undefined {
-  const waits = { icon: 'reading', text: message('git.page.pulls.awaitedCi') } as const;
+  const waits = {
+    icon: 'reading',
+    text: message('git.page.pulls.awaitedCi'),
+    isOfCi: true,
+  } as const;
   const outdated = outdatedOf(model, { headCommit }, context);
   if (!outdated) {
     return context.hasPushed && ci?.result === 'not-started' ? waits : undefined;
@@ -329,13 +336,21 @@ export function awaitedCi(
   return {
     ...(context.pushed === 'reading' && hasCi
       ? waits
-      : { icon: outdated.icon === 'reading' ? 'reading' : 'info', text: outdated.first }),
+      : {
+          icon: outdated.icon === 'reading' ? 'reading' : 'info',
+          text: outdated.first,
+          isOfCi: false,
+        }),
     ...(hasCi && headCommit !== undefined
       ? {
-          earlier: message('git.page.pulls.earlierCi', {
-            commit: headCommit.slice(0, 7),
-            result: ciResult(ci.result),
-          }),
+          // Which one is newer is known only of a push from here.
+          earlier: message(
+            context.pushed ? 'git.page.pulls.earlierCi' : 'git.page.pulls.commitCi',
+            {
+              commit: headCommit.slice(0, 7),
+              result: ciResult(ci.result),
+            },
+          ),
         }
       : {}),
   };
@@ -390,14 +405,13 @@ export function openPullState(
   context: PullContext,
 ): OpenPullState {
   const outside = leftOutside(model, pull, context);
-  const outdated = outdatedOf(model, pull, context);
-  if (outdated) {
-    return { outdated, said: outside };
+  const awaited = awaitedCi(model, pull, context);
+  if (awaited && outdatedOf(model, pull, context)) {
+    return { outdated: { icon: awaited.icon, first: awaited.text }, said: outside };
   }
 
   const { ci, headCommit } = pull;
   const host = hostState(model, pull, context);
-  const awaited = awaitedCi(model, pull, context);
 
   return {
     // Passed, for a commit that nobody could compare with what was pushed, says too much.

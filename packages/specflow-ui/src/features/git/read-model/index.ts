@@ -31,6 +31,7 @@ export {
 } from './ownOperation';
 export { useUnreadBranch } from './useUnreadBranch';
 export { checkoutGitQuery, useCheckoutGitState } from './useCheckoutGitState';
+export { useNamedCheckout } from './useNamedCheckout';
 export { checkoutWaitOf, isCommitAsked } from './checkoutWait';
 export {
   gitOperationHolding,

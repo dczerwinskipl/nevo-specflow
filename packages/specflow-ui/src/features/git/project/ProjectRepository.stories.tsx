@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { projectStateNames } from './projectReads.stories-support';
+import { namedBranchStateNames } from './namedBranch.stories-support';
 import { ProjectRepositoryStory } from './ProjectRepository.stories-support';
 
-/** The Repository of the whole project, and the list of all its branches. */
+/** The Repository of the whole project, the list of all its branches, and the page of one of them. */
 const meta = {
   title: 'SpecFlow/Git/Project repository',
   component: ProjectRepositoryStory,
@@ -16,6 +17,7 @@ const meta = {
   },
   argTypes: {
     state: { control: 'select', options: projectStateNames },
+    branch: { control: 'select', options: [undefined, ...namedBranchStateNames] },
     screen: { control: 'inline-radio', options: ['repository', 'branches'] },
     fromSpecification: { control: 'boolean' },
     mayView: { control: 'boolean' },
@@ -44,10 +46,10 @@ export const AllBranchesOnPhone: Story = { ...AllBranches, ...onPhone };
 export const FromASpecification: Story = { args: { fromSpecification: true } };
 /** Nobody can say what was merged, so the counts are of commits the remote does not have. */
 export const SignedOut: Story = { args: { state: 'signed-out' } };
-/** The last data, with its time beside each failure. */
 export const AllBranchesSignedOut: Story = { args: { state: 'signed-out', screen: 'branches' } };
 /** Git could not be read again: the list stays, and says how old it is. */
 export const AllBranchesNotReadAgain: Story = { args: { state: 'git-old', screen: 'branches' } };
+/** The last data, with its time beside each failure. */
 export const NoNetwork: Story = { args: { state: 'offline' } };
 export const HostStillRead: Story = { args: { state: 'host-loading' } };
 export const MainBehind: Story = { args: { state: 'main-behind' } };
@@ -61,4 +63,20 @@ export const NoHost: Story = { args: { state: 'no-host' } };
 export const OnlyMain: Story = { args: { state: 'empty' } };
 export const CommitsOnNoBranch: Story = { args: { state: 'detached' } };
 export const ThousandBranches: Story = { args: { state: 'thousand', screen: 'branches' } };
+/** The Branch page of a branch that belongs to no Specification: the same page, only read. */
+export const Branch: Story = { ...visual, args: { branch: 'pull' } };
+export const BranchOnPhone: Story = { ...Branch, ...onPhone };
+export const BranchCheckedOutNowhere: Story = { args: { branch: 'not-checked-out' } };
+/** Its Specification is archived, and the branch leads there. */
+export const BranchOfArchivedSpecification: Story = { ...visual, args: { branch: 'managed' } };
+export const BranchFilesNotShown: Story = { args: { branch: 'closed-files' } };
+export const BranchFolderMissing: Story = { args: { branch: 'folder-missing' } };
+export const BranchInRebase: Story = { args: { branch: 'rebase' } };
+export const BranchMergedAndNewer: Story = { args: { branch: 'merged-newer' } };
+/** Everything is in main but files under `specs/`, which are ordinary ones of such a branch. */
+export const BranchWithSpecsLeft: Story = { args: { branch: 'only-specs' } };
+export const BranchDeletedOnRemote: Story = { args: { branch: 'deleted-on-remote' } };
+export const BranchMain: Story = { args: { branch: 'main' } };
+export const BranchHuge: Story = { args: { branch: 'huge' } };
+export const BranchUnknown: Story = { args: { branch: 'unknown' } };
 export const NotAllowed: Story = { args: { state: 'forbidden', mayView: false } };

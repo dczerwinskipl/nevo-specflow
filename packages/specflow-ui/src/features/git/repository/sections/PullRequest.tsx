@@ -5,11 +5,14 @@ import { useMessage } from '../../../../i18n/message';
 import { TextAction } from '../../../../shared/actions';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { Counts } from '../../changes/list/fileParts';
-import { ExternalButton } from '../../change-requests/ExternalLink';
+import { ExternalButton, ExternalLink } from '../../change-requests/ExternalLink';
 import { HostNotice } from '../../change-requests/HostNotice';
 import { isOffered } from '../../change-requests/merge/mergeRequest';
 import { MergeRunDialog, MergeRunLine } from '../../change-requests/merge/RequestedMerge';
-import { usePullRequestMerge } from '../../change-requests/merge/usePullRequestMerge';
+import {
+  usePullRequestMerge,
+  type PullRequestMerge,
+} from '../../change-requests/merge/usePullRequestMerge';
 import { ChangeRequestIcon, CiStateIcon } from '../../change-requests/stateIcons';
 import { usePullRequestRead } from '../../change-requests/usePullRequestRead';
 import { currentPullOf, openPullOf, type PullRequestList } from '../model/model';
@@ -20,7 +23,7 @@ import {
   type PullContext,
   type PullSummary,
 } from '../model/pulls';
-import type { BranchPageState } from '../page/useRepositoryPage';
+import type { BranchPageState } from '../page/branchPageState';
 import { entryOf, type PageNavigation } from './navigation';
 import { allInText, knownLeftOut, NextStepLink, stepOf } from './NextStep';
 import { Row } from './Row';
@@ -32,8 +35,8 @@ interface Props {
 }
 
 export interface PullRequestProps extends Props {
-  /** Whose reads and merges of the pull request these are. */
-  readonly specId: string;
+  /** Whose merges of the pull request these are; without one it is only shown. */
+  readonly specId?: string | undefined;
   /** Where the focus goes when the dialog of the merge closes. */
   readonly onCloseAutoFocus: (event: Event) => void;
 }
@@ -193,47 +196,85 @@ function Unread({
   ) : null;
 }
 
+interface OpenPullProps extends Props {
+  readonly list: PullRequestList;
+  readonly pull: ChangeRequest;
+}
+
+/** What the host says of an open one, and whether that is of what is there now. */
+function useOpenPullState({ page, list, pull }: Omit<OpenPullProps, 'navigation'>) {
+  const context = usePullContext(page, list);
+  const state = openPullState(page.model, pull, context);
+
+  return {
+    ...state,
+    context,
+    // Of another commit; or, of before a read that failed, it can be anything by now.
+    isStale: state.outdated !== undefined || list.failure !== undefined || !page.model.arePullsRead,
+  };
+}
+
+/** The open one of a Specification's branch, which can be merged from here. */
+function OwnPull({
+  specId,
+  onCloseAutoFocus,
+  pull: listed,
+  ...part
+}: OpenPullProps & Pick<PullRequestProps, 'onCloseAutoFocus'> & { readonly specId: string }) {
+  const { page, list } = part;
+  // The list is enough to show it. A merge that was asked for is followed closer.
+  const { read, shown } = usePullRequestRead(specId, listed, { onlyForMerge: true });
+  const pull = shown ?? listed;
+  const { isStale } = useOpenPullState({ page, list, pull });
+  const merge = usePullRequestMerge({
+    specId,
+    provider: list.provider,
+    changeRequest: pull,
+    read,
+    can: { merge: page.actions.mayMerge },
+    stale: isStale,
+  });
+
+  return (
+    <>
+      <OpenPull {...part} pull={pull} merge={merge} />
+      <MergeRunDialog
+        merge={merge}
+        leftOut={knownLeftOut(page, pull)}
+        onCloseAutoFocus={onCloseAutoFocus}
+      />
+    </>
+  );
+}
+
 /** The open one leads the page: how it stands, how much it brings, what it leaves out, what is next. */
 function OpenPull({
   page,
   navigation,
-  specId,
-  onCloseAutoFocus,
   list,
-  pull: listed,
-}: PullRequestProps & { readonly list: PullRequestList; readonly pull: ChangeRequest }) {
+  pull,
+  merge,
+}: OpenPullProps & {
+  /** Absent where it cannot be merged from. */
+  readonly merge?: PullRequestMerge | undefined;
+}) {
   const { t } = useTranslation();
-  const { model, actions } = page;
-  const { provider, failure } = list;
-  // The list is enough to show it. A merge that was asked for is followed closer.
-  const { read, shown } = usePullRequestRead(specId, listed, { onlyForMerge: true });
-  const pull = shown ?? listed;
-  const context = usePullContext(page, list);
-  const { outdated, ci, said: ofPull } = openPullState(model, pull, context);
+  const { model, actions, links } = page;
+  const { provider } = list;
+  const { outdated, ci, said: ofPull, context, isStale } = useOpenPullState({ page, list, pull });
   const allIn = allInText(page);
   const said = allIn ? { icon: 'passed' as const, first: allIn } : ofPull;
-  const isOutdated = outdated !== undefined;
-  // Of before a read that failed, it can be anything by now.
-  const isUnread = failure !== undefined || !model.arePullsRead;
-  const merge = usePullRequestMerge({
-    specId,
-    provider,
-    changeRequest: pull,
-    read,
-    can: { merge: actions.mayMerge },
-    stale: isOutdated || isUnread,
-  });
   // Merged a moment ago: the list says it with its next read.
   const isEnded = pull.state !== 'open';
-  const step = merge.line || isEnded ? undefined : stepOf(page);
-  const mayMerge = isOffered(pull) && actions.mayMerge && !isOutdated && !isUnread && !merge.line;
+  const step = merge?.line || isEnded ? undefined : stepOf(page);
+  const mayMerge = merge && isOffered(pull) && actions.mayMerge && !isStale && !merge.line;
   const mergeLabel = t(
     pull.merge?.via === 'queue' ? 'git.changeRequests.mergeDialog.queue' : 'git.page.action.merge',
   );
-  const leftOut = knownLeftOut(page, pull);
-  const isHeld = page.isHostAwaited || page.isNextHeld;
-  const openCi = () => page.links.onOpenPullRequest(pull.number);
+  const isHeld = page.isHostAwaited || page.isNextHeld === true;
+  const openCi = () => links?.onOpenPullRequest(pull.number);
   const name = `${t(`git.changeRequests.one.${provider.term}`)} ${pull.reference}`;
+  const aboutHost = t(`git.page.action.openPullAt.${provider.id}`, { reference: pull.reference });
 
   return (
     <Section
@@ -242,7 +283,7 @@ function OpenPull({
       action={
         step === 'ci'
           ? { label: t('git.page.action.ci'), state: { kind: 'ready' }, onPress: openCi }
-          : step === 'merge'
+          : step === 'merge' && merge
             ? {
                 label: mergeLabel,
                 state: { kind: isHeld ? 'held' : 'ready' },
@@ -252,10 +293,7 @@ function OpenPull({
       }
       link={
         step === 'host' ? (
-          <ExternalButton
-            href={pull.url}
-            about={t(`git.page.action.openPullAt.${provider.id}`, { reference: pull.reference })}
-          >
+          <ExternalButton href={pull.url} about={aboutHost}>
             {t('git.page.action.openPull')}
           </ExternalButton>
         ) : undefined
@@ -279,7 +317,7 @@ function OpenPull({
         ) : (
           <QuickSummary ci={ci} pull={pull} totals={page.pullTotals} />
         )}
-        {merge.line ? (
+        {merge?.line ? (
           <div data-merge-state={merge.progress?.kind}>
             <MergeRunLine merge={merge} />
           </div>
@@ -294,7 +332,12 @@ function OpenPull({
             <NextStepLink page={page} step={step} />
           </div>
           <div className={LINKS}>
-            {step === 'ci' ? null : (
+            {!links ? (
+              // The CI/CD page is a Specification's.
+              <ExternalLink href={pull.url} about={name}>
+                {t('git.page.action.openPull')}
+              </ExternalLink>
+            ) : step === 'ci' ? null : (
               // A link that leaves the page, so with a chevron and blue.
               <TextAction chevron="navigate" onClick={openCi}>
                 {t('git.page.action.ci')}
@@ -302,14 +345,16 @@ function OpenPull({
             )}
             {mayMerge && step !== 'merge' ? (
               // The confirmation names what the merge leaves out: it waits until that is known.
-              <TextAction disabled={isHeld || leftOut === undefined} onClick={merge.open}>
+              <TextAction
+                disabled={isHeld || knownLeftOut(page, pull) === undefined}
+                onClick={merge.open}
+              >
                 {mergeLabel}
               </TextAction>
             ) : null}
           </div>
         </div>
       </div>
-      <MergeRunDialog merge={merge} leftOut={leftOut} onCloseAutoFocus={onCloseAutoFocus} />
     </Section>
   );
 }
@@ -335,8 +380,7 @@ function EndedPull({
 }
 
 /** The pull request of the branch: the open one, or how the last one ended and creating a new one. */
-export function PullRequest(props: PullRequestProps) {
-  const { page, navigation } = props;
+export function PullRequest({ specId, onCloseAutoFocus, page, navigation }: PullRequestProps) {
   const { t } = useTranslation();
   const { model, reads, actions, run, unread, arePullsUnread } = page;
   if (unread.has('pulls')) {
@@ -346,7 +390,13 @@ export function PullRequest(props: PullRequestProps) {
   const list = reads.requests?.status === 'available' ? reads.requests : undefined;
   const open = openPullOf(model);
   if (list && open) {
-    return <OpenPull key={open.number} {...props} list={list} pull={open} />;
+    const part = { page, navigation, list, pull: open };
+
+    return specId === undefined ? (
+      <OpenPull key={open.number} {...part} />
+    ) : (
+      <OwnPull key={open.number} {...part} specId={specId} onCloseAutoFocus={onCloseAutoFocus} />
+    );
   }
 
   const { create } = actions.states;
@@ -368,7 +418,8 @@ export function PullRequest(props: PullRequestProps) {
       marker="pulls"
       title={t(`git.changeRequests.one.${list?.provider.term ?? 'pull-request'}`)}
       action={
-        create && {
+        create &&
+        run && {
           label: t('git.page.action.create'),
           state: create,
           onPress: run.create,

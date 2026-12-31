@@ -117,7 +117,11 @@ export function CommitState({
         : cause === 'git-off'
           ? t('git.changes.unavailableGitOff')
           : cause === 'checkout-unavailable'
-            ? t('git.changes.unavailableCheckout')
+            ? t(
+                source.specId === undefined
+                  ? 'git.changes.unavailableFolder'
+                  : 'git.changes.unavailableCheckout',
+              )
             : cause === 'git-timeout'
               ? t('git.changes.unavailableTimeout')
               : cause === 'git-version-unsupported'

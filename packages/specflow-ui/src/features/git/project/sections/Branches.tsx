@@ -9,7 +9,8 @@ import { dayText } from '../../repository/times';
 import { worktreeFact } from '../model/branchFacts';
 import { activeSpecification } from '../model/branchWork';
 import type { ShownRepository } from '../useProjectRepository';
-import { BranchRows, branchPage, useBranchLines } from './BranchRows';
+import { BranchRows, useBranchLines } from './BranchRows';
+import { pageOfSpecification } from './branchPages';
 import { ListRow } from './ListRow';
 import { BranchNotes } from './Notes';
 import { useBranchSummary } from './useBranchEntries';
@@ -107,6 +108,7 @@ export function DetachedWork({ repository: { detached } }: ShownRepository) {
       <ul className="min-w-0">
         {detached.map((work) => {
           const { worktree, commits, head, committedAt } = work;
+          const specId = activeSpecification(work);
           const count =
             'unknown' in commits
               ? t('git.project.detached.unknown')
@@ -123,7 +125,7 @@ export function DetachedWork({ repository: { detached } }: ShownRepository) {
                   say(worktreeFact(worktree)),
                 ]}
                 date={dayText(committedAt, now, i18n.language)}
-                to={branchPage(activeSpecification(work))}
+                to={specId === undefined ? undefined : pageOfSpecification(specId)}
               />
             </li>
           );

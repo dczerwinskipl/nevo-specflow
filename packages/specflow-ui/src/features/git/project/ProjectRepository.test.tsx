@@ -8,7 +8,6 @@ import { projectState, type ProjectState } from './projectReads.stories-support'
 import {
   ProjectRepositoryStory,
   type ProjectRepositoryStoryProps,
-  type ProjectRequest,
 } from './ProjectRepository.stories-support';
 
 let isCoarse = false;
@@ -78,22 +77,41 @@ describe('the Repository of the project', () => {
     expect(within(branches).getAllByRole('listitem').length).toBeGreaterThan(5);
   });
 
-  it('links only the branch of an active Specification, and other pull requests to the host', async () => {
-    open({ state: 'usual' });
+  it('links every branch to its page, and pull requests of no local branch to the host', async () => {
+    const state = projectState('usual');
+    const { host } = state;
+    const answers = {
+      current: {
+        ...state,
+        host:
+          typeof host === 'object' && host.status === 'available'
+            ? {
+                ...host,
+                changeRequests: host.changeRequests.map((pull) =>
+                  pull.number === 573 ? { ...pull, localBranch: 'docs/booking-readme' } : pull,
+                ),
+              }
+            : host!,
+      },
+    };
+    open({ state: 'usual', answers });
     const branches = await section('branches');
-    const rows = within(branches).getAllByRole('listitem');
-    const linked = rows.filter((row) => row.querySelector('a, button'));
+    const targets = within(branches)
+      .getAllByRole('listitem')
+      .map((row) => row.querySelector('a')?.getAttribute('href'));
 
-    expect(linked).toHaveLength(1);
-    expect(linked[0]!.querySelector('a')!.getAttribute('href')).toBe(
+    expect(targets.slice(0, 2)).toEqual([
       '/specs/nevo-6/repository?collection=current',
-    );
+      '/repository/branches/feature/repository-page',
+    ]);
+    expect(targets).not.toContain(undefined);
     const pulls = await section('pulls');
     const hrefs = (await within(pulls).findAllByRole('link')).map((link) =>
       link.getAttribute('href'),
     );
     expect(hrefs[0]).toBe('/specs/nevo-6/ci?collection=current&number=604');
     expect(hrefs[1]).toBe('https://github.com/nevo/booking/pull/598');
+    expect(hrefs[2]).toBe('/repository/branches/docs/booking-readme');
   });
 
   it.each<[ProjectRepositoryStoryProps['state'], string, string | RegExp]>([
@@ -192,7 +210,7 @@ describe('the Repository of the project', () => {
   });
 
   it('pulls main when it is only behind, and says why it could not', async () => {
-    const requests: ProjectRequest[] = [];
+    const requests: string[] = [];
     open({ state: 'main-behind', requests });
     fireEvent.click(await screen.findByRole('button', { name: 'Pull' }));
     await waitFor(async () => expect(textOf(await main())).toContain('In sync with origin/main.'));
@@ -237,7 +255,7 @@ describe('the way to it', () => {
   });
 
   it('opens all branches without a request, and finds one by its name', async () => {
-    const requests: ProjectRequest[] = [];
+    const requests: string[] = [];
     const history = createMemoryHistory({ initialEntries: ['/repository'] });
     open({ state: 'usual', requests, history });
     const link = await screen.findByRole('link', { name: 'All branches (127)' });
@@ -318,7 +336,7 @@ describe('what it reads', () => {
 
   it('reads both again after a fetch that moved something, and only Git after one that did not', async () => {
     const answers: { current: ProjectState } = { current: projectState('usual') };
-    const moved: ProjectRequest[] = [];
+    const moved: string[] = [];
     const bring = (next: ProjectState) => (now: { current: ProjectState }) => {
       now.current = next;
       const { repository } = next;
@@ -350,7 +368,7 @@ describe('what it reads', () => {
     ]);
     cleanup();
 
-    const still: ProjectRequest[] = [];
+    const still: string[] = [];
     open({
       state: 'usual',
       answers: { current: projectState('usual') },
@@ -368,7 +386,7 @@ describe('what it reads', () => {
   ] as const)('once a minute while %s', async (_, name, reads) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const state = projectState(name);
-    const requests: ProjectRequest[] = [];
+    const requests: string[] = [];
     const { host } = state;
     open({
       state: name,

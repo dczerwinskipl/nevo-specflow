@@ -67,19 +67,19 @@ function outsideOf(model: BranchModel, pull: ChangeRequest): readonly Message[] 
   }
 
   // Of an open update they are the merge itself; one that SpecFlow lost sight of only left them there.
-  const files = model.operation === 'lost' ? model.held : model.files;
+  const files = model.operation === 'lost' ? model.held.length : model.fileCount;
   const { total: count, code } = leftOutOf(model.remoteBranch, pull);
   const commits = message('git.page.pulls.outsideCommits', { count });
-  const isOnlyRecords = files.length === 0 && code === 0;
+  const isOnlyRecords = files === 0 && code === 0;
 
   return [
     ...(count > 0
       ? [isOnlyRecords ? message('git.page.pulls.onlyRecords', { commits }) : commits]
       : []),
-    ...(files.length > 0
+    ...(files > 0
       ? [
           message(count > 0 ? 'git.page.pulls.outsideFiles' : 'git.page.pulls.outsideFilesAlone', {
-            count: files.length,
+            count: files,
           }),
         ]
       : []),
@@ -157,7 +157,7 @@ const isEverythingReady = (
 ) =>
   model.arePullsRead &&
   model.areFilesKnown &&
-  model.files.length === 0 &&
+  model.fileCount === 0 &&
   model.held.length === 0 &&
   model.operation === undefined &&
   model.isPushed &&
@@ -175,6 +175,14 @@ export const isOfOtherCommit = (
   pull: Pick<ChangeRequest, 'headCommit'> | undefined,
 ): boolean =>
   published !== undefined && pull?.headCommit !== undefined && pull.headCommit !== published;
+
+/** An open one into the integration branch, which has all of its commits already. */
+export const bringsNothing = (model: BranchModel, pull: ChangeRequest): boolean =>
+  pull.state === 'open' &&
+  pull.base === model.target &&
+  model.comparison?.integration.state === 'integrated' &&
+  model.origin.total === 0 &&
+  !isOfOtherCommit(model, pull);
 
 /** Why nothing the host says is about what is there; `undefined`: it is. */
 function outdatedOf(

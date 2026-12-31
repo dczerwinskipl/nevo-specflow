@@ -12,7 +12,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { translateNow, useMessage } from '../../../../i18n/message';
 import { productIcons } from '../../../../shared/product-icons';
-import { readCheckoutAgain, refOf } from '../../read-model';
+import {
+  readCheckoutAgain,
+  refKey,
+  refOf,
+  type BranchRef,
+  type NamedBranch,
+} from '../../read-model';
 import { commitHistoryStack } from '../../branch-update/CommitHistoryPanel';
 import { ChangesViewer } from '../../changes/ChangesViewer';
 import {
@@ -26,22 +32,23 @@ import { listCount, listTitle } from '../list/listOf';
 import { useFileReviews } from '../merge/FileReview';
 import { ShowNextFile, mergePartsOf } from '../merge/MergeFileParts';
 import { isCommitList } from '../model/lists';
-import { modelOf, type RepositoryModel } from '../model/model';
+import { modelOf, type BranchModel, type ListedBranch } from '../model/model';
 import { shownFor, type SelectionReads } from '../model/selection';
-import { useRepositoryReads } from '../reads/useRepositoryReads';
+import { useNamedBranchReads, useRepositoryReads } from '../reads/useRepositoryReads';
 import { useListPlace } from '../state/listPlace';
 import { NotShown, ShownLoading, isNotThere, type NotThere } from './ShownState';
 import { useSelectionTexts } from './useShown';
 
-interface ListParams {
-  readonly specId: string;
+interface ListParams<Ref extends BranchRef = BranchRef> {
+  /** Whose branch it is. */
+  readonly of: Ref;
   readonly list: ListName;
 }
 
-export const listKey = ({ specId, list }: ListParams) => `${specId}/${list}`;
+export const listKey = ({ of, list }: ListParams) => `${refKey(of)}/${list}`;
 
 interface ListData extends ListParams {
-  readonly model: RepositoryModel;
+  readonly model: BranchModel;
   readonly unread: SelectionReads['unread'];
 }
 
@@ -49,8 +56,18 @@ interface ListPages {
   list: Record<never, never>;
 }
 
-function useListData(params: ListParams): SecondaryData<ListData> {
-  const { reads, unread } = useRepositoryReads(params.specId);
+function useOwnListData(params: ListParams<string>): SecondaryData<ListData> {
+  const { reads, unread } = useRepositoryReads(params.of);
+
+  return { status: 'ready', data: { ...params, model: modelOf(reads), unread } };
+}
+
+interface NamedListParams extends ListParams<NamedBranch> {
+  readonly listed: ListedBranch;
+}
+
+function useNamedListData({ listed, ...params }: NamedListParams): SecondaryData<ListData> {
+  const { reads, unread } = useNamedBranchReads(params.of, listed);
 
   return { status: 'ready', data: { ...params, model: modelOf(reads), unread } };
 }
@@ -69,9 +86,9 @@ function ListHeader({ data: { model, list } }: { readonly data: ListData }) {
   );
 }
 
-function ListScreen({ data: { specId, model, unread, list } }: { readonly data: ListData }) {
+function ListScreen({ data: { of, model, unread, list } }: { readonly data: ListData }) {
   const stack = useSecondaryStack<ListPages>();
-  const place = useListPlace(listKey({ specId, list }));
+  const place = useListPlace(listKey({ of, list }));
   const texts = useSelectionTexts(model);
 
   return (
@@ -94,9 +111,9 @@ function ListScreen({ data: { specId, model, unread, list } }: { readonly data: 
                 shown.params,
               );
             } else if (shown.kind === 'history') {
-              void stack.navTo(commitHistoryStack, { specId });
+              void stack.navTo(commitHistoryStack, { of });
             } else if (isNotThere(shown)) {
-              void stack.navTo(notShownStack, { specId, shown });
+              void stack.navTo(notShownStack, { of, shown });
             }
           }}
         />
@@ -105,12 +122,9 @@ function ListScreen({ data: { specId, model, unread, list } }: { readonly data: 
   );
 }
 
-/** A list of commits, or of names without their changes, as a screen of its own on a phone (`overThePage`). */
-export const listStack = defineSecondaryStack<ListParams, ListData, ListPages>({
-  id: 'repository-list',
+/** The same screen, whoever's branch it is: only its reads differ. */
+const listScreen = {
   initial: 'list',
-  instanceId: ({ list }) => list,
-  useData: useListData,
   screens: {
     list: {
       get title() {
@@ -120,7 +134,32 @@ export const listStack = defineSecondaryStack<ListParams, ListData, ListPages>({
       component: ListScreen,
     },
   },
+} as const;
+
+const ownListStack = defineSecondaryStack<ListParams<string>, ListData, ListPages>({
+  ...listScreen,
+  id: 'repository-list',
+  instanceId: ({ list }) => list,
+  useData: useOwnListData,
 });
+
+const namedListStack = defineSecondaryStack<NamedListParams, ListData, ListPages>({
+  ...listScreen,
+  id: 'repository-branch-list',
+  instanceId: ({ list }) => list,
+  useData: useNamedListData,
+});
+
+/** A list of commits, or of names without their changes, as a screen of its own on a phone (`overThePage`). */
+export function openList(
+  stack: ReturnType<typeof useSecondaryNavigation>,
+  { ref: of, isIntegration }: BranchModel,
+  list: ListName,
+): void {
+  void (typeof of === 'string'
+    ? stack.open(ownListStack, { of, list })
+    : stack.open(namedListStack, { of, list, listed: { isIntegration } }));
+}
 
 function NotShownHeader() {
   const { t } = useTranslation();
@@ -129,11 +168,11 @@ function NotShownHeader() {
 }
 
 interface NotShownParams {
-  readonly specId: string;
+  readonly of: BranchRef;
   readonly shown: NotThere;
 }
 
-function NotShownScreen({ data: { specId, shown } }: { readonly data: NotShownParams }) {
+function NotShownScreen({ data: { of, shown } }: { readonly data: NotShownParams }) {
   const client = useQueryClient();
   const stack = useSecondaryNavigation();
 
@@ -141,10 +180,11 @@ function NotShownScreen({ data: { specId, shown } }: { readonly data: NotShownPa
     <AppContent className="w-full">
       <AppWorkspaceBody>
         <NotShown
+          of={of}
           shown={shown}
           // The page under it shows what the read brings, and its row opens it.
           onReadAgain={() => {
-            void readCheckoutAgain(client, specId);
+            void readCheckoutAgain(client, of);
             void stack.close();
           }}
         />
@@ -185,6 +225,7 @@ function MergeFilesScreen({ data }: { readonly data: ChangesScreenData }) {
   if (shown?.kind !== 'changes') {
     return shown && isNotThere(shown) ? (
       <NotShown
+        of={refOf(data.source)}
         shown={shown}
         onReadAgain={() => void readCheckoutAgain(client, refOf(data.source))}
       />
@@ -230,7 +271,7 @@ export function openAboveThePage(
     above: typeof changesStack | typeof mergeFilesStack,
     params: ChangesStackParams,
   ) => unknown,
-  { merge }: Pick<RepositoryModel, 'merge'>,
+  { merge }: Pick<BranchModel, 'merge'>,
   { show }: Selection,
   params: ChangesStackParams,
 ) {

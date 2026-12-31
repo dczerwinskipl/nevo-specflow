@@ -58,11 +58,12 @@ export function rowOfKey(
 
 /**
  * ↓ ↑ Home End over a {@link WindowedRows} list and the search field above it, also to a row that
- * is not mounted. `onKeyDown` goes on the element around both, `focus` to the list.
+ * is not mounted. `onKeyDown` goes on the element around both, `focus` to the list. `found`: what
+ * the rows are made of, where `rows` is a new array also for the same ones, as with measured heights.
  */
-export function useRowKeys(rows: readonly WindowedRow[]) {
+export function useRowKeys(rows: readonly WindowedRow[], found: object = rows) {
   const [asked, setAsked] = useState<
-    { readonly rows: readonly WindowedRow[]; readonly focus: RowFocus } | undefined
+    { readonly found: object; readonly focus: RowFocus } | undefined
   >(undefined);
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLElement>) => {
@@ -70,14 +71,14 @@ export function useRowKeys(rows: readonly WindowedRow[]) {
       const next = rowOfKey(rows, row ? Number(row.getAttribute(ROW)) : -1, event.key);
       if (next !== undefined) {
         event.preventDefault();
-        setAsked({ rows, focus: { index: next } });
+        setAsked({ found, focus: { index: next } });
       }
     },
-    [rows],
+    [rows, found],
   );
 
   // Other rows (a search): the place the last key asked for means nothing in them.
-  return { focus: asked?.rows === rows ? asked.focus : undefined, onKeyDown };
+  return { focus: asked?.found === found ? asked.focus : undefined, onKeyDown };
 }
 
 /**

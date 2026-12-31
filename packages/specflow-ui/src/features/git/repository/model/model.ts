@@ -8,7 +8,7 @@ import type {
   ContinueReadiness,
   SpecChangeRequests,
 } from '@nevo/specflow-contracts/specs';
-import type { BranchRef } from '../../read-model';
+import { ofBranch, type BranchRef } from '../../read-model';
 import type { ChangedFile } from '../../changes/api';
 import type { RowFile } from '../../changes/list/listModel';
 import type { BranchCommit, BranchCommitPage, BranchCommitRange } from '../../branch-update/api';
@@ -20,6 +20,22 @@ import type { RemoteState } from '../../remote/remoteView';
 import type { Selection } from '../address';
 
 export type GitOn = Extract<CheckoutGitState, { git: 'on' }>;
+/**
+ * What the page reads of the folder that a branch is checked out in: all of the state of a
+ * Specification's checkout that a branch by its name has too.
+ */
+export type BranchCheckout = Pick<GitOn, 'files'> &
+  Partial<Pick<GitOn, 'branch' | 'head' | 'operation' | 'canViewWorktree' | 'incompleteCause'>> & {
+    /** How many files are not committed there, where `files` does not name them. */
+    readonly unnamedFiles?: number | undefined;
+  };
+
+/** What the project's list of branches says of one, which its own reads do not. */
+export interface ListedBranch {
+  /** The one that the others are merged into: there is nothing to compare it with. */
+  readonly isIntegration: boolean;
+}
+
 export type PullRequestList = Extract<SpecChangeRequests, { status: 'available' }>;
 
 /** What an update would bring; of a branch by its name without what an update of it needs. */
@@ -43,7 +59,11 @@ export interface PageFile extends RowFile {
  */
 export interface BranchReads {
   readonly ref: BranchRef;
-  readonly git: GitOn | undefined;
+  readonly git: BranchCheckout | undefined;
+  /** Why there is no folder with files of the branch; absent: there is one. */
+  readonly noFolder?: 'not-checked-out' | 'missing' | undefined;
+  /** Only of a branch by its name. */
+  readonly listed?: ListedBranch | undefined;
   /** The last read of the checkout names its files, or says that there is no Git to name them. */
   readonly areFilesRead: boolean;
   /** Every uncommitted file, where the state of the checkout does not name them all. */
@@ -68,6 +88,7 @@ export interface BranchReads {
 export interface RepositoryReads extends BranchReads {
   /** The id of the Specification. */
   readonly ref: string;
+  readonly git: GitOn | undefined;
   readonly status: BranchUpdateStatusView | undefined;
   /**
    * The Specification is being closed, or is closed: its branch is only shown. `stopped`: it waits
@@ -89,6 +110,10 @@ export interface BranchModel {
   readonly canViewWorktree: boolean;
   readonly branch: string | undefined;
   readonly head: string | undefined;
+  /** It is the integration branch, read by its name: it has no target. */
+  readonly isIntegration: boolean;
+  /** There is a folder where its files can be changed. */
+  readonly hasFolder: boolean;
   /** The integration branch: `main`, and as it was read: `origin/main`. */
   readonly target: string | undefined;
   readonly targetRef: string | undefined;
@@ -109,6 +134,8 @@ export interface BranchModel {
   readonly isRemoteKnown: boolean;
   /** The uncommitted files that wait for a commit of their own. */
   readonly files: readonly PageFile[];
+  /** How many they are, also where `files` cannot name them. */
+  readonly fileCount: number;
   /** The ones an open update holds: what it merged, and what was changed since. */
   readonly held: readonly PageFile[];
   /**
@@ -232,7 +259,8 @@ function incomingOf(
 export function modelOf(reads: RepositoryReads): RepositoryModel;
 export function modelOf(reads: BranchReads): BranchModel;
 export function modelOf(reads: BranchReads): BranchModel {
-  const { git, status, remote, requests, own } = reads;
+  const { git, status, remote, requests, own, listed: ofList } = reads;
+  const isIntegration = ofList?.isIntegration === true;
   const preview = status?.kind === 'preview' ? status.preview : undefined;
   const operation = status?.kind === 'operation' ? status.operation : undefined;
   const branch = remote?.remote ? remote.branch : undefined;
@@ -242,13 +270,17 @@ export function modelOf(reads: BranchReads): BranchModel {
   const head = preview?.head ?? branch?.head ?? git?.head;
   const tip = preview?.integration?.commit;
   const comparison =
+    !isIntegration &&
     reads.comparison &&
     (head === undefined || reads.comparison.head === head) &&
     (tip === undefined || reads.comparison.tip === tip)
       ? reads.comparison
       : undefined;
   const relation = preview?.relation;
-  const ahead = relation?.ahead ?? comparison?.commits.total ?? own?.total ?? 0;
+  // The commits of the integration branch itself are the ones that are not pushed, or all of them.
+  const ahead = isIntegration
+    ? 0
+    : (relation?.ahead ?? comparison?.commits.total ?? own?.total ?? 0);
   const outgoing = branch?.outgoing;
   const listed = reads.worktree ?? git?.files ?? [];
   // The checkout's own state can say it before the read of the update does, and after it.
@@ -260,8 +292,15 @@ export function modelOf(reads: BranchReads): BranchModel {
     ref: reads.ref,
     canView: status?.canCompare !== false,
     canViewWorktree: status?.canCompare !== false && git?.canViewWorktree !== false,
-    branch: git?.branch ?? preview?.branch ?? operation?.branch ?? branch?.name,
+    branch:
+      git?.branch ??
+      preview?.branch ??
+      operation?.branch ??
+      branch?.name ??
+      ofBranch(reads.ref).branch,
     head,
+    isIntegration,
+    hasFolder: reads.noFolder === undefined,
     target: integration?.branch ?? (remote?.remote ? remote.integration?.branch : undefined),
     targetRef: integration ? sourceName(integration) : undefined,
     tip,
@@ -272,6 +311,7 @@ export function modelOf(reads: BranchReads): BranchModel {
     areFilesKnown: reads.areFilesRead,
     isRemoteKnown,
     files: isHeld ? [] : listed,
+    fileCount: isHeld ? 0 : listed.length || (git?.unnamedFiles ?? 0),
     held: isHeld ? listed : [],
     operation: isLost(status)
       ? 'lost'
@@ -291,7 +331,7 @@ export function modelOf(reads: BranchReads): BranchModel {
     origin: branch
       ? { range: 'origin', total: branch.incoming.total, first: branch.incoming.commits ?? [] }
       : { range: 'origin', ...NO_COMMITS },
-    incoming: incomingOf(reads, relation),
+    incoming: isIntegration ? { range: 'incoming', ...NO_COMMITS } : incomingOf(reads, relation),
     remoteBranch: branch,
     history: { range: 'branch', total: ahead, first: own?.commits ?? [] },
     ahead,
@@ -333,8 +373,9 @@ export const earlierPullsOf = (model: Pick<BranchModel, 'pulls'>): readonly Chan
 
 /** Nothing was changed on the branch, and nothing was merged from it. */
 export const isUntouched = (model: BranchModel): boolean =>
+  !model.isIntegration &&
   model.areFilesKnown &&
-  model.files.length === 0 &&
+  model.fileCount === 0 &&
   model.ahead === 0 &&
   model.unpushed.total === 0 &&
   model.origin.total === 0 &&

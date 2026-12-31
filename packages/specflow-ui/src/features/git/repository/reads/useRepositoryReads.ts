@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import type { RepositoryBranchWorktree } from '@nevo/specflow-contracts/specs';
 import {
   useBranchCommits,
   useBranchComparison,
@@ -13,16 +14,24 @@ import {
   useLastAnswer,
   useChangeRequests,
   useCheckoutGitState,
+  useNamedCheckout,
   useUnreadBranch,
   type AwaitedRead,
   type BranchRef,
+  type NamedBranch,
 } from '../../read-model';
 import { isClosingStopped } from '../../next-action/closing';
 import { useRemoteRead } from '../../remote/queries';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
 import type { ActionId } from '../model/actions';
-import type { BranchReads, RepositoryReads } from '../model/model';
+import type {
+  BranchCheckout,
+  BranchReads,
+  GitOn,
+  ListedBranch,
+  RepositoryReads,
+} from '../model/model';
 import type { SelectionReads } from '../model/selection';
 import { inTreeOrder, useSourceFiles } from './sourceFiles';
 
@@ -67,14 +76,18 @@ const isAfterUpdate = (read: AwaitedRead | undefined) =>
   read?.after.some((one) => one === 'update' || one === 'pull-and-merge') === true;
 
 /** The read of the checkout of the branch, as {@link useCheckoutGitState} gives it. */
-type CheckoutRead = Pick<
+type CheckoutRead<Checkout extends BranchCheckout = BranchCheckout> = Pick<
   ReturnType<typeof useCheckoutGitState>,
-  'state' | 'isFetched' | 'isFetching' | 'isFailed' | 'isAwaited' | 'refetch'
->;
+  'isFetched' | 'isFetching' | 'isFailed' | 'isAwaited'
+> &
+  Pick<BranchReads, 'noFolder' | 'listed'> & {
+    readonly state: Checkout | undefined;
+    readonly refetch: () => unknown;
+  };
 
 /** Everything the Repository page reads of a Specification's checkout, branch and pull requests. */
 export function useRepositoryReads(specId: string): PageReads {
-  const page = useBranchReads(specId, useCheckoutGitState(specId));
+  const page = useReads(specId, useCheckoutGitState(specId));
   const now = useNow();
   const { closedAt, closing } = useSpecificationWorkspace(specId).data ?? {};
 
@@ -90,17 +103,64 @@ export function useRepositoryReads(specId: string): PageReads {
   };
 }
 
-/** The reads that every branch has, a Specification's or one by its name. `git`: of its checkout. */
-export function useBranchReads(ref: string, git: CheckoutRead): PageReads;
-export function useBranchReads(ref: BranchRef, git: CheckoutRead): PageReads<BranchReads>;
-export function useBranchReads(ref: BranchRef, git: CheckoutRead): PageReads<BranchReads> {
+/** Everything the page of a branch by its name reads of the branch and its pull requests. */
+export function useNamedBranchReads(
+  ref: NamedBranch,
+  listed: ListedBranch,
+): PageReads<BranchReads> & {
+  readonly checkout: RepositoryBranchWorktree | undefined;
+  /** The repository has no branch of this name. */
+  readonly isUnknown: boolean;
+} {
+  const { data, ...checkout } = useNamedCheckout(ref);
+
+  return {
+    ...useReads(ref, { ...checkout, ...checkoutOf(ref, data), listed }),
+    checkout: data,
+    isUnknown: checkout.isUnknown,
+  };
+}
+
+/** Where the branch is checked out, in the terms of the page. */
+export function checkoutOf(
+  { branch }: NamedBranch,
+  checkout: RepositoryBranchWorktree | undefined,
+): Pick<CheckoutRead, 'state' | 'noFolder'> {
+  if (checkout?.state !== 'present') {
+    return {
+      state: checkout && { branch, files: [] },
+      noFolder: checkout && (checkout.state === 'none' ? 'not-checked-out' : 'missing'),
+    };
+  }
+
+  const { uncommittedFiles, canViewWorktree, worktree } = checkout;
+
+  return {
+    state: {
+      branch,
+      files: [],
+      unnamedFiles: uncommittedFiles,
+      canViewWorktree,
+      ...(worktree.rebasing ? { operation: { kind: 'rebase', startedBy: 'git' } } : {}),
+    },
+  };
+}
+
+/** The reads that every branch has. `git`: of its checkout, which is read by the caller. */
+function useReads(ref: string, git: CheckoutRead<GitOn>): PageReads;
+function useReads(ref: NamedBranch, git: CheckoutRead): PageReads<BranchReads>;
+function useReads(ref: BranchRef, git: CheckoutRead): PageReads<BranchReads> {
   const status = useBranchUpdateStatus(ref);
   const remote = useRemoteRead(ref);
   const requests = useChangeRequests(ref, { follow: true });
   const preview = status.data?.kind === 'preview' ? status.data.preview : undefined;
   const { behind = 0, ahead = 0 } = preview?.relation ?? {};
   const comparison = useBranchComparison(ref, {
-    head: preview?.relation && status.data?.canCompare !== false ? preview.head : undefined,
+    // The integration branch has nothing to be compared with.
+    head:
+      preview?.relation && status.data?.canCompare !== false && git.listed?.isIntegration !== true
+        ? preview.head
+        : undefined,
     tip: preview?.integration?.commit,
   });
   const isMerging =
@@ -114,7 +174,9 @@ export function useBranchReads(ref: BranchRef, git: CheckoutRead): PageReads<Bra
   );
   const checkout = git.state;
   // The list that names every file also says what they hold: it takes the right to read them.
-  const isListRead = checkout?.incompleteCause !== undefined && checkout.canViewWorktree;
+  const isListRead =
+    checkout?.canViewWorktree === true &&
+    (checkout.incompleteCause !== undefined || (checkout.unnamedFiles ?? 0) > 0);
   const worktree = useSourceFiles(
     ref,
     isListRead ? { kind: 'worktree', ...ofBranch(ref) } : undefined,
@@ -193,7 +255,10 @@ export function useBranchReads(ref: BranchRef, git: CheckoutRead): PageReads<Bra
 
   const reads: BranchReads = {
     ref,
-    git: checkout,
+    // The list is what is there; the number is of the read before it.
+    git: checkout && worktree.files ? { ...checkout, unnamedFiles: undefined } : checkout,
+    noFolder: git.noFolder,
+    listed: git.listed,
     areFilesRead: !areFilesFailed,
     // Without the whole list the page has the first ones, as the checkout's state names them.
     worktree: checkout?.incompleteCause && !worktree.files ? undefined : files,

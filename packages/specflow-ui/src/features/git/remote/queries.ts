@@ -10,6 +10,7 @@ import { readAfterBranchUpdate } from '../branch-update/queries';
 import {
   branchUpdateKeys,
   followBranchPush,
+  projectRepositoryKeys,
   readAfterOperation,
   readAnew,
   readCheckoutAgain,
@@ -86,7 +87,11 @@ export function useFetchFromRemote(
   const fetch = useMutation({
     mutationFn: () => branchRemoteApi.fetch({}),
     // One that failed changed nothing either.
-    onSettled: () => readAfterOperation(queryClient, ref, refresh, 'fetch'),
+    onSettled: () => {
+      // The lists of the project's branches and pull requests, where they are open under the page.
+      void queryClient.invalidateQueries({ queryKey: projectRepositoryKeys.all });
+      readAfterOperation(queryClient, ref, refresh, 'fetch');
+    },
   });
 
   return {

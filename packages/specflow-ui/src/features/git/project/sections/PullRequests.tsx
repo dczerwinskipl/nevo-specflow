@@ -15,6 +15,7 @@ import { Note, Section } from '../../repository/sections/Section';
 import { dayText } from '../../repository/times';
 import { pullState } from '../model/pullState';
 import type { ShownRepository } from '../useProjectRepository';
+import { pageOfName } from './branchPages';
 import { ListRow } from './ListRow';
 import { useBranchEntries } from './useBranchEntries';
 
@@ -38,11 +39,14 @@ function PullRow({
   pull,
   provider,
   specId,
+  branch,
 }: {
   readonly pull: ProjectChangeRequest;
   readonly provider: HostingProvider;
   /** The active Specification of its branch, whose CI/CD page shows it. */
   readonly specId: string | undefined;
+  /** Its local branch, whose page shows it otherwise. */
+  readonly branch: string | undefined;
 }) {
   const { i18n } = useTranslation();
   const say = useMessage();
@@ -70,15 +74,17 @@ function PullRow({
       }
       facts={facts}
       date={dayText(openedAt, now, i18n.language)}
-      {...(specId === undefined
-        ? { href: url }
-        : {
+      {...(specId !== undefined
+        ? {
             to: {
               to: '/specs/$specId/ci',
               params: { specId },
               search: { collection: 'current', number },
             },
-          })}
+          }
+        : branch !== undefined
+          ? { to: pageOfName(branch) }
+          : { href: url })}
     />
   );
 }
@@ -175,6 +181,7 @@ export function PullRequests({ page }: { readonly page: ShownRepository }) {
                 pull={pull}
                 provider={provider}
                 specId={pull.localBranch === undefined ? undefined : specOf.get(pull.localBranch)}
+                branch={pull.localBranch}
               />
             </li>
           ))}

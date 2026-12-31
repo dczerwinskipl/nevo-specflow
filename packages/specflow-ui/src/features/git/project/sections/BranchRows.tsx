@@ -15,17 +15,8 @@ import { useListScroller } from '../../repository/list/useListScroller';
 import { dayText } from '../../repository/times';
 import { branchFacts } from '../model/branchFacts';
 import type { BranchEntry } from '../model/branchWork';
+import { pageOfBranch } from './branchPages';
 import { ListRow, useRowShape } from './ListRow';
-
-/** The Branch page of a Specification; no other branch has a page yet. */
-export const branchPage = (specId: string | undefined) =>
-  specId === undefined
-    ? undefined
-    : ({
-        to: '/specs/$specId/repository',
-        params: { specId },
-        search: { collection: 'current' },
-      } as const);
 
 interface BranchLine {
   readonly entry: BranchEntry;
@@ -143,7 +134,7 @@ export function BranchRows({
               name={entry.branch.name}
               facts={facts}
               date={dayText(entry.branch.committedAt, now, i18n.language)}
-              to={branchPage(entry.specId)}
+              to={pageOfBranch(entry)}
             />
           </Measured>
         );

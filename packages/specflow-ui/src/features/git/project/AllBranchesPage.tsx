@@ -9,11 +9,12 @@ import { BranchRows, useBranchLines } from './sections/BranchRows';
 import { BranchNotes, HostSilence, OldGit } from './sections/Notes';
 import { useBranchSummary } from './sections/useBranchEntries';
 import type { ShownRepository } from './useProjectRepository';
+import { useKeptSearch } from './visits';
 
 /** Every local branch, the newest commit first, found by its name in the browser. */
 export function AllBranchesPage({ page }: { readonly page: ShownRepository }) {
   const { t } = useTranslation();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useKeptSearch();
   // A keystroke updates the field at once; the list follows when React has time.
   const asked = useDeferredValue(query).trim().toLowerCase();
   const { entries, summary } = useBranchSummary(page);
@@ -23,7 +24,7 @@ export function AllBranchesPage({ page }: { readonly page: ShownRepository }) {
   );
   const { remote, branches } = page.repository;
   const lines = useBranchLines(found, remote?.name ?? '');
-  const { focus, onKeyDown } = useRowKeys(lines.rows);
+  const { focus, onKeyDown } = useRowKeys(lines.rows, found);
   const [bar, setBar] = useState<HTMLElement | null>(null);
   const [list, setList] = useState<HTMLElement | null>(null);
   const isScrolledUnder = useScrolledUnder(bar, list);

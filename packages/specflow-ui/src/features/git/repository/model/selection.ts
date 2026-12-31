@@ -1,4 +1,3 @@
-import type { ChangeRequest } from '@nevo/specflow-contracts/specs';
 import type { ChangesStackParams } from '../../changes/changesStack';
 import type { ChangesIdentity } from '../../changes/identity/identity';
 import type { ChangesSource } from '../../changes/source';
@@ -17,7 +16,7 @@ import {
   type PageFile,
   type BranchModel,
 } from './model';
-import { isOfOtherCommit } from './pulls';
+import { bringsNothing } from './pulls';
 import type { MergeFile } from './review';
 import { baseOfCommits } from './ranges';
 
@@ -348,7 +347,7 @@ export function shownFor(
       }
 
       if (uncommitted(model).length === 0) {
-        return model.areFilesKnown ? gone('files') : unreadable('files');
+        return model.areFilesKnown && model.fileCount === 0 ? gone('files') : unreadable('files');
       }
 
       const identity = { kind: 'worktree', view: 'uncommitted' } as const;
@@ -454,14 +453,6 @@ export function shownFor(
     }
   }
 }
-
-/** An open one into the integration branch, which has all of its commits already. */
-const bringsNothing = (model: BranchModel, pull: ChangeRequest) =>
-  pull.state === 'open' &&
-  pull.base === model.target &&
-  model.comparison?.integration.state === 'integrated' &&
-  model.origin.total === 0 &&
-  !isOfOtherCommit(model, pull);
 
 /** What the target has new: from the merge base, which nobody names while its merge waits. */
 function incomingChanges(

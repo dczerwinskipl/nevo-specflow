@@ -2,14 +2,9 @@ import type { ReactNode } from 'react';
 import { Skeleton } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { isUntouched, openPullOf } from '../model/model';
-import { OpenUpdateSection } from '../merge/OpenUpdateSection';
-import type { OpenRows } from '../page/useOpenRows';
-import type { RepositoryPageState } from '../page/useRepositoryPage';
 import { BranchHead } from './BranchHead';
-import { Details, type RegisteredCheckout } from './Details';
 import { BranchState, type BranchPart } from './BranchState';
 import { History } from './History';
-import type { PageNavigation } from './navigation';
 import { PullRequest } from './PullRequest';
 
 const SHAPE = [
@@ -44,19 +39,28 @@ export function SectionsLoading() {
   );
 }
 
+/** What is there only for some branches. */
+export interface SectionParts {
+  /** The Specification whose branch it is. */
+  readonly specId?: string | undefined;
+  /** What else belongs to the name of the branch. */
+  readonly head?: ReactNode;
+  /** An update of the branch that runs or is open. */
+  readonly update?: ((part: Pick<BranchPart, 'navigation' | 'rows'>) => ReactNode) | undefined;
+  /** Where the branch is connected, closed until asked for. */
+  readonly details: ReactNode;
+}
+
 /** The branch at a glance: what needs somebody first, then what can be opened, then what is looked up. */
 export function RepositorySections({
   page,
   navigation,
   rows,
-  registered,
+  parts: { specId, head, update, details },
   nothingYet,
   onCloseAutoFocus,
-}: {
-  readonly page: RepositoryPageState;
-  readonly navigation: PageNavigation;
-  readonly rows: OpenRows;
-  readonly registered: RegisteredCheckout;
+}: BranchPart & {
+  readonly parts: SectionParts;
   /** On a phone the page itself says that nothing was changed yet; beside it the pane does. */
   readonly nothingYet?: ReactNode;
   /** Of the dialogs that a section opens itself. */
@@ -67,14 +71,14 @@ export function RepositorySections({
     return <SectionsLoading />;
   }
 
-  const isNew = !failure && page.update.view === undefined && isUntouched(model);
+  const isNew = !failure && page.update?.view === undefined && isUntouched(model);
   const part: BranchPart = { page, navigation, rows };
   const pull = (
     <PullRequest
       key="pull"
       page={page}
       navigation={navigation}
-      specId={page.specId}
+      specId={specId}
       onCloseAutoFocus={onCloseAutoFocus}
     />
   );
@@ -87,16 +91,16 @@ export function RepositorySections({
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)]" data-repository-page="">
       <div className="pb-4">
-        <BranchHead page={page} />
+        <BranchHead page={page}>{head}</BranchHead>
       </div>
-      <OpenUpdateSection {...part} />
+      {update?.({ navigation, rows })}
       {isPullFirst ? [pull, state] : [state, pull]}
       {isNew && nothingYet ? (
         <div className="border-t border-divider-section" data-repository-section="empty">
           {nothingYet}
         </div>
       ) : null}
-      <History {...part} details={<Details page={page} registered={registered} />} />
+      <History {...part} details={details} />
     </div>
   );
 }

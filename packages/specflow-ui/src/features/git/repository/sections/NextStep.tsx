@@ -1,12 +1,13 @@
 import type { ChangeRequest } from '@nevo/specflow-contracts/specs';
 import { Trans, useTranslation } from 'react-i18next';
-import type { Message, MessageKey } from '../../../../i18n/message';
+import { message, type Message, type MessageKey } from '../../../../i18n/message';
 import { TextAction } from '../../../../shared/actions';
 import type { BranchStep } from '../../next-action/action';
 import { leftOutOf, type LeftOut } from '../../remote/leftOut';
 import type { ActionId } from '../model/actions';
 import { openPullOf } from '../model/model';
-import type { BranchPageState } from '../page/useRepositoryPage';
+import { bringsNothing } from '../model/pulls';
+import type { BranchPageState } from '../page/branchPageState';
 
 /**
  * What the pull request leaves out, or `undefined` while nobody knows: after an operation, until the
@@ -24,7 +25,7 @@ export const knownLeftOut = (
   model.isRemoteKnown && !waiting.has('push') ? leftOutOf(model.remoteBranch, pull) : undefined;
 
 /**
- * That everything is integrated, said of the open pull request in place of what it waits for: it has
+ * That the integration branch has all of it, said of the open pull request in place of what it waits for: it has
  * nothing more to bring there. One into another branch can have, so it keeps its own state.
  */
 export function allInText({
@@ -33,6 +34,13 @@ export function allInText({
   reads: { requests },
 }: Pick<BranchPageState, 'next' | 'model' | 'reads'>): Message | undefined {
   const integration = requests?.status === 'available' ? requests.integration : undefined;
+  if (!next) {
+    const open = openPullOf(model);
+
+    return open && bringsNothing(model, open)
+      ? message('git.next.allIn', { target: model.target ?? '' })
+      : undefined;
+  }
 
   return next.kind === 'integrated' && openPullOf(model)?.base === (integration ?? model.target)
     ? next.line?.text
@@ -47,10 +55,14 @@ export function stepOf({
   upstream,
   remote,
 }: BranchPageState): BranchStep | undefined {
+  if (!next) {
+    return undefined;
+  }
+
   const isBusy =
-    update.view !== undefined ||
-    update.isRunning ||
-    upstream.isRunning ||
+    update?.view !== undefined ||
+    update?.isRunning === true ||
+    upstream?.isRunning === true ||
     remote?.running !== undefined;
 
   return isBusy || (next.waitsFor === 'close' && !isWorkFinished) ? undefined : next.waitsFor;
@@ -88,7 +100,7 @@ export function NextStepLink({
       <NamedStep
         step={step}
         label={t('workflowExecution.close.action')}
-        onClick={links.onOpenOverview}
+        onClick={() => links?.onOpenOverview()}
       />
     );
   }

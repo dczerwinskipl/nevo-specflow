@@ -6349,6 +6349,7 @@
       "unavailableTitle": "Nie można teraz odczytać repozytorium",
       "unavailableGitOff": "Git jest wyłączony w tym projekcie.",
       "unavailableCheckout": "Checkout tej specyfikacji jest niedostępny.",
+      "unavailableFolder": "Ten branch nie jest teraz otwarty w żadnym folderze.",
       "unavailableTimeout": "Git nie odpowiedział na czas.",
       "unavailableGitVersion": "Podgląd zmian wymaga Gita 2.41 lub nowszego na maszynie Runtime. Zaktualizuj tam Gita i spróbuj ponownie.",
       "unavailableOther": "Runtime nie mógł odczytać repozytorium Git.",
@@ -6502,6 +6503,9 @@
         "earlier_many": "Poprzednie PR-y ({{count}})",
         "earlier_other": "Poprzednie PR-y ({{count}})"
       },
+      "uncommitted": {
+        "unnamed": "Nie można pokazać, które to pliki."
+      },
       "head": {
         "target": "Do {{target}}",
         "fetched": "Do {{target}} · ostatni fetch {{time}}",
@@ -6603,7 +6607,8 @@
         "view": "Nie masz dostępu do zmian",
         "viewText": "Dostęp do repozytorium nadaje właściciel projektu.",
         "worktree": "Nie masz dostępu do treści niezacommitowanych plików",
-        "worktreeText": "Nadaje go właściciel projektu."
+        "worktreeText": "Nadaje go właściciel projektu.",
+        "files": "Nie można pokazać niezacommitowanych plików"
       },
       "needsRemote": {
         "push": "Nie skonfigurowano remote. Dodasz go w Gicie: git remote add.",
@@ -6711,6 +6716,7 @@
         "noChanges": "Branch nie zmienia plików względem {{target}}",
         "whole": "Zmiany całego brancha",
         "byTask": "Commity z zadaniami i agentami",
+        "byDay": "Commity według dni",
         "takenBack_one": "{{target}} nie ma już zmergowanych zmian w {{count}} pliku",
         "takenBack_few": "{{target}} nie ma już zmergowanych zmian w {{count}} plikach",
         "takenBack_many": "{{target}} nie ma już zmergowanych zmian w {{count}} plikach",
@@ -6746,6 +6752,10 @@
         "checkout": "Checkout",
         "mainFolder": "Główny folder projektu",
         "worktree": "Worktree tej specyfikacji",
+        "worktreeOwn": "Worktree utworzony przez SpecFlow",
+        "worktreeOther": "Worktree utworzony poza SpecFlow",
+        "worktreeMissing": "Worktree, którego folder usunięto",
+        "notCheckedOut": "Brak",
         "remote": "Remote",
         "target": "Branch docelowy",
         "targetNotSet": "Nie ustawiono",
@@ -6863,6 +6873,7 @@
       },
       "nothingYet": "Nie ma jeszcze zmian",
       "nothingYetText": "Zobaczysz je tutaj, gdy Ty albo agent zmienicie pliki.",
+      "nothingYetOnBranch": "Zobaczysz je tutaj, gdy pojawi się commit albo zmieniony plik.",
       "gone": {
         "files": "Nie ma niezacommitowanych plików",
         "filesText": "Wszystko jest w commitach. Wybierz commit albo zmiany całego brancha.",
@@ -6980,6 +6991,15 @@
         "worktreeMissing": "worktree bez folderu",
         "home": "w folderze projektu",
         "rebasing": "rebase w toku"
+      },
+      "branch": {
+        "title": "Branch",
+        "archived": "{{title}} (archiwum)",
+        "deleted": "Usunięty na {{remote}}",
+        "folderMissing": "Folder worktree „{{name}}” usunięto z dysku",
+        "unknown": "Nie ma brancha {{name}}",
+        "unknownText": "Mógł zostać usunięty albo ma inną nazwę.",
+        "toList": "Zobacz wszystkie branche"
       }
     }
   },

@@ -6,7 +6,7 @@ import { ChangesViewer } from '../../changes/ChangesViewer';
 import { changesStack, type ChangesStackParams } from '../../changes/changesStack';
 import { useChangesTitle } from '../../changes/identity/identity';
 import { sourceKey } from '../../changes/source';
-import { readCheckoutAgain } from '../../read-model';
+import { readCheckoutAgain, type BranchRef } from '../../read-model';
 import { mergePartsOf } from '../merge/MergeFileParts';
 import type { Shown } from '../model/selection';
 import { NothingYet, NotShown, ShownLoading } from './ShownState';
@@ -15,16 +15,17 @@ const ChangesHeading = ({ identity }: Pick<ChangesStackParams, 'identity'>) => (
   <WorkspaceHeader headingLevel={2} title={useChangesTitle(identity)} />
 );
 
-const HistoryHeading = ({ specId }: { readonly specId: string }) => (
-  <WorkspaceHeader headingLevel={2} title={useCommitHistoryTitle(specId)} />
+const HistoryHeading = ({ of }: { readonly of: BranchRef }) => (
+  <WorkspaceHeader headingLevel={2} title={useCommitHistoryTitle(of)} />
 );
 
 /** The pane's header: the name of what is open, and nothing the viewer says itself. */
 export function DetailHeader({
-  specId,
+  of,
   shown,
 }: {
-  readonly specId: string;
+  /** Whose branch it is. */
+  readonly of: BranchRef;
   readonly shown: Shown;
 }) {
   const { t } = useTranslation();
@@ -32,7 +33,7 @@ export function DetailHeader({
     case 'changes':
       return <ChangesHeading identity={shown.params.identity} />;
     case 'history':
-      return <HistoryHeading specId={specId} />;
+      return <HistoryHeading of={of} />;
     default:
       return <WorkspaceHeader headingLevel={2} title={t('git.changes.title')} />;
   }
@@ -40,12 +41,13 @@ export function DetailHeader({
 
 /** Beside the page: the changes of what is chosen, or why there are none. Never nothing. */
 export function DetailBody({
-  specId,
+  of,
   shown,
   openKey,
   onMovedBranch,
 }: {
-  readonly specId: string;
+  /** Whose branch it is. */
+  readonly of: BranchRef;
   readonly shown: Shown;
   /** One choice is one object: the viewer goes to its file again only for a new one. */
   readonly openKey: object;
@@ -57,14 +59,14 @@ export function DetailBody({
     case 'loading':
       return <ShownLoading />;
     case 'nothing':
-      return <NothingYet />;
+      return <NothingYet of={of} />;
     case 'history':
       return (
         <AppContent className="w-full">
           <AppWorkspaceBody padding="none" scroll="area">
             {/* Over the history: Back or Close returns to it. */}
             <CommitHistoryPanel
-              specId={specId}
+              of={of}
               onViewChanges={(target) => void stack.open(changesStack, target)}
             />
           </AppWorkspaceBody>
@@ -83,6 +85,8 @@ export function DetailBody({
         />
       );
     default:
-      return <NotShown shown={shown} onReadAgain={() => void readCheckoutAgain(client, specId)} />;
+      return (
+        <NotShown of={of} shown={shown} onReadAgain={() => void readCheckoutAgain(client, of)} />
+      );
   }
 }

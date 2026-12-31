@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Icon, Spinner, cn, type IconGlyph } from '@nevo/ui';
 import { Lock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -9,7 +10,7 @@ import { branchUpdateRefusalText } from '../../branch-update/api';
 import { moment } from '../../change-requests/changeRequestView';
 import { GitDetails } from '../../remote/GitNotice';
 import type { PageCause } from '../model/actions';
-import type { BranchPageState } from '../page/useRepositoryPage';
+import type { BranchPageState } from '../page/branchPageState';
 import { FETCH_MARKER } from './NextStep';
 import { Said } from './Row';
 import { PAGE_CAUSE_ID } from './Section';
@@ -62,7 +63,8 @@ function Freshness({ page }: { readonly page: BranchPageState }) {
     );
   }
 
-  const { target } = page.model;
+  // Of the integration branch there is nothing that it goes to.
+  const target = page.model.isIntegration ? undefined : page.model.target;
   if (!remote) {
     return target ? <div className={FACTS}>{t('git.page.head.target', { target })}</div> : null;
   }
@@ -125,7 +127,14 @@ const Busy = ({ label }: { readonly label: string }) => (
 );
 
 /** What holds the whole page first; then the branch, where it goes, and how fresh that is. */
-export function BranchHead({ page }: { readonly page: BranchPageState }) {
+export function BranchHead({
+  page,
+  children,
+}: {
+  readonly page: BranchPageState;
+  /** What else belongs to the name of the branch. */
+  readonly children?: ReactNode;
+}) {
   const { t } = useTranslation();
   const say = useMessage();
   const { model, actions } = page;
@@ -151,6 +160,7 @@ export function BranchHead({ page }: { readonly page: BranchPageState }) {
           </span>
         </div>
         <Freshness page={page} />
+        {children}
       </div>
     </div>
   );

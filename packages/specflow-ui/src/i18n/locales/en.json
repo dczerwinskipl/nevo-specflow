@@ -6349,6 +6349,7 @@
       "unavailableTitle": "The repository cannot be read right now",
       "unavailableGitOff": "Git is turned off for this project.",
       "unavailableCheckout": "The checkout of this Specification is not available.",
+      "unavailableFolder": "This branch is not checked out in any folder now.",
       "unavailableTimeout": "Git did not answer in time.",
       "unavailableGitVersion": "The Changes viewer needs Git 2.41 or newer on the Runtime's machine. Update Git there, then retry.",
       "unavailableOther": "The Runtime could not read the Git repository.",
@@ -6502,6 +6503,9 @@
         "earlier_many": "Earlier PRs ({{count}})",
         "earlier_other": "Earlier PRs ({{count}})"
       },
+      "uncommitted": {
+        "unnamed": "Can't show which files these are."
+      },
       "head": {
         "target": "To {{target}}",
         "fetched": "To {{target}} · last fetch {{time}}",
@@ -6603,7 +6607,8 @@
         "view": "You have no access to the changes",
         "viewText": "The project owner grants access to the repository.",
         "worktree": "You have no access to the contents of uncommitted files",
-        "worktreeText": "The project owner grants it."
+        "worktreeText": "The project owner grants it.",
+        "files": "Can't show the uncommitted files"
       },
       "needsRemote": {
         "push": "No remote is configured. Add one in Git: git remote add.",
@@ -6711,6 +6716,7 @@
         "noChanges": "The branch changes no files against {{target}}",
         "whole": "Changes of the whole branch",
         "byTask": "Commits with their Tasks and agents",
+        "byDay": "Commits by day",
         "takenBack_one": "{{target}} no longer has the merged changes in {{count}} file",
         "takenBack_few": "{{target}} no longer has the merged changes in {{count}} files",
         "takenBack_many": "{{target}} no longer has the merged changes in {{count}} files",
@@ -6746,6 +6752,10 @@
         "checkout": "Checkout",
         "mainFolder": "Main project folder",
         "worktree": "This specification's worktree",
+        "worktreeOwn": "Worktree made by SpecFlow",
+        "worktreeOther": "Worktree made outside SpecFlow",
+        "worktreeMissing": "Worktree whose folder was deleted",
+        "notCheckedOut": "None",
         "remote": "Remote",
         "target": "Target branch",
         "targetNotSet": "Not set",
@@ -6863,6 +6873,7 @@
       },
       "nothingYet": "No changes yet",
       "nothingYetText": "They appear here when you or an agent change files.",
+      "nothingYetOnBranch": "They appear here with the first commit or changed file.",
       "gone": {
         "files": "No uncommitted files",
         "filesText": "Everything is committed. Choose a commit or the changes of the whole branch.",
@@ -6980,6 +6991,15 @@
         "worktreeMissing": "worktree without its folder",
         "home": "in the project folder",
         "rebasing": "rebase in progress"
+      },
+      "branch": {
+        "title": "Branch",
+        "archived": "{{title}} (archived)",
+        "deleted": "Deleted on {{remote}}",
+        "folderMissing": "The folder of the worktree \"{{name}}\" was deleted from the disk",
+        "unknown": "There is no branch {{name}}",
+        "unknownText": "It may have been deleted, or it has another name.",
+        "toList": "See all branches"
       }
     }
   },

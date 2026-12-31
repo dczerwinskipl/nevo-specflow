@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import {
   AppContent,
   AppContentContainer,
@@ -16,98 +16,175 @@ import { LocationLink } from '../../../app/navigation/LocationLink';
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
 import { WorkspaceVisitScroll } from '../../../app/navigation/WorkspaceVisitScroll';
 import { productIcons } from '../../../shared/product-icons';
+import type { ProjectScreen } from './ProjectRepositoryContext';
+import { useProjectVisit } from './visits';
 
-/** The Repository of the project, or its list of branches: the whole way when wide, one name on Narrow. */
-function Identity({ isBranches }: { readonly isBranches: boolean }) {
+const TITLES = {
+  repository: 'navigation.repository',
+  branches: 'git.project.branches.title',
+  branch: 'git.project.branch.title',
+} as const satisfies Record<ProjectScreen, string>;
+
+type Visit = ReturnType<typeof useProjectVisit>;
+
+/** The Repository of the project, or a screen of it: the whole way when wide, one name on Narrow. */
+function Identity({
+  screen,
+  visit: { from, onBack },
+}: {
+  readonly screen: ProjectScreen;
+  readonly visit: Visit;
+}) {
   const { t } = useTranslation();
   const { supportsSplit } = useWorkspaceCapabilities();
+  if (!supportsSplit) {
+    return (
+      <span className="flex min-w-0 items-center gap-2.5">
+        <Icon
+          name={screen === 'repository' ? productIcons.projectRepository : productIcons.repository}
+          size="md"
+          className="text-action-primary"
+        />
+        <span className="truncate text-title-sm text-content-primary">{t(TITLES[screen])}</span>
+      </span>
+    );
+  }
+
   const name = (
     <span className="flex items-center gap-2">
       <Icon name={productIcons.projectRepository} size="sm" />
       {t('navigation.repository')}
     </span>
   );
-  if (!supportsSplit) {
-    return (
-      <span className="flex min-w-0 items-center gap-2.5">
-        <Icon
-          name={isBranches ? productIcons.repository : productIcons.projectRepository}
-          size="md"
-          className="text-action-primary"
-        />
-        <span className="truncate text-title-sm text-content-primary">
-          {t(isBranches ? 'git.project.branches.title' : 'navigation.repository')}
-        </span>
-      </span>
-    );
-  }
+  // The screen it was opened from returns as it was left; a new tab gets the address.
+  const back = (event: MouseEvent) => {
+    if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+      event.preventDefault();
+      onBack();
+    }
+  };
+
+  const isFromBranches = screen === 'branch' && from === 'branches';
 
   return (
     <Breadcrumbs label={t('applicationNavigation.location')}>
       {[
-        <BreadcrumbItem key="repository" current={!isBranches}>
-          {isBranches ? <LocationLink to="/repository">{name}</LocationLink> : name}
+        <BreadcrumbItem key="repository" current={screen === 'repository'}>
+          {screen === 'repository' ? (
+            name
+          ) : (
+            <LocationLink to="/repository" {...(isFromBranches ? {} : { onClick: back })}>
+              {name}
+            </LocationLink>
+          )}
         </BreadcrumbItem>,
-        ...(isBranches
+        ...(isFromBranches
           ? [
-              <BreadcrumbItem key="branches" current>
-                {t('git.project.branches.title')}
+              <BreadcrumbItem key="branches">
+                <LocationLink to="/repository/branches" onClick={back}>
+                  {t(TITLES.branches)}
+                </LocationLink>
               </BreadcrumbItem>,
             ]
           : []),
+        ...(screen === 'repository'
+          ? []
+          : [
+              <BreadcrumbItem key={screen} current>
+                {t(TITLES[screen])}
+              </BreadcrumbItem>,
+            ]),
       ]}
     </Breadcrumbs>
   );
 }
 
+/** The content as a column beside the changes, as on the Branch page of a Specification. */
+export interface FramePane {
+  /** Of the column, and of the list beside it. */
+  readonly width: number;
+  readonly beside?: ReactNode;
+  /** Another content starts at its own top. */
+  readonly contentKey?: string;
+  /** The `AppWorkspace.Secondary`; none on a phone. */
+  readonly secondary: ReactNode;
+}
+
 /** One screen of the Repository of the project. */
 export function ProjectRepositoryFrame({
   screen,
-  onBack,
+  pane,
   children,
 }: {
-  readonly screen: 'repository' | 'branches';
-  /** Narrow only: when wide the way back is in the header. */
-  readonly onBack?: () => void;
+  readonly screen: ProjectScreen;
+  readonly pane?: FramePane | undefined;
   readonly children: ReactNode;
 }) {
   const { t } = useTranslation();
   const { supportsSplit } = useWorkspaceCapabilities();
-  const isBranches = screen === 'branches';
-  const title = t(isBranches ? 'git.project.branches.title' : 'navigation.repository');
+  const visit = useProjectVisit(screen);
+  const title = t(TITLES[screen]);
   const labels = useWorkspaceLabels(title);
 
   return (
-    <AppWorkspace labels={labels}>
+    <AppWorkspace
+      labels={labels}
+      {...(pane
+        ? {
+            fit: 'available',
+            split: 'balanced',
+            primaryMaxPx: pane.beside ? 2 * pane.width : pane.width,
+          }
+        : {})}
+    >
       <AppWorkspace.Primary
         header={
           <WorkspaceHeader
             as="span"
             title={title}
-            identityContent={<Identity isBranches={isBranches} />}
+            identityContent={<Identity screen={screen} visit={visit} />}
           />
         }
-        {...(onBack && !supportsSplit
+        // When wide the way back is in the header.
+        {...(screen !== 'repository' && !supportsSplit
           ? {
               back: {
-                label: t('navigation.backTo', { parent: t('navigation.repository') }),
-                onBack,
+                label: t('navigation.backTo', { parent: t(TITLES[visit.from]) }),
+                onBack: visit.onBack,
               },
             }
           : {})}
       >
-        <AppContent className="w-full">
-          <AppWorkspaceBody scroll="area" padding="page">
+        <AppContent
+          className={pane?.beside ? 'grid! w-full grid-cols-2 grid-rows-[minmax(0,1fr)]' : 'w-full'}
+        >
+          <AppWorkspaceBody
+            key={pane?.contentKey}
+            scroll="area"
+            {...(pane ? {} : { padding: 'page' })}
+          >
             <WorkspaceVisitScroll id={`project-${screen}`} />
             <AppContentContainer align="start" size="full">
               <ViewPageTitle className="sr-only">{title}</ViewPageTitle>
-              <div className="grid max-w-content-narrow min-w-0 grid-cols-[minmax(0,1fr)]">
-                {children}
-              </div>
+              {pane ? (
+                children
+              ) : (
+                <div className="grid max-w-content-narrow min-w-0 grid-cols-[minmax(0,1fr)]">
+                  {children}
+                </div>
+              )}
             </AppContentContainer>
           </AppWorkspaceBody>
+          {pane?.beside ? (
+            <div className="flex min-h-0 min-w-0 flex-col border-l border-border-subtle">
+              <AppWorkspaceBody scroll="area" scrollMemoryId="beside">
+                {pane.beside}
+              </AppWorkspaceBody>
+            </div>
+          ) : null}
         </AppContent>
       </AppWorkspace.Primary>
+      {pane?.secondary}
     </AppWorkspace>
   );
 }

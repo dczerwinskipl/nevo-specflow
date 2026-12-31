@@ -1,40 +1,20 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import type { ResolverSessionOption } from '../../branch-update/ResolveWithAgentDialog';
-import { useBranchUpdate, type BranchUpdate } from '../../branch-update/useBranchUpdate';
-import {
-  useCreatePullRequest,
-  type CreatePullRequest,
-} from '../../change-requests/create/useCreatePullRequest';
-import type { NextAction } from '../../next-action/action';
+import { useBranchUpdate } from '../../branch-update/useBranchUpdate';
+import { useCreatePullRequest } from '../../change-requests/create/useCreatePullRequest';
 import { useIsWorkFinished, useNextOfPage } from '../../next-action/useNextAction';
 import { useRemoteActions, type RemoteActions } from '../../remote/useRemoteActions';
-import { useUpstreamMerge, type UpstreamMerge } from '../../remote/useUpstreamMerge';
+import { useUpstreamMerge } from '../../remote/useUpstreamMerge';
 import type { Selection } from '../address';
 import { useMergeDiff } from '../merge/useMergeDiff';
-import { pageActions, type ActionId, type PageActions } from '../model/actions';
-import {
-  modelOf,
-  openPullOf,
-  type BranchModel,
-  type RepositoryModel,
-  type RepositoryReads,
-} from '../model/model';
-import { firstOfMerge, reviewFiles, type MergeFile } from '../model/review';
+import { pageActions } from '../model/actions';
+import { modelOf, type RepositoryModel } from '../model/model';
+import { firstOfMerge, reviewFiles } from '../model/review';
 import { useComparisonWithHost } from '../reads/useComparisonWithHost';
-import { useSourceFiles } from '../reads/sourceFiles';
 import { useRepositoryReads, type PageReads } from '../reads/useRepositoryReads';
-import { usePageNews, type AfterOperation } from './usePageNews';
-
-/** Where the page leads to. */
-export interface RepositoryLinks {
-  readonly onOpenSession: (sessionId: string) => void;
-  readonly onOpenDocuments: () => void;
-  /** The Overview, where the Specification is closed. */
-  readonly onOpenOverview: () => void;
-  readonly onOpenPullRequest: (number: number) => void;
-}
-
-export type PullTotals = NonNullable<ReturnType<typeof useSourceFiles>['totals']>;
+import type { BranchCommands, RepositoryLinks, ShownBranch } from './branchPageState';
+import { usePageNews } from './usePageNews';
+import { usePullTotals } from './usePullTotals';
 
 /** An operation another page asked for; answered once, whether or not it could start. */
 export interface AskedOperation {
@@ -42,38 +22,12 @@ export interface AskedOperation {
   readonly onAnswered: () => void;
 }
 
-export interface RepositoryPageState extends PageReads {
+/** Of a Specification: its branch, and everything that can be done with it. */
+export interface RepositoryPageState extends PageReads, Omit<ShownBranch, 'reads'>, BranchCommands {
   readonly specId: string;
   readonly model: RepositoryModel;
-  readonly actions: PageActions;
-  /** The same as in Now (`nextAction`); `isHeld`: of before a read that is on its way. */
-  readonly next: NextAction;
-  readonly isNextHeld: boolean;
-  /** Now offers the Close: before that the work goes on, even with all of it integrated. */
-  readonly isWorkFinished: boolean;
-  readonly after: AfterOperation;
-  /** Of what the open pull request changes; `undefined`: it cannot be read here. */
-  readonly pullTotals: PullTotals | 'reading' | undefined;
   readonly remote: RemoteActions | undefined;
-  readonly upstream: UpstreamMerge;
-  readonly update: BranchUpdate;
-  /** Of a merge that waits: whether the changes beside the page are the files as they are now. */
-  readonly mergeDiff: ReturnType<typeof useMergeDiff>;
-  /** Of an open merge, the file that needs somebody first. */
-  readonly firstOfMerge: MergeFile | undefined;
-  readonly creation: CreatePullRequest;
-  readonly links: RepositoryLinks;
-  readonly isCommitting: boolean;
-  readonly setCommitting: (isCommitting: boolean) => void;
-  /** What the button of each section or row does. */
-  readonly run: Readonly<Record<ActionId, () => void>>;
 }
-
-/** What the parts of the page need: a branch and what can be done with it, of no Specification. */
-export type BranchPageState = Omit<RepositoryPageState, 'specId' | 'model' | 'reads'> & {
-  readonly model: BranchModel;
-  readonly reads: Omit<RepositoryReads, 'ref'>;
-};
 
 /** One owner of everything the Repository page reads and does. */
 export function useRepositoryPage(
@@ -93,12 +47,6 @@ export function useRepositoryPage(
   const read = useRepositoryReads(specId);
   useComparisonWithHost(read.reads);
   const model = modelOf(read.reads);
-  const range = model.canView ? openPullOf(model)?.range : undefined;
-  // The changes beside the page read the same, so both show the same numbers.
-  const pullFiles = useSourceFiles(
-    specId,
-    range && { kind: 'range', specId, base: range.base, head: range.head },
-  );
   const [isUpdateAsked, setUpdateAsked] = useState(false);
   const [isCommitting, setCommitting] = useState(false);
   const upstream = useUpstreamMerge(specId);
@@ -165,7 +113,7 @@ export function useRepositoryPage(
     isNextHeld,
     isWorkFinished,
     after: usePageNews(specId, model, read, remote, update),
-    pullTotals: pullFiles.totals ?? (range && !pullFiles.isFailed ? 'reading' : undefined),
+    pullTotals: usePullTotals(model),
     remote,
     upstream,
     update,

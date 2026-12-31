@@ -13,7 +13,7 @@ import { isFolded } from '../model/lists';
 import { openPullOf, type PageFile } from '../model/model';
 import { stateRows, type RowName } from '../model/rows';
 import type { OpenRows } from '../page/useOpenRows';
-import type { BranchPageState } from '../page/useRepositoryPage';
+import type { BranchPageState } from '../page/branchPageState';
 import { CommitsInPlace, FilesInPlace } from './InPlace';
 import type { PageNavigation } from './navigation';
 import { allInText, NextStepLink, stepOf } from './NextStep';
@@ -55,12 +55,14 @@ export const inPlace = ({ held, isOpen, onToggle }: OpenRows, row: RowName) => (
 
 function actionOf(page: BranchPageState, id: ActionId, label: string): SectionAction | undefined {
   const state = page.actions.states[id];
+  const onPress = page.run?.[id];
 
   return (
-    state && {
+    state &&
+    onPress && {
       label,
       state,
-      onPress: page.run[id],
+      onPress,
       wayOut: state.kind === 'held' ? <WayOutLink to={state.wayOut} page={page} /> : undefined,
     }
   );
@@ -72,15 +74,23 @@ const Failed = ({ notice }: { readonly notice: RemoteNotice | undefined }) =>
 
 function Uncommitted({ page, navigation, rows }: BranchPart) {
   const { t } = useTranslation();
-  const { files } = page.model;
+  const { files, fileCount } = page.model;
+  const label = <Counted i18nKey="git.page.row.uncommitted" count={fileCount} />;
+  const action = actionOf(page, 'commit', t('git.page.action.commit'));
+  if (files.length === 0) {
+    // Known by their number alone.
+    return (
+      <PlainRow
+        marker="uncommitted"
+        label={<span>{label}</span>}
+        action={action}
+        lead={<Note>{t('git.page.uncommitted.unnamed')}</Note>}
+      />
+    );
+  }
 
   return (
-    <StateRow
-      marker="uncommitted"
-      label={<Counted i18nKey="git.page.row.uncommitted" count={files.length} />}
-      action={actionOf(page, 'commit', t('git.page.action.commit'))}
-      {...inPlace(rows, 'uncommitted')}
-    >
+    <StateRow marker="uncommitted" label={label} action={action} {...inPlace(rows, 'uncommitted')}>
       <FilesInPlace files={files} list="uncommitted" navigation={navigation} />
     </StateRow>
   );
@@ -151,15 +161,15 @@ function OnRemote({ page, navigation, rows }: BranchPart) {
       action={actionOf(
         page,
         'pull',
-        t(upstream.isDiverged ? 'git.page.action.pullAndMerge' : 'git.page.action.pull'),
+        t(upstream?.isDiverged ? 'git.page.action.pullAndMerge' : 'git.page.action.pull'),
       )}
       lead={
         <>
-          {upstream.isDiverged ? (
+          {upstream?.isDiverged ? (
             <Note>{t('git.page.origin.merges', { count: remoteBranch?.ahead ?? 0 })}</Note>
           ) : null}
           <Failed notice={remote?.pullNotice} />
-          {upstream.failure ? <GitNotice tone="danger" text={upstream.failure} /> : null}
+          {upstream?.failure ? <GitNotice tone="danger" text={upstream.failure} /> : null}
         </>
       }
       {...inPlace(rows, 'origin')}
@@ -174,6 +184,7 @@ function Incoming({ page, navigation, rows }: BranchPart) {
   const { t } = useTranslation();
   const say = useMessage();
   const { model, update } = page;
+  const isUpdating = update?.isRunning === true;
   const { incoming, willConflict, target = '' } = model;
 
   return (
@@ -181,22 +192,22 @@ function Incoming({ page, navigation, rows }: BranchPart) {
       marker="incoming"
       label={<Counted i18nKey="git.page.row.incoming" count={incoming.total} values={{ target }} />}
       // While it runs its own section says so, not a button that waits.
-      action={update.isRunning ? undefined : actionOf(page, 'update', t('git.page.action.update'))}
+      action={isUpdating ? undefined : actionOf(page, 'update', t('git.page.action.update'))}
       lead={
         <>
           {/* Of an open merge its own section says it. */}
-          {update.refusal && !model.merge ? (
+          {update?.refusal && !model.merge ? (
             <div role="alert">
               <InlineNote tone="danger">{say(update.refusal)}</InlineNote>
             </div>
           ) : null}
-          {willConflict.length > 0 && !update.isRunning ? (
+          {willConflict.length > 0 && !isUpdating ? (
             <Said isInSection icon="triangle-alert" tone="text-status-attention">
               {t('git.page.incoming.conflict', { count: willConflict.length })}
             </Said>
           ) : null}
           {/* They do not wait for one more merge after this one. */}
-          {model.merge || update.isRunning ? (
+          {model.merge || isUpdating ? (
             <Note>{t('git.page.incoming.merging', { count: incoming.total })}</Note>
           ) : null}
         </>
@@ -216,7 +227,7 @@ function Met({
 }: Pick<BranchPart, 'page' | 'navigation'>) {
   const { t } = useTranslation();
   const { willConflict, bothSides, merge } = model;
-  if (merge || update.isRunning) {
+  if (merge || update?.isRunning) {
     return null;
   }
 
@@ -296,8 +307,8 @@ function orderOf(page: BranchPageState, saysNothingYet: boolean): InOrder {
   const { model, after, remote, reads, update, unread, failure, notRead } = page;
   const isBusy =
     model.merge !== undefined ||
-    update.view !== undefined ||
-    update.isRunning ||
+    update?.view !== undefined ||
+    update?.isRunning === true ||
     remote?.running !== undefined ||
     reads.git?.operation !== undefined ||
     failure !== undefined;
@@ -343,10 +354,18 @@ export function BranchState({
   const { t } = useTranslation();
   const { model, actions, after, reads } = part.page;
   const isCloseNext = stepOf(part.page) === 'close';
+  // Of a branch that brings nothing more, the next commits of the target are nobody's to take.
+  const isDone =
+    part.page.next === undefined &&
+    model.ahead > 0 &&
+    model.comparison?.integration.state === 'integrated';
   const names = stateRows(model, {
     outdated: after.outdated,
-    isPushShown: actions.states.push !== undefined,
-    isUpdated: !isCloseNext && reads.close === undefined,
+    isPushShown:
+      actions.states.push !== undefined ||
+      // Nothing can be sent from here, and the branch on the remote is older.
+      (part.page.run === undefined && model.remoteBranch?.state === 'to-push'),
+    isUpdated: !isCloseNext && !isDone && reads.close === undefined,
   });
   const order = orderOf(part.page, saysNothingYet);
   // Of an open pull request its own section names it.

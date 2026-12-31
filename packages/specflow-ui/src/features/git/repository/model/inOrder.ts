@@ -90,7 +90,8 @@ export function inOrder(
   return {
     mark: 'quiet',
     lines: [
-      ...(model.files.length === 0
+      // Without a folder nothing is there to commit.
+      ...(model.fileCount === 0 && model.hasFolder
         ? [
             message(
               model.isPushed ? 'git.page.inOrder.committedAndPushed' : 'git.page.inOrder.committed',
@@ -99,17 +100,21 @@ export function inOrder(
         : model.isPushed
           ? [message('git.page.inOrder.nothingToPush')]
           : []),
-      ...(model.incoming.total === 0 && model.target && model.preview?.relation && isFetched
+      ...(model.incoming.total === 0 &&
+      !model.isIntegration &&
+      model.target &&
+      model.preview?.relation &&
+      isFetched
         ? [message('git.page.inOrder.upToDate', { target })]
         : []),
-      ...(integrated && model.files.length === 0
+      ...(integrated && model.fileCount === 0
         ? [message('git.page.sentence', { text: integrated })]
         : []),
     ],
     // New work in a file that was taken back is not told from it: what still waits is asked of Git and
     // the host.
     ...(takenBack &&
-    model.files.length === 0 &&
+    model.fileCount === 0 &&
     model.unpushed.total === 0 &&
     openPullOf(model) === undefined
       ? { takenBack: message('git.page.sentence', { text: takenBack }) }

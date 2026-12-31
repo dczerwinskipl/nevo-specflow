@@ -75,6 +75,7 @@ export const changeRequestKeys = {
 
 /** The Repository of the whole project, whichever Specification is open. */
 export const projectRepositoryKeys = {
+  all: ['git', 'project'] as const,
   repository: ['git', 'project', 'repository'] as const,
   changeRequests: ['git', 'project', 'change-requests'] as const,
   access: ['git', 'project', 'access'] as const,

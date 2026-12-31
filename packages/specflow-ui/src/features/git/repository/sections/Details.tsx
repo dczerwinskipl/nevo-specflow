@@ -2,18 +2,23 @@ import type { ReactNode } from 'react';
 import { Button, Collapsible, Spinner } from '@nevo/ui';
 import type { WorkspaceCheckout } from '@nevo/specflow-contracts/specs/workspace';
 import { useTranslation } from 'react-i18next';
-import { useMessage } from '../../../../i18n/message';
+import { message, useMessage, type Message } from '../../../../i18n/message';
 import { TextAction } from '../../../../shared/actions';
 import { GitNotice } from '../../remote/GitNotice';
 import type { LocalIntegration } from '../../remote/useRemoteActions';
 import { laterChanges } from '../model/integration';
-import type { BranchPageState } from '../page/useRepositoryPage';
+import type { BranchPageState } from '../page/branchPageState';
 
-/** What the Specification's own data says of its checkout, as registered. */
+/** What is known of the checkout besides its Git state. */
 export interface RegisteredCheckout {
   readonly repositoryName?: string | undefined;
   readonly checkout?: WorkspaceCheckout | undefined;
 }
+
+const folderOf = ({ checkout }: RegisteredCheckout): Message =>
+  message(
+    checkout?.kind === 'primary' ? 'git.page.details.mainFolder' : 'git.page.details.worktree',
+  );
 
 const Fact = ({ label, children }: { readonly label: string; readonly children: ReactNode }) => (
   <div className="contents">
@@ -61,13 +66,17 @@ function Local({ local, remote }: { readonly local: LocalIntegration; readonly r
 /** What is needed rarely: where the branch is connected, in full, closed until asked for. */
 export function Details({
   page: { model, remote, update },
-  registered: { repositoryName, checkout },
+  registered,
+  folder = folderOf(registered),
 }: {
   readonly page: BranchPageState;
   readonly registered: RegisteredCheckout;
+  /** Where it is checked out; without it as the Specification registered it. */
+  readonly folder?: Message | undefined;
 }) {
   const { t } = useTranslation();
   const say = useMessage();
+  const { repositoryName, checkout } = registered;
   const target = model.target ?? checkout?.integrationBranch?.branch;
   const { targetRef } = model;
   const own = checkout?.createdBranch;
@@ -85,22 +94,18 @@ export function Details({
             {repositoryName ? (
               <Fact label={t('git.page.details.repository')}>{repositoryName}</Fact>
             ) : null}
-            <Fact label={t('git.page.details.checkout')}>
-              {t(
-                checkout?.kind === 'primary'
-                  ? 'git.page.details.mainFolder'
-                  : 'git.page.details.worktree',
-              )}
-            </Fact>
+            <Fact label={t('git.page.details.checkout')}>{say(folder)}</Fact>
             {remote ? (
               <Fact label={t('git.page.details.remote')}>
                 {host === undefined ? name : `${name}, ${host}`}
               </Fact>
             ) : null}
-            <Fact label={t('git.page.details.target')}>
-              {target ?? t('git.page.details.targetNotSet')}
-            </Fact>
-            {targetRef ? (
+            {model.isIntegration ? null : (
+              <Fact label={t('git.page.details.target')}>
+                {target ?? t('git.page.details.targetNotSet')}
+              </Fact>
+            )}
+            {targetRef && !model.isIntegration ? (
               <Fact label={t('git.page.details.compared')}>
                 {targetRef === target
                   ? t('git.page.details.comparedLocal', { branch: target })
@@ -125,7 +130,7 @@ export function Details({
               ))}
             </ul>
           ) : null}
-          {update.onStartPoint ? (
+          {update?.onStartPoint ? (
             <div className="grid gap-0.5 pb-1 text-body-sm pointer-coarse:text-body-md">
               <span className="flex min-h-5 items-center pointer-coarse:min-h-11">
                 <TextAction onClick={update.onStartPoint}>

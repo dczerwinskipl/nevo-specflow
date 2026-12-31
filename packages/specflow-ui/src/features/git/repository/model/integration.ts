@@ -55,7 +55,7 @@ export function branchState(
   const { comparison, mergeBase, pulls, arePullsKnown } = model;
   const target = model.target ?? '';
   if (!comparison) {
-    if (!isRead || model.ahead === 0) {
+    if (!isRead || model.ahead === 0 || model.isIntegration) {
       return undefined;
     }
 

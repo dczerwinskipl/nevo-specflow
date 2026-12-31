@@ -1,10 +1,19 @@
-import { createContext, useContext, useMemo, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { useProjectRepository, type ProjectRepositoryState } from './useProjectRepository';
+
+export type ProjectScreen = 'repository' | 'branches' | 'branch';
+
+/** What the screens of the Repository leave for the way back to them, while one of them is open. */
+export interface ProjectVisits {
+  /** Which screen each entry of the history shows, by its index. */
+  readonly screens: Map<number, ProjectScreen>;
+  /** What was searched for among all branches, by the key of the entry: another visit begins anew. */
+  readonly searches: Map<string, string>;
+}
 
 interface ProjectRepositoryScreens {
   readonly state: ProjectRepositoryState;
-  /** The history index of the last visit of the Repository page, for the way back to it. */
-  readonly repositoryVisit: { current: number | undefined };
+  readonly visits: ProjectVisits;
 }
 
 const ProjectRepositoryContext = createContext<ProjectRepositoryScreens | null>(null);
@@ -12,8 +21,8 @@ const ProjectRepositoryContext = createContext<ProjectRepositoryScreens | null>(
 /** Mounted over all screens of the Repository: going from one to another reads nothing. */
 export function ProjectRepositoryProvider({ children }: { readonly children: ReactNode }) {
   const state = useProjectRepository();
-  const repositoryVisit = useRef<number>(undefined);
-  const value = useMemo(() => ({ state, repositoryVisit }), [state]);
+  const [visits] = useState<ProjectVisits>(() => ({ screens: new Map(), searches: new Map() }));
+  const value = useMemo(() => ({ state, visits }), [state, visits]);
 
   return <ProjectRepositoryContext value={value}>{children}</ProjectRepositoryContext>;
 }

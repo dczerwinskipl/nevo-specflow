@@ -16,9 +16,15 @@ import type { AppLocale } from '../../../i18n';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { createSpecFlowAppServices } from '../../../services';
 import { specificationKeys } from '../../specs/read-model';
-import { fakeBranchRemoteApi } from '../remote/remote.stories-support';
+import {
+  namedBranchApis,
+  namedBranchState,
+  projectOf,
+  type NamedBranchStateName,
+} from './namedBranch.stories-support';
 import {
   PROJECT_SPEC,
+  hostOf,
   projectState,
   type ProjectState,
   type ProjectStateName,
@@ -47,10 +53,12 @@ const answer = <Read extends object>(read: Read | string | undefined): Promise<R
       ? Promise.reject(read === 'forbidden' ? failure('forbidden', 403) : failure('server', 500))
       : Promise.resolve(read);
 
-export type ProjectRequest = 'repository' | 'change-requests' | 'fetch' | 'pull';
-
 export interface ProjectRepositoryStoryProps {
   readonly state: ProjectStateName;
+  /** At the page of a branch by its name, in this state of it, in a project that has only that one. */
+  readonly branch?: NamedBranchStateName | undefined;
+  /** As in the address of that page: `show=pull&item=80`. */
+  readonly search?: string;
   readonly screen?: 'repository' | 'branches';
   /** The Documents of a Specification were open before. */
   readonly fromSpecification?: boolean;
@@ -59,7 +67,7 @@ export interface ProjectRepositoryStoryProps {
   readonly locale?: AppLocale;
   readonly history?: RouterHistory;
   /** Receives every request of the page. */
-  readonly requests?: ProjectRequest[];
+  readonly requests?: string[];
   /** In place of the state's answers: a test can change them between two reads. */
   readonly answers?: { current: ProjectState };
   /** How long a Fetch, a Pull and a read of Git take, in ms. */
@@ -68,17 +76,47 @@ export interface ProjectRepositoryStoryProps {
   readonly onFetch?: (answers: { current: ProjectState }) => RepositoryRemoteState;
 }
 
+function stateOf(name: ProjectStateName, branch: NamedBranchStateName | undefined): ProjectState {
+  if (branch === undefined) {
+    return projectState(name);
+  }
+
+  const { reads } = namedBranchState(branch);
+  const repository = projectOf(namedBranchState(branch));
+  const { requests, comparison } = reads;
+  const pull = requests?.status === 'available' ? requests.changeRequests[0] : undefined;
+  const isMerged = pull?.state === 'merged' && comparison?.commits.rest === 0;
+  const merges = repository.branches.entries
+    .filter(({ name: one }) => one !== 'main')
+    .map(({ name: one, head }) => ({
+      name: one,
+      head,
+      ...(isMerged
+        ? { state: 'merged' as const, changeRequest: pull }
+        : { state: 'not-merged' as const }),
+    }));
+
+  return {
+    repository,
+    host: hostOf(repository, { changeRequests: [], merges: { branches: merges } }),
+  };
+}
+
 function createApplication({
   state: name,
+  branch,
+  search,
   screen = 'repository',
   fromSpecification = false,
   mayView = true,
   history,
   requests = [],
-  answers = { current: projectState(name) },
+  answers = { current: stateOf(name, branch) },
   latency = 0,
   onFetch,
 }: ProjectRepositoryStoryProps) {
+  const named = namedBranchState(branch ?? 'not-checked-out');
+  const byName = namedBranchApis(named, branch ? requests : [], branch === undefined);
   const queryClient = createSpecFlowQueryClient();
   queryClient.setQueryDefaults(specificationKeys.all, { staleTime: Infinity });
   if (fromSpecification) {
@@ -105,6 +143,7 @@ function createApplication({
   };
 
   const services = createSpecFlowAppServices({
+    ...byName.services,
     authStore: createAuthStore(
       {
         getSession: () => Promise.resolve(localSession),
@@ -118,6 +157,7 @@ function createApplication({
     specsOverviewApi: createFixtureSpecsOverviewApi(),
     projectRepositoryApi: {
       access: () => Promise.resolve({ view: mayView, 'view-worktree': mayView, fetch: mayView }),
+      checkout: byName.checkout,
       repository: () => {
         requests.push('repository');
 
@@ -130,7 +170,7 @@ function createApplication({
       },
     },
     branchRemoteApi: {
-      ...fakeBranchRemoteApi(undefined),
+      ...byName.services.branchRemoteApi,
       fetch: async () => {
         requests.push('fetch');
         await wait();
@@ -179,7 +219,11 @@ function createApplication({
       },
     },
   });
-  const address = screen === 'branches' ? '/repository/branches' : '/repository';
+  const address = branch
+    ? `/repository/branches/${named.name}${search ? `?${search}` : ''}`
+    : screen === 'branches'
+      ? '/repository/branches'
+      : '/repository';
 
   return {
     queryClient,

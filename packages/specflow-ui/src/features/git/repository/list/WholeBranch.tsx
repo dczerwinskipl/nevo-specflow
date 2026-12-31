@@ -57,7 +57,9 @@ export function WholeBranch({
       {model.history.total > 0 ? (
         <LabelRow
           icon={productIcons.history}
-          label={t('git.page.branch.byTask')}
+          label={t(
+            typeof model.ref === 'string' ? 'git.page.branch.byTask' : 'git.page.branch.byDay',
+          )}
           {...entryOf({ show: 'history' })}
         />
       ) : null}

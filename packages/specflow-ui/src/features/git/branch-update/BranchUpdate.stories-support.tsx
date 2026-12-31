@@ -1357,7 +1357,7 @@ export function BranchUpdateFixture({
           <RepositoryScreenFixture longNames={scenario === 'long-names'} />
           {historyOpen ? (
             <div className="max-w-content-standard border-t border-divider-section">
-              <CommitHistoryPanel specId={SPEC_ID} onViewChanges={() => undefined} />
+              <CommitHistoryPanel of={SPEC_ID} onViewChanges={() => undefined} />
             </div>
           ) : null}
         </StoryLocalization>
@@ -1434,11 +1434,9 @@ function RepositoryWorkspace() {
           </AppContent>
         </AppWorkspace.Primary>
         {selection.isSplit ? (
-          <AppWorkspace.Secondary
-            header={<DetailHeader specId={SPEC_ID} shown={selection.shown} />}
-          >
+          <AppWorkspace.Secondary header={<DetailHeader of={SPEC_ID} shown={selection.shown} />}>
             <DetailBody
-              specId={SPEC_ID}
+              of={SPEC_ID}
               shown={selection.shown}
               openKey={selection.openKey}
               onMovedBranch={page.readAgain}

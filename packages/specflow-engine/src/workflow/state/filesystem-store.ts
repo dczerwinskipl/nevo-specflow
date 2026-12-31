@@ -162,9 +162,13 @@ import {
  * middle of publishing leaves the journal pending; deleting it by hand then keeps a partly applied
  * change (only a concurrent external writer can cause it).
  *
- * Precondition: callers serialize the reads and changes of one Specification. The store does not
- * lock; the operations hold the project control lock (cross-process) around every read and change,
- * so a read never sees a change in the middle of being published.
+ * Precondition: callers serialize the changes of one Specification, each with the reads it is decided
+ * on. The store does not lock; the operations hold the project control lock (cross-process) around
+ * both. A caller that only shows the state may read without the lock: `load` looks at the journal
+ * again after the files and starts over when a change was published meanwhile, so half a change is
+ * neither returned nor reported as damage. Accepted limit: a whole change that fits between the two
+ * looks of a read that succeeds is not noticed, so that read can still mix, for example an old Task
+ * run with a new Specification. Decisions are judged again under the lock.
  *
  * Every read checks each file strictly (the codecs), the identity of the records (a file holds the
  * record it is named after and the Specification it belongs to), the run histories, the folders and
@@ -189,6 +193,8 @@ import {
 
 export { EXECUTION_DIRECTORY };
 const SPECIFICATION_FILE = EXECUTION_SPECIFICATION_FILE;
+/** How often one read loads the state while other changes keep being published. */
+const LOADS_MAX = 5;
 /** Task histories read at the same time (each reads several files at once). */
 const HISTORY_READ_CONCURRENCY = 4;
 /** The commit subject of a change a crash left pending, which the next change finishes publishing. */
@@ -416,26 +422,33 @@ export function createFilesystemWorkflowStore(
 export function createFilesystemWorkflowStoreForTest(
   options: FilesystemWorkflowStoreOptions,
   beforePublishTarget: (write: JournalWrite) => Promise<void>,
-  recordHooks: RecordHooks = {},
+  hooks: RecordHooks = {},
 ): WorkflowStore {
-  return createStore(options, beforePublishTarget, recordHooks);
+  return createStore(options, beforePublishTarget, hooks);
 }
 
-/** Tests only: points around the commit record of a published change (a test throws to cut there). */
+/**
+ * Tests only: points around the commit record of a published change (a test throws to cut there), and
+ * around each look at the journal (a test lets another writer go on before or after it).
+ */
 export interface RecordHooks {
   /** The files are published, the record not made yet. */
   readonly beforeRecord?: () => Promise<void>;
   /** The record is made, the journal not removed yet. */
   readonly afterRecord?: () => Promise<void>;
+  readonly aroundJournalLook?: (
+    look: () => Promise<string | undefined>,
+  ) => Promise<string | undefined>;
 }
 
 function createStore(
   options: FilesystemWorkflowStoreOptions,
   beforePublishTarget: (write: JournalWrite) => Promise<void>,
-  recordHooks: RecordHooks = {},
+  hooks: RecordHooks = {},
 ): WorkflowStore {
-  const beforeRecord = recordHooks.beforeRecord ?? (() => Promise.resolve());
-  const afterRecord = recordHooks.afterRecord ?? (() => Promise.resolve());
+  const beforeRecord = hooks.beforeRecord ?? (() => Promise.resolve());
+  const afterRecord = hooks.afterRecord ?? (() => Promise.resolve());
+  const aroundJournalLook = hooks.aroundJournalLook ?? ((look) => look());
   /** The local file name of a Specification's journal. */
   const stateFileName = (specId: string) => `${specId}.json`;
   const commits = options.commits ?? NO_EXECUTION_STATE_COMMITS;
@@ -639,7 +652,9 @@ function createStore(
   }
 
   const readJournalText = (specId: string, folders: Folders) =>
-    readRecordFile(folders.journal, stateFileName(specId), JOURNAL_GUARD_BYTES);
+    aroundJournalLook(() =>
+      readRecordFile(folders.journal, stateFileName(specId), JOURNAL_GUARD_BYTES),
+    );
 
   function conflictWithJournal(specId: string, folders: Folders): WorkflowError {
     return new WorkflowError(
@@ -648,10 +663,41 @@ function createStore(
     );
   }
 
-  /** The current state: the files with a pending journal laid over them. */
+  /**
+   * The current state, also for a caller without the lock. A change writes its journal first and
+   * removes it last, so a load between two looks that find different journals is repeated with the
+   * later one. A load that fails between two equal looks is repeated too: a whole change may have
+   * been published in between. It is damage when it fails the same way again, because a published
+   * change stays (nothing removes a history entry), so its second load finds it whole.
+   */
   async function load(specId: string): Promise<LoadedState> {
     const folders = await foldersOf(specId);
-    const journalText = await readJournalText(specId, folders);
+    let journalText = await readJournalText(specId, folders);
+    let failure: string | undefined;
+    for (let loads = 1; ; loads += 1) {
+      const [outcome] = await Promise.allSettled([loadWith(specId, folders, journalText)]);
+      const problem = outcome.status === 'rejected' ? String(outcome.reason) : undefined;
+      const latest = await readJournalText(specId, folders);
+      const undisturbed = latest === journalText;
+      if ((undisturbed && (problem === undefined || problem === failure)) || loads === LOADS_MAX) {
+        if (outcome.status === 'rejected') {
+          throw outcome.reason;
+        }
+
+        return outcome.value;
+      }
+
+      failure = undisturbed ? problem : undefined;
+      journalText = latest;
+    }
+  }
+
+  /** The files with the pending journal of `journalText` laid over them. */
+  async function loadWith(
+    specId: string,
+    folders: Folders,
+    journalText: string | undefined,
+  ): Promise<LoadedState> {
     const journal = journalText === undefined ? undefined : parseJournal(journalText, specId);
     const writes = journal?.writes ?? [];
     for (const write of writes) {

@@ -22,8 +22,9 @@ import { WorkflowError } from '../errors';
  * the opened file must be the one that was checked (the guard of `specs/document-rules/verified-file.ts`,
  * best effort on Windows, which has no `O_NOFOLLOW`).
  *
- * Callers serialize the reads and writes of a Specification (the operations hold the project control
- * lock), so these checks guard against links and foreign files, not against a concurrent writer.
+ * Callers serialize the writes of a Specification (the operations hold the project control lock), so
+ * these checks guard against links and foreign files, not against a concurrent writer. A read without
+ * the lock can meet one; the store repeats it (`load` in `./filesystem-store.ts`).
  */
 
 export interface RecordFolder {

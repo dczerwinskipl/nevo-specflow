@@ -92,12 +92,12 @@ export const commitsMoveEndpoint: FastifyPluginCallback<CommitsMoveEndpointOptio
         tags: ['Repository'],
         summary: 'Preview moving the unpushed commits of the integration branch to a new branch',
         description:
-          'The commits that only the local integration branch has, against the branch of the remote as of the last fetch (`target`), a free name for the new branch made from the newest of them, and what stops the move now (`obstacle`). A read without network. With `interrupted` an earlier move to `name` stopped before its end: `head` and `target` are the ones it began with, and the same request finishes it; SpecFlow tries that itself when it starts. While a move runs it is shown like that too. Needs `project-git.integrate` at the project scope `{projectId}`. Git off is 422 `BRANCH_UPDATE_GIT_OFF`, and a project without an integration branch 422 `BRANCH_UPDATE_UNAVAILABLE`.',
+          'The commits that only the local integration branch has, against the branch of the remote as of the last fetch (`target`), a free name for the new branch made from the newest of them, and what stops the move now (`obstacle`). A read without network. With `activeAgain` that many Specifications which the commits archive are active again in the checkout until the new branch is merged and pulled. With `interrupted` an earlier move to `name` stopped before its end: `head` and `target` are the ones it began with, and the same request finishes it; SpecFlow tries that itself when it starts. While a move runs it is shown like that too. Needs `project-git.integrate` at the project scope `{projectId}`. Git off is 422 `BRANCH_UPDATE_GIT_OFF`, and a project without an integration branch 422 `BRANCH_UPDATE_UNAVAILABLE`.',
         response: { 200: CommitsMovePreviewSchema, ...errors },
       },
     },
     (_request, reply) =>
-      answer(
+      answer<ShownPreview>(
         reply,
         reads && (async () => shownPreview(await runBranchRead(() => reads.commitsMove()))),
       ),
@@ -117,7 +117,7 @@ export const commitsMoveEndpoint: FastifyPluginCallback<CommitsMoveEndpointOptio
       },
     },
     (request, reply) =>
-      answer(
+      answer<ShownResult>(
         reply,
         engine && (async () => shownResult(await moveCommitsToBranch(engine, request.body))),
       ),

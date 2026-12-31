@@ -20,9 +20,17 @@ it.each([
 });
 
 it('passes by a name that is taken here or on the remote', () => {
-  const names = { local: ['fix/a', 'Fix/A-2'], remote: ['fix/a-3/b'] };
+  const names = { local: ['fix/a', 'fix/A-2'], remote: ['fix/a-3/b'] };
 
   expect(proposeName({ subject: 'fix: a', sha }, names)).toBe('fix/a-4');
+});
+
+it('takes the folder as it is spelled, and passes by one that is spelled in two ways', () => {
+  const commit = { subject: 'docs: a', sha };
+
+  expect(proposeName(commit, { local: [], remote: ['Docs/other'] })).toBe('Docs/a');
+  expect(proposeName(commit, { local: ['docs/b'], remote: ['Docs/other'] })).toBeUndefined();
+  expect(proposeName(commit, { local: ['Docs'], remote: [] })).toBeUndefined();
 });
 
 it('leaves the slug of a Specification as it was', () => {

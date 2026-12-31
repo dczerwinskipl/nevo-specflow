@@ -6,7 +6,7 @@ import { useOf } from '../checkout-move';
 import { enabledGitPolicy, projectRemote } from '../fetch';
 import { readProjectIntegrationBranch } from '../pull';
 import { REMOTE_COMMITS_MAX } from '../state';
-import { hasMovedFiles, type CommitsMoveObstacle } from './move';
+import { hasMovedFiles, isIntegrationBranch, type CommitsMoveObstacle } from './move';
 import { proposeName, readBranchNames } from './name';
 import { checkoutAt, placeOf } from './place';
 import { readCommitsMoveRecord, type CommitsMove } from './record';
@@ -30,6 +30,11 @@ export interface CommitsMovePreview {
    * `target` are the ones it began with, and the branch may be at either of them.
    */
   readonly interrupted?: true;
+  /**
+   * How many Specifications these commits archive. In the checkout of the branch they are active again
+   * until the new branch is merged and pulled. Absent: none, or not known because of `obstacle`.
+   */
+  readonly activeAgain?: number;
   /**
    * What stops the move now. That a file Git ignores is in the way shows only when Git moves the files,
    * and a name is checked with the request.
@@ -81,7 +86,7 @@ export function previewCommitsMove(engine: SpecFlowEngine): Promise<CommitsMoveP
       record?.name ??
       (remote && proposeName(commits[0]!, await readBranchNames(home, remote.name)));
     const move = { branch, name: name ?? '', from: head, to: target.head };
-    const obstacle = await obstacleNow(engine, move, record);
+    const { obstacle, activeAgain } = await stateNow(engine, move, record);
 
     return {
       ...known,
@@ -90,20 +95,28 @@ export function previewCommitsMove(engine: SpecFlowEngine): Promise<CommitsMoveP
       commits,
       ...(name !== undefined ? { name } : {}),
       ...(record ? { interrupted: true } : {}),
+      ...(activeAgain !== undefined ? { activeAgain } : {}),
       ...(obstacle ? { obstacle } : {}),
     };
   });
 }
 
-async function obstacleNow(
+async function stateNow(
   engine: SpecFlowEngine,
   move: CommitsMove,
   record: { readonly root?: string } | undefined,
-): Promise<CommitsMoveObstacle | undefined> {
-  // Only the rest is to do there: the branch and HEAD.
-  if (record?.root !== undefined && (await hasMovedFiles(record.root, move.to))) {
-    return useOf(engine, await checkoutAt(engine, move, record.root));
+): Promise<{ readonly obstacle?: CommitsMoveObstacle; readonly activeAgain?: number }> {
+  // The settings name another integration branch now, and this move waits until they do not.
+  if (!(await isIntegrationBranch(engine, move.branch))) {
+    return { obstacle: { reason: 'changed-meanwhile' } };
   }
 
-  return (await placeOf(engine, move)).obstacle;
+  // Only the rest is to do there: the branch and HEAD.
+  if (record?.root !== undefined && (await hasMovedFiles(record.root, move.to))) {
+    const obstacle = await useOf(engine, await checkoutAt(engine, move, record.root));
+
+    return obstacle ? { obstacle } : {};
+  }
+
+  return placeOf(engine, move);
 }

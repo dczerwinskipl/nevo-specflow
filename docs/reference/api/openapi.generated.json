@@ -50277,7 +50277,7 @@
         "tags": [
           "Repository"
         ],
-        "description": "The commits that only the local integration branch has, against the branch of the remote as of the last fetch (`target`), a free name for the new branch made from the newest of them, and what stops the move now (`obstacle`). A read without network. With `interrupted` an earlier move to `name` stopped before its end: `head` and `target` are the ones it began with, and the same request finishes it; SpecFlow tries that itself when it starts. While a move runs it is shown like that too. Needs `project-git.integrate` at the project scope `{projectId}`. Git off is 422 `BRANCH_UPDATE_GIT_OFF`, and a project without an integration branch 422 `BRANCH_UPDATE_UNAVAILABLE`.",
+        "description": "The commits that only the local integration branch has, against the branch of the remote as of the last fetch (`target`), a free name for the new branch made from the newest of them, and what stops the move now (`obstacle`). A read without network. With `activeAgain` that many Specifications which the commits archive are active again in the checkout until the new branch is merged and pulled. With `interrupted` an earlier move to `name` stopped before its end: `head` and `target` are the ones it began with, and the same request finishes it; SpecFlow tries that itself when it starts. While a move runs it is shown like that too. Needs `project-git.integrate` at the project scope `{projectId}`. Git off is 422 `BRANCH_UPDATE_GIT_OFF`, and a project without an integration branch 422 `BRANCH_UPDATE_UNAVAILABLE`.",
         "security": [
           {
             "sessionCookie": []
@@ -50401,6 +50401,10 @@
                       "enum": [
                         true
                       ]
+                    },
+                    "activeAgain": {
+                      "type": "integer",
+                      "minimum": 1
                     },
                     "obstacle": {
                       "anyOf": [

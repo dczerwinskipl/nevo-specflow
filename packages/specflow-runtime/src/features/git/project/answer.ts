@@ -4,10 +4,13 @@ import type { FastifyReply } from 'fastify';
 
 import { branchUpdateRefusal } from '../../specs';
 
-/** Sends what `action` gives, or its refusal. Without an action there is no Engine. */
-export async function answer(
+/**
+ * Sends what `action` gives, or its refusal. Without an action there is no Engine. `Answer` is the type
+ * of the contract; it is not inferred, so a call without it does not compile.
+ */
+export async function answer<Answer = never>(
   reply: FastifyReply,
-  action: (() => Promise<unknown>) | undefined,
+  action: (() => Promise<NoInfer<Answer>>) | undefined,
 ): Promise<void> {
   reply.header('Cache-Control', 'no-store');
   if (!action) {

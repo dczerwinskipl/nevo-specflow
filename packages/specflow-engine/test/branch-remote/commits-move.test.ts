@@ -12,12 +12,18 @@ import { admitWorkspaceExecution } from '../../src/execution';
 import {
   moveCommitsToBranch,
   previewCommitsMove,
+  pullIntegrationBranch,
   resumeCommitsMove,
   type CommitsMoveRequest,
 } from '../../src/specs/branch-remote';
-import { bootstrapProjectHome } from '../../src/testing';
+import { discoverSpecifications } from '../../src/specs/discovery';
+import {
+  bootstrapProjectHome,
+  closeSpecification,
+  createSpecificationForTesting,
+} from '../../src/testing';
 
-type Step = 'keepCommit' | 'moveCheckedOutBranch';
+type Step = 'keepCommit' | 'awaitedGitRefLocks' | 'moveCheckedOutBranch';
 
 /** What happens right before a step in the repository of this path: a throw is a stop of SpecFlow. */
 const before = vi.hoisted(() => new Map<string, () => unknown>());
@@ -39,6 +45,22 @@ vi.mock('../../src/version-control/git/checked-out-branch', async (importOrigina
 
       return original.moveCheckedOutBranch(move);
     },
+  };
+});
+vi.mock('../../src/version-control/git/ref-locks', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/version-control/git/ref-locks')>();
+
+  return {
+    ...original,
+    awaitGitRefLocks: async (...args: Parameters<typeof original.awaitGitRefLocks>) => {
+      await original.awaitGitRefLocks(...args);
+      await stepIn('awaitedGitRefLocks', args[0]);
+    },
+    retryOnGitLockContention: ((attempt, options) =>
+      original.retryOnGitLockContention(attempt, {
+        ...options,
+        timeoutMs: 300,
+      })) as typeof original.retryOnGitLockContention,
   };
 });
 vi.mock('../../src/specs/branch-update', async (importOriginal) => {
@@ -182,16 +204,18 @@ describe.concurrent('the commits of local main', { timeout: 60_000 }, () => {
     });
   });
 
-  it('go when main is in a worktree SpecFlow does not know, and when it is in none', async () => {
-    const { work, linked, from, to, move, heads } = await open();
-    git(work, 'checkout', '-q', '-b', 'feature');
+  it('go when main is in a locked worktree SpecFlow does not know, and when it is in none', async () => {
+    const project = await open();
+    const { work, linked, from, to, move, heads } = project;
+    elsewhere(project);
     const main = stateOf(work);
-    git(work, 'worktree', 'add', '-q', linked, 'main');
+    git(work, 'worktree', 'lock', linked);
 
     expect(await move()).toMatchObject({ moved: true });
     expect(stateOf(linked)).toEqual(['main', to, '']);
     expect(stateOf(work)).toEqual(main);
 
+    git(work, 'worktree', 'unlock', linked);
     git(work, 'worktree', 'remove', linked);
     git(work, 'branch', '-f', 'main', from);
     expect(await move({ name: 'docs/again' })).toMatchObject({ moved: true });
@@ -249,11 +273,12 @@ describe.concurrent('a refusal changes nothing', { timeout: 60_000 }, () => {
         ({ work }) => git(work, 'bisect', 'start', 'main', 'main~2'),
       ],
       [
-        'the worktree of main is locked',
+        'the folder of the worktree of main is gone, and Git keeps it',
         { reason: 'checkout-unavailable', cause: 'locked' },
-        (project) => {
+        async (project) => {
           elsewhere(project);
           git(project.work, 'worktree', 'lock', project.linked);
+          await rm(project.linked, { recursive: true });
         },
       ],
       [
@@ -295,6 +320,29 @@ describe.concurrent('a refusal changes nothing', { timeout: 60_000 }, () => {
         { reason: 'name-refused' },
         () => undefined,
         { inPreview: false, name: 'docs/mine.lock' },
+      ],
+      [
+        'the name is not one Git can be asked about',
+        { reason: 'name-refused' },
+        () => undefined,
+        { inPreview: false, name: 'docs/mi\0ne' },
+      ],
+      [
+        'the folder of the name is there in other letter case',
+        { reason: 'name-taken', where: 'local' },
+        ({ work }) => git(work, 'branch', 'Docs/other', 'main~1'),
+        { inPreview: false },
+      ],
+      [
+        'another Git process holds main, which is checked out nowhere',
+        { reason: 'busy' },
+        ({ work }) => {
+          git(work, 'checkout', '-q', '-b', 'feature');
+          at('awaitedGitRefLocks', work, () =>
+            writeFile(join(work, '.git/refs/heads/main.lock'), ''),
+          );
+        },
+        { inPreview: false },
       ],
       [
         'main got a commit since it was shown',
@@ -341,18 +389,89 @@ describe.concurrent('a refusal changes nothing', { timeout: 60_000 }, () => {
     expect(await resume()).toBeUndefined();
   });
 
-  it('when the main folder would lose what SpecFlow works with', async () => {
-    const { bare, work, colleague, move, preview } = await open();
-    const head = await commit(work, 'specs/active/a-page/overview.md');
-    const obstacle = { reason: 'active-specifications', count: 1 };
-    expect((await preview()).obstacle).toEqual(obstacle);
-    expect(await move({ head })).toEqual({ moved: false, obstacle });
-
+  it('when the remote has no configuration for the main folder', async () => {
+    const { bare, work, colleague, preview } = await open();
     git(colleague, 'rm', '-q', '.nevo/config.yaml');
     git(colleague, 'commit', '-q', '-m', 'without SpecFlow');
     git(colleague, 'push', '-q', bare, 'main');
     git(work, 'fetch', '-q', 'origin');
     expect((await preview()).obstacle).toEqual({ reason: 'no-configuration-there' });
+  });
+});
+
+describe.concurrent('commits with a Specification', { timeout: 120_000 }, () => {
+  async function specify({ engine, work }: Project, isInMain: boolean) {
+    const { primaryWorkspaceId: workspaceId } = await engine.readRegistry();
+    const { specId, workspaceRoot } = await createSpecificationForTesting(engine, {
+      operationId: randomUUID(),
+      title: 'A page',
+      created: '2026-10-18',
+      archetype: { id: 'minimal', version: 1 },
+      target: isInMain
+        ? { kind: 'existing', workspaceId }
+        : { kind: 'new-worktree', baseRef: 'HEAD' },
+    });
+
+    return { specId, workspaceRoot, head: () => git(work, 'rev-parse', 'main') };
+  }
+
+  /** Where the Specification is worked on, and whether it is active there. */
+  const found = async ({ engine }: Project) =>
+    (await discoverSpecifications(engine)).map((entry) =>
+      entry.status === 'available'
+        ? [entry.workspaceRoot, entry.specification.location]
+        : [entry.status],
+    );
+
+  it('stay while it is worked on in the main folder, which can go to the new branch by hand', async () => {
+    const project = await open();
+    const { work, move, preview } = project;
+    const { head } = await specify(project, true);
+    const obstacle = { reason: 'active-specifications', count: 1 };
+    expect((await preview()).obstacle).toEqual(obstacle);
+    expect(await move({ head: head() })).toEqual({ moved: false, obstacle });
+
+    git(work, 'checkout', '-q', '-b', 'docs/by-hand');
+    git(work, 'branch', '-q', '-f', 'main', 'origin/main');
+    expect(await found(project)).toEqual([[work, 'active']]);
+    expect((await preview()).obstacle).toEqual({ reason: 'nothing-to-move' });
+  });
+
+  it('go when it has a worktree of its own', async () => {
+    const project = await open();
+    const { work, move, preview } = project;
+    const { workspaceRoot, head } = await specify(project, false);
+    git(work, 'merge', '-q', '--ff-only', git(workspaceRoot, 'branch', '--show-current'));
+
+    const shown = await preview();
+    expect(shown).not.toHaveProperty('obstacle');
+    expect(shown).not.toHaveProperty('activeAgain');
+    expect(await move({ head: head() })).toMatchObject({ moved: true });
+    expect(await found(project)).toEqual([[workspaceRoot, 'active']]);
+  });
+
+  it('go when they archive it, and it is active until they are merged', async () => {
+    const project = await open();
+    const { engine, bare, work, colleague, move, preview } = project;
+    const { specId, head } = await specify(project, true);
+    git(work, 'merge', '-q', '--no-edit', 'origin/main');
+    git(work, 'push', '-q', 'origin', 'main');
+    const to = head();
+    await closeSpecification(engine, { operationId: randomUUID(), specId });
+
+    const shown = await preview();
+    expect(shown).toMatchObject({ ahead: 1, activeAgain: 1 });
+    expect(shown).not.toHaveProperty('obstacle');
+    expect(await move({ head: head(), target: to })).toMatchObject({ moved: true });
+    expect(await found(project)).toEqual([[work, 'active']]);
+
+    git(work, 'push', '-q', 'origin', 'docs/mine');
+    git(colleague, 'pull', '-q', '--ff-only', bare, 'docs/mine');
+    git(colleague, 'push', '-q', 'origin', 'main');
+    expect((await pullIntegrationBranch(engine, { branch: 'main' })).result).toMatchObject({
+      moved: true,
+    });
+    expect(await found(project)).toEqual([[work, 'archive']]);
   });
 });
 
@@ -440,6 +559,117 @@ describe.concurrent('a move that stops in the middle', { timeout: 60_000 }, () =
     expect(heads()).toBe(`main ${from}`);
 
     expect(await resume()).toMatchObject({ moved: true });
+    expect(heads()).toBe(`docs/mine ${from}\nmain ${to}`);
+  });
+
+  const deleteNew = ({ work }: Project) => git(work, 'branch', '-D', 'docs/mine');
+  const finish = {
+    'the next start': ({ resume }: Project) => resume(),
+    'the same request': ({ move }: Project) => move(),
+  };
+
+  describe.each(Object.keys(finish) as (keyof typeof finish)[])('at %s', (by) => {
+    it.each<[string, Step, (project: Project) => unknown]>([
+      [
+        'its record was made and the person went to the commit of the remote',
+        'keepCommit',
+        (project) => {
+          deleteNew(project);
+          moveFiles(project);
+        },
+      ],
+      [
+        'the files moved and the new branch was deleted',
+        'moveCheckedOutBranch',
+        (project) => {
+          moveFiles(project);
+          deleteNew(project);
+        },
+      ],
+      [
+        'main moved and the new branch was deleted',
+        'moveCheckedOutBranch',
+        (project) => {
+          moveFiles(project);
+          git(project.work, 'update-ref', 'refs/heads/main', project.to);
+          deleteNew(project);
+        },
+      ],
+    ])('makes the new branch again when %s', async (_name, step, action) => {
+      const project = await open();
+      const { work, from, to, move, heads, kept } = project;
+      at(step, work, () => {
+        action(project);
+
+        return stop();
+      });
+      await expect(move()).rejects.toThrow('SpecFlow was stopped');
+      expect(git(work, 'branch', '--contains', from)).not.toContain('docs/mine');
+
+      expect(await finish[by](project)).toMatchObject({ moved: true, name: 'docs/mine' });
+      expect(git(work, 'branch', '--contains', from)).toBe('docs/mine');
+      expect(heads()).toBe(`docs/mine ${from}\nmain ${to}`);
+      expect(stateOf(work)).toEqual(['main', to, '']);
+      expect(kept()).toBe(from);
+    });
+
+    it('leaves main while the new branch cannot be made again', async () => {
+      const project = await open();
+      const { work, from, to, move, preview } = project;
+      at('moveCheckedOutBranch', work, () => {
+        moveFiles(project);
+        git(work, 'branch', '-f', 'docs/mine', to);
+
+        return stop();
+      });
+      await expect(move()).rejects.toThrow('SpecFlow was stopped');
+
+      const obstacle = { reason: 'name-taken', where: 'local' };
+      expect(await finish[by](project)).toEqual({ moved: false, obstacle });
+      expect(git(work, 'branch', '--contains', from)).toBe('main');
+      expect(await preview()).toMatchObject({ interrupted: true });
+
+      deleteNew(project);
+      expect(await finish[by](project)).toMatchObject({ moved: true });
+      expect(git(work, 'branch', '--contains', from)).toBe('docs/mine');
+    });
+
+    it('does nothing with other settings of Git', async () => {
+      const project = await open();
+      const { work, from, to, move, preview, heads } = project;
+      at('moveCheckedOutBranch', work, () => {
+        moveFiles(project);
+
+        return stop();
+      });
+      await expect(move()).rejects.toThrow('SpecFlow was stopped');
+      const config = join(work, '.nevo/config.yaml');
+      const settings = await readFile(config, 'utf8');
+      const left = [`docs/mine ${from}\nmain ${from}`, 'HEAD', to];
+      const now = () => [heads(), ...stateOf(work).slice(0, 2)];
+
+      await writeFile(config, settings.replace('enabled: true', 'enabled: false'));
+      await expect(finish[by](project)).rejects.toMatchObject({ code: 'BRANCH_UPDATE_GIT_OFF' });
+      expect(now()).toEqual(left);
+
+      await writeFile(config, settings.replace('Branch: main', 'Branch: develop'));
+      const obstacle = { reason: 'changed-meanwhile' };
+      expect(await finish[by](project)).toEqual({ moved: false, obstacle });
+      expect(await preview()).toMatchObject({ interrupted: true, branch: 'main', obstacle });
+      expect(now()).toEqual(left);
+
+      await writeFile(config, settings);
+      expect(await finish[by](project)).toMatchObject({ moved: true });
+      expect(stateOf(work)).toEqual(['main', to, '']);
+    });
+  });
+
+  it('has the commits on a branch when the new one is deleted during the move', async () => {
+    const project = await open();
+    const { work, from, to, move, heads } = project;
+    at('moveCheckedOutBranch', work, () => deleteNew(project));
+
+    expect(await move()).toMatchObject({ moved: true });
     expect(heads()).toBe(`docs/mine ${from}\nmain ${to}`);
   });
 

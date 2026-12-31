@@ -9,6 +9,7 @@ import {
   ChangeRequestErrorSchema,
   ProjectChangeRequestsSchema,
   ProjectRepositorySchema,
+  type ProjectChangeRequests,
   type ProjectRepository as ShownRepository,
 } from '@nevo/specflow-contracts/specs';
 import {
@@ -132,7 +133,7 @@ export const projectRepositoryEndpoint: FastifyPluginCallback<ProjectRepositoryE
       },
     },
     (request, reply) =>
-      answer(
+      answer<ShownRepository>(
         reply,
         reads && (async () => present(request, await runBranchRead(() => reads.repository()))),
       ),
@@ -151,7 +152,7 @@ export const projectRepositoryEndpoint: FastifyPluginCallback<ProjectRepositoryE
       },
     },
     (_request, reply) =>
-      answer(
+      answer<ProjectChangeRequests>(
         reply,
         reads && source && (() => runBranchRead(() => readProjectChangeRequests(source, reads))),
       ),

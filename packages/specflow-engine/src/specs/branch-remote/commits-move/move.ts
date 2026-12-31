@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { SpecFlowEngine } from '../../../application';
+import { GitCapabilityError } from '../../../git/errors';
 import { executeGitMutation } from '../../../git/mutation';
 import { withProjectControlLock } from '../../../project/control-lock';
 import {
@@ -12,9 +13,10 @@ import {
 import {
   awaitGitRefLocks,
   isGitLockFileHeld,
+  REF_LOCK_CONTENDED,
   retryOnGitLockContention,
 } from '../../../version-control/git/ref-locks';
-import { remoteBranchRef } from '../../../version-control/git/refs';
+import { isAcceptedBranchName, remoteBranchRef } from '../../../version-control/git/refs';
 import { aheadBehind, containsCommit, keepCommit, resolveCommit } from '../../branch-update';
 import { checkoutOf, type Checkout } from '../checkout';
 import { moveBranchRef, obstacleTo, useOf } from '../checkout-move';
@@ -70,13 +72,18 @@ const refuse = (obstacle: CommitsMoveObstacle): CommitsMoveResult => ({ moved: f
  *    checked out nowhere;
  * 5. the record is removed.
  *
- * Every step is a compare-and-swap. A refusal takes the new branch away again. A move that did not end
- * is finished by {@link resumeCommitsMove}, or by the same request. Nothing is pushed.
+ * Every step is a compare-and-swap, and {@link whileOnBranch} is the only way to the last two. A refusal
+ * takes the new branch away again. A move that did not end is finished by {@link resumeCommitsMove}, or
+ * by the same request. Nothing is pushed.
  */
 export async function moveCommitsToBranch(
   engine: SpecFlowEngine,
   { branch, head: from, target: to, name }: CommitsMoveRequest,
 ): Promise<CommitsMoveResult> {
+  if (!isAcceptedBranchName(name)) {
+    return refuse({ reason: 'name-refused' });
+  }
+
   const move = { branch, name, from, to };
   // Fetched before the lock. A failed fetch leaves the state of the last one.
   await fetchProjectRemote(engine);
@@ -84,6 +91,10 @@ export async function moveCommitsToBranch(
   return withProjectControlLock(engine.context, async () => {
     const record = await readCommitsMoveRecord(engine.context);
     if (record !== undefined) {
+      if (!(await isIntegrationBranch(engine, record.branch))) {
+        return refuse({ reason: 'changed-meanwhile' });
+      }
+
       const isThisOne = isSameMove(record, move);
       const end = await finishFiles(engine, record);
       if (typeof end === 'object') {
@@ -101,7 +112,7 @@ export async function moveCommitsToBranch(
 
     const obstacle = await staleOf(engine, move);
     if (obstacle === 'already-moved') {
-      return { moved: true, ...move };
+      return resultOf(move, await whileOnBranch(engine, move));
     }
 
     return obstacle === undefined ? attempt(engine, move, false) : refuse(obstacle);
@@ -110,7 +121,8 @@ export async function moveCommitsToBranch(
 
 /**
  * Finishes the move that a stop of SpecFlow left. When something is in its way now, it stays on record:
- * the preview names it, and the same request tries again. `undefined`: there was none.
+ * the preview names it, and the same request tries again. With Git off, or another integration branch
+ * in the settings, nothing is done. `undefined`: there was none.
  */
 export async function resumeCommitsMove(
   engine: SpecFlowEngine,
@@ -125,6 +137,10 @@ export async function resumeCommitsMove(
       return undefined;
     }
 
+    if (!(await isIntegrationBranch(engine, record.branch))) {
+      return refuse({ reason: 'changed-meanwhile' });
+    }
+
     const end = await finishFiles(engine, record);
     const obstacle =
       typeof end === 'object'
@@ -137,11 +153,21 @@ export async function resumeCommitsMove(
       await takeBack(engine, record);
     }
 
-    const { branch, name, from, to } = record;
-
-    return obstacle === undefined ? { moved: true, branch, name, from, to } : refuse(obstacle);
+    return resultOf(record, obstacle);
   });
 }
+
+const resultOf = (
+  { branch, name, from, to }: CommitsMove,
+  obstacle: CommitsMoveObstacle | undefined,
+): CommitsMoveResult =>
+  obstacle === undefined ? { moved: true, branch, name, from, to } : refuse(obstacle);
+
+/** Whether the settings still name `branch`. Refused with Git off. */
+export const isIntegrationBranch = async (
+  engine: SpecFlowEngine,
+  branch: string,
+): Promise<boolean> => (await readProjectIntegrationBranch(engine)) === branch;
 
 const isSameMove = (a: CommitsMove, b: CommitsMove): boolean =>
   a.branch === b.branch && a.name === b.name && a.from === b.from && a.to === b.to;
@@ -152,15 +178,14 @@ async function staleOf(
   { branch, name, from, to }: CommitsMove,
 ): Promise<CommitsMoveObstacle | 'already-moved' | undefined> {
   const home = engine.context.project.homeRoot;
-  if ((await readProjectIntegrationBranch(engine)) !== branch) {
+  if (!(await isIntegrationBranch(engine, branch))) {
     return { reason: 'changed-meanwhile' };
   }
 
   const remote = await projectRemote(engine, await enabledGitPolicy(engine));
-  const [head, target, made] = await Promise.all([
+  const [head, target] = await Promise.all([
     resolveCommit(home, HEADS + branch),
     remote && resolveCommit(home, remoteBranchRef(remote.name, branch)),
-    resolveCommit(home, HEADS + name),
   ]);
   if (target === undefined) {
     return { reason: 'not-on-remote' };
@@ -170,7 +195,7 @@ async function staleOf(
     return { reason: 'no-local-branch' };
   }
 
-  if (from !== to && head === to && made === from) {
+  if (from !== to && head === to && (await hasCommits(home, name, from))) {
     return 'already-moved';
   }
 
@@ -190,19 +215,16 @@ async function attempt(
   isResumed: boolean,
 ): Promise<CommitsMoveResult> {
   const obstacle = await proceed(engine, move, isResumed);
-  if (obstacle === undefined) {
-    return { moved: true, ...move };
+  const record = obstacle === undefined ? undefined : await readCommitsMoveRecord(engine.context);
+  if (record !== undefined) {
+    const { branch, to, root } = record;
+    const main = await resolveCommit(engine.context.project.homeRoot, HEADS + branch);
+    if (main !== to && (root === undefined || !(await hasMovedFiles(root, to)))) {
+      await takeBack(engine, record);
+    }
   }
 
-  const record = await readCommitsMoveRecord(engine.context);
-  if (
-    record !== undefined &&
-    (record.root === undefined || !(await hasMovedFiles(record.root, record.to)))
-  ) {
-    await takeBack(engine, record);
-  }
-
-  return refuse(obstacle);
+  return resultOf(move, obstacle);
 }
 
 /** All the steps. `isResumed`: the new branch may be there already. The caller holds the control lock. */
@@ -217,13 +239,14 @@ async function proceed(
     return { reason: 'changed-meanwhile' };
   }
 
-  // Somebody may have gone on with the new branch: it has the commits as long as `from` is in it.
-  const made = isResumed ? await resolveCommit(home, HEADS + name) : undefined;
-  const isMade = made !== undefined && (await containsCommit(home, made, from));
   const place = await placeOf(engine, move);
-  const obstacle = place.obstacle ?? (isMade ? undefined : await nameTaken(engine, name));
-  if (obstacle !== undefined || place.obstacle !== undefined) {
-    return obstacle;
+  if (place.obstacle !== undefined) {
+    return place.obstacle;
+  }
+
+  const taken = isResumed ? undefined : await nameTaken(engine, name);
+  if (taken !== undefined) {
+    return taken;
   }
 
   const { checkout } = place;
@@ -234,24 +257,68 @@ async function proceed(
     to,
     ...(checkout ? { root: checkout.root } : {}),
   });
-  if (!isMade && !(await createBranch(home, name, from))) {
+  if (!isResumed && !(await createBranch(home, name, from))) {
     // A branch of this name is not from here, so nothing is to be taken back.
     await removeCommitsMoveRecord(engine.context);
 
     return (await nameTaken(engine, name)) ?? { reason: 'busy' };
   }
 
-  await keepCommit(home, keptMainRef(from), from);
-  const stopped = await obstacleTo(async () => {
-    await awaitGitRefLocks(home, branch);
+  return whileOnBranch(engine, move, () =>
+    obstacleTo(async () => {
+      await awaitGitRefLocks(home, branch);
 
-    return moveBranch(home, move, checkout);
-  });
-  if (stopped === undefined) {
+      return moveBranch(home, move, checkout);
+    }),
+  );
+}
+
+/**
+ * Every way to the end of a move goes through here: `step` moves the integration branch, and does not
+ * run unless the new branch has the commits. It is made again when it is gone, also after the step, and
+ * when that fails the record stays. `undefined`: the move is done, and its record removed.
+ */
+async function whileOnBranch(
+  engine: SpecFlowEngine,
+  move: CommitsMove,
+  step?: () => Promise<CommitsMoveObstacle | undefined>,
+): Promise<CommitsMoveObstacle | undefined> {
+  const obstacle =
+    (await putOnBranch(engine, move)) ??
+    (step && ((await step()) ?? (await putOnBranch(engine, move))));
+  if (obstacle === undefined) {
     await removeCommitsMoveRecord(engine.context);
   }
 
-  return stopped;
+  return obstacle;
+}
+
+async function putOnBranch(
+  engine: SpecFlowEngine,
+  { name, from }: CommitsMove,
+): Promise<NameObstacle | { readonly reason: 'busy' } | undefined> {
+  const home = engine.context.project.homeRoot;
+  if (!(await hasCommits(home, name, from))) {
+    const taken = await nameTaken(engine, name);
+    if (taken !== undefined) {
+      return taken;
+    }
+
+    if (!(await createBranch(home, name, from))) {
+      return { reason: 'busy' };
+    }
+  }
+
+  await keepCommit(home, keptMainRef(from), from);
+
+  return undefined;
+}
+
+/** Somebody may have gone on with the new branch: it has the commits as long as `from` is in it. */
+async function hasCommits(home: string, name: string, from: string): Promise<boolean> {
+  const made = await resolveCommit(home, HEADS + name);
+
+  return made !== undefined && (await containsCommit(home, made, from));
 }
 
 /** `false`: the branch is not at `from` any more. */
@@ -264,9 +331,17 @@ async function moveBranch(
     return moveCheckedOutBranch({ root: checkout.root, branch, from, to });
   }
 
-  await moveBranchRef(home, { branch, from, to }, REFLOG);
+  const { stderr } = await moveBranchRef(home, { branch, from, to }, REFLOG);
+  const now = await resolveCommit(home, HEADS + branch);
+  if (now === from && isGitLockFileHeld(stderr)) {
+    throw new GitCapabilityError(
+      'GIT_OPERATION_FAILED',
+      `Another Git process holds ${branch}. Nothing was changed.`,
+      REF_LOCK_CONTENDED,
+    );
+  }
 
-  return (await resolveCommit(home, HEADS + branch)) === to;
+  return now === to;
 }
 
 async function nameTaken(engine: SpecFlowEngine, name: string): Promise<NameObstacle | undefined> {
@@ -308,8 +383,14 @@ async function finishFiles(
   ) {
     const obstacle =
       (await useOf(engine, await checkoutAt(engine, record, root))) ??
-      (await obstacleTo(() => finishBranchMove({ root, branch, from, to })));
-    if (obstacle !== undefined && (await hasMovedFiles(root, to))) {
+      (await whileOnBranch(engine, record, () =>
+        obstacleTo(() => finishBranchMove({ root, branch, from, to })),
+      ));
+    if (obstacle === undefined) {
+      return 'done';
+    }
+
+    if (await hasMovedFiles(root, to)) {
       return obstacle;
     }
   }
@@ -318,9 +399,7 @@ async function finishFiles(
     return 'not-begun';
   }
 
-  await removeCommitsMoveRecord(engine.context);
-
-  return 'done';
+  return (await whileOnBranch(engine, record)) ?? 'done';
 }
 
 /**

@@ -113,8 +113,12 @@ credentials the Engine does not have, and its result is on another machine.
    integration branch; the integration branch then goes to the remote's commit in the same way as in
    ADR 0050, and what it was on stays under `refs/nevo/main-before/<commit>`. `commits-move.json` in the
    local state names a move that has not ended; it is finished at the next start or by the same request.
-   Commits with files of an active Specification stay while the integration branch is in a checkout
-   SpecFlow works in, because the files would leave it. The new branch is not pushed.
+   The integration branch moves only while the new branch has its commits: a new branch that is gone is
+   made again first. Commits with files of an active Specification stay when it is worked on in the
+   checkout that has the integration branch, because its files would go back or leave. One with a
+   worktree of its own is no obstacle. One that the commits archive is active again in that checkout
+   until the new branch is merged and pulled. On Windows a file that another program holds open can stay
+   in the checkout as an untracked one. The new branch is not pushed.
 9. **No journal for the network.** A remote ref changes atomically and the remote is the truth. After
    a crash or a timeout the next fetch shows whether a push arrived, and repeating it is harmless.
 10. **Access.** Reading the state needs `spec.view`, its commit lists also `repository.view`. Fetch

@@ -29,7 +29,10 @@ export const CommitsMoveObstacleSchema = Type.Union([
         'busy',
         /** A merge, a rebase, a bisect or the like is not finished in the checkout. */
         'unfinished-operation',
-        /** The branch, or the one of the remote, is not at the commit the caller saw: read it again. */
+        /**
+         * The branch, or the one of the remote, is not at the commit the caller saw: read it again. In a
+         * preview with `interrupted`: the settings name another integration branch than this move.
+         */
         'changed-meanwhile',
         /** The remote's commit has no usable `.nevo/config.yaml`, without which SpecFlow does not work. */
         'no-configuration-there',
@@ -42,7 +45,7 @@ export const CommitsMoveObstacleSchema = Type.Union([
       reason: Type.Literal('name-taken'),
       /**
        * Also by a branch Git or a file system cannot keep beside it: `fix` and `fix/a`, or another letter
-       * case. `remote`: as of the last fetch.
+       * case of the name or of a folder in it. `remote`: as of the last fetch.
        */
       where: closedUnion(['local', 'remote'] as const),
     },
@@ -52,7 +55,10 @@ export const CommitsMoveObstacleSchema = Type.Union([
     {
       /** SpecFlow does not touch the worktree that has the branch. */
       reason: Type.Literal('checkout-unavailable'),
-      /** `missing`: its folder is gone; `locked`: with `git worktree lock`; `several` have the branch. */
+      /**
+       * `missing`: its folder is gone; `locked`: gone too, and kept with `git worktree lock`; `several`
+       * have the branch.
+       */
       cause: closedUnion(['missing', 'locked', 'several'] as const),
     },
     closed,
@@ -72,7 +78,10 @@ export const CommitsMoveObstacleSchema = Type.Union([
   ),
   Type.Object(
     {
-      /** The commits have files of this many active Specifications, which would leave the checkout. */
+      /**
+       * The commits have files of this many active Specifications that are worked on in the checkout of
+       * the branch, and would go back or leave it. One with a worktree of its own does not count.
+       */
       reason: Type.Literal('active-specifications'),
       count: Count,
     },
@@ -101,6 +110,12 @@ export const CommitsMovePreviewSchema = Type.Object(
      * the same request finishes it.
      */
     interrupted: Type.Optional(Type.Literal(true)),
+    /**
+     * How many Specifications these commits archive that the remote's commit still has as active: in
+     * the checkout they are active again until the new branch is merged and pulled. Absent: none, or
+     * not known because of `obstacle`.
+     */
+    activeAgain: Type.Optional(Type.Integer({ minimum: 1 })),
     /** What stops the move now; the name and ignored files in the way are checked with the request. */
     obstacle: Type.Optional(CommitsMoveObstacleSchema),
   },

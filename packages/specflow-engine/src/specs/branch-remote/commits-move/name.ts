@@ -64,11 +64,17 @@ function takenIn(names: BranchNames, name: string): NameObstacle | undefined {
   return undefined;
 }
 
-/** Not every file system tells letter case apart, and a colleague's may be one of those. */
+/**
+ * Not every file system tells letter case apart, and a colleague's may be one of those. There `docs/a`
+ * lands in the folder of `Docs/b`, and Git reads it back as `Docs/a`.
+ */
 function isInTheWay(other: string, name: string): boolean {
-  const [a, b] = [other.toLowerCase(), name.toLowerCase()];
+  const [a, b] = [other.split('/'), name.split('/')];
+  const at = a.findIndex((part, index) => part !== b[index]);
+  const [left, right] = [a[at], b[at]];
 
-  return a === b || a.startsWith(b + '/') || b.startsWith(a + '/');
+  // No difference, or one ends where the other goes on: the same name, or a branch and its folder.
+  return left === undefined || right === undefined || left.toLowerCase() === right.toLowerCase();
 }
 
 /** As many words as {@link SLUG_MAX} has place for. */
@@ -87,7 +93,12 @@ export function proposeName(
 ): string | undefined {
   const [, type = 'feat', text = subject] = CONVENTIONAL.exec(subject) ?? [];
   const slug = wholeWords(asciiKebabCase(text, 200)) || 'commits-' + sha.slice(0, 7);
-  const name = `${type === 'feat' ? 'feature' : type}/${slug}`;
+  const usual = type === 'feat' ? 'feature' : type;
+  // `Docs/` when there are branches in it: `docs/` cannot be beside it.
+  const folder = [...names.local, ...names.remote]
+    .map((other) => other.split('/'))
+    .find(([first, ...rest]) => rest.length > 0 && first!.toLowerCase() === usual)?.[0];
+  const name = `${folder ?? usual}/${slug}`;
 
   return [name, ...Array.from({ length: 8 }, (_, index) => `${name}-${index + 2}`)].find(
     (candidate) => takenIn(names, candidate) === undefined,

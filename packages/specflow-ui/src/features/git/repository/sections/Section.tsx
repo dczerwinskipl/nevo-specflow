@@ -148,6 +148,7 @@ function ActionState({
 export function Section({
   marker,
   title,
+  count,
   action,
   link,
   lead,
@@ -155,6 +156,8 @@ export function Section({
 }: {
   readonly marker: string;
   readonly title: string;
+  /** How many there are, when not all of them are listed below. */
+  readonly count?: string | undefined;
   readonly action?: SectionAction | undefined;
   /** In the place of the action, when what to do is on another page: a link that looks like one. */
   readonly link?: ReactNode;
@@ -186,6 +189,7 @@ export function Section({
           <h2 id={headingId} className={headingClassName}>
             {title}
           </h2>
+          {count ? <span className="text-body-sm text-content-muted">{count}</span> : null}
           {action ? (
             <SectionActionButton action={action} reasonId={reasonId} />
           ) : link ? (

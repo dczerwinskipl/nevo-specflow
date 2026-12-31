@@ -1,0 +1,42 @@
+import { useTranslation } from 'react-i18next';
+import { useNow } from '../../../../shared/operations/panel/relativeTime';
+import { Note, Section } from '../../repository/sections/Section';
+import { commitTime } from '../../repository/times';
+import type { ShownRepository } from '../useProjectRepository';
+
+/** Commits made on the integration branch here, which the remote does not have. */
+export function OwnCommits({ repository: { integration } }: ShownRepository) {
+  const { t, i18n } = useTranslation();
+  const now = useNow();
+  const { ahead = 0, commits = [] } = integration?.comparison ?? {};
+  if (!integration || ahead === 0) {
+    return null;
+  }
+
+  return (
+    <Section
+      marker="project-own-commits"
+      title={t('git.project.main.ownCommits', { branch: integration.branch })}
+      count={String(ahead)}
+    >
+      <ul className="grid min-w-0 gap-2">
+        {commits.map(({ sha, subject, author, authoredAt }) => (
+          <li key={sha} className="grid min-w-0">
+            <span
+              className="truncate text-body-sm text-content-primary pointer-coarse:text-body-md"
+              title={subject}
+            >
+              {subject}
+            </span>
+            <span className="truncate text-body-sm text-content-muted">
+              {author.name} · {commitTime(authoredAt, now, i18n.language)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {ahead > commits.length ? (
+        <Note>{t('git.remote.moreCommits', { count: ahead - commits.length })}</Note>
+      ) : null}
+    </Section>
+  );
+}

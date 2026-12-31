@@ -100,7 +100,7 @@ export const openText = ({ draft }: ChangeRequest): Message =>
 /** What the Runtime found most worth saying of an open one; the screen chooses only the words. */
 export function headlineText(
   headline: ChangeRequestHeadline,
-  { base }: ChangeRequest,
+  { base }: Pick<ChangeRequest, 'base'>,
   { name: provider }: HostingProvider,
 ): Message {
   switch (headline) {

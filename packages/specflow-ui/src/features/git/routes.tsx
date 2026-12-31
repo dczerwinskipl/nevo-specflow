@@ -1,13 +1,31 @@
-import { Navigate, createRoute, redirect, useRouterState } from '@tanstack/react-router';
+import { useEffect } from 'react';
+import {
+  Navigate,
+  Outlet,
+  createRoute,
+  redirect,
+  useRouter,
+  useRouterState,
+} from '@tanstack/react-router';
 import { AppWorkspace, AppWorkspaceProvider } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { SpecificationAggregatePage } from '../specs';
 import { specificationRoute } from '../specs/routes';
+import { backByHistory } from '../../app/navigation/backParent';
+import { appRoute } from '../../app/router/root';
 import { parseSpecificationCollection } from '../../app/router/search';
 
 import { CommitHistoryLinksProvider } from './branch-update/CommitHistoryPanel';
 import { CiView } from './change-requests/CiView';
 import { useCiPage } from './change-requests/useCiPage';
+import {
+  AllBranchesPage,
+  OnceRead,
+  ProjectRepositoryFrame,
+  ProjectRepositoryPage,
+  ProjectRepositoryProvider,
+  useProjectRepositoryScreens,
+} from './project';
 import { useRemoteState } from './remote/queries';
 import {
   DetailBody,
@@ -290,5 +308,93 @@ function CiScreen({ specId }: { readonly specId: string }) {
     />
   );
 }
+
+/**
+ * The Repository of the whole project (`/repository`), not the Branch page of a Specification. One
+ * pathless layout holds what its screens read, so opening the list of all branches reads nothing.
+ */
+const projectRepositoryLayoutRoute = createRoute({
+  getParentRoute: () => appRoute,
+  id: 'project-repository-layout',
+  component: () => (
+    <ProjectRepositoryProvider>
+      <Outlet />
+    </ProjectRepositoryProvider>
+  ),
+});
+
+export const projectRepositoryRoute = createRoute({
+  getParentRoute: () => projectRepositoryLayoutRoute,
+  path: '/repository',
+  validateSearch: ({ show }: Record<string, unknown>): { show?: 'unpushed' } =>
+    show === 'unpushed' ? { show } : {},
+  component: ProjectRepositoryRouteScreen,
+});
+
+export const projectBranchesRoute = createRoute({
+  getParentRoute: () => projectRepositoryLayoutRoute,
+  path: '/repository/branches',
+  component: ProjectBranchesRouteScreen,
+});
+
+const useHistoryIndex = () =>
+  useRouterState({ select: ({ location }) => location.state.__TSR_index });
+
+function ProjectRepositoryRouteScreen() {
+  const { state, repositoryVisit } = useProjectRepositoryScreens();
+  const isOpen = projectRepositoryRoute.useSearch().show === 'unpushed';
+  const navigate = projectRepositoryRoute.useNavigate();
+  const index = useHistoryIndex();
+  useEffect(() => {
+    repositoryVisit.current = index;
+  }, [repositoryVisit, index]);
+
+  return (
+    <ProjectRepositoryFrame screen="repository">
+      <OnceRead state={state}>
+        {(page) => (
+          <ProjectRepositoryPage
+            page={page}
+            isOpen={isOpen}
+            onToggle={() =>
+              void navigate({
+                search: isOpen ? {} : { show: 'unpushed' },
+                replace: true,
+                resetScroll: false,
+              })
+            }
+          />
+        )}
+      </OnceRead>
+    </ProjectRepositoryFrame>
+  );
+}
+
+function ProjectBranchesRouteScreen() {
+  const { state, repositoryVisit } = useProjectRepositoryScreens();
+  const router = useRouter();
+  const index = useHistoryIndex();
+
+  return (
+    <ProjectRepositoryFrame
+      screen="branches"
+      onBack={() => {
+        // The visit it was opened from returns as it was left.
+        if (backByHistory({ parentIndex: repositoryVisit.current, currentIndex: index })) {
+          router.history.back();
+        } else {
+          void router.navigate({ to: '/repository' });
+        }
+      }}
+    >
+      <OnceRead state={state}>{(page) => <AllBranchesPage page={page} />}</OnceRead>
+    </ProjectRepositoryFrame>
+  );
+}
+
+/** Of the project, beside the routes of a Specification. */
+export const projectRepositoryAppRoutes = [
+  projectRepositoryLayoutRoute.addChildren([projectRepositoryRoute, projectBranchesRoute]),
+] as const;
 
 export const gitAppRoutes = [repositoryRoute, changesRoute, ciRoute] as const;

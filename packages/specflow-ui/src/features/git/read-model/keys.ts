@@ -66,3 +66,10 @@ export const changeRequestKeys = {
     ['git', 'squash-message', specId, number, opening] as const,
   listed: ['git', 'listed-change-requests'] as const,
 };
+
+/** The Repository of the whole project, whichever Specification is open. */
+export const projectRepositoryKeys = {
+  repository: ['git', 'project', 'repository'] as const,
+  changeRequests: ['git', 'project', 'change-requests'] as const,
+  access: ['git', 'project', 'access'] as const,
+};

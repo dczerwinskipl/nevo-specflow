@@ -68,7 +68,8 @@
       "closeAll": "Zamknij wszystkie",
       "tabActions": "Akcje dla {{name}}"
     },
-    "documentation": "Dokumentacja"
+    "documentation": "Dokumentacja",
+    "repository": "Repozytorium"
   },
   "account": {
     "localAccess": "Dostęp lokalny",
@@ -6905,6 +6906,80 @@
       "upstreamUnread": "Nie udało się porównać brancha z {{remote}}.",
       "nextStep": "Następny krok: <action>{{action}}</action>",
       "openOverview": "Otwórz przegląd"
+    },
+    "project": {
+      "main": {
+        "noRemote": "To repozytorium nie ma remote'a.",
+        "notHere": "Nie ma lokalnego brancha {{branch}}.",
+        "notOnRemote": "{{remote}} nie ma brancha {{branch}}.",
+        "behind_one": "{{count}} nowy commit na {{remote}}",
+        "behind_few": "{{count}} nowe commity na {{remote}}",
+        "behind_many": "{{count}} nowych commitów na {{remote}}",
+        "behind_other": "{{count}} nowego commita na {{remote}}",
+        "diverged": "Pull nie jest możliwy, dopóki {{branch}} ma niewypchnięte commity.",
+        "ownCommits": "Niewypchnięte commity w {{branch}}"
+      },
+      "ci": {
+        "unread": "Nie wiadomo, czy CI przeszło",
+        "failed": "CI nie przeszło. Udane sprawdzenia: {{passed}} z {{total}}",
+        "running": "CI w toku. Udane sprawdzenia: {{passed}} z {{total}}",
+        "waiting_one": "CI: przeszło {{passed}} z {{total}} sprawdzeń, {{count}} czeka",
+        "waiting_few": "CI: przeszło {{passed}} z {{total}} sprawdzeń, {{count}} czekają",
+        "waiting_many": "CI: przeszło {{passed}} z {{total}} sprawdzeń, {{count}} czeka",
+        "waiting_other": "CI: przeszło {{passed}} z {{total}} sprawdzeń, {{count}} czeka"
+      },
+      "pull": {
+        "none": {
+          "pull-request": "Brak otwartych pull requestów.",
+          "merge-request": "Brak otwartych merge requestów."
+        },
+        "into": "do {{base}}",
+        "othersFailed": "Wymagane CI przeszło, inne nie",
+        "requiredPassed": "Wymagane CI przeszło",
+        "fork": "To repozytorium jest forkiem. Pull requesty są w oryginalnym.",
+        "noHost": "SpecFlow nie czyta pull requestów z {{remote}}.",
+        "switchedOff": "Pull requesty są wyłączone w ustawieniach projektu."
+      },
+      "branches": {
+        "title": "Branche",
+        "unpushed": "Branche z niewypchniętymi commitami",
+        "notOnRemote": "Branche z commitami spoza {{remote}}",
+        "none": "Nie ma innych branchy.",
+        "allPushed": "Nie ma niewypchniętych commitów.",
+        "all": "Wszystkie branche ({{count}})",
+        "showLess": "Pokaż mniej",
+        "checking": "Sprawdzanie, co jest już w {{branch}}…",
+        "unchecked": "Nie udało się sprawdzić, co jest już w {{branch}}.",
+        "uncounted_one": "Nie udało się policzyć commitów {{count}} brancha.",
+        "uncounted_few": "Nie udało się policzyć commitów {{count}} branchy.",
+        "uncounted_many": "Nie udało się policzyć commitów {{count}} branchy.",
+        "uncounted_other": "Nie udało się policzyć commitów {{count}} brancha.",
+        "specificationsUnknown": "Nie udało się odczytać wszystkich specyfikacji, więc część branchy może nie mieć linku.",
+        "search": "Szukaj brancha",
+        "cut": "Pokazane {{shown}} z {{total}} branchy, od najnowszych."
+      },
+      "detached": {
+        "title": "Commity bez brancha",
+        "unknown": "nieznana liczba commitów"
+      },
+      "fact": {
+        "unpushed_one": "{{count}} niewypchnięty commit",
+        "unpushed_few": "{{count}} niewypchnięte commity",
+        "unpushed_many": "{{count}} niewypchniętych commitów",
+        "unpushed_other": "{{count}} niewypchniętego commita",
+        "notOnRemote_one": "{{count}} commit spoza {{remote}}",
+        "notOnRemote_few": "{{count}} commity spoza {{remote}}",
+        "notOnRemote_many": "{{count}} commitów spoza {{remote}}",
+        "notOnRemote_other": "{{count}} commita spoza {{remote}}",
+        "atLeast": "co najmniej {{text}}",
+        "unknown": "nie wiadomo, czy wypchnięty",
+        "merged": "zmergowany ({{reference}})",
+        "deleted": "usunięty na {{remote}}",
+        "worktree": "worktree",
+        "worktreeMissing": "worktree bez folderu",
+        "home": "w folderze projektu",
+        "rebasing": "rebase w toku"
+      }
     }
   },
   "agentNotes": {

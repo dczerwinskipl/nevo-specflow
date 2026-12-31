@@ -1,0 +1,320 @@
+// @vitest-environment jsdom
+import { createMemoryHistory } from '@tanstack/react-router';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installWorkspaceWidth } from '../../../test-support/workspaceWidth.test-support';
+import { openSpecificationStore } from '../../../app/navigation/specification-context/openSpecificationStore';
+import { projectState, type ProjectState } from './projectReads.stories-support';
+import {
+  ProjectRepositoryStory,
+  type ProjectRepositoryStoryProps,
+  type ProjectRequest,
+} from './ProjectRepository.stories-support';
+
+let isCoarse = false;
+
+beforeEach(() => {
+  isCoarse = false;
+  installWorkspaceWidth(1400);
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: isCoarse && query.includes('coarse'),
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: () => false,
+    onchange: null,
+  }));
+});
+afterEach(() => {
+  cleanup();
+  openSpecificationStore.set(undefined);
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const open = (props: ProjectRepositoryStoryProps) =>
+  render(<ProjectRepositoryStory locale="en" {...props} />);
+const section = (marker: string) =>
+  waitFor(() => {
+    const found = document.querySelector<HTMLElement>(
+      `[data-repository-section="project-${marker}"]`,
+    );
+    expect(found).not.toBeNull();
+
+    return found!;
+  });
+const main = () =>
+  waitFor(() => {
+    const found = document.querySelector<HTMLElement>('[data-project-main]');
+    expect(found).not.toBeNull();
+
+    return found!;
+  });
+/** A number and its noun never stand on two lines. */
+const textOf = (element: HTMLElement) => element.textContent.replaceAll('\u00a0', ' ');
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+describe('the Repository of the project', () => {
+  it('shows main, the pull requests, the newest unpushed branches and both links', async () => {
+    open({ state: 'usual' });
+
+    await waitFor(async () =>
+      expect(textOf(await main())).toContain('In sync with origin/main. CI passed.'),
+    );
+    expect(textOf(await section('pulls'))).toContain('Pull requests4');
+    const branches = await section('branches');
+    await waitFor(() => expect(textOf(branches)).toContain('Branches with unpushed commits'));
+    expect(within(branches).getAllByRole('listitem')).toHaveLength(5);
+    expect(textOf(branches)).toContain('2 unpushed commits · worktree');
+    expect(within(branches).getByRole('link', { name: 'All branches (127)' })).toBeTruthy();
+
+    // All of them in place, and back.
+    const all = within(branches).getByRole('button', { name: /^Show all \(\d+\)$/ });
+    fireEvent.click(all);
+    await waitFor(() => expect(all.getAttribute('aria-expanded')).toBe('true'));
+    expect(within(branches).getAllByRole('listitem').length).toBeGreaterThan(5);
+  });
+
+  it('links only the branch of an active Specification, and other pull requests to the host', async () => {
+    open({ state: 'usual' });
+    const branches = await section('branches');
+    const rows = within(branches).getAllByRole('listitem');
+    const linked = rows.filter((row) => row.querySelector('a, button'));
+
+    expect(linked).toHaveLength(1);
+    expect(linked[0]!.querySelector('a')!.getAttribute('href')).toBe(
+      '/specs/nevo-6/repository?collection=current',
+    );
+    const pulls = await section('pulls');
+    const hrefs = (await within(pulls).findAllByRole('link')).map((link) =>
+      link.getAttribute('href'),
+    );
+    expect(hrefs[0]).toBe('/specs/nevo-6/ci?collection=current&number=604');
+    expect(hrefs[1]).toBe('https://github.com/nevo/booking/pull/598');
+  });
+
+  it.each<[ProjectRepositoryStoryProps['state'], string, string | RegExp]>([
+    ['main-behind', 'main', '5 new commits on originPull'],
+    ['ci-failed', 'main', 'CI failed. Checks passed: 17 of 20.'],
+    ['ci-running', 'main', 'CI running. Checks passed: 12 of 20.'],
+    ['ci-waiting', 'main', 'CI: 19 of 20 checks passed, 1 is waiting.'],
+    ['no-remote', 'main', 'This repository has no remote.'],
+    ['offline', 'main', /Cannot reach origin\. Data from .+\.Refresh/],
+    ['offline', 'pulls', /Cannot reach GitHub\. Data from .+Refresh/],
+    ['main-ahead', 'own-commits', 'Unpushed commits in main2'],
+    ['main-diverged', 'main', 'You cannot pull while main has unpushed commits.'],
+    ['signed-out', 'pulls', 'Sign in to the GitHub CLI to see them.'],
+    ['signed-out', 'branches', 'Branches with commits not on origin'],
+    ['signed-out', 'branches', '2 commits not on origin · worktree'],
+    ['host-never-read', 'pulls', "Couldn't check the pull requests."],
+    ['host-unread', 'pulls', "Couldn't check the pull requests."],
+    ['host-loading', 'branches', 'Checking what is already in main…'],
+    ['merges-unread', 'branches', 'Could not check what is already in main.'],
+    ['no-host', 'pulls', 'SpecFlow cannot read pull requests from origin.'],
+    ['fork', 'pulls', 'This repository is a fork.'],
+    ['empty', 'pulls', 'No open pull requests.'],
+    ['empty', 'branches', 'There are no other branches.'],
+    ['pushed', 'branches', 'There are no unpushed commits.'],
+    ['uncounted', 'branches', 'The commits of 1 branch could not be counted.'],
+    ['uncounted', 'branches', 'Some specifications could not be read'],
+    ['detached', 'detached', 'agent-a92d58ec4 commits · worktree'],
+  ])('%s says in %s: %s', async (state, place, text) => {
+    open({ state });
+    await waitFor(async () => {
+      const said = textOf(place === 'main' ? await main() : await section(place));
+      expect(said).toMatch(typeof text === 'string' ? new RegExp(escape(text)) : text);
+    });
+  });
+
+  it('never claims more than was read', async () => {
+    open({ state: 'host-never-read' });
+    await section('pulls');
+    expect(screen.queryByText('No open pull requests.')).toBeNull();
+    cleanup();
+
+    open({ state: 'no-remote' });
+    const branches = await section('branches');
+    expect(textOf(branches)).not.toMatch(/unpushed|not on/);
+    expect(document.querySelector('[data-repository-section="project-pulls"]')).toBeNull();
+    cleanup();
+
+    open({ state: 'ci-waiting' });
+    const waits = await screen.findByText(/19 of 20/);
+    expect(waits.parentElement!.querySelector('.text-status-success')).toBeNull();
+  });
+
+  it('pulls main when it is only behind, and says why it could not', async () => {
+    const requests: ProjectRequest[] = [];
+    open({ state: 'main-behind', requests });
+    fireEvent.click(await screen.findByRole('button', { name: 'Pull' }));
+    await waitFor(async () => expect(textOf(await main())).toContain('In sync with origin/main.'));
+    await waitFor(() =>
+      expect(requests.filter((one) => one === 'change-requests')).toHaveLength(2),
+    );
+    cleanup();
+
+    open({ state: 'main-dirty' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Pull' }));
+    expect(await screen.findByText(/Local main has uncommitted changes/)).toBeTruthy();
+    cleanup();
+
+    for (const state of ['main-diverged', 'viewer'] as const) {
+      open({ state });
+      await main();
+      expect(screen.queryByRole('button', { name: 'Pull' })).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('answers a user without repository.view, and one whose repository cannot be read', async () => {
+    open({ state: 'forbidden', mayView: false });
+    expect(await screen.findByText('Access denied')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Repository' })).toBeNull();
+    cleanup();
+
+    open({ state: 'failed' });
+    expect(await screen.findByRole('button', { name: 'Refresh' })).toBeTruthy();
+  });
+});
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+describe('the way to it', () => {
+  it('stands in the navigation, and the open Specification stays there', async () => {
+    open({ state: 'usual', fromSpecification: true });
+    const row = await screen.findByRole('link', { name: 'Repository' });
+
+    expect(row.getAttribute('aria-current')).toBe('page');
+    expect(await screen.findByRole('link', { name: 'Back to Overview' })).toBeTruthy();
+  });
+
+  it('opens all branches without a request, and finds one by its name', async () => {
+    const requests: ProjectRequest[] = [];
+    const history = createMemoryHistory({ initialEntries: ['/repository'] });
+    open({ state: 'usual', requests, history });
+    const link = await screen.findByRole('link', { name: 'All branches (127)' });
+    await settle();
+    expect(requests).toEqual(['repository', 'change-requests', 'fetch']);
+
+    fireEvent.click(link);
+    const field = await screen.findByRole('searchbox', { name: 'Find a branch' });
+    expect(history.location.pathname).toBe('/repository/branches');
+    fireEvent.change(field, { target: { value: 'SLOT' } });
+    await waitFor(() =>
+      expect(screen.getAllByRole('listitem', { name: '' }).length).toBeGreaterThan(0),
+    );
+    await waitFor(() =>
+      expect(document.querySelectorAll('[data-project-branches] li')).toHaveLength(1),
+    );
+    fireEvent.change(field, { target: { value: 'no such branch' } });
+    expect(await screen.findByText('Nothing matches.')).toBeTruthy();
+    await settle();
+    expect(requests).toHaveLength(3);
+  });
+
+  it('keeps few of a thousand branches mounted, and says that there are more', async () => {
+    open({ state: 'thousand', screen: 'branches' });
+    await screen.findByText(/Showing 1000 of 1240 branches/);
+    const mounted = document.querySelectorAll('[data-project-branches] li[data-windowed-row]');
+
+    expect(mounted.length).toBeGreaterThan(10);
+    expect(mounted.length).toBeLessThan(120);
+  });
+
+  it('gives a phone two lines, 48 px high', async () => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    isCoarse = true;
+    installWorkspaceWidth(390);
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('coarse'),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    open({ state: 'usual' });
+    const row = (await screen.findByText('fix/slot-picker-keyboard')).closest('li')!;
+
+    expect(row.style.height).toBe('48px');
+    expect(textOf(row)).toMatch(/1 unpushed commit·(yesterday|today)/);
+  });
+});
+
+describe('what it reads', () => {
+  const later = (at: string) => ({ at });
+
+  it('reads both again after a fetch that moved something, and only Git after one that did not', async () => {
+    const answers: { current: ProjectState } = { current: projectState('usual') };
+    const moved: ProjectRequest[] = [];
+    const bring = (next: ProjectState) => (now: { current: ProjectState }) => {
+      now.current = next;
+      const { repository } = next;
+
+      return typeof repository === 'object' && repository.remote
+        ? { remote: repository.remote, fetch: repository.fetch! }
+        : { remote: null };
+    };
+
+    const fetched = (name: 'usual' | 'main-behind'): ProjectState => {
+      const state = projectState(name);
+
+      return typeof state.repository === 'object'
+        ? {
+            ...state,
+            repository: { ...state.repository, fetch: later('2030-01-01T10:00:00.000Z') },
+          }
+        : state;
+    };
+
+    open({ state: 'usual', answers, requests: moved, onFetch: bring(fetched('main-behind')) });
+    await waitFor(() => expect(moved).toHaveLength(5));
+    expect([...moved].sort()).toEqual([
+      'change-requests',
+      'change-requests',
+      'fetch',
+      'repository',
+      'repository',
+    ]);
+    cleanup();
+
+    const still: ProjectRequest[] = [];
+    open({
+      state: 'usual',
+      answers: { current: projectState('usual') },
+      requests: still,
+      onFetch: bring(fetched('usual')),
+    });
+    await waitFor(() => expect(still).toHaveLength(4));
+    await settle();
+    expect(still.filter((one) => one === 'change-requests')).toHaveLength(1);
+  });
+
+  it.each([
+    ['a check runs', 'ci-running', 2],
+    ['a check of another service waits', 'ci-waiting', 1],
+  ] as const)('once a minute while %s', async (_, name, reads) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const state = projectState(name);
+    const requests: ProjectRequest[] = [];
+    const { host } = state;
+    open({
+      state: name,
+      requests,
+      answers: {
+        current:
+          typeof host === 'object' && host.status === 'available'
+            ? { ...state, host: { ...host, changeRequests: [] } }
+            : state,
+      },
+    });
+    await main();
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(requests.filter((one) => one === 'change-requests')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(requests.filter((one) => one === 'change-requests')).toHaveLength(reads);
+    expect(requests.filter((one) => one === 'repository')).toHaveLength(1);
+  });
+});

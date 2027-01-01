@@ -18,7 +18,10 @@ import {
 } from './BranchUpdate.stories-support';
 import { commitKind, useCommitHistorySection, type OpenBranchCommitChanges } from './CommitHistory';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const commit = (n: number, authoredAt: string): BranchCommit => ({
   sha: String(n).repeat(40).slice(0, 40),
@@ -166,12 +169,13 @@ describe('commit history', () => {
   });
 
   it('shows a day once even when Git lists a commit of it again later', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 20, 12) });
     renderHistory(() =>
       Promise.resolve(
         page([
-          commit(1, '2026-12-10T12:00:00Z'),
-          commit(2, '2026-12-09T12:00:00Z'),
-          commit(3, '2026-12-10T09:00:00Z'),
+          commit(1, new Date(2026, 11, 10, 12).toISOString()),
+          commit(2, new Date(2026, 11, 9, 12).toISOString()),
+          commit(3, new Date(2026, 11, 10, 9).toISOString()),
         ]),
       ),
     );

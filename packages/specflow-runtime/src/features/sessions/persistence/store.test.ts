@@ -1757,6 +1757,38 @@ describe("SpecFlow's own request", () => {
     expect(request).toMatchObject({ text: { text: '# Brief: Break the solution down' }, origin });
     expect(sessionValidators.snapshot(snapshot)).toBe(true);
   });
+
+  it('truncates oversized stored handoff feedback on read so the snapshot still satisfies schema validation', async () => {
+    const { sessionId } = await create();
+    const origin = {
+      kind: 'specflow-step-brief' as const,
+      specId: 'spec-1',
+      step: { id: 'review', title: 'Review' },
+      attempt: 1,
+      handoff: {
+        kind: 'transition' as const,
+        from: { step: 'implement', attempt: 1 },
+        transition: 'implemented',
+        result: 'done',
+        feedback: 'x'.repeat(20000),
+        artifacts: [],
+      },
+    };
+    await store!.call<StartAdmission>({
+      op: 'start',
+      actor: 'user',
+      sessionId,
+      input: { requestId: randomUUID(), message: '# Brief: Review' },
+      origin,
+    });
+
+    const snapshot = await snap(sessionId);
+    const request = snapshot.entries.find((entry) => entry.kind === 'request');
+    expect(
+      request?.origin?.kind === 'specflow-step-brief' && request.origin.handoff?.feedback?.length,
+    ).toBe(16384);
+    expect(sessionValidators.snapshot(snapshot)).toBe(true);
+  });
 });
 
 /**

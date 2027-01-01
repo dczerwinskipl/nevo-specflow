@@ -1,5 +1,6 @@
 import {
   PROVIDER_LIMIT_REASON,
+  SESSION_HANDOFF_FEEDBACK_MAX_CHARS,
   type ConversationEntry,
   type Interaction,
   type SessionChange,
@@ -60,7 +61,7 @@ export function createSessionReads({
     const hasOlder = rows.length > limit;
     const items = rows
       .slice(0, limit)
-      .map((r) => withLimitError(decode<ConversationEntry>(r)))
+      .map((r) => normalizeEntry(withLimitError(decode<ConversationEntry>(r))))
       .reverse();
 
     return boundedPage(items, hasOlder, (entries, older) => ({
@@ -71,6 +72,29 @@ export function createSessionReads({
         ...(older ? { before: cursor(sid, actor, 'conversation', entries[0]!.ordinal) } : {}),
       },
     }));
+  }
+
+  function normalizeEntry(entry: ConversationEntry): ConversationEntry {
+    if (
+      entry.kind === 'request' &&
+      entry.origin?.kind === 'specflow-step-brief' &&
+      entry.origin.handoff?.feedback !== undefined &&
+      entry.origin.handoff.feedback.length > SESSION_HANDOFF_FEEDBACK_MAX_CHARS
+    ) {
+      return {
+        ...entry,
+        origin: {
+          ...entry.origin,
+          handoff: {
+            ...entry.origin.handoff,
+            feedback:
+              entry.origin.handoff.feedback.slice(0, SESSION_HANDOFF_FEEDBACK_MAX_CHARS - 1) + '…',
+          },
+        },
+      };
+    }
+
+    return entry;
   }
 
   function execute(c: StoreCommand): unknown {

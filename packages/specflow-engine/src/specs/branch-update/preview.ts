@@ -44,7 +44,6 @@ import {
 } from './merged-changes';
 import {
   aheadBehind,
-  attachedBranch,
   currentBranch,
   changedPathStatuses,
   changedPaths,
@@ -56,10 +55,18 @@ import {
 } from './git';
 import { integrationName, integrationTip, resolveIntegrationBranch } from '../integration-branch';
 import { findRemoteBranch, readProjectRemote } from '../../version-control/remote/branches';
-import { resourcesForBranchUpdate, type BranchUpdateFrom, type IntegrationSource } from './model';
+import type { BranchUpdateFrom, IntegrationSource } from './model';
 import { createdForOf } from './created-for';
 import { decideStartPoint, type StartPointVerdict } from './start-point';
-import { recordDirectoriesOf, resolveBranchUpdateTarget, type BranchUpdateTarget } from './target';
+import {
+  attachedBranchOf,
+  headOf,
+  recordDirectoriesOf,
+  resolveBranchUpdateTarget,
+  resourcesOf,
+  type BranchTarget,
+  type BranchUpdateTarget,
+} from './target';
 
 /** How many paths of a list a status names (the count is always whole). */
 export const BRANCH_UPDATE_PATHS_NAMED = 200;
@@ -78,6 +85,15 @@ export type BranchUpdateBlockerKind =
   | 'attempt-records-unreadable'
   | 'branch-protected'
   | 'push-target-differs'
+  /** Of a branch by its name: why SpecFlow does not write to it, or not to its files. */
+  | 'branch-name-refused'
+  | 'specification-branch'
+  | 'specifications-unknown'
+  | 'worktree-missing'
+  | 'worktree-unmanaged'
+  /** Of an update by the name, which merges without a checkout: Git could give another result there. */
+  | 'git-too-old'
+  | 'merge-settings'
   | 'spec-records-changed'
   | 'document-commits-failed';
 
@@ -99,6 +115,8 @@ export interface BranchUpdateBlocker {
   readonly paths?: readonly string[];
   /** `document-commits-failed`: how many document commits failed or need recovery. */
   readonly count?: number;
+  /** `merge-settings`: the names of the settings, without their values. */
+  readonly settings?: readonly string[];
 }
 
 /** A consequence of the update, named before it. */
@@ -239,7 +257,7 @@ export type BranchUpdateStartPoint =
     };
 
 /** The branch an update merges. */
-interface MergedBranch {
+export interface MergedBranch {
   readonly branch: string;
   readonly source: IntegrationSource;
   /** The remote the tip was read from; absent: the local branch. */
@@ -295,7 +313,7 @@ function bothSidesOf(left: readonly string[], right: readonly string[]): BothSid
   return { count: both.length, paths: named(both) };
 }
 
-function blocker(
+export function blocker(
   kind: BranchUpdateBlockerKind,
   summary: string,
   reason: string,
@@ -304,6 +322,13 @@ function blocker(
 ): BranchUpdateBlocker {
   return { kind, summary, reason, remedy, ...details };
 }
+
+export const GIT_OPERATION_BLOCKER = blocker(
+  'git-operation-in-progress',
+  'Another Git operation (a merge, rebase, cherry-pick or revert) is unfinished in this checkout.',
+  'An update cannot start on top of another operation.',
+  'Finish or abort it with Git, then update.',
+);
 
 /** Close's repository blockers of the clean-checkout check, worded for an update. */
 function fromCloseBlocker(entry: CloseRepositoryBlocker): BranchUpdateBlocker {
@@ -324,12 +349,7 @@ function fromCloseBlocker(entry: CloseRepositoryBlocker): BranchUpdateBlocker {
         'Check out the Specification branch, then update.',
       );
     case 'git-operation-in-progress':
-      return blocker(
-        'git-operation-in-progress',
-        'Another Git operation (a merge, rebase, cherry-pick or revert) is unfinished in this checkout.',
-        'An update cannot start on top of another operation.',
-        'Finish or abort it with Git, then update.',
-      );
+      return GIT_OPERATION_BLOCKER;
     default:
       return blocker(
         'uncommitted-changes',
@@ -440,8 +460,12 @@ export async function claimBlocker(
   }
 }
 
+/** For a reader of a branch by its name: which Session or operation holds it is of a Specification. */
+export const withoutHolder = ({ holder: _, ...rest }: BranchUpdateBlocker): BranchUpdateBlocker =>
+  rest;
+
 /** Whether a path is one of the occupants' own records (ADR 0038 D2): SpecFlow never merges them. */
-function isRecordOf(target: BranchUpdateTarget): (path: string) => boolean {
+function isRecordOf(target: BranchTarget): (path: string) => boolean {
   const directories = recordDirectoriesOf(target);
 
   return (path) => directories.some((directory) => path.startsWith(directory + '/'));
@@ -452,7 +476,7 @@ const specRecordsChanged = (target: BranchUpdateTarget, incoming: readonly strin
 
 /** What the update from the integration branch makes of the merged change requests of the branch. */
 export const mergedOf = (
-  target: BranchUpdateTarget,
+  target: BranchTarget,
   head: string,
   { branch, commit }: { readonly branch: string; readonly commit: string },
   merged: MergedFacts,
@@ -462,21 +486,26 @@ export const mergedOf = (
     integration: { branch, commit },
     merged: merged === 'unknown' ? [] : merged,
     isRecord: isRecordOf(target),
+    ...nameOf(target),
   });
 
 /** What the update from the branch's counterpart on the remote makes of its commit there. */
 export const upstreamOf = (
-  target: BranchUpdateTarget,
+  target: BranchTarget,
   head: string,
   commit: string,
 ): Promise<UpstreamChanges | undefined> =>
-  readUpstream(target.root, { head, commit, isRecord: isRecordOf(target) });
+  readUpstream(target.root, { head, commit, isRecord: isRecordOf(target), ...nameOf(target) });
 
+const nameOf = ({ named }: BranchTarget): { readonly name?: string } =>
+  named ? { name: named.name } : {};
+
+/** `consequencesOf`: of merging these paths, for the answer that removes the merged work. */
 async function mergedPreviewOf(
-  engine: SpecFlowEngine,
-  target: BranchUpdateTarget,
+  root: string,
   head: string,
   { changes, takenBack, rewritten, update }: MergedChanges,
+  consequencesOf: (incoming: readonly string[]) => Promise<readonly BranchUpdateConsequence[]>,
 ): Promise<MergedPreview> {
   return {
     references: changes.map(({ reference }) => reference),
@@ -491,11 +520,8 @@ async function mergedPreviewOf(
             paths: named(takenBack.paths),
             canKeep: takenBack.keep !== undefined,
             remove: {
-              bothSides: bothSidesOf(
-                await changedPaths(target.root, update.base, head),
-                update.incoming,
-              ),
-              consequences: await consequencesOf(engine, target, update.incoming),
+              bothSides: bothSidesOf(await changedPaths(root, update.base, head), update.incoming),
+              consequences: await consequencesOf(update.incoming),
             },
           },
         }
@@ -725,8 +751,8 @@ async function startPointOf(
 }
 
 /** The integration branch an update merges, and what is wrong with it. */
-async function integrationSource(
-  target: BranchUpdateTarget,
+export async function integrationSource(
+  target: BranchTarget,
   branch: string | undefined,
 ): Promise<{ readonly integration?: MergedBranch; readonly blockers: BranchUpdateBlocker[] }> {
   if ('missing' in target.integration) {
@@ -734,7 +760,9 @@ async function integrationSource(
       blockers: [
         blocker(
           'integration-target-missing',
-          'No integration branch is set for this Specification.',
+          target.named
+            ? 'No integration branch is set.'
+            : 'No integration branch is set for this Specification.',
           'SpecFlow never assumes one: the branch to update from must be configured.',
           'Set git.integrationTargetBranch in the project configuration (the candidates are listed).',
           { repository: target.integration.missing },
@@ -765,7 +793,9 @@ async function integrationSource(
     blockers.push(
       blocker(
         'on-integration-branch',
-        `This Specification is on ${branch} itself.`,
+        target.named
+          ? `${branch} is the integration branch.`
+          : `This Specification is on ${branch} itself.`,
         'An update merges the integration branch into another branch.',
         'Pull the integration branch instead.',
         { branch },
@@ -777,8 +807,8 @@ async function integrationSource(
 }
 
 /** The branch of the same name on the remote as of the last fetch (ADR 0044). */
-async function upstreamSource(
-  target: BranchUpdateTarget,
+export async function upstreamSource(
+  target: BranchTarget,
   branch: string | undefined,
 ): Promise<{ readonly integration?: MergedBranch; readonly blockers: BranchUpdateBlocker[] }> {
   if (branch === undefined) {
@@ -807,6 +837,106 @@ async function upstreamSource(
   return { integration: { branch, source: 'upstream', remote, commit }, blockers: [] };
 }
 
+/** `git.commits` of the project keeps SpecFlow off the branch. */
+export function protectionOf(
+  { policy }: BranchTarget,
+  branch: string,
+): readonly BranchUpdateBlocker[] {
+  const refusal = engineCommitRefusal(policy.commits, branch);
+
+  return refusal === undefined
+    ? []
+    : [
+        blocker(
+          'branch-protected',
+          `SpecFlow does not commit on ${branch}.`,
+          `The project configuration protects it (git.commits: ${refusal}).`,
+          'Update it with Git yourself, or change git.commits.',
+          { branch },
+        ),
+      ];
+}
+
+/** What {@link BranchUpdatePreview} says of the two sides. */
+export type ShownAgainstMerged = Pick<
+  BranchUpdatePreview,
+  'relation' | 'merged' | 'mergedUnknown' | 'replacedHere'
+>;
+
+/** A branch against the one an update merges. */
+export interface BranchAgainstMerged extends ShownAgainstMerged {
+  readonly relation: NonNullable<BranchUpdatePreview['relation']>;
+  /** The paths the merged side changes. */
+  readonly incoming: readonly string[];
+  /** Absent: nothing was merged from the branch before, so every record among `incoming` is one. */
+  readonly foreignRecords?: readonly string[];
+}
+
+export const shownOf = ({
+  relation,
+  merged,
+  mergedUnknown,
+  replacedHere,
+}: BranchAgainstMerged): ShownAgainstMerged => ({
+  relation,
+  ...(merged ? { merged } : {}),
+  ...(mergedUnknown ? { mergedUnknown } : {}),
+  ...(replacedHere ? { replacedHere } : {}),
+});
+
+/** Compares the branch at `tip` with the commit an update would merge into it. */
+export async function compareWithMerged(
+  target: BranchTarget,
+  tip: string,
+  integration: MergedBranch & { readonly commit: string },
+  from: BranchUpdateFrom,
+  mergedChanges: MergedFacts,
+  consequencesOf: (incoming: readonly string[]) => Promise<readonly BranchUpdateConsequence[]>,
+): Promise<BranchAgainstMerged> {
+  const { root } = target;
+  const { commit } = integration;
+  const counts = await aheadBehind(root, tip, commit);
+  const mergeBaseOfHead = await mergeBase(root, tip, commit);
+  const isBehind = counts.behind > 0;
+  const merged =
+    from === 'integration' && isBehind
+      ? await withScratchObjects(root, () => mergedOf(target, tip, integration, mergedChanges))
+      : undefined;
+  const upstream =
+    from === 'upstream' && isBehind ? await upstreamOf(target, tip, commit) : undefined;
+  const mergedUnknown =
+    from === 'integration' &&
+    isBehind &&
+    (mergedChanges === 'unknown' ||
+      merged?.unsure === true ||
+      (await isWithoutHead(root, tip, integration, mergedChanges)));
+  const mode = merged?.takenBack?.keep ?? (merged ?? upstream)?.update;
+  const base = mode?.base ?? mergeBaseOfHead;
+  const incoming =
+    mode?.incoming ?? (base !== undefined ? await changedPaths(root, base, commit) : []);
+  const relation = {
+    ...counts,
+    upToDate: !isBehind,
+    ...(mergeBaseOfHead !== undefined ? { mergeBase: mergeBaseOfHead } : {}),
+    bothSides:
+      base !== undefined
+        ? bothSidesOf(await changedPaths(root, base, tip), incoming)
+        : { count: 0, paths: [] },
+  };
+  const foreignRecords = (merged ?? upstream)?.foreignRecords;
+
+  return {
+    relation,
+    incoming,
+    ...(foreignRecords !== undefined ? { foreignRecords } : {}),
+    ...(isBehind && merged !== undefined && merged.changes.length > 0
+      ? { merged: await mergedPreviewOf(root, tip, merged, consequencesOf) }
+      : {}),
+    ...(mergedUnknown ? { mergedUnknown } : {}),
+    ...(upstream?.replacedHere === true ? { replacedHere: true } : {}),
+  };
+}
+
 /**
  * The preview of an update of `specId`'s branch, read for the target. No lock, no write (the claim
  * check only lists journals).
@@ -819,8 +949,8 @@ export async function previewForTarget(
 ): Promise<BranchUpdatePreview> {
   const { root } = target;
   const blockers: BranchUpdateBlocker[] = [];
-  const head = await resolveCommit(root, 'HEAD');
-  const branch = await attachedBranch(root);
+  const head = await headOf(target);
+  const branch = await attachedBranchOf(target);
   const checkout = await checkoutBlockers(engine, target);
   const documents = await documentQueueOf(engine, target.workspace.workspaceId);
   // Documents Nevo commits (or waits for) are never reported as files to commit by hand (as
@@ -861,24 +991,8 @@ export async function previewForTarget(
   blockers.push(...sourceBlockers);
 
   if (branch !== undefined) {
-    const refusal = engineCommitRefusal(target.policy.commits, branch);
-    if (refusal !== undefined) {
-      blockers.push(
-        blocker(
-          'branch-protected',
-          `SpecFlow does not commit on ${branch}.`,
-          `The project configuration protects it (git.commits: ${refusal}).`,
-          'Update it with Git yourself, or change git.commits.',
-          { branch },
-        ),
-      );
-    }
-
-    const resources = resourcesForBranchUpdate({
-      workspaceId: target.workspace.workspaceId,
-      branch,
-      occupants: target.occupants.map((entry) => entry.specId),
-    });
+    blockers.push(...protectionOf(target, branch));
+    const resources = resourcesOf(target, branch);
     const claim = await claimBlocker(
       () =>
         assertSharedResourcesAvailable(engine.context, resources, {
@@ -900,49 +1014,25 @@ export async function previewForTarget(
     }
   }
 
-  let relation: BranchUpdatePreview['relation'];
+  let compared: BranchAgainstMerged | undefined;
   let startPoint: BranchUpdateStartPoint | undefined;
-  let mergedPreview: MergedPreview | undefined;
-  let mergedUnknown = false;
-  let replacedHere = false;
   let consequences: BranchUpdateConsequence[] = [];
   // While a rebase of the branch stops, HEAD is on the commits the branch is moved to.
   const worked = branch === undefined ? await currentBranch(root) : undefined;
   const tip = worked === undefined ? head : await resolveCommit(root, `refs/heads/${worked}`);
   if (tip !== undefined && integration?.commit !== undefined) {
-    const commit = integration.commit;
-    const counts = await aheadBehind(root, tip, commit);
-    const mergeBaseOfHead = await mergeBase(root, tip, commit);
-    const merged =
-      from === 'integration' && counts.behind > 0
-        ? await withScratchObjects(root, () =>
-            mergedOf(target, tip, { ...integration, commit }, mergedChanges),
-          )
-        : undefined;
-    const upstream =
-      from === 'upstream' && counts.behind > 0 ? await upstreamOf(target, tip, commit) : undefined;
-    replacedHere = upstream?.replacedHere === true;
-    mergedUnknown =
-      from === 'integration' &&
-      counts.behind > 0 &&
-      (mergedChanges === 'unknown' ||
-        merged?.unsure === true ||
-        (await isWithoutHead(root, tip, { ...integration, commit }, mergedChanges)));
-    const mode = merged?.takenBack?.keep ?? (merged ?? upstream)?.update;
-    const base = mode?.base ?? mergeBaseOfHead;
-    const incoming =
-      mode?.incoming ?? (base !== undefined ? await changedPaths(root, base, commit) : []);
-    relation = {
-      ...counts,
-      upToDate: counts.behind === 0,
-      ...(mergeBaseOfHead !== undefined ? { mergeBase: mergeBaseOfHead } : {}),
-      bothSides:
-        base !== undefined
-          ? bothSidesOf(await changedPaths(root, base, tip), incoming)
-          : { count: 0, paths: [] },
-    };
-    if (!relation.upToDate) {
-      const records = (merged ?? upstream)?.foreignRecords ?? specRecordsChanged(target, incoming);
+    const { commit } = integration;
+    compared = await compareWithMerged(
+      target,
+      tip,
+      { ...integration, commit },
+      from,
+      mergedChanges,
+      (incoming) => consequencesOf(engine, target, incoming),
+    );
+    if (!compared.relation.upToDate) {
+      const { incoming } = compared;
+      const records = compared.foreignRecords ?? specRecordsChanged(target, incoming);
       if (records.length > 0) {
         blockers.push(
           blocker(
@@ -958,16 +1048,14 @@ export async function previewForTarget(
       }
 
       consequences = await consequencesOf(engine, target, incoming);
-      if (merged !== undefined && merged.changes.length > 0) {
-        mergedPreview = await mergedPreviewOf(engine, target, tip, merged);
-      } else if (from === 'integration') {
+      if (compared.merged === undefined && from === 'integration') {
         startPoint = await startPointOf(
           engine,
           target,
           branch,
           tip,
           { ...integration, commit },
-          mergeBaseOfHead,
+          compared.relation.mergeBase,
         );
       }
     }
@@ -992,11 +1080,8 @@ export async function previewForTarget(
     ...(branch !== undefined ? { branch } : {}),
     ...(head !== undefined ? { head } : {}),
     ...(integration !== undefined ? { integration } : {}),
-    ...(relation !== undefined ? { relation } : {}),
+    ...(compared !== undefined ? shownOf(compared) : {}),
     ...(startPoint !== undefined ? { startPoint } : {}),
-    ...(mergedPreview !== undefined ? { merged: mergedPreview } : {}),
-    ...(mergedUnknown ? { mergedUnknown } : {}),
-    ...(replacedHere ? { replacedHere } : {}),
     blockers,
     consequences,
   };

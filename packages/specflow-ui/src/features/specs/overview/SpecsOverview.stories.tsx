@@ -36,6 +36,7 @@ import type {
   SpecsOverview as SpecsOverviewData,
   SpecsOverviewState,
   CurrentSpecOverviewItem,
+  CurrentSpecsOverview,
   CurrentSpecTarget,
 } from './model';
 import { SpecsOverview } from './SpecsOverview';
@@ -327,7 +328,9 @@ function OverviewFixtureContent({
   );
 }
 
-const loaded: SpecsOverviewState = {
+/** A list of current Specifications that has answered. */
+type CurrentState = SpecsOverviewState & { readonly projection: CurrentSpecsOverview };
+const loaded: CurrentState = {
   collection: 'current',
   projection: createSpecsFixture(),
   loading: false,
@@ -346,7 +349,7 @@ type Story = StoryObj<typeof meta>;
 const stateOptions = {
   loaded,
   loading: { collection: 'current', loading: true, refreshing: false, error: false },
-  emptyCurrent: { ...loaded, projection: { ...loaded.projection!, items: [] } },
+  emptyCurrent: { ...loaded, projection: { ...loaded.projection, items: [] } },
   archive: { ...loaded, collection: 'archive', projection: createSpecsFixture('archive') },
   emptyArchive: {
     ...loaded,
@@ -689,7 +692,7 @@ export const SpecLevelAttention: Story = {
   args: {
     state: {
       ...loaded,
-      projection: { ...loaded.projection!, items: [createSpecsFixture().items[1]!] },
+      projection: { ...loaded.projection, items: [createSpecsFixture().items[1]!] },
     },
   },
 };
@@ -698,7 +701,7 @@ export const WaitingForTasks: Story = {
   args: {
     state: {
       ...loaded,
-      projection: { ...loaded.projection!, items: [createSpecsFixture().items[3]!] },
+      projection: { ...loaded.projection, items: [createSpecsFixture().items[3]!] },
     },
   },
 };
@@ -707,7 +710,7 @@ export const AgentWorking: Story = {
   args: {
     state: {
       ...loaded,
-      projection: { ...loaded.projection!, items: [createSpecsFixture().items[4]!] },
+      projection: { ...loaded.projection, items: [createSpecsFixture().items[4]!] },
     },
   },
 };
@@ -717,7 +720,7 @@ export const SingleTaskWorking: Story = {
     state: {
       ...loaded,
       projection: {
-        ...loaded.projection!,
+        ...loaded.projection,
         items: [
           createSpecItem({
             ...createSpecsFixture().items[4]!,
@@ -735,7 +738,7 @@ export const NotStartedAndEnded: Story = {
   args: {
     state: {
       ...loaded,
-      projection: { ...loaded.projection!, items: createSpecsFixture().items.slice(5) },
+      projection: { ...loaded.projection, items: createSpecsFixture().items.slice(5) },
     },
   },
 };
@@ -777,7 +780,7 @@ const phase = (
     signals: [],
     currentExecutions: [],
   });
-const workflowPhasesState: SpecsOverviewState = {
+const workflowPhasesState: CurrentState = {
   ...loaded,
   projection: {
     ...createSpecsFixture(),
@@ -845,6 +848,26 @@ const workflowPhasesState: SpecsOverviewState = {
         progress: null,
         signals: null,
       }),
+      ...(
+        [
+          ['worktree-missing', 'Saved filters'],
+          ['worktree-mismatch', 'Report export'],
+          ['worktree-unreadable', 'Team invitations'],
+          ['manifest-missing', 'Price history'],
+          ['manifest-invalid', 'Order notes'],
+        ] as const
+      ).map(([reason, title], index) =>
+        createSpecItem({
+          id: reason,
+          key: `SHOP-${index + 4}`,
+          title,
+          workflow: null,
+          classification: { section: 'unknown' },
+          unreadable: { reason },
+          progress: null,
+          signals: null,
+        }),
+      ),
       phase('next', 'Usage reports', workflowFixtures.readyForNextStep, 'in-progress'),
       phase('new', 'Single sign-on', workflowFixtures.notStarted, 'not-started'),
       phase('done', 'Release checklist', workflowFixtures.completed, 'ended', {
@@ -901,6 +924,14 @@ export const WorkflowPhases: Story = {
       ['new', 'Not started | 7 steps | First step · Gather requirements'],
       ['done', 'Work completed'],
       ['unreadable', 'Could not read this Specification | Its workflow files are not valid.'],
+      [
+        'worktree-missing',
+        'The worktree folder is missing | It was deleted or moved. Restore the same folder; a new worktree does not replace it.',
+      ],
+      ['worktree-mismatch', /^SpecFlow does not recognize this worktree \| /],
+      ['worktree-unreadable', /^The worktree folder cannot be read \| /],
+      ['manifest-missing', /^The files of this Specification are missing from its checkout \| /],
+      ['manifest-invalid', /^Problem with specification\.yaml \| /],
       ['dropped', /^Abandoned \| \S/],
     ] as const) {
       await (typeof situation === 'string'
@@ -1017,7 +1048,7 @@ const densityRows = [
 const densityState = (count: number): SpecsOverviewState => ({
   ...workflowPhasesState,
   projection: {
-    ...workflowPhasesState.projection!,
+    ...workflowPhasesState.projection,
     items: Array.from({ length: count }, (_, index) => {
       const [title, workflow, progress] = densityRows[index % densityRows.length]!;
 
@@ -1056,7 +1087,7 @@ const noStatus = (id: string, title: string, extra: Parameters<typeof createSpec
     currentExecutions: null,
     ...extra,
   });
-const flatState: SpecsOverviewState = {
+const flatState: CurrentState = {
   ...loaded,
   projection: {
     ...createSpecsFixture(),
@@ -1126,10 +1157,11 @@ export const FlatListWithProgressOnly: Story = {
     state: {
       ...flatState,
       projection: {
-        ...flatState.projection!,
-        items: (flatState.projection!.items as ReturnType<typeof createSpecItem>[]).map(
-          (item, index) => ({ ...item, progress: { completed: index, total: 4 } }),
-        ),
+        ...flatState.projection,
+        items: flatState.projection.items.map((item, index) => ({
+          ...item,
+          progress: { completed: index, total: 4 },
+        })),
       },
     },
   },
@@ -1200,7 +1232,7 @@ export const Loading: Story = {
 };
 export const EmptyCurrent: Story = {
   tags: ['contract'],
-  args: { state: { ...loaded, projection: { ...loaded.projection!, items: [] } } },
+  args: { state: { ...loaded, projection: { ...loaded.projection, items: [] } } },
 };
 export const EmptyArchive: Story = {
   tags: ['contract'],
@@ -1622,6 +1654,12 @@ export const ArchiveLifecycle: Story = {
             title: 'Imported historical specification',
             updatedAt: '2099-01-01T00:00:00Z',
           }),
+          createArchiveItem({
+            id: 'worktree-mismatch',
+            title: 'Archived in a worktree made again',
+            archivedAt: '2026-09-20T09:00:00Z',
+            unreadable: { reason: 'worktree-mismatch' },
+          }),
         ],
       },
     },
@@ -1640,7 +1678,12 @@ export const ArchiveLifecycle: Story = {
       throw new Error('Authoritative lifecycle timestamps must drive Archive history.');
     }
 
-    if (rows[3]?.querySelector('time') || !rows[3]?.textContent?.includes('Closed')) {
+    const unread = history('worktree-mismatch')?.textContent;
+    if (!unread?.includes('Sep 20, 2026') || !unread.includes('does not recognize')) {
+      throw new Error('A checkout that cannot be used keeps the date it was closed.');
+    }
+
+    if (rows[4]?.querySelector('time') || !rows[4]?.textContent?.includes('Closed')) {
       throw new Error('Undated Archive membership must not invent completion/date.');
     }
 
@@ -1651,6 +1694,12 @@ export const ArchiveLifecycle: Story = {
       throw new Error('Archive must not use update timestamps or Current sections.');
     }
   },
+};
+
+export const ArchiveLifecycleMobile: Story = {
+  ...ArchiveLifecycle,
+  tags: ['contract'],
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
 };
 
 export const Dense: Story = {

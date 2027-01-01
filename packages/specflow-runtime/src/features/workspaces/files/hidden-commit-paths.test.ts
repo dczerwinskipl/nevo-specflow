@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -54,6 +55,27 @@ describe('hiddenCommitPaths', () => {
     expect(isHidden('private/notes.md')).toBe(true);
     expect(SECRETS.filter(isHidden)).toEqual(SECRETS);
     expect(isHidden('src/a.ts')).toBe(false);
+  });
+
+  it('takes the .nevoignore of a commit in place of the one in the folder', async () => {
+    const root = await checkout();
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.org', ...args], {
+        cwd: root,
+        encoding: 'utf8',
+      }).trim();
+    git('init', '-q');
+    await writeFile(join(root, '.nevoignore'), 'private/\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'rules');
+    await writeFile(join(root, '.nevoignore'), 'other/\n');
+    const isHidden = await hiddenCommitPaths(root, git('rev-parse', 'HEAD'));
+
+    expect(['private/notes.md', 'other/a.ts', ...SECRETS].filter(isHidden)).toEqual([
+      'private/notes.md',
+      ...SECRETS,
+    ]);
+    await expect(hiddenCommitPaths(root, '0'.repeat(40))).rejects.toThrow();
   });
 
   it('keeps the built-in rules when the .nevoignore is not a file', async () => {

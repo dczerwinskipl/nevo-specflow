@@ -139,9 +139,10 @@ export function SpecificationNow(props: SpecificationNowProps) {
     );
   }
 
-  // One failed read changes nothing visible; reads that kept failing say so, with Retry (F6).
+  // One failed read changes nothing visible; reads that kept failing say so, with Retry (F6). Over the
+  // last projection the page's own stale notice says it for the step too.
   const readFailure =
-    !projection || workflow.readStale ? (
+    !projection || (workflow.readStale && props.stale !== true) ? (
       workflow.readFailed ? (
         <Alert
           tone="attention"

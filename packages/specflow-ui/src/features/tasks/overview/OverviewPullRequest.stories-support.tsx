@@ -145,6 +145,7 @@ const READING: ChangeRequestsApi = {
   creationStage: unanswered,
   markReady: unanswered,
   merge: unanswered,
+  close: unanswered,
 };
 /** Everything of the branch is in `main`. */
 const INTEGRATED: ReadonlySet<string> = new Set(['merged', 'merged-now', 'merged-behind']);
@@ -366,6 +367,8 @@ export function overviewPullRequestSource(props: OverviewPullRequestProps): Cont
     }),
     ...(props.archived && !props.closing ? MAIN_FOLDER : branchOf(props)),
     changeRequests: requestsOf(props),
+    // It is where the person goes on.
+    offersRepository: props.closing === 'main-behind',
     ...(props.page ? { changes: changesApi({}) } : {}),
   };
 }

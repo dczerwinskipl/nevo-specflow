@@ -330,6 +330,30 @@ export const Stale: Story = {
     await expect(filled(canvasElement)).toEqual([]);
   },
 };
+/** The folder of the worktree went away while the page was open: the notice says it, and what to do. */
+export const WorktreeGone: Story = {
+  tags: ['contract'],
+  args: { scenario: 'worktreeGone' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await findGroup(canvasElement, 'Needs you');
+    await userEvent.click(canvas.getByRole('button', { name: 'More actions' }));
+    await userEvent.click(
+      await within(document.body).findByRole('menuitem', { name: 'Refresh' }, wait),
+    );
+    await expect(
+      await canvas.findByText('The worktree folder is missing', undefined, wait),
+    ).toBeVisible();
+    await expect(
+      canvas.getByText(/^It was deleted.* Older data is shown, and commands are off\.$/),
+    ).toBeVisible();
+  },
+};
+export const WorktreeGoneMobile: Story = {
+  ...WorktreeGone,
+  tags: ['contract'],
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+};
 /**
  * No Tasks yet (accepted shot 17-no-tasks): the Specification at its breakdown, Run with agent its main action and
  * Start beside it, Last completed its solution; no work groups.

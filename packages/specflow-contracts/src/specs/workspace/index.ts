@@ -632,8 +632,17 @@ export const SpecificationReadErrorSchema = Type.Object(
       Type.Literal('specification_task_not_found'),
       Type.Literal('specification_source_unavailable'),
     ]),
-    /** Why the source is unavailable, when only an operator's recovery helps. */
-    code: Type.Optional(Type.Literal('CONTROL_LOCK_RECOVERY_REQUIRED')),
+    /** Why the source is unavailable, when only a person can help. */
+    code: Type.Optional(
+      Type.Union([
+        Type.Literal('CONTROL_LOCK_RECOVERY_REQUIRED'),
+        Type.Literal('SPEC_WORKSPACE_UNAVAILABLE'),
+        Type.Literal('SPEC_WORKSPACE_MISMATCH'),
+        Type.Literal('SPEC_WORKSPACE_UNREADABLE'),
+        Type.Literal('SPEC_MANIFEST_MISSING'),
+        Type.Literal('SPEC_MANIFEST_INVALID'),
+      ]),
+    ),
   },
   { $id: 'SpecificationReadError' },
 );

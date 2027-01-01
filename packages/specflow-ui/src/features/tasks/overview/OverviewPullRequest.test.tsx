@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import type { SpecificationClosing } from '@nevo/specflow-contracts/specs';
 import { ApiError } from '../../../api';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { fakeChangeRequestsApi } from '../../git/change-requests/changeRequests.stories-support';
@@ -680,14 +681,109 @@ describe('a Close through a pull request, on the Overview', () => {
     await waitFor(() => expect(screen.queryByRole('link', { name: '#82, Work PR' })).toBeNull());
   });
 
-  it('says in the dialog that it is closed once the archive arrived', async () => {
-    show({ phase: 'closing', pullRequest: 'merged-now', close: 'done' });
+  it('says in the dialog that it is closed once the archive arrived, and what is still done', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const props = { phase: 'closing', pullRequest: 'merged-now', close: 'done' } as const;
+    const source = overviewPullRequestSource(props);
+    let read = source.workspace;
+    show(props, { ...source, workspace: () => read() });
     const dialog = await openDialog();
+    const icon = (selector: string) => dialog.querySelector(`[aria-live] ${selector}`);
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
 
     expect(await screen.findByRole('dialog', { name: 'The Specification is closed' })).toBeTruthy();
     expect(said(dialog)).toContain('The archive is in main');
     expect(said(dialog)).not.toContain('Closing the specification');
+    expect(said(dialog)).toContain('Removing the worktree');
+    expect(icon('.animate-spin')).toBeTruthy();
+    expect(icon('.text-status-success')).toBeNull();
+
+    read = async () => {
+      const { closing: _closing, ...closed } = await source.workspace();
+
+      return { ...closed, closedAt: closings.worktree().closedAt! };
+    };
+
+    await act(() => vi.advanceTimersByTimeAsync(CLOSING_REFRESH_MS));
+    await waitFor(() => expect(said(dialog)).not.toContain('Removing the worktree'));
+    expect(said(dialog)).toContain('The archive is in main');
+    expect(icon('.animate-spin')).toBeNull();
+    expect(icon('.text-status-success')).toBeTruthy();
+  });
+
+  it.each<[string, Partial<SpecificationClosing>, string]>([
+    [
+      'the local main is behind',
+      closings['main-behind'](),
+      'The local copy of main has 2 unpushed',
+    ],
+    [
+      'the looks end in an error',
+      { failedAt: '2026-12-30T21:14:00.000Z' },
+      'An error stopped the closing',
+    ],
+  ])('is no success in the dialog while %s', async (_name, change, text) => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const props = { phase: 'closing', pullRequest: 'merged-now', close: 'done' } as const;
+    const source = overviewPullRequestSource(props);
+    let read = source.workspace;
+    show(props, { ...source, workspace: () => read() });
+    const dialog = await openDialog();
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
+    await waitFor(() => expect(said(dialog)).toContain('Removing the worktree'));
+
+    read = async () => ({
+      ...(await source.workspace()),
+      closing: { ...closings.worktree(), ...change },
+    });
+    await act(() => vi.advanceTimersByTimeAsync(CLOSING_REFRESH_MS));
+    await waitFor(() => expect(said(dialog)).toContain(text));
+    expect(said(dialog)).toContain('The archive is in main');
+    expect(dialog.querySelector('[aria-live] .text-status-attention')).toBeTruthy();
+    expect(dialog.querySelector('[aria-live] .text-status-success')).toBeNull();
+  });
+
+  it('ends in the dialog as on the page when a program holds the worktree', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const props = { phase: 'closing', pullRequest: 'merged-now', close: 'done' } as const;
+    const source = overviewPullRequestSource(props);
+    let read = source.workspace;
+    let operation = {};
+    show(props, {
+      ...source,
+      workspace: () => read(),
+      closes: { ...source.closes, pendingClose: () => Promise.resolve({ operation } as never) },
+    });
+    const dialog = await openDialog();
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
+    await waitFor(() => expect(said(dialog)).toContain('The archive is in main'));
+    await waitFor(() => expect(next()[0]).toBe('Removing the worktree'));
+    expect(now().querySelector('.animate-spin')).toBeTruthy();
+
+    const closing = closings['worktree-in-use']();
+    operation = {
+      operationId: closing.operationId,
+      specId: SPEC,
+      kind: 'specification-close',
+      status: 'cleanup-pending',
+      cleanup: { reason: 'files-in-use', worktree: 'nevo-1' },
+      closing,
+    };
+    read = overviewPullRequestSource({ ...props, closing: 'worktree-in-use' }).workspace;
+    await act(() => vi.advanceTimersByTimeAsync(CLOSING_REFRESH_MS));
+
+    const held = 'Another program is using the worktree';
+    await waitFor(() => expect(next()).toEqual([held]));
+    expect(now().querySelector('.animate-spin')).toBeNull();
+    expect(await within(dialog).findByRole('button', { name: 'Try removing again' })).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Keep the worktree' })).toBeTruthy();
+    expect(said(dialog)).toContain(held);
+
+    // Closed, the page of the archive says it at once.
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(await screen.findByRole('heading', { name: held })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try removing again' })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('names in a refused dialog what Now would do', async () => {
@@ -921,6 +1017,7 @@ describe('a Close through a pull request, on the Overview', () => {
     show({ ...props, closing: 'main-behind' });
 
     expect(await screen.findByRole('button', { name: 'Check again' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Open Repository' })).toBeTruthy();
     expect(document.querySelector('[data-page-kind]')?.textContent).toMatch(/· Closed$/);
     await waitFor(() =>
       expect(document.querySelector('a[href^="/specs/"][href*="collection=archive"]')).toBeTruthy(),

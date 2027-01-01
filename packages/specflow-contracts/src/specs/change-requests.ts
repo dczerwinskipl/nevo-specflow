@@ -48,7 +48,7 @@ export const HOSTING_UNAVAILABLE_REASONS = [
 ] as const;
 export type HostingUnavailableReason = (typeof HOSTING_UNAVAILABLE_REASONS)[number];
 
-const Unavailable = Type.Object(
+export const HostingUnavailableSchema = Type.Object(
   {
     status: Type.Literal('unavailable'),
     reason: closedUnion(HOSTING_UNAVAILABLE_REASONS),
@@ -276,6 +276,24 @@ export const ChangeRequestSchema = Type.Object(
      * be read.
      */
     headline: Type.Optional(closedUnion(CHANGE_REQUEST_HEADLINES)),
+    /**
+     * The integration branch has all the work of this open one, as of the last fetch, so it can be closed
+     * without a merge. Only in the list of a branch by its name. Absent: it is not so, or not certain.
+     */
+    integrated: Type.Optional(
+      Type.Object(
+        {
+          /** The commit this was confirmed for; the request to close it names it. */
+          headCommit: CommitId,
+          /**
+           * Commits of the local branch that are neither in the change request nor in the integration
+           * branch. They stay on the local branch.
+           */
+          localCommits: Type.Optional(Type.Integer({ minimum: 1 })),
+        },
+        closed,
+      ),
+    ),
   },
   closed,
 );
@@ -371,7 +389,7 @@ export const CREATE_CHANGE_REQUEST_STATES = [
 export type CreateChangeRequestState = (typeof CREATE_CHANGE_REQUEST_STATES)[number];
 
 export const SpecChangeRequestsSchema = Type.Union([
-  Unavailable,
+  HostingUnavailableSchema,
   Type.Object(
     {
       ...read,
@@ -395,8 +413,8 @@ export const SpecChangeRequestsSchema = Type.Union([
        */
       behind: Type.Optional(Count),
       /**
-       * What the caller may do in SpecFlow: `push` creates one and marks a draft as ready. Whether the
-       * host's account may merge is said by `merge`.
+       * What the caller may do in SpecFlow: `push` creates one, when `create` is there, and marks a draft
+       * as ready. Whether the host's account may merge is said by `merge`.
        */
       can: Type.Object({ push: Type.Boolean(), merge: Type.Boolean() }, closed),
     },
@@ -419,7 +437,7 @@ const DESCRIPTION_MAX = 65_536;
 
 /** What the form of a new change request starts with. */
 export const NewChangeRequestSchema = Type.Union([
-  Unavailable,
+  HostingUnavailableSchema,
   Type.Object(
     {
       ...read,
@@ -668,8 +686,55 @@ export const MergeChangeRequestResultSchema = Type.Union([
 ]);
 export type MergeChangeRequestResult = Static<typeof MergeChangeRequestResultSchema>;
 
+/** `headCommit` of `ChangeRequestSchema.integrated`: one with another newest commit is not closed. */
+export const CloseChangeRequestRequestSchema = Type.Object({ headCommit: CommitId }, closed);
+export type CloseChangeRequestRequest = Static<typeof CloseChangeRequestRequestSchema>;
+
+/** Why it was surely not closed. */
+export const CLOSE_REFUSALS = [
+  /** `failure` says what happened; the host did nothing. */
+  'host-failure',
+  /** The remote could not be fetched, so what the integration branch has now is not known. */
+  'not-fetched',
+  /** The newest commit is another one than the user saw. */
+  'new-commits',
+  /** It is to be merged into another branch than the integration branch. */
+  'other-base',
+  /** It changes no file. */
+  'empty',
+  /** The integration branch does not have all of the work, or has it no longer. */
+  'work-missing',
+  /**
+   * It cannot be told whether it has: a commit is not here, Git cannot compare them, or the integration
+   * branch changed the same files since.
+   */
+  'not-confirmed',
+  /** The host refused it for a reason it gives only as a text. */
+  'refused',
+] as const;
+export type CloseRefusal = (typeof CLOSE_REFUSALS)[number];
+
+export const CloseChangeRequestResultSchema = Type.Union([
+  /** Closed now, or it already was. */
+  Type.Object({ result: Type.Literal('closed') }, closed),
+  /** Somebody merged it meanwhile. */
+  Type.Object({ result: Type.Literal('merged') }, closed),
+  Type.Object(
+    {
+      result: Type.Literal('not-closed'),
+      reason: closedUnion(CLOSE_REFUSALS),
+      /** With `host-failure`. */
+      failure: Type.Optional(HostingFailureSchema),
+    },
+    closed,
+  ),
+  /** The host does not answer, so it is not known whether it was closed. Read it again. */
+  Type.Object({ result: Type.Literal('unknown') }, closed),
+]);
+export type CloseChangeRequestResult = Static<typeof CloseChangeRequestResultSchema>;
+
 export const ChangeRequestDetailsSchema = Type.Union([
-  Unavailable,
+  HostingUnavailableSchema,
   Type.Object(
     {
       ...read,
@@ -686,7 +751,7 @@ export type ChangeRequestDetails = Static<typeof ChangeRequestDetailsSchema>;
 
 /** The text of the commit a squash of one change request makes, read when the user is about to merge. */
 export const SquashMessageSchema = Type.Union([
-  Unavailable,
+  HostingUnavailableSchema,
   Type.Object(
     {
       ...read,
@@ -725,7 +790,7 @@ export const currentChangeRequest = <T extends Pick<ChangeRequest, 'state'>>(
 
 /** The `currentChangeRequest` of each active Specification the caller may see that has one. */
 export const ChangeRequestOverviewSchema = Type.Union([
-  Unavailable,
+  HostingUnavailableSchema,
   Type.Object(
     {
       ...read,

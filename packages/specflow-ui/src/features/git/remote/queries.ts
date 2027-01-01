@@ -10,10 +10,14 @@ import { readAfterBranchUpdate } from '../branch-update/queries';
 import {
   branchUpdateKeys,
   followBranchPush,
+  isNamed,
   readAfterOperation,
   readAnew,
   readCheckoutAgain,
+  readProjectAfterFetch,
+  refKey,
   useRemoteFetch,
+  type BranchRef,
 } from '../read-model';
 import type { RemoteState } from './remoteView';
 
@@ -22,14 +26,14 @@ const PUSHING_REFRESH_MS = 5_000;
 
 /** The read of the branch against the remote as of the last fetch. */
 export function useRemoteRead(
-  specId: string,
+  ref: BranchRef,
   { enabled = true }: { readonly enabled?: boolean } = {},
 ) {
   const { branchRemoteApi } = useAppServices();
 
   return useQuery({
-    queryKey: branchUpdateKeys.remote(specId),
-    queryFn: ({ signal }) => branchRemoteApi.state(specId, signal),
+    queryKey: branchUpdateKeys.remote(ref),
+    queryFn: ({ signal }) => branchRemoteApi.state(ref, signal),
     enabled,
     retry: false,
     refetchOnWindowFocus: true,
@@ -39,8 +43,8 @@ export function useRemoteRead(
 }
 
 /** What {@link useRemoteRead} read; `undefined` without a remote. */
-export function useRemoteState(specId: string): RemoteState | undefined {
-  const { data } = useRemoteRead(specId);
+export function useRemoteState(ref: BranchRef): RemoteState | undefined {
+  const { data } = useRemoteRead(ref);
 
   return data?.remote ? data : undefined;
 }
@@ -52,7 +56,7 @@ export function useRemoteState(specId: string): RemoteState | undefined {
  * runs.
  */
 export function useFetchFromRemote(
-  specId: string,
+  ref: BranchRef,
   state: RemoteState | undefined,
   {
     paused,
@@ -61,14 +65,19 @@ export function useFetchFromRemote(
 ) {
   const { branchRemoteApi } = useAppServices();
   const queryClient = useQueryClient();
-  const refresh = () => readCheckoutAgain(queryClient, specId);
+  const refresh = () => readCheckoutAgain(queryClient, ref);
   const allowed = state?.can.fetch === true;
 
-  const own = useRemoteFetch(specId, {
+  const own = useRemoteFetch(refKey(ref), {
     enabled: allowed && !paused,
     // The Runtime may answer with the fetch the screen already shows: nothing to read again.
     onAnswer: (answer: RepositoryRemoteState) => {
-      const shown = queryClient.getQueryData<RemoteState>(branchUpdateKeys.remote(specId));
+      if (isNamed(ref)) {
+        // The Repository of the project is around this page, and leaves the fetch to it.
+        void readProjectAfterFetch(queryClient, answer);
+      }
+
+      const shown = queryClient.getQueryData<RemoteState>(branchUpdateKeys.remote(ref));
 
       if (answer.remote) {
         if (JSON.stringify(answer.fetch) === JSON.stringify(shown?.fetch)) {
@@ -84,7 +93,7 @@ export function useFetchFromRemote(
   const fetch = useMutation({
     mutationFn: () => branchRemoteApi.fetch({}),
     // One that failed changed nothing either.
-    onSettled: () => readAfterOperation(queryClient, specId, refresh, 'fetch'),
+    onSettled: () => readAfterOperation(queryClient, ref, refresh, 'fetch'),
   });
 
   return {
@@ -97,34 +106,34 @@ export function useFetchFromRemote(
 }
 
 /** Sends the branch as the screen shows it; the branch is read again after the answer. */
-export function useBranchPush(specId: string) {
+export function useBranchPush(ref: BranchRef) {
   const { branchRemoteApi } = useAppServices();
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (input: BranchPushRequest) => branchRemoteApi.push(specId, input),
-    onSuccess: () => followBranchPush(queryClient, specId),
+    mutationFn: (input: BranchPushRequest) => branchRemoteApi.push(ref, input),
+    onSuccess: () => followBranchPush(queryClient, ref),
     onSettled: (_result, error) =>
       readAfterOperation(
         queryClient,
-        specId,
-        () => readCheckoutAgain(queryClient, specId),
+        ref,
+        () => readCheckoutAgain(queryClient, ref),
         error ? undefined : 'push',
       ),
   });
 }
 
 /** Moves the branch, or the project's local integration branch, to the commit the remote has. */
-export function usePulls(specId: string) {
+export function usePulls(ref: BranchRef) {
   const { branchRemoteApi } = useAppServices();
   const queryClient = useQueryClient();
   const readAfter =
     (operation: 'pull' | 'pull-integration') => (_result: unknown, error: unknown) =>
-      readAfterBranchUpdate(queryClient, specId, error ? undefined : operation);
+      readAfterBranchUpdate(queryClient, ref, error ? undefined : operation);
 
   return {
     branch: useMutation({
-      mutationFn: (input: BranchPullRequest) => branchRemoteApi.pull(specId, input),
+      mutationFn: (input: BranchPullRequest) => branchRemoteApi.pull(ref, input),
       onSettled: readAfter('pull'),
     }),
     integration: useMutation({

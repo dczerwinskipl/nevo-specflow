@@ -24,14 +24,14 @@ export interface SectionAction {
   /** After the reason it waits for. */
   readonly wayOut?: ReactNode;
   /** To find the button again after its dialog. */
-  readonly marker?: 'data-create-pull-request';
+  readonly marker?: 'data-create-pull-request' | 'data-move-commits';
 }
 
 /**
  * Focus does not fall out of the page with what held it: the button gives way to its progress, and
  * the section goes once nothing waits in it.
  */
-function useFocusPassedOn(next: (from: HTMLElement) => HTMLElement | null | undefined) {
+export function useFocusPassedOn(next: (from: HTMLElement) => HTMLElement | null | undefined) {
   const own = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const place = own.current;
@@ -47,7 +47,7 @@ function useFocusPassedOn(next: (from: HTMLElement) => HTMLElement | null | unde
 }
 
 const toHeading = (from: HTMLElement) => from.closest<HTMLElement>('[data-section-action]');
-const toBranch = (from: HTMLElement) =>
+export const toBranch = (from: HTMLElement) =>
   from.closest('[data-repository-page]')?.querySelector<HTMLElement>('[data-branch-line]');
 
 /** Holds the place of an action, also while there is no button to press in it. */
@@ -148,6 +148,7 @@ function ActionState({
 export function Section({
   marker,
   title,
+  count,
   action,
   link,
   lead,
@@ -155,6 +156,8 @@ export function Section({
 }: {
   readonly marker: string;
   readonly title: string;
+  /** How many there are, when not all of them are listed below. */
+  readonly count?: string | undefined;
   readonly action?: SectionAction | undefined;
   /** In the place of the action, when what to do is on another page: a link that looks like one. */
   readonly link?: ReactNode;
@@ -186,6 +189,7 @@ export function Section({
           <h2 id={headingId} className={headingClassName}>
             {title}
           </h2>
+          {count ? <span className="text-body-sm text-content-muted">{count}</span> : null}
           {action ? (
             <SectionActionButton action={action} reasonId={reasonId} />
           ) : link ? (

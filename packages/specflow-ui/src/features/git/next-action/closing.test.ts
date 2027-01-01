@@ -139,6 +139,16 @@ describe('what a closing waits for', () => {
       { cancelling: true, standing: { kind: 'git-failed', at: ago(1) } },
       ['Git zgłosił błąd', 'resume-closing'],
     ],
+    [
+      'commits that only the local main has',
+      { standing: { kind: 'main-not-level', reason: 'own-commits', count: 2, at: ago(1) } },
+      ['W lokalnym main są 2 niewypchnięte commity', 'open-project'],
+    ],
+    [
+      'files of the local main',
+      { standing: { kind: 'main-not-level', reason: 'dirty', count: 2, at: ago(1) } },
+      ['Główny folder ma 2 niezacommitowane pliki', 'resume-closing'],
+    ],
   ])('%s', (_, overrides, expected) => {
     expect(said(closing(overrides)).slice(0, 2)).toEqual(expected);
   });
@@ -168,6 +178,27 @@ describe('what a closing waits for', () => {
     ]);
     expect(statuses(closing({ standing: { kind: 'review', at: ago(1) } }))[1]).toBe('running');
   });
+
+  it.each([
+    ['files-in-use', 'Worktree jest używany przez inny program'],
+    ['files-need-decision', 'Pozostało usunięcie worktree'],
+    ['interrupted', 'Pozostało usunięcie worktree'],
+    ['worktree-changed', 'Worktree został na dysku'],
+  ] as const)(
+    'stops at a worktree that is still on disk, without a failure: %s',
+    (cleanup, line) => {
+      const removing = closing({ step: 'worktree', closedAt: ago(1) });
+      expect([said(removing)[0], isClosingStopped(removing, NOW)]).toEqual([
+        'Usuwanie worktree',
+        false,
+      ]);
+
+      const left = { ...removing, cleanup };
+      expect(said(left)).toEqual([line, '–', false]);
+      expect([isClosingStopped(left, NOW), hasClosingFailed(left, NOW)]).toEqual([true, false]);
+      expect(statuses(left).at(-1)).toBe('running');
+    },
+  );
 
   it.each<[string, Partial<SpecificationClosing>]>([
     ['an error in the background', { failedAt: ago(1) }],

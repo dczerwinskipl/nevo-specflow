@@ -20,6 +20,7 @@ import {
   readCheckoutAndHostAgain,
   useCreationStage,
   useNewChangeRequest,
+  type BranchRef,
 } from '../../read-model';
 import { branchRemoteRefusal } from '../../remote/outcomes';
 import { useRemoteState } from '../../remote/queries';
@@ -52,17 +53,17 @@ const openInto = (base: string | undefined, answer: SpecChangeRequests | undefin
     : undefined;
 
 /**
- * Creating a pull request of the Specification's branch. What the user typed stays until one is
+ * Creating a pull request of the branch. What the user typed stays until one is
  * created: after a refusal, an answer that never came, and a closed dialog.
  */
 export function useCreatePullRequest(
-  specId: string,
+  ref: BranchRef,
   { onOpenPullRequest }: { readonly onOpenPullRequest: (number: number) => void },
 ) {
   const { changeRequestsApi: api } = useAppServices();
   const queryClient = useQueryClient();
   const { i18n } = useTranslation();
-  const remote = useRemoteState(specId);
+  const remote = useRemoteState(ref);
   // It keeps the time it was opened while it closes, and so what it shows.
   const [opening, setOpening] = useState({ open: false, at: 0 });
   const [edits, setEdits] = useState<Edits>({});
@@ -83,7 +84,7 @@ export function useCreatePullRequest(
   // The host has none: known until the dialog is opened again.
   const [hasNoDrafts, setHasNoDrafts] = useState(false);
   const isOpen = opening.open;
-  const form = useNewChangeRequest(specId, { enabled: isOpen });
+  const form = useNewChangeRequest(ref, { enabled: isOpen });
   // An answer from before this opening is about another state of the branch.
   const isRead = Math.max(form.dataUpdatedAt, form.errorUpdatedAt) >= opening.at;
   const answer = isRead && !form.isError ? form.data : undefined;
@@ -92,13 +93,13 @@ export function useCreatePullRequest(
     Promise.all([
       form.refetch(),
       // A push moved the branch, also when what came after it failed.
-      readCheckoutAndHostAgain(queryClient, specId),
+      readCheckoutAndHostAgain(queryClient, ref),
     ]);
 
   const close = () => {
     openings.current += 1;
     // The next opening reads its own; it would join the one that still runs.
-    void queryClient.cancelQueries({ queryKey: changeRequestKeys.form(specId), exact: true });
+    void queryClient.cancelQueries({ queryKey: changeRequestKeys.form(ref), exact: true });
     setOpening(({ at }) => ({ open: false, at }));
   };
 
@@ -109,7 +110,7 @@ export function useCreatePullRequest(
   ) {
     followCreated(
       queryClient,
-      specId,
+      ref,
       {
         number,
         reference,
@@ -126,7 +127,7 @@ export function useCreatePullRequest(
 
   // Without a push it has one step: nothing to follow.
   const stage = useCreationStage(
-    specId,
+    ref,
     attempt?.operationId,
     working === 'creating' && attempt?.form.push !== undefined,
   );
@@ -153,11 +154,11 @@ export function useCreatePullRequest(
       ...(push ? { push: push.kind } : {}),
       ...texts,
     };
-    const stageRead = () => creationStageRead(queryClient, specId, operationId);
+    const stageRead = () => creationStageRead(queryClient, ref, operationId);
     setAttempt({ operationId, form: sent, draft: texts.draft });
     setWorking('creating');
     try {
-      const result = await api.create(specId, input);
+      const result = await api.create(ref, input);
       if (result.result === 'created') {
         follow(result.changeRequest, input, result.pushed);
         // The page can have been left: the form is then read by the dialog of the one that came back.
@@ -183,7 +184,7 @@ export function useCreatePullRequest(
           i18n.language,
         ),
       );
-      readAfterOperation(queryClient, specId, readAgain, result.pushed ? 'push' : undefined);
+      readAfterOperation(queryClient, ref, readAgain, result.pushed ? 'push' : undefined);
     } catch (error) {
       setOutcome(
         outcomeOfError(
@@ -195,11 +196,11 @@ export function useCreatePullRequest(
         ),
       );
       const isPushed = branchRemoteRefusal(error)?.pushed === true;
-      readAfterOperation(queryClient, specId, readAgain, isPushed ? 'push' : undefined);
+      readAfterOperation(queryClient, ref, readAgain, isPushed ? 'push' : undefined);
     } finally {
       inFlight.current = false;
       setWorking(undefined);
-      void queryClient.cancelQueries({ queryKey: changeRequestKeys.creation(specId, operationId) });
+      void queryClient.cancelQueries({ queryKey: changeRequestKeys.creation(ref, operationId) });
     }
   };
 
@@ -220,17 +221,14 @@ export function useCreatePullRequest(
         }
       }
 
-      readAfterOperation(queryClient, specId, readAgain);
+      readAfterOperation(queryClient, ref, readAgain);
       // Only what the dialog says next: one that is open, or the form.
-      await endOfReads(queryClient, [
-        changeRequestKeys.list(specId),
-        changeRequestKeys.form(specId),
-      ]);
+      await endOfReads(queryClient, [changeRequestKeys.list(ref), changeRequestKeys.form(ref)]);
       if (isLeft()) {
         return;
       }
 
-      const list = queryClient.getQueryState<SpecChangeRequests>(changeRequestKeys.list(specId));
+      const list = queryClient.getQueryState<SpecChangeRequests>(changeRequestKeys.list(ref));
       const found = openInto(attempt?.form.base, list?.data);
       if (found) {
         setEdits({});
@@ -282,7 +280,7 @@ export function useCreatePullRequest(
       openings.current += 1;
       setOpening({ open: true, at: Date.now() });
       // One can be open by now.
-      void queryClient.invalidateQueries({ queryKey: changeRequestKeys.list(specId) });
+      void queryClient.invalidateQueries({ queryKey: changeRequestKeys.list(ref) });
     },
     close,
     /** Reads the form for the first time. */

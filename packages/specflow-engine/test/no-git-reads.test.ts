@@ -1,6 +1,6 @@
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { randomUUID } from 'node:crypto';
-import { rename, rm, writeFile } from 'node:fs/promises';
+import { readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -26,7 +26,7 @@ import {
   installDefinitionsForTesting,
   resolveProjectHome,
 } from '../src/testing';
-import { createGitTestProject, git } from './support/git-project';
+import { commitStaged, createGitTestProject, git } from './support/git-project';
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -254,13 +254,61 @@ describe('filesystem-only availability on reads', () => {
       target: { kind: 'new-worktree', baseRef: 'HEAD' },
     });
     const registry = await engine.readRegistry();
-    const root = registry.workspaces.find((w) => w.workspaceId === linked.workspaceId)!.root;
+    const { root, ...workspace } = registry.workspaces.find(
+      (w) => w.workspaceId === linked.workspaceId,
+    )!;
+    git(root, 'add', '-A');
+    commitStaged(root, 'Specification source');
     await rename(root, root + '-moved');
     roots.push(root + '-moved');
 
     const { spawns, result } = await countGit(() => readCanonicalSpecSources(engine));
     expect(spawns).toEqual([]);
     expect(result.find((s) => s.specId === linked.specId)?.status).toBe('workspace_unavailable');
+
+    await expect(
+      readCheckoutGitState(engine, await openAgentAttempts(engine), linked.specId),
+    ).rejects.toMatchObject({
+      code: 'SPEC_SOURCE_UNAVAILABLE',
+    });
+
+    // A list names it by the last commit of its branch, which outlives the folder.
+    const committed = async () => {
+      const read = await countGit(() =>
+        readCanonicalSpecSources(engine, undefined, { committed: true }),
+      );
+
+      return [read.spawns.length, read.result.find((s) => s.specId === linked.specId)];
+    };
+
+    const branch = 'branch' in workspace ? workspace.branch! : '';
+    expect(branch).not.toBe('');
+    const [spawned, named] = await committed();
+    expect(spawned).toBe(2);
+    expect(named).toMatchObject({
+      status: 'workspace_unavailable',
+      committed: { branch, specification: { title: 'Linked gone', location: 'active' } },
+    });
+    // Also where the person has every output of Git coloured.
+    const home = engine.context.project.homeRoot;
+    git(home, 'config', 'color.ui', 'always');
+    expect((await committed())[1]).toHaveProperty('committed.specification.title', 'Linked gone');
+
+    // The branch now has another Specification, which only names this one: no title of it.
+    const active = join(root + '-moved', 'specs/active');
+    const [folder] = await readdir(active);
+    const manifest = join(active, folder!, 'specification.yaml');
+    const reused = (await readFile(manifest, 'utf8'))
+      .replaceAll(linked.specId, randomUUID())
+      .replace('Linked gone', `After ${linked.specId}`);
+    await writeFile(manifest, reused);
+    git(root + '-moved', 'add', '-A');
+    commitStaged(root + '-moved', 'Another Specification');
+    expect((await committed())[1]).toMatchObject({ committed: { branch } });
+    expect((await committed())[1]).not.toHaveProperty('committed.specification');
+    git(home, 'update-ref', '-d', `refs/heads/${branch}`);
+    expect((await committed())[1]).toMatchObject({ committed: { branch } });
+    expect((await committed())[1]).not.toHaveProperty('committed.specification');
   }, 240000);
 
   it('reopening the Engine re-verifies Project Home with Git exactly where it is opened', async () => {
@@ -335,7 +383,7 @@ describe('verification split between reads and mutations', () => {
     240000,
   );
 
-  it('refuses a read of a linked checkout whose Git link was redirected, without Git', async () => {
+  it('lists a linked checkout whose Git link was redirected as unusable, without Git', async () => {
     const { engine } = await project(true);
     const linked = await createSpecificationForTesting(engine, {
       operationId: randomUUID(),
@@ -350,9 +398,12 @@ describe('verification split between reads and mutations', () => {
     await writeFile(join(root, '.git'), 'gitdir: ' + join(root, 'elsewhere') + '\n');
 
     const { spawns } = await countGit(async () => {
-      await expect(readCanonicalSpecSources(engine)).rejects.toMatchObject({
-        code: 'REGISTRY_WORKSPACE_MISMATCH',
-      });
+      expect(await readCanonicalSpecSources(engine)).toMatchObject([
+        { status: 'workspace_unusable', specId: linked.specId, cause: 'mismatch' },
+      ]);
+      await expect(
+        readCanonicalSpecDocument(engine, linked.specId, 'manifest'),
+      ).rejects.toMatchObject({ code: 'REGISTRY_WORKSPACE_MISMATCH' });
     });
     expect(spawns).toEqual([]);
   }, 240000);

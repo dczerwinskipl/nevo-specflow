@@ -15,6 +15,7 @@ related:
   - architecture.ui.specflow-application-composition
   - product.specflow.ui.specs-overview
   - product.specflow.ui.interaction-model
+  - product.specflow.ui.project-repository
   - product.shared.localization
 ---
 
@@ -41,7 +42,7 @@ The application provides real Specification URLs for Current and Archive records
 documents and Task detail through real HTTP, while unknown sources remain explicitly unavailable.
 Creation is implemented ([Specification creation](../specification-creation.md)); Task execution
 from the UI and archive/delete commands for Specifications are not.
-Specification-local main views now use canonical child routes (Documents, Sessions, Git, Full Task). URL search carries validated collection and source/return context; legacy `?view=...` links only redirect to those routes.
+Specification-local main views use canonical child routes (Documents, Sessions, Branch, CI/CD, Full Task). URL search carries validated collection and source/return context; legacy `?view=...` links only redirect to those routes.
 Full Task has a canonical resource path rather than `?view=task&task=...`; legacy links redirect.
 Full Task uses its own detail query and presentation model, and Workspace list membership is never
 a prerequisite for direct navigation. A Task opened from the Overview (attention, activity) opens
@@ -87,8 +88,8 @@ in three structural regions:
 Product navigation starts with the Specification switcher (`SpecificationSwitcher`, with **Browse
 all specifications** leading to the list). Within a selected Specification it shows that
 Specification's views in this order: Overview, Sessions, Tasks (the Tasks page, also the parent
-of a Full Task's Back), Documents, then Changes and Repository when Git is available,
-and [CI/CD](specification-ci.md) from the branch's first pull request on
+of a Full Task's Back), Documents, Notes, then [Branch](specification-repository.md) when Git is
+available, and [CI/CD](specification-ci.md) from the branch's first pull request on
 (`productNavigationModel.ts`).
 Full Task is not a sidebar list page.
 
@@ -97,8 +98,22 @@ full title. Switching retains the Current or Archive
 collection and the Tasks, Documents or Sessions area when browsing that Specification. It opens
 the destination area without carrying the previous Specification's filters or item selection.
 Other routes open the destination Overview. Pending document edits use the existing leave guard.
+[Repository](project-repository.md), after Documentation, is the repository of the whole project. It is there
+for a caller with `repository.view` at the project and stays marked on its three screens:
+
+| Address                       | Screen                                                                                                                           |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `/repository`                 | the integration branch, pull requests and unpushed work; `?show=unpushed` opens the whole list of branches with unpushed commits |
+| `/repository/branches`        | all branches; `?q=` is what is searched for                                                                                      |
+| `/repository/branches/<name>` | one branch, its name with slashes as it is; the search is [the one of the Branch page](specification-repository.md#addresses)    |
+
+A search that is typed replaces the history entry, so one Back leaves the list. Back from a branch returns to
+the visit it was opened from, with its search and scroll position; the history entry keeps that, also after a
+reload. A branch opened by its address goes back to `/repository`. The address of a branch whose active
+Specification has its worktree leads to that Specification's Branch page.
+
 Settings is the last entry, only for a caller with `settings.view`: a section that opens on a
-Settings page and expands or collapses in place. In Settings and Documentation the navigation keeps
+Settings page and expands or collapses in place. In Settings, Documentation and the Repository the navigation keeps
 the Specification they were opened from, with the way back to its last screen in place of its views
 ([Settings](settings.md#the-open-specification)). UI Playground remains available
 by direct URL for development, never as a persistent product entry.

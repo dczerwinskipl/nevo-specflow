@@ -85,7 +85,8 @@ related:
 ### Journal, preconditions and CAS
 
 - **Atomic change:** one `ExecutionChange` is validated, journaled, published to files, then its journal removed. Reads overlay a pending journal; the next change completes it.
-- **Serialization:** callers must serialize reads/mutations of one Specification. Operations use the cross-process project control lock; the store itself does not lock.
+- **Serialization:** callers must serialize the mutations of one Specification, each with the reads it is decided on. Operations use the cross-process project control lock; the store itself does not lock.
+- **Reads without the lock:** a caller that only shows the state may read it without the lock. The store looks at the journal again after the files and repeats the read when a change was published meanwhile, a bounded number of times. It reports `WORKFLOW_STATE_CORRUPT` only when the same error comes back with the same journal. Accepted limit: a whole change that fits inside one successful read is not noticed, so that read can mix, for example, an old Task run with a new Specification. Decisions are judged again under the lock.
 - **Validation:** apply the read codec before writing. Invalid state: `WORKFLOW_STATE_CORRUPT`; a change over a byte limit ([storage budgets](#storage-budgets)): `WORKFLOW_INPUT_INVALID`. Neither writes a journal.
 
 ### Identity and coherence

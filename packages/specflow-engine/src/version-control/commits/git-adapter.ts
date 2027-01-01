@@ -33,6 +33,7 @@ import {
   type CommitAdmissionRequest,
   type CommitObjectRequest,
   type ConcludeMergeRequest,
+  type MergeCommitRequest,
   type CommitPort,
   type EffectivePaths,
   type EngineCommitResult,
@@ -594,14 +595,7 @@ export function createGitCommitPort(
     request: ConcludeMergeRequest,
   ): Promise<EngineCommitResult> => {
     const { root } = request;
-    if (
-      !OPERATION_ID.test(request.operationId) ||
-      ![request.parentHead, request.mergeHead, request.tree].every((id) => OBJECT_ID.test(id)) ||
-      request.trailerLines.some((line) => !TRAILER_KEY.test(line.split(':')[0] ?? ''))
-    ) {
-      throw new GitCapabilityError('COMMIT_BLOCKED', 'Invalid Engine commit request.', 'invalid');
-    }
-
+    assertMergeRequest(request);
     const asCommit = {
       root,
       expectedBranch: request.expectedBranch,
@@ -642,14 +636,10 @@ export function createGitCommitPort(
     };
 
     await check();
-    const [hooks, author] = await Promise.all([
+    const [hooks, sha] = await Promise.all([
       disabledIntegrationHooksDirectory(engine),
-      userAuthor(root, plainRead),
+      writeMergeCommit(request),
     ]);
-    const sha = await commitTree(root, request.tree, [request.parentHead, request.mergeHead], {
-      stdin: mergeMessage(request),
-      env: commitIdentity(author),
-    });
     await testHooks?.afterPreflight?.();
     await check();
     await testHooks?.afterRecheck?.();
@@ -673,6 +663,16 @@ export function createGitCommitPort(
     await endMerge(root, request.mergeHead);
 
     return { sha, parentHead: request.parentHead };
+  };
+
+  const writeMergeCommit = async (request: MergeCommitRequest): Promise<string> => {
+    assertMergeRequest(request);
+    const { root, tree, parentHead, mergeHead } = request;
+
+    return commitTree(root, tree, [parentHead, mergeHead], {
+      stdin: mergeMessage(request),
+      env: commitIdentity(await userAuthor(root, plainRead)),
+    });
   };
 
   const commitTree = async (
@@ -741,7 +741,24 @@ export function createGitCommitPort(
       serializePerCheckout(request.root, () => concludeMergeSerialized(request)),
     endMerge,
     writeCommitObject,
+    writeMergeCommit,
   };
+}
+
+function assertMergeRequest({
+  operationId,
+  parentHead,
+  mergeHead,
+  tree,
+  trailerLines,
+}: MergeCommitRequest): void {
+  if (
+    !OPERATION_ID.test(operationId) ||
+    ![parentHead, mergeHead, tree].every((id) => OBJECT_ID.test(id)) ||
+    trailerLines.some((line) => !TRAILER_KEY.test(line.split(':')[0] ?? ''))
+  ) {
+    throw new GitCapabilityError('COMMIT_BLOCKED', 'Invalid Engine commit request.', 'invalid');
+  }
 }
 
 function validateRequest(request: CommitAdmissionRequest): void {
@@ -803,7 +820,7 @@ function messageParagraphs(request: EngineCommitRequest): string[] {
  * The message of a merge commit the Engine concludes: the subject, the Engine's multi-line body
  * (cleaned and neutralised) and the trailer block, its lines in the given order.
  */
-function mergeMessage(request: ConcludeMergeRequest): string {
+function mergeMessage(request: MergeCommitRequest): string {
   const value = (text: string): string => text.replace(CONTROL, ' ').trim().slice(0, 200);
   const trailers = [
     'Nevo-Operation: ' + request.operationId,

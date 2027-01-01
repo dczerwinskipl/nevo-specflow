@@ -300,12 +300,16 @@ export interface BranchUpdateJournal {
   readonly settledAt?: string;
 }
 
-/** The resources an update claims: its checkout and branch exclusively, and its Specifications. */
+/**
+ * The resources an update claims: its checkout and branch exclusively, and its Specifications. No
+ * `workspaceId`: SpecFlow does not know the checkout, or there is none.
+ */
 export function resourcesForBranchUpdate(
-  plan: Pick<BranchUpdatePlan, 'workspaceId' | 'branch' | 'occupants'>,
+  plan: Pick<BranchUpdatePlan, 'branch' | 'occupants'> &
+    Partial<Pick<BranchUpdatePlan, 'workspaceId'>>,
 ): readonly string[] {
   return [
-    'checkout:' + plan.workspaceId,
+    ...(plan.workspaceId !== undefined ? ['checkout:' + plan.workspaceId] : []),
     'ref:refs/heads/' + plan.branch.toLowerCase(),
     ...plan.occupants.map((specId) => 'spec:' + specId),
   ].sort();

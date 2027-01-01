@@ -4,6 +4,7 @@ import type {
   CheckoutGitState,
 } from '@nevo/specflow-contracts/documents';
 import type { ApiTransport } from '../../../api';
+import { branchPath } from './branchRef';
 
 /** The owner's Git of a Specification's checkout (`/api/specs/:specId/git…`, ADR 0029). */
 export interface CheckoutGitApi {
@@ -14,12 +15,10 @@ export interface CheckoutGitApi {
 export const checkoutGitReadOperation = 'git.state';
 
 export function createRuntimeCheckoutGitApi(transport: ApiTransport): CheckoutGitApi {
-  const base = (specId: string) => `/api/specs/${encodeURIComponent(specId)}/git`;
-
   return {
     state: (specId, signal) =>
-      transport.get(base(specId), { signal, operation: checkoutGitReadOperation }),
+      transport.get(branchPath(specId, 'git'), { signal, operation: checkoutGitReadOperation }),
     commit: (specId, input) =>
-      transport.post(`${base(specId)}/commit`, input, { operation: 'git.commit' }),
+      transport.post(branchPath(specId, 'git', '/commit'), input, { operation: 'git.commit' }),
   };
 }

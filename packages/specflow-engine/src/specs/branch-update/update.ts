@@ -38,9 +38,15 @@ import {
   type TakenBackChoice,
 } from './model';
 import { backfillCreatedFor } from './created-for';
-import { mergedOf, previewForTarget, upstreamOf, type BranchUpdatePreview } from './preview';
+import {
+  mergedOf,
+  previewForTarget,
+  upstreamOf,
+  type BranchUpdatePreview,
+  type MergedBranch,
+} from './preview';
 import { nowIso, runMergeStep, type BranchUpdateHooks } from './steps';
-import { resolveBranchUpdateTarget, type BranchUpdateTarget } from './target';
+import { resolveBranchUpdateTarget, type BranchTarget, type BranchUpdateTarget } from './target';
 import { type BranchUpdateOperationView, inProcess, viewOf } from './operation-view';
 import { type BranchUpdateReadOptions } from './status';
 
@@ -131,19 +137,18 @@ export async function updateBranch(
   const integrationCommit = integration.commit!;
   let bridge: BranchUpdatePlan['bridge'];
   let consequences = preview.consequences;
-  const chosen = chosenUpdate(preview, request);
-  // Also where the branch only may have merged work: its records then stay as they are.
-  const merged =
-    chosen !== undefined || (preview.mergedUnknown === true && request.base === 'git')
-      ? await mergedOf(target, head, { ...integration, commit: integrationCommit }, facts)
-      : undefined;
+  const { chosen, changes, ...learned } = await readChosenUpdate(
+    target,
+    { ...preview, head, integration: { ...integration, commit: integrationCommit } },
+    request,
+  );
   if (chosen === 'remove') {
     consequences = preview.merged!.takenBack!.remove.consequences;
   }
 
-  const ofUpstream =
-    from === 'upstream' ? await upstreamOf(target, head, integrationCommit) : undefined;
-  const update = chosen === 'keep' ? merged!.takenBack!.keep! : (merged ?? ofUpstream)?.update;
+  const update =
+    learned.update ??
+    (from === 'upstream' ? await upstreamOf(target, head, integrationCommit) : undefined)?.update;
   if (update !== undefined) {
     bridge = await bridgeOf(engine, target.root, request.operationId, integration, update);
   }
@@ -227,17 +232,7 @@ export async function updateBranch(
     },
     base: request.base,
     ...(bridge !== undefined ? { bridge } : {}),
-    ...(merged !== undefined && merged.changes.length > 0
-      ? {
-          merged: {
-            changes: merged.changes.map(({ headCommit, mergeCommit }) => ({
-              headCommit,
-              mergeCommit,
-            })),
-            ...(request.takenBack !== undefined ? { takenBack: request.takenBack } : {}),
-          },
-        }
-      : {}),
+    ...(changes !== undefined ? { merged: changes } : {}),
     mergeCommit: bridge?.commit ?? integrationCommit,
     configRevision: target.configRevision,
     registryRevision: target.registry.revision,
@@ -259,13 +254,56 @@ export async function updateBranch(
   });
 }
 
+type ChosenBranch = Pick<BranchUpdatePreview, 'merged' | 'mergedUnknown'> & {
+  readonly head: string;
+  readonly integration: MergedBranch & { readonly commit: string };
+};
+
+/**
+ * What the update from the integration branch merges in place of its tip (`update`; absent: the tip) and
+ * the merged change requests it takes into account, for the answer of the owner about work taken back.
+ */
+export async function readChosenUpdate(
+  target: BranchTarget,
+  preview: ChosenBranch,
+  request: Pick<BranchUpdateRequest, 'base' | 'takenBack' | 'merged'>,
+): Promise<{
+  readonly chosen?: TakenBackChoice | 'intact';
+  readonly update?: MergedUpdate;
+  readonly changes?: NonNullable<BranchUpdatePlan['merged']>;
+}> {
+  const { takenBack } = request;
+  const chosen = chosenUpdate(preview, request);
+  // Also where the branch only may have merged work: its records then stay as they are.
+  const merged =
+    chosen !== undefined || (preview.mergedUnknown === true && request.base === 'git')
+      ? await mergedOf(target, preview.head, preview.integration, request.merged ?? [])
+      : undefined;
+  if (merged === undefined) {
+    return chosen === undefined ? {} : { chosen };
+  }
+
+  const changes = merged.changes.map(({ headCommit, mergeCommit }) => ({
+    headCommit,
+    mergeCommit,
+  }));
+
+  return {
+    ...(chosen !== undefined ? { chosen } : {}),
+    update: chosen === 'keep' ? merged.takenBack!.keep! : merged.update,
+    ...(changes.length > 0
+      ? { changes: { changes, ...(takenBack !== undefined ? { takenBack } : {}) } }
+      : {}),
+  };
+}
+
 /**
  * Which update the owner chose when merged change requests are taken into account; `undefined`
  * without any. Refuses a decision that is missing, not asked for, or not possible.
  */
 function chosenUpdate(
-  { merged, integration }: BranchUpdatePreview,
-  { takenBack: choice }: BranchUpdateRequest,
+  { merged, integration }: Pick<ChosenBranch, 'merged' | 'integration'>,
+  { takenBack: choice }: Pick<BranchUpdateRequest, 'takenBack'>,
 ): TakenBackChoice | 'intact' | undefined {
   const takenBack = merged?.takenBack;
   if (takenBack === undefined) {
@@ -276,7 +314,7 @@ function chosenUpdate(
     return merged && 'intact';
   }
 
-  const name = integrationName(integration!);
+  const name = integrationName(integration);
   const work = takenBack.references.join(', ');
   if (choice === undefined) {
     throw branchUpdateError(
@@ -298,7 +336,7 @@ function chosenUpdate(
 }
 
 /** The commit Git merges in place of the integration branch; `undefined` when that is not needed. */
-async function bridgeOf(
+export async function bridgeOf(
   engine: SpecFlowEngine,
   root: string,
   operationId: string,

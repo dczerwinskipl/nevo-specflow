@@ -78,6 +78,23 @@ Git state at `git`) are such reads. They ask much, so:
   So an answer with an error on stderr is not kept, and one that leaves out the history of a commit
   (`rev-list A ^B`), where Git says nothing, only when that whole history was here before the question.
 
+The same reads exist for a branch by its name, whoever made it, under `/api/repository/branch/…?branch=`.
+They start from the commit of `refs/heads/<name>` and never from HEAD, because the branch can be checked
+out nowhere, in a worktree SpecFlow does not know, or in the middle of a rebase. They need
+`repository.view` at the project, and the uncommitted files `repository.view-worktree` too. They say
+nothing of the Specifications of its checkout and never where its folder is.
+
+Push, fast-forward pull, the update from the integration branch and the writes to its pull requests take a branch this way too. They are the
+operations of a Specification's branch with another way to find it: the name is resolved again under the
+control lock, with the commit the user saw, and a write to files only happens in the main folder or in a
+worktree SpecFlow made. A branch that belongs to an active Specification is refused, because its own page
+checks what the Specification needs. It belongs to one when SpecFlow has the Specification bound to it or
+to its checkout, or when the branch itself added or changed a folder in `specs/active` that is neither
+archived on the integration branch nor on another branch. The integration branch, a protected branch and
+a name SpecFlow does not take are refused as well. A merge and the end of a draft happen at the host only,
+so they are refused only where the page of an active Specification can do them, or while a Close has still
+something to do ([ADR 0051](../decisions/0051-repository-of-the-project.md)).
+
 An operation neither takes nor leaves a kept answer: it proves the checkout with Git and asks everything
 itself, each time. A changed preview is refused whatever a read saw.
 
@@ -138,7 +155,7 @@ replaced Git executable, the Runtime process's own environment and file ownershi
 
 A stale open-time identity can only cause the following on a read, never a write: a deleted or
 moved workspace is reported `workspace_unavailable` by the filesystem check; a replaced or
-foreign checkout fails the `.git` link or identity-marker check and the read is refused; a repository
+foreign checkout fails the `.git` link or identity-marker check and its read is refused; a repository
 re-initialised at the same path fails the Git instance sentinel. A rebound repository, a second
 Project Home designation or a weakened ignore rule is NOT detected by reads; it is detected by the
 next mutation or by reopening the Engine. Reads in a Git-disabled project answer from the registry
@@ -160,8 +177,33 @@ A bound Specification is read from the registered verified checkout's
 `specs/active/<slug>/specification.yaml` or `specs/archive/<slug>/specification.yaml`.
 There is one canonical `specId` per binding. Unsupported legacy manifests, duplicate identities
 and redirected source paths fail closed. A bound unavailable checkout stays unavailable rather
-than falling back to primary or to an index. Read projections recheck registry authority and
-must not claim an atomic multi-file filesystem snapshot.
+than falling back to primary or to an index: its content is not read and every change of it is
+refused. It does not take the others with it. The Specs list and the archive answer with every other
+Specification and keep the affected one as a row, `unreadable: worktree-missing` (the folder is gone),
+`worktree-mismatch` (the folder there is not the registered checkout), `worktree-unreadable` (the
+system does not let SpecFlow read it), `manifest-missing` (neither the manifest nor its folder is in the checkout) or
+`manifest-invalid` (a `specification.yaml` in it is not valid, a Specification folder has none, or two have the same id). A
+checkout is read as a whole, so an invalid manifest holds for every Specification bound to it. In the
+primary checkout, where nothing else names an unbound Specification, it fails the whole list. Only a
+failure about that one checkout becomes a row: an unreadable registry or a replaced repository fails the
+whole list. The list of the Runtime checks the checkouts on disk, without Git. `nevo-specflow specs list`
+checks them with Git, and fails when Git does not answer: that is never a mismatch.
+
+Only for such a row the list asks Git, with two processes, for the title, the key and the active or
+archived location in the last commit of the registered branch; without a commit, or with Git off, the
+row has the branch or the id and stands in the current list. Nothing is repaired or pruned: the registry keeps the binding, also
+after `git worktree remove`, until the folder is back.
+
+What brings a checkout back:
+
+- the previous folder in the same place, also instead of one made again with `git worktree add`; its
+  `.nevo/local` alone when only that was removed (for example by `git clean -x`);
+- after a move, `git worktree move` back, or `git worktree repair <folder>` when it was moved by hand;
+- when Git has pruned the worktree meanwhile, `git worktree add` at that path first, then the previous
+  folder in its place.
+
+Read projections recheck registry authority and must not claim an atomic multi-file filesystem
+snapshot.
 
 A managed linked worktree may contain multiple Specifications, with a **1024 canonical binding**
 admission limit. Create counts committed bindings and in-flight Create reservations under the

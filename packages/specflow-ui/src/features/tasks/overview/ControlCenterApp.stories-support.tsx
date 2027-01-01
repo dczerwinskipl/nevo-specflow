@@ -69,6 +69,8 @@ export interface ControlCenterSource {
   readonly git?: CheckoutGitApi;
   /** The pull requests of the branch; absent: their reads never answer. */
   readonly changeRequests?: ChangeRequestsApi;
+  /** The person may see the Repository of the project; absent: that is never answered. */
+  readonly offersRepository?: boolean;
   /** The branch against its remote and against the integration branch; absent: the reads fail. */
   readonly branchRemote?: BranchRemoteApi;
   readonly branchUpdate?: BranchUpdateApi;
@@ -202,6 +204,14 @@ function services(source: ControlCenterSource) {
     ...(source.branchUpdate ? { branchUpdateApi: source.branchUpdate } : {}),
     ...(source.changes ? { commitChangesApi: source.changes } : {}),
     ...(source.changeRequests ? { changeRequestsApi: source.changeRequests } : {}),
+    ...(source.offersRepository
+      ? {
+          projectRepositoryApi: {
+            ...defaults.projectRepositoryApi,
+            access: () => Promise.resolve({ view: true, 'view-worktree': true, fetch: true }),
+          },
+        }
+      : {}),
     automationApi: source.automation ?? noAutomation,
     agentNotesApi: source.notes ?? createFixtureAgentNotesApi([]),
     ...(source.sessions

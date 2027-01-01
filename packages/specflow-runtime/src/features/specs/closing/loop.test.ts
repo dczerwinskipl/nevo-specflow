@@ -2,6 +2,7 @@ import type { PublicClosing } from '@nevo/specflow-engine';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createClosingLoop } from './loop';
+import { shownClosing } from './shown';
 
 const MINUTE = 60_000;
 
@@ -28,6 +29,7 @@ function project(...recorded: PublicClosing[]) {
   const engine = {
     closings: () => Promise.resolve([...closings.values()]),
     onLook: (operationId: string): Promise<void> | void => void operationId,
+    onRemoval: (): Promise<void> | void => undefined,
   };
   const loop = createClosingLoop({
     closings: () => engine.closings(),
@@ -37,9 +39,10 @@ function project(...recorded: PublicClosing[]) {
       const now = closings.get(operationId);
       if (now?.step === 'worktree' && mayRemove(now)) {
         removals.push(operationId);
+        await engine.onRemoval();
       }
 
-      return now;
+      return closings.get(operationId);
     },
     onFailure: (error, operationId) => failures.push([operationId, (error as Error).message]),
   });
@@ -227,5 +230,90 @@ describe('the closing loop', () => {
     expect(removals).toEqual([]);
     await pass(MINUTE);
     expect(removals).toEqual(['a']);
+  });
+
+  describe('says what became of the removal', () => {
+    const { promise: endless } = Promise.withResolvers<undefined>();
+    /** What a page that reads the journal now is told. */
+    const said = (
+      { closings, loop }: Pick<ReturnType<typeof project>, 'closings' | 'loop'>,
+      read = closings.get('a')!,
+    ) =>
+      shownClosing(read, { seesRepository: true, isInterrupted: loop.isInterrupted(read) }).cleanup;
+
+    it('cut off with a Runtime that stopped, until the loop tries again', async () => {
+      const cutOff = project(removal(undefined));
+      const { closings, engine, loop } = cutOff;
+      expect(said(cutOff)).toBe('interrupted');
+      loop.start();
+      await pass(0);
+      // The looks that let it rest do not work on it.
+      const looks = Promise.withResolvers<undefined>();
+      engine.onLook = () => looks.promise;
+
+      await pass(MINUTE);
+      expect(said(cutOff)).toBe('interrupted');
+      looks.resolve(undefined);
+      await pass(3 * MINUTE);
+      expect(said(cutOff)).toBe('interrupted');
+
+      engine.onRemoval = () => {
+        closings.set('a', removal(undefined, 'second'));
+
+        return endless;
+      };
+
+      await pass(2 * MINUTE);
+      expect(cutOff.removals).toEqual(['a']);
+      expect(said(cutOff)).toBeUndefined();
+      loop.stop();
+    });
+
+    it('nothing before it began, nor while the loop works on it', async () => {
+      const fresh = project(closing('a', { step: 'worktree' }));
+      const { closings, engine, loop } = fresh;
+      expect(said(fresh)).toBeUndefined();
+      const ends = Promise.withResolvers<undefined>();
+      engine.onRemoval = () => {
+        closings.set('a', removal(undefined));
+
+        return ends.promise;
+      };
+
+      loop.start();
+      await pass(0);
+      const read = closings.get('a')!;
+      expect([read.removal, said(fresh)]).toEqual([{ attempt: 'first' }, undefined]);
+
+      // It stops, and a page has read the journal just before.
+      closings.set('a', removal('files-in-use'));
+      ends.resolve(undefined);
+      await pass(0);
+      expect(said(fresh, read)).toBeUndefined();
+      expect(said(fresh)).toBe('files-in-use');
+      loop.stop();
+    });
+
+    it('nothing while a request works on it, and cut off when nothing was recorded', async () => {
+      const cutOff = project(removal(undefined));
+      const { closings, loop } = cutOff;
+      expect(said(cutOff)).toBe('interrupted');
+      const refused = loop.alone('a', () => Promise.reject(new Error('An agent works there.')));
+      expect(said(cutOff)).toBeUndefined();
+      await expect(refused).rejects.toThrow('An agent works there.');
+      // The same try as before.
+      expect(said(cutOff)).toBe('interrupted');
+
+      await loop.alone('a', () =>
+        Promise.resolve(void closings.set('a', removal(undefined, 'second'))),
+      );
+      expect(said(cutOff)).toBeUndefined();
+      await pass(10_000);
+      expect(said(cutOff)).toBe('interrupted');
+    });
+
+    it('cut off for one that only the CLI works on', () => {
+      expect(said(project(removal(undefined, 'of the CLI')))).toBe('interrupted');
+    });
   });
 });

@@ -9,6 +9,12 @@ const notImplemented = {
   reason: 'not_implemented',
 } as const satisfies SourceSection<never>;
 
+const UNUSABLE = {
+  mismatch: 'SPEC_WORKSPACE_MISMATCH',
+  invalid: 'SPEC_MANIFEST_INVALID',
+  unreadable: 'SPEC_WORKSPACE_UNREADABLE',
+} as const;
+
 /**
  * Workspace identity of a specification read from its Engine-verified canonical manifest.
  *
@@ -43,6 +49,13 @@ export function createEngineWorkspaceRepository(
         throw new SpecsReadError(
           'SPEC_WORKSPACE_UNAVAILABLE',
           'The specification workspace is unavailable.',
+        );
+      }
+
+      if (source.status === 'workspace_unusable') {
+        throw new SpecsReadError(
+          UNUSABLE[source.cause],
+          'The specification workspace cannot be used: ' + source.cause,
         );
       }
 

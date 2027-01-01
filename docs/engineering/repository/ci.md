@@ -205,6 +205,9 @@ Ubuntu and macOS, the eight Windows shards (two hot, six rest) (`tools/ci-engine
 CLI suites on Windows, on `main`, nightly and with the `ci:full-platform` label. A test that was
 only verified on Linux therefore breaks `main`: every platform-dependent test is gated explicitly.
 
+The rest shards run `describe.concurrent` scenarios one after another (`--maxConcurrency=1`): several
+real-Git scenarios at once starve a Windows runner until a Git read passes its 10 s limit.
+
 On Unix, the jobs use an OS × suite matrix: Ubuntu/macOS × Engine/Runtime/CLI. Each suite runs
 independently and builds its required workspace dependencies, so a slow suite does not serialize
 the other two. The existing commands and platform gates are unchanged.
@@ -252,7 +255,9 @@ under `packages/specflow-engine/test` (a new file is placed automatically with a
 cases are not covered once; the `plan tests` job runs it on every pull request. The shards pass
 `--testTimeout=120000` (Linux seconds are minutes on a Windows runner); a test that needs more sets
 its own timeout, and a file of real-Git tests that take seconds on Linux calls
-`useSlowGitTestTimeouts()` (tests and hooks, whose teardown removes the repositories).
+`useSlowGitTestTimeouts()` (tests and hooks, whose teardown removes the repositories). The rest
+shards also pass `--hookTimeout=60000`, because a hook that removes the repositories of a whole file
+can need more than the default 10 s.
 
 **Windows assumptions of the document write path.** What the code assumes, and how it is checked
 without a Windows runner in the pull request:

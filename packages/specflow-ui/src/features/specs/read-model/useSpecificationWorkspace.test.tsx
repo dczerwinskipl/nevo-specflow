@@ -163,6 +163,8 @@ describe('while the Specification is being closed', () => {
 
     expect(await readsOnReturn(going)).toBe(1);
     expect(await readsOnReturn(closed)).toBe(0);
+    // SpecFlow removes the worktree later.
+    expect(await readsOnReturn(closings['worktree-in-use']())).toBe(1);
     expect(await readsOnReturn(undefined)).toBe(0);
   });
 

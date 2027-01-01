@@ -355,6 +355,13 @@ export const changeRequestAnswers = {
   'form-new-branch': {
     form: () => Promise.resolve(newPullRequest({ kind: 'new-branch', commits: 5 })),
   },
+  /** The remote has every commit of it on other branches. */
+  'form-new-branch-empty': {
+    form: () => Promise.resolve(newPullRequest({ kind: 'new-branch', commits: 0 })),
+  },
+  'form-push-empty': {
+    form: () => Promise.resolve(newPullRequest({ kind: 'commits', commits: 0 })),
+  },
   'form-long': { form: () => withDescription(LONG_DESCRIPTION) },
   'form-empty': { form: () => withDescription('') },
   'form-unread': { form: rejects(refusedAs('server')) },

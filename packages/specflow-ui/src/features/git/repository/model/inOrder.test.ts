@@ -27,7 +27,7 @@ function linesOf(
   const { lines } = inOrder(modelOf(readsOf(overrides)), {
     isFetched: true,
     isOld,
-    saysNothingYet: false,
+    saysNoChanges: false,
     integrated,
   });
 
@@ -74,7 +74,7 @@ describe('what the page says is in order', () => {
       const state = inOrder(modelOf(readsOf(overrides)), {
         isFetched: true,
         isOld: false,
-        saysNothingYet: false,
+        saysNoChanges: false,
         takenBack,
       });
 

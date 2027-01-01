@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
+import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import type { SpecificationClosing } from '@nevo/specflow-contracts/specs';
-import { AccentBlock, Button, InlineNote, Typography, type IconGlyph } from '@nevo/ui';
+import { AccentBlock, Button, InlineNote, Spinner, Typography, type IconGlyph } from '@nevo/ui';
 import { useRuntimeMode } from '../../../../../app/useRuntimeMode';
 import { message, useMessage } from '../../../../../i18n/message';
 import { DisclosureToggle } from '../../../../../shared/actions';
@@ -12,6 +13,7 @@ import {
   isClosingStopped,
   mainNotLevelHelp,
   useMergesThroughRequests,
+  useOffersRepository,
 } from '../../../../git';
 import type { CloseOperation } from '../../api';
 import {
@@ -23,7 +25,7 @@ import { asksAboutFiles, CleanupActions, pendingStatus, workingSessions } from '
 import { ClosingRefusal } from './ClosingAction';
 import { PathList } from './PathList';
 import { Behind } from '../../../../../shared/dialog-status';
-import { pendingStateOf, type PendingState } from './pendingState';
+import { isRemovingWorktree, pendingStateOf, type PendingState } from './pendingState';
 import { useContinueClose, usePendingClose, type ContinuedClose } from './usePendingClose';
 
 /** Closed at first, as in the dialogs: an instruction with a commit id or a command, or files. */
@@ -42,7 +44,7 @@ function Disclosed({ label, children }: { readonly label: string; readonly child
 
 /**
  * Now's band with the attention bar: one line, why under it, what to do behind a disclosure, and the
- * actions at its end.
+ * actions at its end. Without `icon` SpecFlow does it now: a spinner, and the bar of Now.
  */
 function Band({
   icon,
@@ -53,23 +55,27 @@ function Band({
   note,
   actions,
 }: {
-  readonly icon: IconGlyph;
+  readonly icon?: IconGlyph;
   readonly title: string;
   readonly detail?: ReactNode;
   readonly how?: ReactNode;
   readonly files?: ReactNode;
   readonly note?: ReactNode;
-  readonly actions: ReactNode;
+  readonly actions?: ReactNode;
 }) {
   const { t } = useTranslation();
 
   return (
-    <AccentBlock bleed="narrow" className="border-status-attention" data-close-pending="">
+    <AccentBlock
+      bleed="narrow"
+      className={icon ? 'border-status-attention' : undefined}
+      data-close-pending=""
+    >
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <InlineNote
           announce="status"
           tone="attention"
-          icon={icon}
+          icon={icon ?? <Spinner size="sm" />}
           className="flex-1 basis-72"
           title={
             <Typography as="h2" variant="label-md">
@@ -87,9 +93,11 @@ function Band({
         >
           {detail}
         </InlineNote>
-        <div className="flex flex-wrap gap-2 @max-[40rem]/app-content:w-full @max-[40rem]/app-content:flex-row-reverse @max-[40rem]/app-content:justify-end">
-          {actions}
-        </div>
+        {actions ? (
+          <div className="flex flex-wrap gap-2 @max-[40rem]/app-content:w-full @max-[40rem]/app-content:flex-row-reverse @max-[40rem]/app-content:justify-end">
+            {actions}
+          </div>
+        ) : null}
       </div>
     </AccentBlock>
   );
@@ -110,8 +118,9 @@ interface Subject {
  * On the Overview of an archived Specification whose Close is not finished: the branch waits for its
  * merge, only the worktree is left, or the Close stopped on its way ({@link pendingStateOf}). The
  * files nobody decided about are asked in the dialog. After a Close through a pull request also what
- * keeps the local integration branch behind. Nothing without such a Close or without a
- * repository (the demo), and nothing for a person who cannot close.
+ * SpecFlow still does by itself, without a button, and what keeps the local integration branch behind.
+ * Nothing without such a Close or without a repository (the demo), and nothing for a person who cannot
+ * close.
  */
 export function PendingCloseNotice(subject: Subject) {
   return useRuntimeMode() === 'project' ? <UnfinishedClose {...subject} /> : null;
@@ -154,8 +163,8 @@ function Finish({
   );
 }
 
-/** Closed through a pull request, and the local integration branch cannot follow by itself. */
-function MainBehind({
+/** Closed through a pull request: what SpecFlow still does, or why it cannot, as when the local branch cannot follow. */
+function AfterRequest({
   integrationBranch,
   operation,
   closing,
@@ -168,17 +177,25 @@ function MainBehind({
   const { t, i18n } = useTranslation();
   const say = useMessage();
   const now = useNow();
-  if (closing.closedAt === undefined || !isClosingStopped(closing, now)) {
+  const navigate = useNavigate();
+  const offersProject = useOffersRepository();
+  if (closing.closedAt === undefined) {
     return null;
   }
 
   const target = integrationBranch ?? t('git.next.target');
-  const { line } = closingAction(closing, {
+  const { line, action } = closingAction(closing, {
     host: message('git.next.host'),
     target,
     now,
     locale: i18n.language,
   });
+  const leadsToProject = offersProject && action?.do === 'open-project';
+  const title = line ? say(line.text) : t('workflowExecution.close.unfinished.title');
+  if (!isClosingStopped(closing, now)) {
+    return <Band title={title} detail={t('workflowExecution.close.closedLine')} />;
+  }
+
   const help =
     closing.standing?.kind === 'main-not-level' && mainNotLevelHelp(closing.standing, target);
   const paths = 'obstacle' in operation ? operation.obstacle?.paths : undefined;
@@ -186,20 +203,28 @@ function MainBehind({
   return (
     <Band
       icon={productIcons.repository}
-      title={line ? say(line.text) : t('workflowExecution.close.unfinished.title')}
+      title={title}
       detail={[help && say(help), t('workflowExecution.close.closedLine')]
         .filter(Boolean)
         .join(' ')}
       files={paths?.length ? <PathList paths={paths} count={closing.standing?.count} /> : undefined}
       note={<ClosingRefusal refusal={continued.refusal} />}
       actions={
-        <Button
-          disabled={continued.isPending}
-          aria-busy={continued.isPending || undefined}
-          onClick={() => continued.send(operation)}
-        >
-          {t('git.changeRequests.checkAgain')}
-        </Button>
+        <>
+          <Button
+            variant={leadsToProject ? 'secondary' : 'primary'}
+            disabled={continued.isPending}
+            aria-busy={continued.isPending || undefined}
+            onClick={() => continued.send(operation)}
+          >
+            {t('git.changeRequests.checkAgain')}
+          </Button>
+          {leadsToProject ? (
+            <Button onClick={() => void navigate({ to: '/repository' })}>
+              {t('git.next.step.open-project')}
+            </Button>
+          ) : null}
+        </>
       }
     />
   );
@@ -223,10 +248,13 @@ function UnfinishedClose(subject: Subject) {
     return null;
   }
 
-  const isGoingOn = pending.status === 'in-progress' || pending.status === 'main-pending';
+  // While the person's own request removes it, the band says so.
+  const isRemovedAlone = isRemovingWorktree(pending) && !continued.isPending && asked === undefined;
+  const isGoingOn =
+    pending.status === 'in-progress' || pending.status === 'main-pending' || isRemovedAlone;
   if (isGoingOn && 'closing' in pending && pending.closing) {
     return (
-      <MainBehind {...subject} operation={pending} closing={pending.closing} {...{ continued }} />
+      <AfterRequest {...subject} operation={pending} closing={pending.closing} {...{ continued }} />
     );
   }
 

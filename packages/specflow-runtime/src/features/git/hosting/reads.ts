@@ -12,6 +12,8 @@ import type {
   GitHostingProvider,
   HostedChangeRequest,
   HostedDetails,
+  HostedMerges,
+  HostedProject,
   HostedRepository,
   HostedSquashMessage,
   HostingRequest,
@@ -24,13 +26,18 @@ const MIN_AGE_MS = 15_000;
 const FAILED_MIN_AGE_MS = 3_000;
 /** What the user or the time ends, so the next read tries at once. */
 const RETRIED_AT_ONCE: readonly unknown[] = ['no-credentials', 'rate-limited'];
-/** The list of Specifications asks about every branch at once and says only one thing of each. */
+/** A read about every branch or change request at once says only a little of each. */
 const OVERVIEW_MIN_AGE_MS = 60_000;
 const ENTRIES_MAX = 200;
 /** Change requests of one branch that a Specification shows; a query of this size costs one point. */
 const BRANCH_LIMIT = 20;
 /** Of each branch in the overview, to find the one it is about: a fork's may stand before it. */
 const OVERVIEW_LIMIT = 3;
+
+/** All open ones of a project; the Repository page says when there are more. */
+const OPEN_LIMIT = 200;
+/** Of each branch, for a name that was used again, and because a fork's may stand before it. */
+const MERGED_LIMIT = 5;
 
 /** Which repository is read and how. */
 export interface HostingTarget {
@@ -90,6 +97,16 @@ export interface HostingReads {
     target: HostingTarget,
     branches: readonly string[],
   ): Promise<HostingRead<ReadonlyMap<string, HostedChangeRequest>>>;
+  /** What the whole project has at the host, with CI of its integration branch. */
+  project(
+    target: HostingTarget,
+    integration: string | undefined,
+  ): Promise<HostingRead<HostedProject>>;
+  /**
+   * What was merged from each of `branches`. A first read of just these that fails gives what is known
+   * from a read about others; one that no answer was about is left out, as in `HostedMerges`.
+   */
+  merged(target: HostingTarget, branches: readonly string[]): Promise<HostingRead<HostedMerges>>;
   /** Not given again: a later commit can have another author. `readAt` as with `details`. */
   squashMessage(
     target: HostingTarget,
@@ -120,6 +137,11 @@ interface Entry {
   running?: Promise<HostingRead<unknown>>;
 }
 
+interface LastMerges {
+  readonly value: HostedMerges;
+  readonly readAt: string;
+}
+
 /**
  * Requests to the Git host. What was read is kept in memory only: what others change there has no event here, so an
  * answer is given again for a short time and then read anew. Equal reads share one request, and the
@@ -135,6 +157,11 @@ export function createHostingReads({
   const entries = new Map<string, Entry>();
   /** Hosts that said to wait, with the time they named. */
   const limitedUntil = new Map<string, number>();
+  /**
+   * Of each repository only the newest answer about merged ones, whatever branches it was about: a
+   * question about one branch replaces the answer about all of them.
+   */
+  const lastMerges = new Map<string, LastMerges>();
 
   const keyOf = (
     { provider, repository: { host, path } }: HostingTarget,
@@ -275,6 +302,28 @@ export function createHostingReads({
     return failed({ kind, ...(kind === 'auth' ? { signIn } : {}) });
   }
 
+  /**
+   * Of `asked` what the last answer about other branches of the repository says, for a read that failed
+   * and has no answer of its own: a merge stays merged.
+   */
+  function earlierMerges(
+    target: HostingTarget,
+    asked: readonly string[],
+  ): HostingRead<HostedMerges> {
+    const last = lastMerges.get(keyOf(target, ['merged']));
+    if (last === undefined) {
+      return {};
+    }
+
+    const known = asked.flatMap((branch) => {
+      const merges = last.value.get(branch);
+
+      return merges ? [[branch, merges] as const] : [];
+    });
+
+    return { value: new Map(known), readAt: last.readAt };
+  }
+
   const expire = () => entries.forEach(expireEntry);
 
   return {
@@ -346,6 +395,31 @@ export function createHostingReads({
             }
           : result;
       });
+    },
+    project: (target, integration) =>
+      read(target, ['project', integration ?? ''], OVERVIEW_MIN_AGE_MS, (request) =>
+        target.provider.project(request, { integration, limit: OPEN_LIMIT }),
+      ),
+    merged: async (target, branches) => {
+      const asked = [...new Set(branches)].sort();
+      const answer = await read(
+        target,
+        ['merged', ...asked],
+        OVERVIEW_MIN_AGE_MS,
+        async (request) => {
+          const readAt = new Date(now()).toISOString();
+          const result = await target.provider.merged(request, asked, MERGED_LIMIT);
+          if (result.ok) {
+            lastMerges.set(keyOf(target, ['merged']), { value: result.value, readAt });
+          }
+
+          return result;
+        },
+      );
+
+      return answer.failure === undefined || answer.value !== undefined
+        ? answer
+        : { ...earlierMerges(target, asked), failure: answer.failure };
     },
     // Nobody else gets the text, but a time to wait and a new commit are for everybody.
     squashMessage: (target, number, branch) =>

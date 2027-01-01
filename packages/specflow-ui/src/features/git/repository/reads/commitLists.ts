@@ -12,7 +12,7 @@ import {
   type BranchCommitRange,
   type BranchUpdateApi,
 } from '../../branch-update/api';
-import { branchUpdateKeys } from '../../read-model';
+import { branchUpdateKeys, type BranchRef } from '../../read-model';
 import { baseOfCommits } from '../model/ranges';
 import type { ReadApart } from '../model/selection';
 
@@ -33,18 +33,18 @@ export interface CommitList {
   readonly readAgain: () => void;
 }
 
-const readRest = (client: QueryClient, specId: string, range: BranchCommitRange, query: string) =>
-  client.resetQueries({ queryKey: branchUpdateKeys.commitList(specId, range, query), exact: true });
+const readRest = (client: QueryClient, ref: BranchRef, range: BranchCommitRange, query: string) =>
+  client.resetQueries({ queryKey: branchUpdateKeys.commitList(ref, range, query), exact: true });
 
 /** Every commit of `range`, a page at a time; with `query` only those with this text. */
-export function useCommitList(specId: string, range: BranchCommitRange, query: string): CommitList {
+export function useCommitList(ref: BranchRef, range: BranchCommitRange, query: string): CommitList {
   const { branchUpdateApi } = useAppServices();
   const client = useQueryClient();
   const list = useInfiniteQuery({
-    queryKey: branchUpdateKeys.commitList(specId, range, query),
+    queryKey: branchUpdateKeys.commitList(ref, range, query),
     queryFn: ({ signal, pageParam }) =>
       branchUpdateApi.commits(
-        specId,
+        ref,
         {
           range,
           limit: PAGE,
@@ -74,7 +74,7 @@ export function useCommitList(specId: string, range: BranchCommitRange, query: s
       void list
         .fetchNextPage()
         .then(({ error }) =>
-          isStaleCursor(error) ? readRest(client, specId, range, query) : undefined,
+          isStaleCursor(error) ? readRest(client, ref, range, query) : undefined,
         );
     },
     readAgain: () => void list.refetch(),
@@ -83,7 +83,7 @@ export function useCommitList(specId: string, range: BranchCommitRange, query: s
 
 async function wholeRange(
   api: BranchUpdateApi,
-  specId: string,
+  ref: BranchRef,
   range: BranchCommitRange,
   signal: AbortSignal,
 ): Promise<readonly BranchCommit[]> {
@@ -91,7 +91,7 @@ async function wholeRange(
   let cursor: string | undefined;
   do {
     const page = await api.commits(
-      specId,
+      ref,
       { range, limit: WHOLE_PAGE, ...(cursor === undefined ? {} : { cursor }) },
       signal,
     );
@@ -107,15 +107,15 @@ async function wholeRange(
  * commit, so the whole range is read, once for each `head` and only when somebody asks for it.
  */
 export function useRangeBase(
-  specId: string,
+  ref: BranchRef,
   range: BranchCommitRange,
   head: string | undefined,
 ): { readonly sha: string } | ReadApart | undefined {
   const { branchUpdateApi } = useAppServices();
   const { data, isError } = useQuery({
-    queryKey: branchUpdateKeys.rangeBase(specId, range, head ?? ''),
+    queryKey: branchUpdateKeys.rangeBase(ref, range, head ?? ''),
     queryFn: async ({ signal }) => {
-      const sha = baseOfCommits(await wholeRange(branchUpdateApi, specId, range, signal));
+      const sha = baseOfCommits(await wholeRange(branchUpdateApi, ref, range, signal));
 
       return sha === undefined ? ('missing' as const) : { sha };
     },
@@ -128,19 +128,17 @@ export function useRangeBase(
 
 /** One commit by its id, from every range of the branch that can have it. */
 export function useNamedCommit(
-  specId: string,
+  ref: BranchRef,
   sha: string | undefined,
   { hasRemote }: { readonly hasRemote: boolean },
 ): BranchCommit | ReadApart | undefined {
   const { branchUpdateApi } = useAppServices();
   const { data, isError } = useQuery({
-    queryKey: branchUpdateKeys.commit(specId, sha ?? ''),
+    queryKey: branchUpdateKeys.commit(ref, sha ?? ''),
     queryFn: async ({ signal }) => {
       const ranges = ['branch', 'incoming', ...(hasRemote ? (['origin'] as const) : [])] as const;
       const answers = await Promise.allSettled(
-        ranges.map((range) =>
-          branchUpdateApi.commits(specId, { range, q: sha!, limit: 1 }, signal),
-        ),
+        ranges.map((range) => branchUpdateApi.commits(ref, { range, q: sha!, limit: 1 }, signal)),
       );
       const found = answers
         .flatMap((answer) => (answer.status === 'fulfilled' ? answer.value.commits : []))

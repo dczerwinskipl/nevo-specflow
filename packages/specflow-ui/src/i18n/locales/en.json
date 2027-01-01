@@ -68,7 +68,8 @@
       "closeAll": "Close All",
       "tabActions": "Actions for {{name}}"
     },
-    "documentation": "Documentation"
+    "documentation": "Documentation",
+    "repository": "Repository"
   },
   "account": {
     "localAccess": "Local access",
@@ -193,6 +194,8 @@
     "staleReadTitleRecent": "Shown as read moments ago",
     "staleReadBody": "The Runtime did not answer the last refresh, so everything on this page may have changed since.",
     "staleCommandsOff": "Commands are off until the page is read again.",
+    "staleOlderData": "Older data is shown.",
+    "staleOlderDataCommandsOff": "Older data is shown, and commands are off.",
     "details": {
       "title": "Details",
       "closed": "Closed",
@@ -1880,6 +1883,26 @@
     "back": "Go back"
   },
   "unreadable": {
+    "worktreeMissing": {
+      "title": "The worktree folder is missing",
+      "description": "It was deleted or moved. Restore the same folder; a new worktree does not replace it."
+    },
+    "worktreeMismatch": {
+      "title": "SpecFlow does not recognize this worktree",
+      "description": "Its folder was created again or changed outside SpecFlow. Restore the previous one from the trash or a backup."
+    },
+    "worktreeUnreadable": {
+      "title": "The worktree folder cannot be read",
+      "description": "Check its permissions, or close the program that is using it."
+    },
+    "manifestMissing": {
+      "title": "The files of this Specification are missing from its checkout",
+      "description": "Restore them from Git, or switch the checkout to its branch."
+    },
+    "manifestInvalid": {
+      "title": "Problem with specification.yaml",
+      "description": "Correct it in the worktree or restore it from the last commit. Conflict markers may have been left in it."
+    },
     "busy": {
       "title": "SpecFlow is busy",
       "description": "SpecFlow is busy or recovering from a stop, so this can't be read right now. Try again in a moment. If it keeps happening, restart SpecFlow."
@@ -5563,6 +5586,10 @@
           "commits_many": "The push sends {{count}} commits",
           "commits_other": "The push sends {{count}} commits"
         },
+        "sendsNone": {
+          "new-branch": "The push sends a new branch",
+          "commits": "The push updates the branch"
+        },
         "uncommitted": {
           "pull-request_one": "Not in the PR: {{count}} uncommitted file",
           "pull-request_few": "Not in the PR: {{count}} uncommitted files",
@@ -5804,7 +5831,31 @@
           "gitlab": "See the reason in GitLab"
         }
       },
-      "closedUndated": "Closed, not merged"
+      "closedUndated": "Closed, not merged",
+      "close": {
+        "title": "Close PR {{reference}}?",
+        "text": {
+          "github": "The PR is closed on GitHub without a merge. The branch stays.",
+          "gitlab": "The PR is closed in GitLab without a merge. The branch stays."
+        },
+        "localCommits_one": "{{count}} commit is only on this computer. The PR does not include it.",
+        "localCommits_few": "{{count}} commits are only on this computer. The PR does not include them.",
+        "localCommits_many": "{{count}} commits are only on this computer. The PR does not include them.",
+        "localCommits_other": "{{count}} commits are only on this computer. The PR does not include them.",
+        "confirm": "Close PR",
+        "closing": "Closing the PR…",
+        "merged": "{{reference}} is already merged.",
+        "unknown": "{{provider}} did not confirm that the PR is closed.",
+        "not-fetched": "The fetch failed, so the PR was not closed.",
+        "new-commits": "The PR has new commits.",
+        "other-base": "The PR now has another target branch.",
+        "empty": "The PR has no changes. Close it on its own page.",
+        "work-missing": "{{target}} does not have all of the work of this PR.",
+        "not-confirmed": "Can't confirm that {{target}} has all of the work of this PR.",
+        "refused": "{{provider}} did not close the PR.",
+        "busy": "Another SpecFlow operation is running. Try again in a moment.",
+        "noPermission": "You don't have the right to close the PR. The project owner grants it."
+      }
     },
     "operation": {
       "merge": "Merge in progress",
@@ -5830,6 +5881,7 @@
       "mergeByHand": "Merge the branch into {{target}} on the Git host",
       "unread": "Couldn't read the state of the branch",
       "allIn": "All of the work is already in {{target}}",
+      "requestIn": "All of the work of this PR is already in {{target}}",
       "unpushed_one": "{{count}} unpushed commit",
       "unpushed_few": "{{count}} unpushed commits",
       "unpushed_many": "{{count}} unpushed commits",
@@ -5839,7 +5891,8 @@
         "open-ci": "Open CI/CD",
         "open-request": "Open PR #{{number}}",
         "cancel-closing": "Cancel closing",
-        "take-closing": "Resume closing"
+        "take-closing": "Resume closing",
+        "open-project": "Open Repository"
       },
       "closing": {
         "title": "Closing the specification",
@@ -6099,8 +6152,16 @@
         "attempt-records-unreadable": "A record of agent work cannot be read. Repair it, or remove it from the project's local state.",
         "branch-protected": "SpecFlow does not commit on {{branch}}. Update the branch with Git, or change git.commits.",
         "push-target-differs": "A push would go to another repository. Check git remote -v.",
+        "branch-name-refused": "SpecFlow does not support this branch name. Use Git, or rename the branch.",
+        "specification-branch": "This branch belongs to a specification, so SpecFlow changes it only through that specification.",
+        "specifications-unknown": "Can't check whether the branch belongs to a specification. Use Git.",
+        "worktree-missing": "The worktree folder was deleted from the disk. Bring it back, or remove the worktree in Git.",
+        "worktree-unmanaged": "SpecFlow does not manage this worktree. Pull and update it in Git.",
         "spec-records-changed": "SpecFlow's files of this specification changed in {{integration}}. Merge with Git.",
-        "spec-records-unknown": "SpecFlow's files of this specification changed in {{integration}}, perhaps by its own merge. Fetch to check, or merge with Git."
+        "spec-records-unknown": "SpecFlow's files of this specification changed in {{integration}}, perhaps by its own merge. Fetch to check, or merge with Git.",
+        "git-too-old": "The update needs Git 2.41 or newer.",
+        "merge-settings": "Git settings can change the result of this merge. Merge in Git.",
+        "showSettings": "Show settings"
       },
       "blockerUncommitted_one": "{{count}} uncommitted file. Commit or stash it first.",
       "blockerUncommitted_few": "{{count}} uncommitted files. Commit or stash them first.",
@@ -6246,7 +6307,23 @@
       "willStop_one": "The merge stops at this file. You resolve it in your editor or with an agent. You can also abort the merge.",
       "willStop_few": "The merge stops at these files. You resolve them in your editor or with an agent. You can also abort the merge.",
       "willStop_many": "The merge stops at these files. You resolve them in your editor or with an agent. You can also abort the merge.",
-      "willStop_other": "The merge stops at these files. You resolve them in your editor or with an agent. You can also abort the merge."
+      "willStop_other": "The merge stops at these files. You resolve them in your editor or with an agent. You can also abort the merge.",
+      "byName": {
+        "resolveInGit": "Resolve it in Git.",
+        "previewConflicts": "If there is a conflict, the branch does not change.",
+        "conflicts_one": "Conflict in {{count}} file. The branch did not change. Resolve the conflict in Git.",
+        "conflicts_few": "Conflict in {{count}} files. The branch did not change. Resolve the conflict in Git.",
+        "conflicts_many": "Conflict in {{count}} files. The branch did not change. Resolve the conflict in Git.",
+        "conflicts_other": "Conflict in {{count}} files. The branch did not change. Resolve the conflict in Git.",
+        "busy": "The branch is in use. Update it when the work has finished.",
+        "unfinished-operation": "A Git operation is in progress in the branch's folder. Finish it or abort it.",
+        "changed-meanwhile": "The branch has changed. Check it and update again.",
+        "overwrites_one": "The update would overwrite {{path}}. Move or rename it.",
+        "overwrites_few": "The update would overwrite {{count}} files. Move or rename them.",
+        "overwrites_many": "The update would overwrite {{count}} files. Move or rename them.",
+        "overwrites_other": "The update would overwrite {{count}} files. Move or rename them.",
+        "failed": "The merge failed. The branch did not change."
+      }
     },
     "panel": {
       "startedInGit": "Finish or abort it in Git"
@@ -6349,6 +6426,7 @@
       "unavailableTitle": "The repository cannot be read right now",
       "unavailableGitOff": "Git is turned off for this project.",
       "unavailableCheckout": "The checkout of this Specification is not available.",
+      "unavailableFolder": "This branch is not checked out in any folder now.",
       "unavailableTimeout": "Git did not answer in time.",
       "unavailableGitVersion": "The Changes viewer needs Git 2.41 or newer on the Runtime's machine. Update Git there, then retry.",
       "unavailableOther": "The Runtime could not read the Git repository.",
@@ -6443,7 +6521,7 @@
       "pushForbidden": "You may not push this branch.",
       "pullForbidden": "You may not pull this branch.",
       "pullDirty": "There are uncommitted changes. Commit or discard them.",
-      "pullLocalDirty": "Local {{branch}} has uncommitted changes. Commit or discard them.",
+      "pullLocalDirty": "Local {{branch}} has uncommitted changes. Stash them, new files too, and pull again.",
       "pullOverwrites_one": "Pull would overwrite {{path}}. Move or rename it.",
       "pullOverwrites_few": "Pull would overwrite {{count}} files. Move or rename them.",
       "pullOverwrites_many": "Pull would overwrite {{count}} files. Move or rename them.",
@@ -6502,6 +6580,9 @@
         "earlier_many": "Earlier PRs ({{count}})",
         "earlier_other": "Earlier PRs ({{count}})"
       },
+      "uncommitted": {
+        "unnamed": "Can't show which files these are."
+      },
       "head": {
         "target": "To {{target}}",
         "fetched": "To {{target}} · last fetch {{time}}",
@@ -6520,7 +6601,8 @@
         "openPullAt": {
           "github": "Open PR {{reference}} on GitHub",
           "gitlab": "Open PR {{reference}} in GitLab"
-        }
+        },
+        "closePull": "Close PR…"
       },
       "showAll": "Show all ({{count}})",
       "allChanges": "All changes",
@@ -6548,6 +6630,8 @@
       "remoteUnread": "Couldn't check the remote.",
       "cause": {
         "access": "You can only view this page. The project owner grants the right to change things.",
+        "access-merge": "You can only merge the PR. The project owner grants the right to change anything else.",
+        "access-merge-close": "You can only merge or close the PR. The project owner grants the right to change anything else.",
         "operation": "{{operation}}. {{will}} after you finish it in Git.",
         "operation-alone": "{{operation}}. Finish it in Git.",
         "agent": "The agent is working. {{will}} when it finishes.",
@@ -6557,6 +6641,13 @@
         "specflow": "Another SpecFlow operation is running. {{will}} when it ends.",
         "specflow-alone": "Another SpecFlow operation is running.",
         "closing": "The specification is being closed.",
+        "in-use": "An agent or another operation is using this branch's folder. {{will}} when it is free.",
+        "in-use-alone": "An agent or another operation is using this branch's folder.",
+        "protected": "The project settings protect this branch. Push, pull and update it in Git.",
+        "specification-branch": "This branch belongs to a specification. Push, pull and update it in Git.",
+        "branch-name-refused": "SpecFlow does not support this branch name. Push, pull and update the branch in Git.",
+        "specifications-unknown": "Can't check whether the branch belongs to a specification. Push, pull and update it in Git.",
+        "folder-missing": "{{will}} after you bring the worktree folder back or remove the worktree in Git.",
         "closing-stopped": "The closing needs attention."
       },
       "will": {
@@ -6603,7 +6694,8 @@
         "view": "You have no access to the changes",
         "viewText": "The project owner grants access to the repository.",
         "worktree": "You have no access to the contents of uncommitted files",
-        "worktreeText": "The project owner grants it."
+        "worktreeText": "The project owner grants it.",
+        "files": "Can't show the uncommitted files"
       },
       "needsRemote": {
         "push": "No remote is configured. Add one in Git: git remote add.",
@@ -6613,6 +6705,8 @@
       "pullFirst": "Pull first: {{remote}} has {{commits}}.",
       "commitFirst": "Commit or stash {{files}} first.",
       "updateFirst": "Update the branch first.",
+      "updateFirstInGit": "Update the branch in Git first.",
+      "divergedInGit": "The branch and {{remote}} have different commits. Merge them in Git.",
       "protected": "The project settings protect the branch {{branch}}. Push it in Git.",
       "otherPushTarget": "A push would go to another repository than the fetch. Check the addresses of {{remote}}: git remote -v.",
       "noTarget": "Set the target branch in the project settings.",
@@ -6653,7 +6747,11 @@
         "bothSides_one": "{{count}} file changed on both sides",
         "bothSides_few": "{{count}} files changed on both sides",
         "bothSides_many": "{{count}} files changed on both sides",
-        "bothSides_other": "{{count}} files changed on both sides"
+        "bothSides_other": "{{count}} files changed on both sides",
+        "conflictInGit_one": "Conflict in {{count}} file. Resolve it in Git.",
+        "conflictInGit_few": "Conflict in {{count}} files. Resolve it in Git.",
+        "conflictInGit_many": "Conflict in {{count}} files. Resolve it in Git.",
+        "conflictInGit_other": "Conflict in {{count}} files. Resolve it in Git."
       },
       "origin": {
         "merges_one": "The pull merges them with your commit.",
@@ -6711,6 +6809,7 @@
         "noChanges": "The branch changes no files against {{target}}",
         "whole": "Changes of the whole branch",
         "byTask": "Commits with their Tasks and agents",
+        "byDay": "Commits by day",
         "takenBack_one": "{{target}} no longer has the merged changes in {{count}} file",
         "takenBack_few": "{{target}} no longer has the merged changes in {{count}} files",
         "takenBack_many": "{{target}} no longer has the merged changes in {{count}} files",
@@ -6746,6 +6845,10 @@
         "checkout": "Checkout",
         "mainFolder": "Main project folder",
         "worktree": "This specification's worktree",
+        "worktreeOwn": "Worktree made by SpecFlow",
+        "worktreeOther": "Worktree made outside SpecFlow",
+        "worktreeMissing": "Worktree whose folder was deleted",
+        "notCheckedOut": "None",
         "remote": "Remote",
         "target": "Target branch",
         "targetNotSet": "Not set",
@@ -6863,6 +6966,11 @@
       },
       "nothingYet": "No changes yet",
       "nothingYetText": "They appear here when you or an agent change files.",
+      "noChanges": {
+        "title": "No changes to show",
+        "integration": "{{branch}} has no unpushed commits.",
+        "branch": "This branch has no commits that {{target}} doesn't have."
+      },
       "gone": {
         "files": "No uncommitted files",
         "filesText": "Everything is committed. Choose a commit or the changes of the whole branch.",
@@ -6906,6 +7014,254 @@
       "upstreamUnread": "Couldn't compare the branch with {{remote}}.",
       "nextStep": "Next step: <action>{{action}}</action>",
       "openOverview": "Open Overview"
+    },
+    "project": {
+      "main": {
+        "noRemote": "This repository has no remote.",
+        "notHere": "There is no local {{branch}} branch.",
+        "notOnRemote": "{{remote}} has no {{branch}} branch.",
+        "behind_one": "{{count}} new commit on {{remote}}",
+        "behind_few": "{{count}} new commits on {{remote}}",
+        "behind_many": "{{count}} new commits on {{remote}}",
+        "behind_other": "{{count}} new commits on {{remote}}",
+        "diverged": "You cannot pull while {{branch}} has unpushed commits.",
+        "ownCommits": "Unpushed commits in {{branch}}"
+      },
+      "ci": {
+        "unread": "It is not known whether CI passed",
+        "failed": "CI failed. Checks passed: {{passed}} of {{total}}",
+        "running": "CI running. Checks passed: {{passed}} of {{total}}",
+        "waiting_one": "CI: {{passed}} of {{total}} checks passed, {{count}} is waiting",
+        "waiting_few": "CI: {{passed}} of {{total}} checks passed, {{count}} are waiting",
+        "waiting_many": "CI: {{passed}} of {{total}} checks passed, {{count}} are waiting",
+        "waiting_other": "CI: {{passed}} of {{total}} checks passed, {{count}} are waiting"
+      },
+      "pull": {
+        "none": {
+          "pull-request": "No open pull requests.",
+          "merge-request": "No open merge requests."
+        },
+        "into": "into {{base}}",
+        "othersFailed": "Required CI passed, other checks failed",
+        "requiredPassed": "Required CI passed",
+        "fork": "This repository is a fork. Its pull requests are in the original one.",
+        "noHost": "SpecFlow cannot read pull requests from {{remote}}.",
+        "switchedOff": "Pull requests are turned off in the project settings."
+      },
+      "branches": {
+        "title": "Branches",
+        "unpushed": "Branches with unpushed commits",
+        "notOnRemote": "Branches with commits not on {{remote}}",
+        "none": "There are no other branches.",
+        "allPushed": "No other branch has unpushed commits.",
+        "all": "All branches ({{count}})",
+        "showLess": "Show less",
+        "checking": "Checking what is already in {{branch}}…",
+        "unchecked": "Could not check what is already in {{branch}}.",
+        "mayBeMerged": "Some of them may already be in {{branch}}.",
+        "uncounted_one": "The commits of {{count}} branch could not be counted.",
+        "uncounted_few": "The commits of {{count}} branches could not be counted.",
+        "uncounted_many": "The commits of {{count}} branches could not be counted.",
+        "uncounted_other": "The commits of {{count}} branches could not be counted.",
+        "specificationsUnknown": "Some specifications could not be read. The page of a branch may have no link to its specification.",
+        "search": "Find a branch",
+        "cut": "Showing {{shown}} of {{total}} branches, newest first."
+      },
+      "detached": {
+        "title": "Commits on no branch",
+        "unknown": "unknown number of commits"
+      },
+      "fact": {
+        "unpushed_one": "{{count}} unpushed commit",
+        "unpushed_few": "{{count}} unpushed commits",
+        "unpushed_many": "{{count}} unpushed commits",
+        "unpushed_other": "{{count}} unpushed commits",
+        "notOnRemote_one": "{{count}} commit not on {{remote}}",
+        "notOnRemote_few": "{{count}} commits not on {{remote}}",
+        "notOnRemote_many": "{{count}} commits not on {{remote}}",
+        "notOnRemote_other": "{{count}} commits not on {{remote}}",
+        "atLeast": "at least {{text}}",
+        "unknown": "not known if pushed",
+        "merged": "merged ({{reference}})",
+        "deleted": "deleted on {{remote}}",
+        "worktree": "worktree",
+        "worktreeMissing": "worktree without its folder",
+        "home": "in the project folder",
+        "rebasing": "rebase in progress"
+      },
+      "branch": {
+        "title": "Branch",
+        "specification": "Specification \"{{title}}\"",
+        "archived": "{{title}} (archived)",
+        "deleted": "Deleted on {{remote}}",
+        "folderMissing": "The folder of the worktree \"{{name}}\" was deleted from the disk",
+        "unknown": "There is no branch {{name}}",
+        "unknownText": "It may have been deleted, or it has another name.",
+        "toList": "See all branches"
+      },
+      "move": {
+        "action": "Move…",
+        "title": "Move to a new branch",
+        "moving": "Moving…",
+        "notMoved": "The move did not finish.",
+        "noRight": "You do not have permission to move these commits.",
+        "unread": "Could not check what can be moved",
+        "goesBack": "The local {{branch}} goes back to {{target}}",
+        "showCommits_one": "Show {{count}} commit",
+        "showCommits_few": "Show {{count}} commits",
+        "showCommits_many": "Show {{count}} commits",
+        "showCommits_other": "Show {{count}} commits",
+        "activeAgain_one": "{{count}} closed specification will be active again until you merge the new branch and pull {{branch}}. Do not edit or close it.",
+        "activeAgain_few": "{{count}} closed specifications will be active again until you merge the new branch and pull {{branch}}. Do not edit or close them.",
+        "activeAgain_many": "{{count}} closed specifications will be active again until you merge the new branch and pull {{branch}}. Do not edit or close them.",
+        "activeAgain_other": "{{count}} closed specifications will be active again until you merge the new branch and pull {{branch}}. Do not edit or close them.",
+        "name": "Branch name",
+        "nameMissing": "Enter a branch name.",
+        "nameRefused": "This name is not allowed. Use unaccented letters, digits and . _ - /",
+        "nameTaken": {
+          "local": "This name conflicts with another local branch. Enter a different one.",
+          "remote": "This name conflicts with a branch on {{remote}}. Enter a different one."
+        },
+        "confirm_one": "Move {{count}} commit",
+        "confirm_few": "Move {{count}} commits",
+        "confirm_many": "Move {{count}} commits",
+        "confirm_other": "Move {{count}} commits",
+        "finish": "Finish",
+        "interrupted": {
+          "title": "The move has not finished yet",
+          "text": "Once it finishes, the commits will be on {{name}}, and the local {{branch}} will be back at {{target}}.",
+          "row": "The move to {{name}} has not finished yet."
+        },
+        "failed": "Could not move the commits",
+        "unknown": {
+          "title": "It is not known whether the commits were moved",
+          "text": "Retry, and SpecFlow finishes the move or confirms that the commits are on {{name}}."
+        },
+        "moved": {
+          "title": "The commits are on {{name}}",
+          "text": "The local {{branch}} is the same as {{target}} again."
+        },
+        "openBranch": "Open branch",
+        "showFiles": "Show files",
+        "showCommands": "Show commands",
+        "obstacle": {
+          "not-on-remote": {
+            "title": "{{remote}} has no {{branch}} branch",
+            "text": "Fetch and check again."
+          },
+          "no-local-branch": {
+            "title": "There is no local {{branch}} branch",
+            "text": "Create it and check again."
+          },
+          "nothing-to-move": {
+            "title": "There is nothing left to move",
+            "text": "{{target}} has all commits of the local {{branch}}."
+          },
+          "name-refused": {
+            "title": "The name {{name}} is not allowed",
+            "text": "Rename this branch and check again."
+          },
+          "name-taken": {
+            "title": "The name {{name}} is taken",
+            "text": "Rename the branch that has it and check again."
+          },
+          "busy": {
+            "title": "The {{branch}} branch is in use",
+            "text": "Wait until the agent, SpecFlow or Git is done, then check again."
+          },
+          "unfinished-operation": {
+            "title": "The folder with the {{branch}} branch has an unfinished Git operation",
+            "text": "Finish or abort the merge or rebase, then check again."
+          },
+          "changed-meanwhile": {
+            "title": "{{branch}} or {{target}} has just changed",
+            "text": "Check again what will be moved."
+          },
+          "other-branch-set": {
+            "title": "The integration branch in the settings is no longer {{branch}}",
+            "text": "Set it back to {{branch}} to finish the move to {{name}}."
+          },
+          "no-configuration-there": {
+            "title": "{{target}} has no SpecFlow configuration, which this folder needs",
+            "text": "Move the commits in a terminal."
+          },
+          "checkout": {
+            "missing": {
+              "title": "The folder of the worktree with the {{branch}} branch was deleted from the disk",
+              "text": "Run git worktree prune and check again."
+            },
+            "locked": {
+              "title": "The folder of the worktree with the {{branch}} branch is gone, and the worktree is locked",
+              "text": "Run git worktree unlock, then git worktree prune, and check again."
+            },
+            "several": {
+              "title": "{{branch}} is checked out in more than one worktree",
+              "text": "Leave it in one of them and check again."
+            }
+          },
+          "dirty": {
+            "title_one": "{{count}} file in the folder with the {{branch}} branch is not committed",
+            "title_few": "{{count}} files in the folder with the {{branch}} branch are not committed",
+            "title_many": "{{count}} files in the folder with the {{branch}} branch are not committed",
+            "title_other": "{{count}} files in the folder with the {{branch}} branch are not committed",
+            "text_one": "Stash it, also if it is new, and check again.",
+            "text_few": "Stash them, new files too, and check again.",
+            "text_many": "Stash them, new files too, and check again.",
+            "text_other": "Stash them, new files too, and check again.",
+            "interrupted_one": "Move it somewhere else, restore its Git version in this folder and check again.",
+            "interrupted_few": "Move them somewhere else, restore their Git versions in this folder and check again.",
+            "interrupted_many": "Move them somewhere else, restore their Git versions in this folder and check again.",
+            "interrupted_other": "Move them somewhere else, restore their Git versions in this folder and check again."
+          },
+          "git-lock": {
+            "title": "Git lock file: .git/{{file}}",
+            "text": "It is in the main folder of the repository. Delete it only when no Git command is running in the repository, then check again."
+          },
+          "ignored-file-in-the-way": {
+            "title_one": "{{count}} ignored file is in the place of a file from {{target}}",
+            "title_few": "{{count}} ignored files are in the place of files from {{target}}",
+            "title_many": "{{count}} ignored files are in the place of files from {{target}}",
+            "title_other": "{{count}} ignored files are in the place of files from {{target}}",
+            "text_one": "Move or rename it, then check again.",
+            "text_few": "Move or rename them, then check again.",
+            "text_many": "Move or rename them, then check again.",
+            "text_other": "Move or rename them, then check again."
+          },
+          "active-specifications": {
+            "title_one": "The commits have files of {{count}} active specification",
+            "title_few": "The commits have files of {{count}} active specifications",
+            "title_many": "The commits have files of {{count}} active specifications",
+            "title_other": "The commits have files of {{count}} active specifications",
+            "text": "SpecFlow needs them in this folder. Move the commits in a terminal."
+          },
+          "archived-specifications": {
+            "title_one": "{{count}} closed specification is only in these commits",
+            "title_few": "{{count}} closed specifications are only in these commits",
+            "title_many": "{{count}} closed specifications are only in these commits",
+            "title_other": "{{count}} closed specifications are only in these commits",
+            "text_one": "SpecFlow needs its files in this folder. Move the commits in a terminal.",
+            "text_few": "SpecFlow needs their files in this folder. Move the commits in a terminal.",
+            "text_many": "SpecFlow needs their files in this folder. Move the commits in a terminal.",
+            "text_other": "SpecFlow needs their files in this folder. Move the commits in a terminal."
+          }
+        },
+        "byHand": {
+          "before": "Copy the steps before you start: after step 2 this window cannot show them again.",
+          "copyAll": "Copy all steps",
+          "create": "In the folder with the {{branch}} branch, create a new branch.",
+          "back": "Set {{branch}} back.",
+          "push": {
+            "github": "Push the new branch, then create and merge its PR on GitHub.",
+            "gitlab": "Push the new branch, then create and merge its MR on GitLab.",
+            "anywhere": "Push the new branch and merge it into {{branch}}."
+          },
+          "pull": "Pull on the Repository page.",
+          "return": "Switch back to {{branch}} only after the pull. Before that, SpecFlow cannot find the files it needs here.",
+          "meanwhile": "Until then, do not add commits in this folder. If you do, push and merge them too.",
+          "anyName": "new-branch",
+          "copy": "Copy command: {{command}}"
+        }
+      }
     }
   },
   "agentNotes": {

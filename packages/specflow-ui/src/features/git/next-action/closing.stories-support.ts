@@ -38,6 +38,9 @@ export const closings = {
   cancelling: () => waiting({ cancelling: true }),
   /** Closed, and SpecFlow goes on by itself. */
   worktree: () => waiting({ step: 'worktree', closedAt: beforeClosing(1) }),
+  /** Closed, and another program holds the worktree. */
+  'worktree-in-use': () =>
+    waiting({ step: 'worktree', closedAt: beforeClosing(4), cleanup: 'files-in-use' }),
   /** Closed, and the local `main` cannot follow. */
   'main-behind': () =>
     waiting({

@@ -64,8 +64,8 @@ export async function verifyCheckoutOnDisk(
   let stat;
   try {
     stat = await lstat(link);
-  } catch {
-    throw mismatch('Workspace has no Git checkout link.');
+  } catch (error) {
+    throw missing(error, 'Workspace has no Git checkout link.');
   }
 
   if (stat.isSymbolicLink()) {
@@ -92,8 +92,8 @@ export async function verifyCheckoutOnDisk(
   let adminDir: string;
   try {
     adminDir = await realpath(isAbsolute(pointer) ? pointer : resolve(root, pointer));
-  } catch {
-    throw mismatch('Workspace Git administrative directory is missing.');
+  } catch (error) {
+    throw missing(error, 'Workspace Git administrative directory is missing.');
   }
 
   if (!same(dirname(adminDir), join(commonDir, 'worktrees'))) {
@@ -103,15 +103,15 @@ export async function verifyCheckoutOnDisk(
   let back: string;
   try {
     back = (await readFile(join(adminDir, 'gitdir'), 'utf8')).trim();
-  } catch {
-    throw mismatch('Workspace Git administrative directory has no back-link.');
+  } catch (error) {
+    throw missing(error, 'Workspace Git administrative directory has no back-link.');
   }
 
   let backTarget: string;
   try {
     backTarget = await realpath(isAbsolute(back) ? back : resolve(adminDir, back));
-  } catch {
-    throw mismatch('Workspace Git back-link target is missing.');
+  } catch (error) {
+    throw missing(error, 'Workspace Git back-link target is missing.');
   }
 
   if (!same(backTarget, await realpath(link))) {
@@ -121,6 +121,13 @@ export async function verifyCheckoutOnDisk(
 
 function same(left: string, right: string): boolean {
   return pathKey(resolve(left)) === pathKey(resolve(right));
+}
+
+/** A mismatch when `error` says that the evidence is not there; one that could not be read is no proof. */
+function missing(error: unknown, message: string): unknown {
+  const code = isRecord(error) ? error.code : undefined;
+
+  return code === 'ENOENT' || code === 'ENOTDIR' ? mismatch(message) : error;
 }
 
 function mismatch(message: string): WorkspaceRegistryError {

@@ -2,11 +2,11 @@ import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { useSecondaryNavigation, useWorkspaceCapabilities } from '@nevo/ui';
 import { commitHistoryStack } from '../../branch-update/CommitHistoryPanel';
 import { isSameSelection, type ListName, type Selection } from '../address';
-import { listKey, listStack, notShownStack, openAboveThePage } from '../detail/stacks';
+import { listKey, notShownStack, openAboveThePage, openList } from '../detail/stacks';
 import { isNotThere } from '../detail/ShownState';
 import { useShown } from '../detail/useShown';
 import { isCommitList } from '../model/lists';
-import { canOpen, type RepositoryModel } from '../model/model';
+import { canOpen, type BranchModel } from '../model/model';
 import type { MergeFile } from '../model/review';
 import { firstOfList, longListOf, selectionOf, withoutFileList } from '../model/selection';
 import type { PageReads } from '../reads/useRepositoryReads';
@@ -22,7 +22,7 @@ const isOfFiles = ({ show, list }: Selection) =>
   show === 'conflict' || show === 'outside' || (!show && !!list && !isCommitList(list));
 
 /** Over the page of a phone: what an address shows, also one that names the list it was chosen in. */
-function overThePage(asked: Selection, model: RepositoryModel): Selection {
+function overThePage(asked: Selection, model: BranchModel): Selection {
   const { list, ...shown } = withoutFileList(asked, model);
 
   return shown.show ? shown : { list };
@@ -33,7 +33,7 @@ function overThePage(asked: Selection, model: RepositoryModel): Selection {
  * files do not take away what somebody already reads. When it is gone, the next one takes its place.
  */
 function useFirstChoice(
-  model: RepositoryModel,
+  model: BranchModel,
   unread: PageReads['unread'],
   asked: Selection,
   ofMerge: MergeFile | undefined,
@@ -81,7 +81,7 @@ function useAnswerOfUpdate(updated: PageReads['updated'], address: string) {
  * same; on a phone a row or an address opens a screen over the page, whose Back returns to it.
  */
 export function useRepositorySelection(
-  model: RepositoryModel,
+  model: BranchModel,
   {
     unread,
     updated,
@@ -133,21 +133,20 @@ export function useRepositorySelection(
       return;
     }
 
-    const { specId } = model;
+    const { ref: of } = model;
     setPressed(undefined);
     setAnswered(addressKey);
     setAbove(true);
     if (above.list) {
-      const params = { specId, list: above.list };
       // From the page a list opens anew; it keeps its place only for what is opened over it.
-      places.remove(listKey(params));
-      void stack.open(listStack, params);
+      places.remove(listKey({ of, list: above.list }));
+      openList(stack, model, above.list);
     } else if (shown.kind === 'changes') {
       openAboveThePage((screen, params) => stack.open(screen, params), model, above, shown.params);
     } else if (shown.kind === 'history') {
-      void stack.open(commitHistoryStack, { specId });
+      void stack.open(commitHistoryStack, { of });
     } else if (isNotThere(shown)) {
-      void stack.open(notShownStack, { specId, shown });
+      void stack.open(notShownStack, { of, shown });
     }
   });
   // Which screen a list or a file of a merge opens is known with the files on the disk.

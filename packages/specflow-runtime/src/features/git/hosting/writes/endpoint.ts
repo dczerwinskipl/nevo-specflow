@@ -1,14 +1,7 @@
-import { setTimeout as delay } from 'node:timers/promises';
-
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import type { Scope } from '@nevo/authorization';
-import {
-  AuthenticationRequiredErrorResponseSchema,
-  AuthorizationForbiddenErrorResponseSchema,
-} from '@nevo/specflow-contracts/authorization';
 import { RepositoryCapabilities } from '@nevo/specflow-contracts/documents';
 import {
-  BranchRemoteErrorSchema,
   BranchUpdateSpecParamsSchema,
   ChangeRequestCreationParamsSchema,
   ChangeRequestCreationProgressSchema,
@@ -18,31 +11,32 @@ import {
   MergeChangeRequestResultSchema,
   NewChangeRequestSchema,
   ReadyChangeRequestResultSchema,
-  SQUASH_MESSAGE_MAX_BYTES,
-  type MergeChangeRequestRequest,
 } from '@nevo/specflow-contracts/specs';
-import { NewChangeRequestError, type SpecFlowEngine } from '@nevo/specflow-engine';
+import type { SpecFlowEngine } from '@nevo/specflow-engine';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 import { Type } from 'typebox';
 
-import { contractRef } from '../../../../server/shared-contracts';
 import { requireCapability } from '../../../auth';
 import {
   authorizeCheckout,
-  branchUpdateRefusal,
   SpecCapabilities,
   specScope,
   type ProjectIdSource,
 } from '../../../specs';
-import { branchRemoteRefusal } from '../../remote/errors';
-import { mergedOf } from '../merged-changes';
-import type { HostedBranch, HostingRead } from '../reads';
-import type { ChangeRequestHost, ChangeRequestSource } from '../source';
-import { squashMessageBytes } from '../squash-text';
-import { createChangeRequest, CreationRefusedError, RefusedAfterPushError } from './create';
+import { CHANGE_REQUEST_NUMBER } from '../answer';
+import type { ChangeRequestSource } from '../source';
+import {
+  answerWrite,
+  assertMessageFits,
+  markReadyOf,
+  mergeOf,
+  newChangeRequestOf,
+  NOT_FETCHED,
+  readyHost,
+  WRITE_ERRORS,
+} from './actions';
+import { createChangeRequest, CreationRefusedError } from './create';
 import { creationStages } from './creation-stages';
-import { mergeChangeRequest, MergingError } from './merge';
-import { proposedDescription, proposedTitle } from './texts';
 
 export interface ChangeRequestWritesOptions {
   /** Absent (the demo): the writes answer 503. */
@@ -51,27 +45,10 @@ export interface ChangeRequestWritesOptions {
   readonly projectId: ProjectIdSource;
 }
 
-const errors = {
-  400: contractRef(BranchRemoteErrorSchema),
-  401: contractRef(AuthenticationRequiredErrorResponseSchema),
-  403: contractRef(AuthorizationForbiddenErrorResponseSchema),
-  404: contractRef(BranchRemoteErrorSchema),
-  409: contractRef(BranchRemoteErrorSchema),
-  422: contractRef(BranchRemoteErrorSchema),
-  503: contractRef(BranchRemoteErrorSchema),
-} as const;
-
 const NumberParamsSchema = Type.Object({
   ...BranchUpdateSpecParamsSchema.properties,
-  /** Parameters are not converted to numbers. */
-  number: Type.String({ pattern: '^[1-9][0-9]{0,8}$' }),
+  number: Type.String({ pattern: CHANGE_REQUEST_NUMBER }),
 });
-
-/** An answer about a merge does not wait longer for the fetch, which goes on. */
-const FETCH_WAIT_MS = 10_000;
-
-/** Of a Specification without a branch of its own. */
-const unread: HostingRead<HostedBranch> = {};
 
 const needs = (capability: string) =>
   ` Needs \`${capability}\` on every Specification of the checkout, and \`repository.view\` at the project scope \`{projectId}\`.`;
@@ -122,38 +99,17 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
     ) => Promise<T | undefined>,
     capability: 'PushBranch' | 'MergeChangeRequest' = 'PushBranch',
   ): Promise<void> {
-    reply.header('Cache-Control', 'no-store');
-    if (!engine || !source) {
-      await reply.code(503).send({ code: 'ENGINE_UNAVAILABLE', error: 'ENGINE_UNAVAILABLE' });
+    await answerWrite(
+      reply,
+      engine &&
+        source &&
+        (async () => {
+          const { specId } = request.params as { readonly specId: string };
+          const occupants = await authorizeCheckout(request, engine, specId, capability);
 
-      return;
-    }
-
-    try {
-      const { specId } = request.params as { readonly specId: string };
-      const occupants = await authorizeCheckout(request, engine, specId, capability);
-      const found = await action(source, specId, occupants);
-      await (found === undefined
-        ? reply
-            .code(404)
-            .send({ code: 'CHANGE_REQUEST_NOT_FOUND', error: 'CHANGE_REQUEST_NOT_FOUND' })
-        : reply.code(200).send(found));
-    } catch (thrown) {
-      const isPushed = thrown instanceof RefusedAfterPushError;
-      const error: unknown = isPushed ? thrown.cause : thrown;
-      const refusal =
-        refusalBefore(error) ??
-        // The state of the branch is for its own read, which knows what this caller may see.
-        branchRemoteRefusal(error, () => undefined) ??
-        branchUpdateRefusal(error);
-      if (!refusal) {
-        throw error;
-      }
-
-      await reply
-        .code(refusal.status)
-        .send({ ...refusal.body, ...(isPushed ? { pushed: true as const } : {}) });
-    }
+          return action(source, specId, occupants);
+        }),
+    );
   }
 
   /** Before the host is asked: what is open of the branch now is closed by the closing itself. */
@@ -161,15 +117,6 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
     if (await current.isBeingClosed(specId)) {
       throw new CreationRefusedError('CHANGE_REQUEST_BUSY', 'closing');
     }
-  }
-
-  async function readyHost(current: ChangeRequestSource): Promise<ChangeRequestHost> {
-    const host = await current.host();
-    if (host.status !== 'ready') {
-      throw new CreationRefusedError('CHANGE_REQUEST_UNAVAILABLE', host.status);
-    }
-
-    return host;
   }
 
   typed.get(
@@ -183,64 +130,13 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
           "The texts the form starts with, for the user to change, and what it has to send. `form` is there only with `create: available` (the states of the list), so not while any pull request of the branch is open, whatever its base is, or while the Specification is being closed. `form.push` says that commits have to be pushed first: `new-branch` when the remote does not have the branch. `title` is the Specification's, or the one of the only Task finished since the last merged pull request, with `feat: ` where most of the last 20 titles on the integration branch have a type. `description` is the repository's template with the titles of the finished Tasks. With a `failure` beside `form` the template could not be read and is missing. A `failure` of the kind `moved` is there when the repository was renamed: the host then takes no new one at the address of the remote. Nothing is sent but reads." +
           PUSH_ACCESS,
         params: BranchUpdateSpecParamsSchema,
-        response: { 200: NewChangeRequestSchema, ...errors },
+        response: { 200: NewChangeRequestSchema, ...WRITE_ERRORS },
       },
     },
     (request, reply) =>
-      answer(request, reply, async (current, specId) => {
-        const host = await current.host();
-        if (host.status !== 'ready') {
-          const { status: reason, provider } = host;
-
-          return {
-            status: 'unavailable' as const,
-            reason,
-            ...(provider ? { provider } : {}),
-          };
-        }
-
-        const { branch } = await current.branchOf(specId);
-        const isClosing = await current.isBeingClosed(specId);
-        const [read, template] = await Promise.all([
-          branch === undefined ? unread : host.ofBranch(branch),
-          host.template(),
-        ]);
-        const { value, readAt } = read;
-        const isPossible =
-          !isClosing &&
-          value !== undefined &&
-          read.failure === undefined &&
-          !value.fork &&
-          !value.changes.some(({ state }) => state === 'open');
-        const isMoved = isPossible && value.moved === true;
-        const draft =
-          isPossible && !isMoved ? await current.draft(specId, mergedOf(value)) : undefined;
-        const failure =
-          read.failure ??
-          (isMoved ? { kind: 'moved' as const } : draft ? template.failure : undefined);
-
-        return {
-          status: 'available' as const,
-          provider: host.provider,
-          ...(readAt !== undefined ? { readAt } : {}),
-          ...(failure !== undefined ? { failure } : {}),
-          ...(draft === undefined
-            ? {}
-            : typeof draft === 'string'
-              ? { create: draft }
-              : {
-                  create: 'available' as const,
-                  form: {
-                    branch: draft.branch,
-                    head: draft.head,
-                    base: draft.base,
-                    ...(draft.push !== undefined ? { push: draft.push } : {}),
-                    title: proposedTitle(draft),
-                    description: proposedDescription(template.value, draft),
-                  },
-                }),
-        };
-      }),
+      answer(request, reply, (current, specId) =>
+        newChangeRequestOf(current, specId, async () => !(await current.isBeingClosed(specId))),
+      ),
   );
 
   typed.post(
@@ -255,14 +151,14 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
           PUSH_ACCESS,
         params: BranchUpdateSpecParamsSchema,
         body: CreateChangeRequestRequestSchema,
-        response: { 200: CreateChangeRequestResultSchema, ...errors },
+        response: { 200: CreateChangeRequestResultSchema, ...WRITE_ERRORS },
       },
     },
     (request, reply) =>
       answer(request, reply, (current, specId, occupants) => {
         const { operationId, ...input } = request.body;
 
-        return stages.run({ specId, operationId, occupants }, async (enter) => {
+        return stages.run({ of: specId.toLowerCase(), operationId, occupants }, async (enter) => {
           await refuseWhileClosing(current, specId);
 
           return createChangeRequest(current, await readyHost(current), specId, input, enter);
@@ -283,16 +179,16 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
         params: ChangeRequestCreationParamsSchema,
         response: {
           200: ChangeRequestCreationProgressSchema,
-          400: errors[400],
-          401: errors[401],
-          403: errors[403],
+          400: WRITE_ERRORS[400],
+          401: WRITE_ERRORS[401],
+          403: WRITE_ERRORS[403],
         },
       },
     },
     async (request, reply) => {
       reply.header('Cache-Control', 'no-store');
       const { specId, operationId } = request.params;
-      const running = stages.find(specId, operationId);
+      const running = stages.find(specId.toLowerCase(), operationId);
       for (const occupant of running?.occupants ?? []) {
         // As for the creation itself, without looking up the checkout again.
         request.authz.require({
@@ -317,37 +213,14 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
           "Ends the draft on the host, which can ask reviewers. `ready` also when it was no draft; `not-changed` with a `reason`; `unknown`: the host did not answer, and sending it again is safe. A number that is not a pull request of the Specification's branch is 404 `CHANGE_REQUEST_NOT_FOUND`; without a host it is 409 `CHANGE_REQUEST_UNAVAILABLE`, and while the Specification is being closed 409 `CHANGE_REQUEST_BUSY` with `reason: closing`." +
           PUSH_ACCESS,
         params: NumberParamsSchema,
-        response: { 200: ReadyChangeRequestResultSchema, ...errors },
+        response: { 200: ReadyChangeRequestResultSchema, ...WRITE_ERRORS },
       },
     },
     (request, reply) =>
       answer(request, reply, async (current, specId) => {
         await refuseWhileClosing(current, specId);
-        const host = await readyHost(current);
-        const { branch } = await current.branchOf(specId);
-        if (branch === undefined) {
-          return undefined;
-        }
 
-        const sent = await host.markReady(Number(request.params.number), branch);
-        if (!sent.ok) {
-          return {
-            result: 'not-changed' as const,
-            reason: 'host-failure' as const,
-            failure: sent.failure,
-          };
-        }
-
-        switch (sent.value?.outcome) {
-          case undefined:
-            return undefined;
-          case 'refused':
-            return { result: 'not-changed' as const, reason: sent.value.reason };
-          case 'unknown':
-            return { result: 'unknown' as const };
-          case 'done':
-            return { result: 'ready' as const };
-        }
+        return markReadyOf(current, specId, Number(request.params.number));
       }),
   );
 
@@ -363,7 +236,7 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
           needs('spec.merge-change-request'),
         params: NumberParamsSchema,
         body: MergeChangeRequestRequestSchema,
-        response: { 200: MergeChangeRequestResultSchema, ...errors },
+        response: { 200: MergeChangeRequestResultSchema, ...WRITE_ERRORS },
       },
     },
     (request, reply) =>
@@ -371,36 +244,12 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
         request,
         reply,
         async (current, specId) => {
-          if (isTooLong(request.body)) {
-            throw new MessageTooLongError();
-          }
-
+          assertMessageFits(request.body);
           await refuseWhileClosing(current, specId);
-          const host = await readyHost(current);
-          const { branch } = await current.branchOf(specId);
-          if (branch === undefined) {
-            return undefined;
-          }
 
-          const result = await mergeChangeRequest(
-            host,
-            branch,
-            Number(request.params.number),
-            request.body,
-          );
-          // It can have ended long after it was sent, and others have read it meanwhile.
-          host.expire();
-          if (result?.result === 'merged') {
-            // The merge is done, whatever comes of this: a failure is shown with the remote.
-            await Promise.race([
-              current.fetch().catch((error: unknown) => {
-                request.log.warn({ err: error }, 'The remote was not fetched after a merge.');
-              }),
-              delay(FETCH_WAIT_MS, undefined, { ref: false }),
-            ]);
-          }
-
-          return result;
+          return mergeOf(current, specId, Number(request.params.number), request.body, (error) => {
+            request.log.warn({ err: error }, NOT_FETCHED);
+          });
         },
         'MergeChangeRequest',
       ),
@@ -408,31 +257,3 @@ export const changeRequestWritesEndpoint: FastifyPluginCallback<ChangeRequestWri
 
   done();
 };
-
-/** The host would cut it, so the commit would not have what the user saw. */
-class MessageTooLongError extends Error {}
-
-const isTooLong = (input: MergeChangeRequestRequest) =>
-  'commitBody' in input &&
-  squashMessageBytes(input.commitTitle, input.commitBody) > SQUASH_MESSAGE_MAX_BYTES;
-
-function refusalBefore(error: unknown) {
-  if (error instanceof MessageTooLongError) {
-    return {
-      status: 400,
-      body: { error: 'COMMIT_MESSAGE_TOO_LONG', code: 'COMMIT_MESSAGE_TOO_LONG' },
-    };
-  }
-
-  if (error instanceof MergingError) {
-    return { status: 409, body: { error: 'CHANGE_REQUEST_BUSY', code: 'CHANGE_REQUEST_BUSY' } };
-  }
-
-  if (!(error instanceof CreationRefusedError || error instanceof NewChangeRequestError)) {
-    return undefined;
-  }
-
-  const { code, reason } = error;
-
-  return { status: 409, body: { error: code, code, ...(reason !== undefined ? { reason } : {}) } };
-}

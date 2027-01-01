@@ -21,6 +21,7 @@ related:
   - adr.0038-specification-branch-update
   - adr.0044-git-remote
   - adr.0046-pull-requests-of-the-git-host
+  - adr.0051-repository-of-the-project
   - reference.api.change-requests
 ---
 
@@ -40,7 +41,9 @@ recorded fact about squashed work, and a Specification's own records do not bloc
 come from its own pull request. It **amends** [ADR 0044](0044-git-remote.md): the commits of a merged
 pull request do not count as something to push. It is **amended by**
 [ADR 0050](0050-close-through-a-pull-request.md): SpecFlow merges the archive of a Specification
-without a person who confirms that merge.
+without a person who confirms that merge. It is **extended by**
+[ADR 0051](0051-repository-of-the-project.md): the pull requests of a branch by its name, closing one whose work is
+in the integration branch, and a cheaper answer to what was merged, for the list of all branches.
 
 ## Context
 
@@ -133,7 +136,9 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
     the same files, it has to be updated first too.
 11. **Writing to the host.** The Runtime sends it, as it sends the reads. Creating needs the capability
     to push. Merging needs one of its own, `spec.merge-change-request`, because it changes the
-    integration branch for everybody, and agents get neither.
+    integration branch for everybody, and agents get neither. For a branch by its name, which belongs to
+    no Specification, both are needed at the project (extended 2026-12-31). When such a branch is left to
+    the page of its Specification is in [ADR 0051](0051-repository-of-the-project.md), decisions 8 and 9.
 12. **A request names what the user saw.** To create: the branch, its commit, the base and the push that
     was shown. To merge: the commit, the base, the way and, where CI has not passed, its state. SpecFlow
     reads the host once more and compares. When one of them is different, nothing is sent and the user
@@ -193,7 +198,8 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
     them, is shown as history and never as work that waits. Whether work is missing is decided by a merge of
     the branch that is only simulated, with the base of decision 6: the files that differ from the
     integration branch after it, or conflict, are not integrated. The records of the Specification do not
-    count.
+    count. When nothing differs, the same merge is made once more by the lines alone, without attributes:
+    with `merge=union` Git keeps a line that the branch removed, and nothing would seem to be missing.
 
     A merge that brings nothing is not proof enough. Git sees no change where merged work was reverted and
     the branch has the merge, or got it with an update. So the Engine also follows the lines of the work
@@ -270,7 +276,7 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
   was known, so a merge that was not fetched yet can appear one read later.
 - The simulated merge takes about 0.1 to 1 second in repositories of up to 6,000 files, and about 4
   seconds with 60,000 files and 2,350 changed ones (measured on Windows). One comparison runs
-  one or two of them, more when merged commits were rewritten. On this repository it took 1 to 4.5 seconds for 16
+  two or three of them, more when merged commits were rewritten. On this repository it took 1 to 4.5 seconds for 16
   squashed branches of 11 to 306 changed files, updated after the squash or not. The answer is kept for
   the pair of commits. The comparison does not ask the question of decision 7, which takes up to 30
   seconds for the same branches in the preview of an update.
@@ -374,7 +380,12 @@ facts: the last commit it merged (H) and the commit that brought it to the base 
   line of the work stayed.
 - In a project whose host SpecFlow does not read, a branch with any difference is `unknown` until the
   integration branch has all of its content.
-- Any merge driver in the Git configuration makes the comparison `unknown`, also when no file uses it.
+- Any merge driver in the Git configuration makes the comparison `unknown`, also when no file uses it. So
+  does an attribute outside the commits, such as `merge=union` in `info/attributes`, on a file that both
+  sides changed, when nothing else is missing. It is not noticed when the
+  integration branch renamed the file and the attribute names only the new path.
+- A file with `merge=union` in the commits counts like every other one. When others wrote beside the work and
+  the host does not say that it was merged, it is not `integrated`, although Update branch has no conflict.
 - The comparison needs Git 2.38 for the conflicts and Git 2.43 for the content. An older Git gives
   `unknown`.
 

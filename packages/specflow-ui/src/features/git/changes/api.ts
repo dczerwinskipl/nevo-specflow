@@ -14,6 +14,7 @@ import type {
 } from '@nevo/specflow-contracts/documents';
 import type { ConflictPatches, ConflictPatchesRequest } from '@nevo/specflow-contracts/specs';
 import { isApiError, type ApiTransport } from '../../../api';
+import { branchPath, refKey, refOf, type BranchRef } from '../read-model';
 import type { ChangesSource, ConflictChangesSource } from './source';
 
 /**
@@ -21,37 +22,38 @@ import type { ChangesSource, ConflictChangesSource } from './source';
  * of its branch (`/api/specs/:specId/git/compare/:base/:head/…`) and of its uncommitted files
  * (`/api/specs/:specId/git/worktree/…`): the manifest (no content) and the patches of a batch of
  * files. A conflict (`/api/specs/:specId/branch/comparison/conflict-patches`) has only patches: the
- * branch comparison names its files. All only read.
+ * branch comparison names its files. All only read, also of a branch by its name
+ * (`/api/repository/branch/…`).
  */
 export interface CommitChangesApi {
-  manifest(specId: string, sha: string, signal?: AbortSignal): Promise<CommitChanges>;
+  manifest(ref: BranchRef, sha: string, signal?: AbortSignal): Promise<CommitChanges>;
   patches(
-    specId: string,
+    ref: BranchRef,
     sha: string,
     request: CommitPatchesRequest,
     signal?: AbortSignal,
   ): Promise<CommitPatches>;
   rangeManifest(
-    specId: string,
+    ref: BranchRef,
     base: string,
     head: string,
     signal?: AbortSignal,
   ): Promise<RangeChanges>;
   rangePatches(
-    specId: string,
+    ref: BranchRef,
     base: string,
     head: string,
     request: CommitPatchesRequest,
     signal?: AbortSignal,
   ): Promise<RangePatches>;
-  worktreeManifest(specId: string, signal?: AbortSignal): Promise<WorktreeChanges>;
+  worktreeManifest(ref: BranchRef, signal?: AbortSignal): Promise<WorktreeChanges>;
   worktreePatches(
-    specId: string,
+    ref: BranchRef,
     request: WorktreePatchesRequest,
     signal?: AbortSignal,
   ): Promise<WorktreePatches>;
   conflictPatches(
-    specId: string,
+    ref: BranchRef,
     request: ConflictPatchesRequest,
     signal?: AbortSignal,
   ): Promise<ConflictPatches>;
@@ -98,7 +100,7 @@ export const namedFile = (path: string): ChangedFile => ({
 /** The files the comparison found in conflict, as a manifest: nothing else is known before a patch. */
 export function conflictManifest(source: ConflictChangesSource): ChangesManifest {
   return {
-    repository: source.specId,
+    repository: refKey(refOf(source)),
     readKey: 'conflict',
     totals: { files: source.paths.length, additions: 0, deletions: 0 },
     files: source.paths.map((path) => ({ ...namedFile(path), uncounted: true })),
@@ -131,11 +133,11 @@ export async function readSourceManifest(
 ): Promise<ChangesManifest> {
   switch (source.kind) {
     case 'commit':
-      return api.manifest(source.specId, source.sha, signal);
+      return api.manifest(refOf(source), source.sha, signal);
     case 'range':
-      return api.rangeManifest(source.specId, source.base, source.head, signal);
+      return api.rangeManifest(refOf(source), source.base, source.head, signal);
     case 'worktree':
-      return worktreeManifest(await api.worktreeManifest(source.specId, signal));
+      return worktreeManifest(await api.worktreeManifest(refOf(source), signal));
     case 'conflict':
       return conflictManifest(source);
   }
@@ -173,19 +175,19 @@ export async function readSourcePatches(
 ): Promise<readonly WorktreeFilePatch[]> {
   switch (source.kind) {
     case 'commit':
-      return (await api.patches(source.specId, source.sha, request, signal)).files;
+      return (await api.patches(refOf(source), source.sha, request, signal)).files;
     case 'range':
-      return (await api.rangePatches(source.specId, source.base, source.head, request, signal))
+      return (await api.rangePatches(refOf(source), source.base, source.head, request, signal))
         .files;
     case 'worktree':
-      return (await api.worktreePatches(source.specId, request, signal)).files;
+      return (await api.worktreePatches(refOf(source), request, signal)).files;
     case 'conflict': {
       const { head, tip } = source;
       const paths = request.files.map((file) => file.path);
 
       return (
         await api.conflictPatches(
-          source.specId,
+          refOf(source),
           { head, tip, paths, ...(request.full ? { full: true } : {}) },
           signal,
         )
@@ -197,49 +199,52 @@ export async function readSourcePatches(
 export const commitChangesReadOperation = 'git.changes';
 
 export function createRuntimeCommitChangesApi(transport: ApiTransport): CommitChangesApi {
-  const commit = (specId: string, sha: string) =>
-    `/api/specs/${encodeURIComponent(specId)}/git/commits/${encodeURIComponent(sha)}`;
-  const range = (specId: string, base: string, head: string) =>
-    `/api/specs/${encodeURIComponent(specId)}/git/compare/${encodeURIComponent(base)}/${encodeURIComponent(head)}`;
+  const commit = (ref: BranchRef, sha: string, rest: string) =>
+    branchPath(ref, 'git', `/commits/${encodeURIComponent(sha)}${rest}`);
+  const range = (ref: BranchRef, base: string, head: string, rest: string) =>
+    branchPath(
+      ref,
+      'git',
+      `/compare/${encodeURIComponent(base)}/${encodeURIComponent(head)}${rest}`,
+    );
 
   return {
-    manifest: (specId, sha, signal) =>
-      transport.get(`${commit(specId, sha)}/changes`, {
+    manifest: (ref, sha, signal) =>
+      transport.get(commit(ref, sha, '/changes'), {
         signal,
         operation: commitChangesReadOperation,
       }),
     // A POST that only reads: a batch of long paths does not fit a URL.
-    patches: (specId, sha, request, signal) =>
-      transport.post(`${commit(specId, sha)}/patches`, request, {
+    patches: (ref, sha, request, signal) =>
+      transport.post(commit(ref, sha, '/patches'), request, {
         signal,
         operation: `${commitChangesReadOperation}.patches`,
       }),
-    rangeManifest: (specId, base, head, signal) =>
-      transport.get(`${range(specId, base, head)}/changes`, {
+    rangeManifest: (ref, base, head, signal) =>
+      transport.get(range(ref, base, head, '/changes'), {
         signal,
         operation: commitChangesReadOperation,
       }),
-    rangePatches: (specId, base, head, request, signal) =>
-      transport.post(`${range(specId, base, head)}/patches`, request, {
+    rangePatches: (ref, base, head, request, signal) =>
+      transport.post(range(ref, base, head, '/patches'), request, {
         signal,
         operation: `${commitChangesReadOperation}.patches`,
       }),
-    worktreeManifest: (specId, signal) =>
-      transport.get(`/api/specs/${encodeURIComponent(specId)}/git/worktree/changes`, {
+    worktreeManifest: (ref, signal) =>
+      transport.get(branchPath(ref, 'git', '/worktree/changes'), {
         signal,
         operation: commitChangesReadOperation,
       }),
-    worktreePatches: (specId, request, signal) =>
-      transport.post(`/api/specs/${encodeURIComponent(specId)}/git/worktree/patches`, request, {
+    worktreePatches: (ref, request, signal) =>
+      transport.post(branchPath(ref, 'git', '/worktree/patches'), request, {
         signal,
         operation: `${commitChangesReadOperation}.patches`,
       }),
-    conflictPatches: (specId, request, signal) =>
-      transport.post(
-        `/api/specs/${encodeURIComponent(specId)}/branch/comparison/conflict-patches`,
-        request,
-        { signal, operation: `${commitChangesReadOperation}.patches` },
-      ),
+    conflictPatches: (ref, request, signal) =>
+      transport.post(branchPath(ref, 'branch', '/comparison/conflict-patches'), request, {
+        signal,
+        operation: `${commitChangesReadOperation}.patches`,
+      }),
   };
 }
 

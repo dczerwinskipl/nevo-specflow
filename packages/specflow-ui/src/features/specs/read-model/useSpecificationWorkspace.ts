@@ -4,7 +4,7 @@ import { useRouter } from '@tanstack/react-router';
 import type { SpecFlowAppServices } from '../../../services';
 import { specsWorkspaceOperation, type SpecificationApi } from './api';
 import { workspaceKeys } from '../../workspaces/read-model';
-import { closingRefresh, hasClosingEnded, isClosingUnderWay } from './closing';
+import { closingRefresh, hasClosingEnded, isClosingUnderWay, isRemovedLater } from './closing';
 import { specificationKeys, specsOverviewKeys } from './queries';
 import { asApiError } from '../../../api';
 import { liveReadNetwork } from '../../../shared/http/liveReads';
@@ -88,8 +88,14 @@ export function useSpecificationWorkspace(
   };
 }
 
-const refreshOf = (data: SpecificationWorkspaceData | undefined) =>
-  closingRefresh(isClosingUnderWay(data?.closing));
+const refreshOf = (data: SpecificationWorkspaceData | undefined) => {
+  const isUnderWay = isClosingUnderWay(data?.closing);
+
+  return {
+    interval: closingRefresh(isUnderWay).interval,
+    onReturn: closingRefresh(isUnderWay || isRemovedLater(data?.closing)).onReturn,
+  };
+};
 
 function requireServices(router: ReturnType<typeof useRouter> | undefined): SpecFlowAppServices {
   const services = (

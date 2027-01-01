@@ -4,14 +4,14 @@ import type { SpecFlowEngine } from '../../application';
 import { READ_GIT_CONCURRENCY, mapBounded } from '../../concurrency';
 import { GitCapabilityError } from '../../git/errors';
 import { executeGit } from '../../git/process';
-import { discoverSpecifications } from '../discovery';
+import { discoverSpecifications, type ListedSpecification } from '../discovery';
 import { createLocalGitClient } from '../../version-control/git/client';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import { ProjectHomeError } from '../../project/home/error';
+import { unusableCheckout } from '../../project/workspace/unusable';
 import { runReadRequest } from '../../project/request-verification-memo';
 import {
   inspectRegisteredWorkspace,
-  WorkspaceRegistryError,
   type RegisteredWorkspaceInspection,
   type WorkspaceRegistry,
 } from '../../project/workspace/registry/registry';
@@ -104,19 +104,62 @@ async function verifyForRead(
   try {
     return await inspectRegisteredWorkspace(engine.context, registry, workspaceId);
   } catch (error) {
-    if (
-      (error instanceof WorkspaceRegistryError && error.code === 'REGISTRY_WORKSPACE_MISMATCH') ||
-      (error instanceof ProjectHomeError && error.code === 'PROJECT_HOME_MISMATCH')
-    ) {
+    const cause =
+      error instanceof ProjectHomeError && error.code === 'PROJECT_HOME_MISMATCH'
+        ? 'mismatch'
+        : unusableCheckout(error);
+    if (cause !== undefined) {
       return {
-        status: 'mismatch',
+        status: cause === 'mismatch' ? 'mismatch' : 'unavailable',
         workspace: registry.workspaces.find((item) => item.workspaceId === workspaceId)!,
-        reason: error.message,
+        reason: (error as Error).message,
       };
     }
 
     throw error;
   }
+}
+
+/** Which registered checkouts still are the registered ones; one that is not never fails the list. */
+export async function verifyWorkspacesForRead(
+  engine: SpecFlowEngine,
+  registry: WorkspaceRegistry,
+): Promise<{
+  /** In the order of the registry. */
+  readonly verified: readonly Awaited<ReturnType<typeof verifyForRead>>[];
+  /** The ids of the checkouts that failed. */
+  readonly unusable: ReadonlySet<string>;
+}> {
+  const verified = await mapBounded(registry.workspaces, READ_GIT_CONCURRENCY, (workspace) =>
+    verifyForRead(engine, registry, workspace.workspaceId),
+  );
+  const unusable = new Set(
+    registry.workspaces
+      .filter((_, index) => verified[index]!.status !== 'available')
+      .map((workspace) => workspace.workspaceId),
+  );
+
+  return { verified, unusable };
+}
+
+/**
+ * The Specifications of every registered checkout that is the registered one. Those bound to an
+ * `unusable` one are left out: the caller knows them from their bindings.
+ */
+export function discoverInUsableWorkspaces(
+  engine: SpecFlowEngine,
+  registry: WorkspaceRegistry,
+  unusable: ReadonlySet<string>,
+): Promise<readonly ListedSpecification[]> {
+  const boundTo = new Map(
+    registry.specBindings.map((binding) => [binding.specId, binding.workspaceId]),
+  );
+
+  return discoverSpecifications(engine, (specId) => {
+    const workspaceId = boundTo.get(specId);
+
+    return workspaceId === undefined || !unusable.has(workspaceId);
+  });
 }
 
 /** Shared by Create options so both reads answer from one model of the checkout list. */
@@ -126,32 +169,18 @@ export async function inspectRegistryWorkspaces(
   gitEnabled: boolean,
 ): Promise<{ readonly workspaces: readonly InspectedWorkspace[]; readonly gitReachable: boolean }> {
   const git = createLocalGitClient(engine.context.project.homeRoot);
-  const [worktreesResult, verified] = await Promise.all([
+  const [worktreesResult, { verified, unusable, discovered }] = await Promise.all([
     gitEnabled
       ? git.listWorktrees().then(
           (value) => ({ value }),
           (reason: unknown) => ({ reason }),
         )
       : Promise.resolve({ value: [] }),
-    mapBounded(registry.workspaces, READ_GIT_CONCURRENCY, (workspace) =>
-      verifyForRead(engine, registry, workspace.workspaceId),
-    ),
+    verifyWorkspacesForRead(engine, registry).then(async (checked) => ({
+      ...checked,
+      discovered: await discoverInUsableWorkspaces(engine, registry, checked.unusable),
+    })),
   ]);
-  // One bad checkout never fails the list: Specifications bound to a checkout that failed its
-  // verification are not discovered (discovery would rethrow a mismatch); they are only counted.
-  const unusable = new Set(
-    registry.workspaces
-      .filter((_, index) => verified[index]!.status !== 'available')
-      .map((workspace) => workspace.workspaceId),
-  );
-  const boundTo = new Map(
-    registry.specBindings.map((binding) => [binding.specId, binding.workspaceId]),
-  );
-  const discovered = await discoverSpecifications(engine, (specId) => {
-    const workspaceId = boundTo.get(specId);
-
-    return workspaceId === undefined || !unusable.has(workspaceId);
-  });
   if ('reason' in worktreesResult && !isGitUnavailable(worktreesResult.reason)) {
     throw worktreesResult.reason;
   }
@@ -161,7 +190,8 @@ export async function inspectRegistryWorkspaces(
   const gitReachable = gitEnabled && worktrees !== undefined;
   const bound = new Map<string, { specId: string; title: string }[]>();
   const counts = new Map<string, number>();
-  for (const [, workspaceId] of boundTo) {
+  // Those of an unusable checkout are only counted.
+  for (const { workspaceId } of registry.specBindings) {
     if (unusable.has(workspaceId)) {
       counts.set(workspaceId, (counts.get(workspaceId) ?? 0) + 1);
     }

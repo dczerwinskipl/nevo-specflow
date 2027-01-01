@@ -3,7 +3,13 @@ import type { CloseMerge, CloseResult, RepositoryBlocker } from '@nevo/specflow-
 import { closings } from '../../../git/next-action/closing.stories-support';
 import type { WorkflowRefusal } from '../refusal';
 import { askingWorktree } from './close/close.stories-support';
-import { closeDialogOutcome, followed, type CloseDialogFacts } from './closeDialogOutcome';
+import {
+  closeDialogOutcome,
+  followed,
+  readsPendingClose,
+  withRecorded,
+  type CloseDialogFacts,
+} from './closeDialogOutcome';
 
 const refusal = (code: string, extra: Partial<WorkflowRefusal> = {}): WorkflowRefusal => ({
   code,
@@ -569,5 +575,68 @@ describe('a Close through a pull request', () => {
     const closed = followed(accepted, { ...read, closedAt: '2026-12-30T21:14:00.000Z' });
     expect(closed).toMatchObject({ closing: { closedAt: '2026-12-30T21:14:00.000Z' } });
     expect(closed).not.toHaveProperty('closing.standing');
+    expect(closed).toHaveProperty('isOver', true);
+
+    // Closed, and SpecFlow still removes the worktree.
+    const removing = followed(accepted, { ...read, closing: closings.worktree() });
+    expect(removing).not.toHaveProperty('isOver');
+  });
+
+  describe('at the worktree', () => {
+    const inUse = closings['worktree-in-use']();
+    const { cleanup: _cleanup, ...removing } = inUse;
+    const operation = (now: typeof closing): CloseResult => ({
+      operationId: now.operationId,
+      specId: 'sso',
+      kind: 'specification-close',
+      status: 'cleanup-pending',
+      cleanup: { reason: now.cleanup ?? 'interrupted', worktree: 'one' },
+      closing: now,
+    });
+    const seen = { kind: 'going-on', closing: inUse } as const;
+    const alone = { isContinued: false };
+
+    it('says what is recorded once the removal stopped', () => {
+      expect(readsPendingClose({ kind: 'going-on', closing: removing })).toBe(false);
+      expect(readsPendingClose(seen)).toBe(true);
+      const stopped = withRecorded(seen, { operation: operation(inUse) }, alone);
+      expect(stopped).toMatchObject({
+        kind: 'cleanup-pending',
+        cleanup: { reason: 'files-in-use' },
+      });
+      expect(readsPendingClose(stopped)).toBe(true);
+
+      // The first answer of the Close, from before.
+      const before = { ...operation(closing), status: 'in-progress' as const };
+      expect(withRecorded(seen, { operation: before }, alone)).toBe(seen);
+      expect(withRecorded(seen, undefined, alone)).toBe(seen);
+    });
+
+    it('asks nothing while SpecFlow removes it, and shows the request of the person', () => {
+      const recorded = { operation: operation(removing) };
+      expect(withRecorded(seen, recorded, alone)).toEqual({ kind: 'going-on', closing: removing });
+      expect(withRecorded(seen, recorded, { isContinued: true })).toMatchObject({
+        kind: 'cleanup-pending',
+      });
+      expect(
+        closeDialogOutcome({ preview: planned, close: idle, continued: recorded.operation }),
+      ).toEqual({ kind: 'going-on', closing: removing });
+    });
+
+    it('is over when the next attempt of SpecFlow removed it', () => {
+      const stopped = withRecorded(seen, { operation: operation(inUse) }, alone);
+      for (const outcome of [seen, stopped]) {
+        expect(withRecorded(outcome, {}, alone)).toEqual({
+          kind: 'going-on',
+          closing: removing,
+          isOver: true,
+        });
+      }
+
+      // A Close without a pull request is not followed.
+      const { closing: _closing, ...local } = operation(inUse);
+      const left = closeDialogOutcome({ preview: planned, close: idle, continued: local });
+      expect([readsPendingClose(left), withRecorded(left, {}, alone)]).toEqual([false, left]);
+    });
   });
 });

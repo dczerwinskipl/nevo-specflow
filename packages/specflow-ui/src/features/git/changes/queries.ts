@@ -1,7 +1,7 @@
 import { queryOptions, useQuery, type QueryKey } from '@tanstack/react-query';
 import { useAppServices } from '../../../app/useAppServices';
 import { isApiError } from '../../../api';
-import { changedFilesKey } from '../read-model';
+import { changedFilesKey, refOf } from '../read-model';
 import { PatchUnavailableError, type PatchReader } from './loading/patchReader';
 import { conflictManifest, readSourceManifest, type ChangedFile } from './api';
 import { sourceKey, sourceRevision, type ChangesSource } from './source';
@@ -88,7 +88,7 @@ export function useChangesManifest(source: ChangesSource) {
 
   return useQuery({
     queryKey: commitChangesKeys.manifest(
-      source.specId,
+      refOf(source),
       source.kind === 'conflict' ? sourceKey(source) : sourceRevision(source),
     ),
     enabled: source.kind !== 'conflict',

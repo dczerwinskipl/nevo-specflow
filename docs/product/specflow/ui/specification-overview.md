@@ -309,7 +309,9 @@ dashboard configuration). The Overview renders what the reads deliver.
     the line is amber and the bar stays as it was. Where something went wrong (failed CI, a refused push or
     merge, a conflict, an error) the icon and the part it is at are red. The button is **Open PR #83** for what is settled at
     the host, **Cancel closing** when the files of the Specification changed, **Resume closing** when the person
-    who started it no longer has permission, else **Check again**.
+    who started it no longer has permission, **Open Repository** when the local integration branch has
+    [unpushed commits](project-repository.md#moving-unpushed-commits-to-a-new-branch) and the user may open it, else
+    **Check again**.
   - The ⋯ menu has **Cancel closing** in place of Close specification until the merge of the archive begins.
   - A refused button or cancel says why under the line, until the Specification is closed.
 
@@ -347,14 +349,17 @@ dashboard configuration). The Overview renders what the reads deliver.
   an agent that finishes or moves the step by itself, reach the groups and the Task progress
   without a reload. These reads are quiet: only the owner's own Refresh shows
   "Refreshing…", and only reads that keep failing (two in a row) say so: one notice, "Shown as read
-  ‹time ago›" ("moments ago" under a minute), that the Runtime did not answer the last refresh, and "Commands are off until the page
-  is read again", with Retry; a failed Refresh says it at once. While it says so, and while
-  Now's own workflow read fails twice in a row, every state-changing Now command is disabled in
-  place, points at that notice as its reason (`aria-describedby`), none is the primary, and
+  ‹time ago›" ("moments ago" under a minute), that the Runtime did not answer the last refresh, and
+  "Commands are off until the page is read again", with Retry; a failed Refresh says it at once. When
+  something is wrong with the checkout, the title says that instead ("The worktree folder is missing"),
+  with what to do and "Older data is shown, and commands are off" under it. When only the
+  workflow read keeps failing, Now says that it could not refresh the step. While one of the
+  two says so, every state-changing Now command is disabled in
+  place, points at it as its reason (`aria-describedby`), none is the primary, and
   navigation (Open session, Review result, the Task links) stays live; one failed read changes
   nothing visible, however old the data is. The workspace read and the Now's workflow read keep
   running while the browser is offline and fail as when the Runtime cannot be reached, so the page
-  says the same things then ("Shown as read …", and the Now's "could not refresh this step"), and both read again as soon as the connection is back. Only a first read waits for
+  says "Shown as read …" then, and both read again as soon as the connection is back. Only a first read waits for
   the connection. This is a property of those two reads, not of this page: every screen that reads
   the Specification's workspace (about 15 readers, among them the Specification pages, the Sessions
   navigation and the navigation identity) or its workflow actions now sees a failed re-read offline

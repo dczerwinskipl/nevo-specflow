@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { branchUpdateKeys } from '../../read-model';
-import type { RepositoryReads } from '../model/model';
+import type { BranchReads } from '../model/model';
 
 /**
  * A comparison that could not say what was merged, because the host was not read yet, is read once
@@ -9,7 +9,7 @@ import type { RepositoryReads } from '../model/model';
  * again while checks run, and a comparison takes seconds of Git's time. For several readers on one
  * screen it is one read.
  */
-export function useComparisonWithHost({ specId, comparison, requests }: RepositoryReads): void {
+export function useComparisonWithHost({ ref, comparison, requests }: BranchReads): void {
   const client = useQueryClient();
   const asked = useRef<string | undefined>(undefined);
   const { head, tip, integration } = comparison ?? {};
@@ -21,9 +21,9 @@ export function useComparisonWithHost({ specId, comparison, requests }: Reposito
     if (key !== undefined && head && tip && asked.current !== key) {
       asked.current = key;
       void client.invalidateQueries(
-        { queryKey: branchUpdateKeys.comparison(specId, head, tip) },
+        { queryKey: branchUpdateKeys.comparison(ref, head, tip) },
         { cancelRefetch: false },
       );
     }
-  }, [client, specId, key, head, tip]);
+  }, [client, ref, key, head, tip]);
 }

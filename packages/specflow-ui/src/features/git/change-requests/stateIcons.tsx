@@ -63,7 +63,7 @@ export function ChangeRequestIcon({
   size = 'md',
   className,
 }: {
-  readonly changeRequest: ChangeRequest;
+  readonly changeRequest: Pick<ChangeRequest, 'state' | 'draft'>;
   readonly size?: 'sm' | 'md';
   readonly className?: string;
 }) {

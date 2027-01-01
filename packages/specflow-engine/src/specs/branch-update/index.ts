@@ -31,7 +31,9 @@ export {
   isAncestor,
   isObjectId,
   keepCommit,
+  mergeBase,
   resolveCommit,
+  stageExactly,
   statusEntries,
 } from './git';
 export {
@@ -39,7 +41,15 @@ export {
   listBranchUpdateJournals,
   openBranchUpdateOf,
 } from './journal-store';
-export { parseSpecFlowTrailers, type SpecFlowTrailers, type TrailerAgent } from './message';
+export { compareOnce, mergeWithoutCheckout } from './comparison';
+export { COMPARED_PATHS_MAX } from './comparison-model';
+export { settingsOfCheckoutMerges } from './merge-settings';
+export {
+  branchUpdateMessage,
+  parseSpecFlowTrailers,
+  type SpecFlowTrailers,
+  type TrailerAgent,
+} from './message';
 export {
   BRANCH_UPDATE_STAGES,
   BranchUpdateError,
@@ -60,11 +70,17 @@ export {
   type TakenBackChoice,
 } from './model';
 export {
+  attachedBranchOf,
+  currentBranchOf,
   readBranchUpdateOccupants,
   readCheckoutSpecifications,
   resolveBranchUpdateTarget,
+  resourcesOf,
+  type BranchRef,
+  type BranchTarget,
   type BranchUpdateOccupant,
   type BranchUpdateTarget,
+  type NamedBranchTarget,
 } from './target';
 export { abortBranchUpdate, type BranchUpdateAbortReport } from './abort';
 export { continueBranchUpdate, type ContinueRequest } from './continue';
@@ -94,15 +110,24 @@ export {
   recordBranchUpdateResolverAgentInLock,
   type ResolverAgentInput,
 } from './resolver';
+export { readBranchPreview, type BranchPreview } from './named-preview';
+export { readProposedWork, type IntegratedWork, type ProposedWork } from './proposed-work';
 export {
   readBranchUpdateStatus,
   type BranchUpdateReadOptions,
   type BranchUpdateStatus,
 } from './status';
 export { readBranchUpdateProgress, type BranchUpdateProgress } from './stage';
-export { updateBranch, type BranchUpdateRequest, type BranchUpdateResult } from './update';
+export {
+  bridgeOf,
+  readChosenUpdate,
+  updateBranch,
+  type BranchUpdateRequest,
+  type BranchUpdateResult,
+} from './update';
 export {
   claimBlocker,
+  withoutHolder,
   previewBranchUpdate,
   type BothSides,
   type BranchUpdateBlocker,

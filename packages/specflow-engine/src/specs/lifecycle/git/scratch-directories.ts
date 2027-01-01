@@ -14,6 +14,10 @@ function recovery(message: string): CloseOperationError {
   return new CloseOperationError('CLOSE_RECOVERY_REQUIRED', message);
 }
 
+/** Where the detached checkouts of an integration are, each for as long as its Close needs it. */
+export const integrationScratchRoot = (stateRoot: string): string =>
+  join(stateRoot, 'engine', 'integration-scratch');
+
 export async function createRealDirectory(path: string): Promise<void> {
   try {
     await mkdir(path, { mode: 0o700 });
@@ -44,7 +48,7 @@ export async function scratchDirectories(engine: SpecFlowEngine): Promise<{
 }> {
   const state = engine.context.project.stateRoot;
   const engineRoot = join(state, 'engine');
-  const root = join(engineRoot, 'integration-scratch');
+  const root = integrationScratchRoot(state);
   const hooks = join(engineRoot, 'integration-hooks-disabled');
   // Do not recursively traverse an unverified symlinked parent.
   await requireDirectory(state);

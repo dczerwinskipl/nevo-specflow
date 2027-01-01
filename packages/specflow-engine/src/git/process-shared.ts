@@ -72,6 +72,13 @@ export interface GitProcessInput {
   readonly env?: Partial<Readonly<Record<GitProcessEnvName, string>>>;
   /** Written to the process's stdin, then closed (absent: no stdin). */
   readonly stdin?: string | Uint8Array;
+  /**
+   * It ends its work also when SpecFlow is stopped. Windows otherwise ends every process that Node
+   * started together with it, and a Git that was moving files leaves them half moved, with its lock.
+   * On POSIX every command goes on. Only for one without `hooks`: on Windows it has no console, so a
+   * program of the user could open a window of its own (Git itself opens none for a content filter).
+   */
+  readonly outlivesSpecFlow?: true;
   /** The repository's hooks run, because the user relies on them for this command (absent: none runs). */
   readonly hooks?: 'run';
 }
@@ -137,8 +144,9 @@ export function spawnLocalGit(
     shell: false,
     windowsHide: true,
     // Own process group on POSIX so a hung clean-filter grandchild dies with git (see
-    // `terminateGitProcessTree`); Windows has no process groups and uses a tree kill instead.
-    detached: process.platform !== 'win32',
+    // `terminateGitProcessTree`); Windows has no process groups and uses a tree kill instead. There
+    // it keeps the process out of the job object that ends with Node.
+    detached: process.platform !== 'win32' || input.outlivesSpecFlow === true,
     stdio: [input.stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
   }) as ChildProcessByStdio<Writable | null, Readable, Readable>;
   const ended = processes.start();

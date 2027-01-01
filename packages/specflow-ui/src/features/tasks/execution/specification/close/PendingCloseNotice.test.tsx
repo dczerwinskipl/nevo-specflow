@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createMemoryHistory } from '@tanstack/react-router';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CloseResult } from '@nevo/specflow-contracts/specs';
 import { stubLayoutApis } from '../../../../../../test-support/app/stubLayoutApis';
@@ -12,11 +13,12 @@ import { createSpecFlowAppServices } from '../../../../../services';
 import { fakeBranchRemoteApi } from '../../../../git/remote/remote.stories-support';
 import { remoteOf } from '../../../../git/repository/reads.stories-support';
 import { refusal } from '../../../authoring/authoring.test-support';
-import { closings } from '../../../../git/next-action/closing.stories-support';
+import { beforeClosing, closings } from '../../../../git/next-action/closing.stories-support';
 import type { WorkflowExecutionApi } from '../../api';
 import { SPEC } from '../../projections.stories-support';
 import { interruptedClose, notMergedClose, pendingClose } from './close.stories-support';
 import type { SpecificationSession } from './AgentWorking';
+import { closeKeys } from './closeQueries';
 import { PendingCloseNotice } from './PendingCloseNotice';
 
 afterEach(cleanup);
@@ -42,8 +44,10 @@ function renderNotice(
   resumeClose: WorkflowExecutionApi['resumeClose'],
   worktreeClosePreview = mergedPreview,
   inRequests = false,
+  mayViewProject = false,
 ) {
   stubLayoutApis();
+  const history = createMemoryHistory({ initialEntries: ['/'] });
   const defaults = createSpecFlowAppServices();
   const services = createSpecFlowAppServices({
     workflowExecutionApi: {
@@ -53,13 +57,17 @@ function renderNotice(
       worktreeClosePreview,
       closeWorktree,
     },
+    projectRepositoryApi: {
+      ...defaults.projectRepositoryApi,
+      access: () => Promise.resolve({ view: mayViewProject, 'view-worktree': false, fetch: false }),
+    },
     ...(inRequests ? { branchRemoteApi: fakeBranchRemoteApi(remoteOf()) } : {}),
   });
   const queryClient = createSpecFlowQueryClient();
   queryClient.setQueryData(runtimeKeys.info, { dataMode: 'project' });
   const ui = (sessions: readonly SpecificationSession[]) => (
     <QueryClientProvider client={queryClient}>
-      <TestServicesRouterContext services={services}>
+      <TestServicesRouterContext services={services} history={history}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
           <PendingCloseNotice
             specId={SPEC}
@@ -74,7 +82,11 @@ function renderNotice(
   );
   const { rerender } = render(ui([]));
 
-  return { readSessions: (sessions: readonly SpecificationSession[]) => rerender(ui(sessions)) };
+  return {
+    history,
+    client: queryClient,
+    readSessions: (sessions: readonly SpecificationSession[]) => rerender(ui(sessions)),
+  };
 }
 
 it.each(['in-progress', 'recovery-required'] as const)(
@@ -244,7 +256,15 @@ const throughRequest = (closing: CloseResult['closing']): CloseResult => ({
   operationId: closings.worktree().operationId,
   specId: SPEC,
   kind: 'specification-close',
-  status: closing?.closedAt ? 'main-pending' : 'in-progress',
+  status:
+    closing?.closedAt === undefined
+      ? 'in-progress'
+      : closing.step === 'worktree'
+        ? 'cleanup-pending'
+        : 'main-pending',
+  ...(closing?.step === 'worktree'
+    ? { cleanup: { reason: closing.cleanup ?? 'interrupted', worktree: 'nevo-1' } }
+    : {}),
   ...(closing ? { closing } : {}),
 });
 
@@ -261,17 +281,77 @@ it('says that it is closed while the local branch waits for the person, and trie
   ).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
   await waitFor(() => expect(resumeClose).toHaveBeenCalledWith(SPEC, operation, undefined));
+  // Nobody who may not see the Repository of the project is sent there.
+  expect(screen.queryByRole('button', { name: 'Open Repository' })).toBeNull();
 });
 
-it.each(['ci-running', 'worktree'] as const)(
-  'says nothing of a Close that SpecFlow finishes by itself: %s',
-  async (scenario) => {
-    renderNotice(throughRequest(closings[scenario]()), vi.fn());
+it('leads to the Repository of the project, where the commits of the local branch are moved', async () => {
+  const { history } = renderNotice(
+    throughRequest(closings['main-behind']()),
+    vi.fn(),
+    mergedPreview,
+    false,
+    true,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Open Repository' }));
 
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(screen.queryByRole('heading')).toBeNull();
-  },
-);
+  await waitFor(() => expect(history.location.pathname).toBe('/repository'));
+  expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
+});
+
+it('says nothing of a Close that is not closed yet and goes on by itself', async () => {
+  renderNotice(throughRequest(closings['ci-running']()), vi.fn());
+
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.queryByRole('heading')).toBeNull();
+});
+
+it('says that SpecFlow removes the worktree, without a button', async () => {
+  renderNotice(throughRequest(closings.worktree()), vi.fn());
+
+  const heading = await screen.findByRole('heading', { name: 'Removing the worktree' });
+  const band = heading.closest('[data-close-pending]')!;
+  expect(band.querySelector('.animate-spin')).toBeTruthy();
+  expect(band.querySelector('.text-status-attention, .border-status-attention')).toBeNull();
+  expect(band.className).not.toContain('border-status-attention');
+  expect(screen.queryByRole('button')).toBeNull();
+});
+
+it('offers to remove the worktree when the removal was cut off', async () => {
+  renderNotice(throughRequest({ ...closings.worktree(), cleanup: 'interrupted' }), vi.fn());
+
+  expect(
+    await screen.findByRole('heading', { name: 'Only the worktree is left to remove' }),
+  ).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Remove the worktree' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Keep the worktree' })).toBeTruthy();
+});
+
+it('asks about the worktree once SpecFlow could not remove it, and keeps the band until the answer', async () => {
+  const answer = Promise.withResolvers<CloseResult>();
+  const operation = throughRequest(closings['worktree-in-use']());
+  const { client } = renderNotice(operation, () => answer.promise);
+
+  expect(
+    await screen.findByRole('heading', { name: 'Another program is using the worktree' }),
+  ).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Keep the worktree' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Try removing again' }));
+  expect(await screen.findByRole('button', { name: 'Removing…' })).toBeTruthy();
+  // The page reads it while the request runs: nothing stops the removal then.
+  act(() => {
+    client.setQueryData(closeKeys.pending(SPEC), {
+      operation: throughRequest(closings.worktree()),
+    });
+  });
+  expect(screen.getByRole('button', { name: 'Removing…' })).toBeTruthy();
+});
+
+it('says that an error stopped the removal', async () => {
+  renderNotice(throughRequest({ ...closings.worktree(), failedAt: beforeClosing(1) }), vi.fn());
+
+  expect(await screen.findByRole('button', { name: 'Check again' })).toBeTruthy();
+});
 
 it('leads an archive that is not merged to its branch where pull requests merge it', async () => {
   const resumeClose = vi.fn();

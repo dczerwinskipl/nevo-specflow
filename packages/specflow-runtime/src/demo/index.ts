@@ -20,6 +20,7 @@ import {
   createDemoWorkspaceList,
   demoSpecCheckout,
   registerDemoSpecRoutes,
+  seededSpecWorkspace,
 } from '../features/specs';
 import {
   createDemoTaskEngine,
@@ -149,6 +150,8 @@ export function createDemoRuntime(environment: DemoEnvironment) {
     createDemoSessionReferences(repositories.catalogue),
   );
   const sessionList = sessions.list(repositories.catalogue);
+  const workspaceOf = (specId: string) =>
+    state.specifications.get(specId)?.workspaceId ?? seededSpecWorkspace(specId);
   const git = createDemoGit({
     async checkoutOf(specId) {
       const checkout = (await find(specId)) && checkoutOf(specId);
@@ -163,6 +166,35 @@ export function createDemoRuntime(environment: DemoEnvironment) {
     },
     specIds: async () =>
       (await repositories.overviewRepository.readCurrent()).items.map(({ id }) => id),
+    async project() {
+      const { workspaces, integrationTargetBranch } = specs.registry();
+      const { items } = await repositories.overviewRepository.readCurrent();
+
+      return {
+        ...(integrationTargetBranch !== undefined ? { integration: integrationTargetBranch } : {}),
+        checkouts: workspaces.map(({ workspaceId, kind, name, managed, state: found, branch }) => ({
+          worktree: {
+            name,
+            kind: kind === 'primary' ? 'home' : 'linked',
+            managed,
+            workspaceId,
+            ...(found === 'unavailable' ? { missing: true } : {}),
+          },
+          // The registry does not say which branch a missing checkout was on.
+          ...(branch !== undefined
+            ? { branch }
+            : found === 'unavailable'
+              ? { branch: `feature/${name}` }
+              : {}),
+          specifications: items
+            .filter(({ id }) => workspaceOf(id) === workspaceId)
+            .map(({ id, title }) => ({
+              specId: id,
+              record: { slug: id, title, location: 'active' },
+            })),
+        })),
+      };
+    },
   });
 
   return {

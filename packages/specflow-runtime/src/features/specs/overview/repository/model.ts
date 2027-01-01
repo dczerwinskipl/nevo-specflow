@@ -1,5 +1,6 @@
 import type { PublicClosing } from '@nevo/specflow-engine';
 import type {
+  ArchivedSpecOverviewItem,
   CurrentSpecOverviewItem,
   CurrentSpecWorkflow,
 } from '@nevo/specflow-contracts/specs/overview';
@@ -20,7 +21,8 @@ export interface SpecOverviewRecord {
   readonly key?: string;
   readonly pullRequests?: readonly SpecPullRequestRecord[];
   readonly tags?: readonly string[];
-  readonly updatedAt: string;
+  /** Absent when its checkout could not be read. */
+  readonly updatedAt?: string;
   readonly progress: SpecProgressRecord | null;
   /** It is being closed through a pull request; with `closedAt` it is closed. */
   readonly closing?: PublicClosing;
@@ -84,4 +86,5 @@ export interface CurrentSpecRecord extends SpecOverviewRecord {
 export interface ArchivedSpecRecord extends SpecOverviewRecord {
   readonly completedAt?: string;
   readonly archivedAt?: string;
+  readonly unreadable?: ArchivedSpecOverviewItem['unreadable'];
 }

@@ -4,24 +4,23 @@ import { asApiError } from '../../../../api';
 import { unreadableCauseOf } from '../../../../shared/unreadable/unreadable';
 
 import { isClosingStopped } from '../../../git';
-import { closingRefresh, isClosingUnderWay } from '../../read-model';
+import { closingRefresh, isClosingUnderWay, isRemovedLater } from '../../read-model';
 import type { SpecsCollection, SpecsOverview, SpecsOverviewState } from '../model';
 import { specsOverviewOperation, type SpecsOverviewApi } from './api';
 import { specsOverviewQueryOptions } from './queries';
 
 /**
  * The list is read again while it shows a closing that goes on by itself. One that waits for a person can
- * do so for days, and is read on a return to the page.
+ * do so for days, and is read on a return to the page, as is one whose worktree SpecFlow removes later.
  */
 function refreshOf(data: SpecsOverview | undefined) {
-  const closings = (data?.items ?? []).flatMap(({ closing }) =>
-    closing !== undefined && isClosingUnderWay(closing) ? [closing] : [],
-  );
-  const goesOn = closings.some((closing) => !isClosingStopped(closing, Date.now()));
+  const closings = (data?.items ?? []).flatMap(({ closing }) => closing ?? []);
+  const underWay = closings.filter(isClosingUnderWay);
+  const goesOn = underWay.some((closing) => !isClosingStopped(closing, Date.now()));
 
   return {
     interval: closingRefresh(goesOn).interval,
-    onReturn: closingRefresh(closings.length > 0).onReturn,
+    onReturn: closingRefresh(underWay.length > 0 || closings.some(isRemovedLater)).onReturn,
   };
 }
 

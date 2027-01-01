@@ -17,12 +17,13 @@ import {
   productNavigationItems,
   showsNoSpecificationHint,
 } from './productNavigationModel';
+import { isProjectRepositoryPath } from './routeScope';
 import { useSessionDisclosure, type SessionDisclosurePreferences } from './useSessionDisclosure';
 import { useNavigationFocus } from './useNavigationFocus';
 import { useHashSectionFocus } from './useHashSectionFocus';
 import type { AuthStore } from '../../auth/store';
 import { AccountMenu } from '../AccountMenu';
-import { useChangeRequests } from '../../features/git/read-model';
+import { useChangeRequests, useOffersRepository } from '../../features/git/read-model';
 import { useSpecificationNavigationSource } from '../../features/specs/overview/useSpecificationNavigationMetadata';
 import { useSessionNavigationSummary } from '../../features/sessions/navigation/summary';
 import { useSessionHomeSpecification } from '../../features/sessions/associations/useSessionHomeSpecification';
@@ -59,12 +60,15 @@ export function ProductNavigation({
   const { specId: routeSpecId = null, sessionId = null } = addressSubject(location.pathname);
   // On a Session, the Specification its association names (only when the user may open it).
   const sessionHome = useSessionHomeSpecification(sessionId);
-  // In Settings and Documentation, the Specification they were opened from (settings.md "The open
-  // Specification"): its card stays, with the way back in place of its views.
+  // In Settings, Documentation and the project's Repository, the Specification they were opened
+  // from (settings.md "The open Specification"): its card stays, with the way back in place of its
+  // views.
   const inSettings = isSettingsPath(location.pathname);
   const inDocumentation = isDocumentationPath(location.pathname);
   const openSpecification = useOpenSpecification();
-  const kept = inSettings || inDocumentation ? openSpecification : undefined;
+  const inRepository = isProjectRepositoryPath(location.pathname);
+  const offersRepository = useOffersRepository();
+  const kept = inSettings || inDocumentation || inRepository ? openSpecification : undefined;
   const activeSpecId = routeSpecId ?? sessionHome?.specId ?? null;
   const specId = activeSpecId ?? kept?.specId ?? null;
   const archived = sessionHome
@@ -154,6 +158,19 @@ export function ProductNavigation({
             </Link>
           )}
         />
+        {offersRepository ? (
+          <NavigationRow
+            selectionTreatment="surface"
+            label={t('navigation.repository')}
+            icon={productIcons.projectRepository}
+            active={inRepository}
+            renderLink={(children, className) => (
+              <Link to="/repository" className={className}>
+                {children}
+              </Link>
+            )}
+          />
+        ) : null}
         {settings && !specId ? settings : null}
       </NavigationList>
       {specId ? (

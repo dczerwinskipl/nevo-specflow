@@ -68,7 +68,8 @@
       "closeAll": "Zamknij wszystkie",
       "tabActions": "Akcje dla {{name}}"
     },
-    "documentation": "Dokumentacja"
+    "documentation": "Dokumentacja",
+    "repository": "Repozytorium"
   },
   "account": {
     "localAccess": "Dostęp lokalny",
@@ -193,6 +194,8 @@
     "staleReadTitleRecent": "Stan z odczytu sprzed chwili",
     "staleReadBody": "Runtime nie odpowiedział na ostatnie odświeżenie, więc wszystko na tej stronie mogło się od tego czasu zmienić.",
     "staleCommandsOff": "Polecenia są wyłączone, dopóki strona nie zostanie odczytana ponownie.",
+    "staleOlderData": "Widać starsze dane.",
+    "staleOlderDataCommandsOff": "Widać starsze dane, a polecenia są wyłączone.",
     "details": {
       "title": "Szczegóły",
       "closed": "Zamknięta",
@@ -1880,6 +1883,26 @@
     "back": "Wróć"
   },
   "unreadable": {
+    "worktreeMissing": {
+      "title": "Brak folderu worktree",
+      "description": "Usunięto go albo przeniesiono. Przywróć ten sam folder, nowy worktree go nie zastąpi."
+    },
+    "worktreeMismatch": {
+      "title": "SpecFlow nie rozpoznaje tego worktree",
+      "description": "Folder utworzono na nowo albo zmieniono poza SpecFlow. Przywróć poprzedni z kosza albo z kopii zapasowej."
+    },
+    "worktreeUnreadable": {
+      "title": "Nie można odczytać folderu worktree",
+      "description": "Sprawdź jego uprawnienia albo zamknij program, który go używa."
+    },
+    "manifestMissing": {
+      "title": "Brak plików tej specyfikacji w jej checkoucie",
+      "description": "Przywróć je z Gita albo przełącz checkout na jej branch."
+    },
+    "manifestInvalid": {
+      "title": "Błąd w pliku specification.yaml",
+      "description": "Popraw go w worktree albo przywróć z ostatniego commita. Mogły zostać w nim znaczniki konfliktu."
+    },
     "busy": {
       "title": "SpecFlow jest zajęty",
       "description": "SpecFlow jest zajęty albo wznawia pracę po zatrzymaniu, więc nie można tego teraz odczytać. Spróbuj ponownie za chwilę. Jeśli to się powtarza, uruchom SpecFlow ponownie."
@@ -5563,6 +5586,10 @@
           "commits_many": "Push wyśle {{count}} commitów",
           "commits_other": "Push wyśle {{count}} commitów"
         },
+        "sendsNone": {
+          "new-branch": "Push wyśle nowy branch",
+          "commits": "Push zaktualizuje branch"
+        },
         "uncommitted": {
           "pull-request_one": "Poza PR: {{count}} plik bez commita",
           "pull-request_few": "Poza PR: {{count}} pliki bez commita",
@@ -5804,7 +5831,31 @@
           "gitlab": "Zobacz powód w GitLabie"
         }
       },
-      "closedUndated": "Zamknięty, bez merge"
+      "closedUndated": "Zamknięty, bez merge",
+      "close": {
+        "title": "Zamknąć PR {{reference}}?",
+        "text": {
+          "github": "PR zostanie zamknięty na GitHubie bez merge. Branch zostanie.",
+          "gitlab": "PR zostanie zamknięty w GitLabie bez merge. Branch zostanie."
+        },
+        "localCommits_one": "{{count}} commit jest tylko na tym komputerze. PR go nie obejmuje.",
+        "localCommits_few": "{{count}} commity są tylko na tym komputerze. PR ich nie obejmuje.",
+        "localCommits_many": "{{count}} commitów jest tylko na tym komputerze. PR ich nie obejmuje.",
+        "localCommits_other": "{{count}} commita jest tylko na tym komputerze. PR ich nie obejmuje.",
+        "confirm": "Zamknij PR",
+        "closing": "Zamykanie PR…",
+        "merged": "{{reference}} jest już zmergowany.",
+        "unknown": "{{provider}} nie potwierdził zamknięcia PR.",
+        "not-fetched": "Fetch się nie udał, więc PR nie został zamknięty.",
+        "new-commits": "PR ma nowe commity.",
+        "other-base": "PR ma teraz inny branch docelowy.",
+        "empty": "PR nie zawiera żadnych zmian. Zamknij go na jego stronie.",
+        "work-missing": "W {{target}} nie ma całej pracy z tego PR.",
+        "not-confirmed": "Nie da się potwierdzić, że cała praca z tego PR jest w {{target}}.",
+        "refused": "{{provider}} nie zamknął PR.",
+        "busy": "Trwa inna operacja SpecFlow. Spróbuj za chwilę.",
+        "noPermission": "Nie masz uprawnienia do zamknięcia PR. Nadaje je właściciel projektu."
+      }
     },
     "operation": {
       "merge": "Trwa merge",
@@ -5830,6 +5881,7 @@
       "mergeByHand": "Zmerguj branch do {{target}} na hoście Gita",
       "unread": "Nie udało się odczytać stanu brancha",
       "allIn": "Cała praca jest już w {{target}}",
+      "requestIn": "Cała praca z tego PR jest już w {{target}}",
       "unpushed_one": "{{count}} niewypchnięty commit",
       "unpushed_few": "{{count}} niewypchnięte commity",
       "unpushed_many": "{{count}} niewypchniętych commitów",
@@ -5839,7 +5891,8 @@
         "open-ci": "Otwórz CI/CD",
         "open-request": "Otwórz PR #{{number}}",
         "cancel-closing": "Anuluj zamykanie",
-        "take-closing": "Wznów zamykanie"
+        "take-closing": "Wznów zamykanie",
+        "open-project": "Otwórz Repozytorium"
       },
       "closing": {
         "title": "Zamykanie specyfikacji",
@@ -6099,8 +6152,16 @@
         "attempt-records-unreadable": "Nie można odczytać zapisu pracy agenta. Napraw go albo usuń z lokalnego stanu projektu.",
         "branch-protected": "SpecFlow nie robi commitów na {{branch}}. Zaktualizuj branch w Gicie albo zmień git.commits.",
         "push-target-differs": "Push trafiłby do innego repozytorium. Sprawdź git remote -v.",
+        "branch-name-refused": "SpecFlow nie obsługuje takiej nazwy brancha. Użyj Gita albo zmień nazwę.",
+        "specification-branch": "Ten branch należy do specyfikacji, więc SpecFlow zmienia go tylko przez nią.",
+        "specifications-unknown": "Nie da się sprawdzić, czy branch należy do specyfikacji. Użyj Gita.",
+        "worktree-missing": "Folder worktree usunięto z dysku. Przywróć go albo usuń ten worktree w Gicie.",
+        "worktree-unmanaged": "Ten worktree nie jest zarządzany przez SpecFlow. Pull i aktualizację zrób w nim w Gicie.",
         "spec-records-changed": "W {{integration}} zmieniły się pliki SpecFlow tej specyfikacji. Zrób merge w Gicie.",
-        "spec-records-unknown": "W {{integration}} zmieniły się pliki SpecFlow tej specyfikacji, być może przez jej merge. Zrób fetch, żeby to sprawdzić, albo zrób merge w Gicie."
+        "spec-records-unknown": "W {{integration}} zmieniły się pliki SpecFlow tej specyfikacji, być może przez jej merge. Zrób fetch, żeby to sprawdzić, albo zrób merge w Gicie.",
+        "git-too-old": "Aktualizacja wymaga Gita 2.41 lub nowszego.",
+        "merge-settings": "Ustawienia Gita mogą zmienić wynik tego merge. Zrób go w Gicie.",
+        "showSettings": "Pokaż ustawienia"
       },
       "blockerUncommitted_one": "{{count}} niezacommitowany plik. Najpierw zrób commit lub stash.",
       "blockerUncommitted_few": "{{count}} niezacommitowane pliki. Najpierw zrób commit lub stash.",
@@ -6246,7 +6307,23 @@
       "willStop_one": "Merge zatrzyma się na tym pliku. Rozwiążesz go w edytorze albo z agentem. Merge możesz też przerwać.",
       "willStop_few": "Merge zatrzyma się na tych plikach. Rozwiążesz je w edytorze albo z agentem. Merge możesz też przerwać.",
       "willStop_many": "Merge zatrzyma się na tych plikach. Rozwiążesz je w edytorze albo z agentem. Merge możesz też przerwać.",
-      "willStop_other": "Merge zatrzyma się na tych plikach. Rozwiążesz je w edytorze albo z agentem. Merge możesz też przerwać."
+      "willStop_other": "Merge zatrzyma się na tych plikach. Rozwiążesz je w edytorze albo z agentem. Merge możesz też przerwać.",
+      "byName": {
+        "resolveInGit": "Rozwiąż go w Gicie.",
+        "previewConflicts": "Jeśli wyjdzie konflikt, branch się nie zmieni.",
+        "conflicts_one": "Konflikt w {{count}} pliku. Branch się nie zmienił. Rozwiąż konflikt w Gicie.",
+        "conflicts_few": "Konflikt w {{count}} plikach. Branch się nie zmienił. Rozwiąż konflikt w Gicie.",
+        "conflicts_many": "Konflikt w {{count}} plikach. Branch się nie zmienił. Rozwiąż konflikt w Gicie.",
+        "conflicts_other": "Konflikt w {{count}} pliku. Branch się nie zmienił. Rozwiąż konflikt w Gicie.",
+        "busy": "Na branchu trwa praca. Zaktualizuj go, gdy się skończy.",
+        "unfinished-operation": "W folderze brancha trwa operacja Gita. Dokończ ją albo przerwij.",
+        "changed-meanwhile": "Branch się zmienił. Sprawdź go i zaktualizuj ponownie.",
+        "overwrites_one": "Aktualizacja nadpisałaby plik {{path}}. Przenieś go albo zmień mu nazwę.",
+        "overwrites_few": "Aktualizacja nadpisałaby {{count}} pliki. Przenieś je albo zmień im nazwy.",
+        "overwrites_many": "Aktualizacja nadpisałaby {{count}} plików. Przenieś je albo zmień im nazwy.",
+        "overwrites_other": "Aktualizacja nadpisałaby {{count}} pliku. Przenieś je albo zmień im nazwy.",
+        "failed": "Merge się nie udał. Branch się nie zmienił."
+      }
     },
     "panel": {
       "startedInGit": "Dokończ lub przerwij w Gicie"
@@ -6349,6 +6426,7 @@
       "unavailableTitle": "Nie można teraz odczytać repozytorium",
       "unavailableGitOff": "Git jest wyłączony w tym projekcie.",
       "unavailableCheckout": "Checkout tej specyfikacji jest niedostępny.",
+      "unavailableFolder": "Ten branch nie jest teraz otwarty w żadnym folderze.",
       "unavailableTimeout": "Git nie odpowiedział na czas.",
       "unavailableGitVersion": "Podgląd zmian wymaga Gita 2.41 lub nowszego na maszynie Runtime. Zaktualizuj tam Gita i spróbuj ponownie.",
       "unavailableOther": "Runtime nie mógł odczytać repozytorium Git.",
@@ -6443,7 +6521,7 @@
       "pushForbidden": "Nie masz uprawnień do pusha tego brancha.",
       "pullForbidden": "Nie masz uprawnień do pulla tego brancha.",
       "pullDirty": "Są niezacommitowane zmiany. Zrób commit albo je cofnij.",
-      "pullLocalDirty": "Lokalny {{branch}} ma niezacommitowane zmiany. Zrób commit albo je cofnij.",
+      "pullLocalDirty": "Lokalny {{branch}} ma niezacommitowane zmiany. Zrób stash, także nowych plików, i ponów pull.",
       "pullOverwrites_one": "Pull nadpisałby plik {{path}}. Przenieś go albo zmień mu nazwę.",
       "pullOverwrites_few": "Pull nadpisałby {{count}} pliki. Przenieś je albo zmień im nazwy.",
       "pullOverwrites_many": "Pull nadpisałby {{count}} plików. Przenieś je albo zmień im nazwy.",
@@ -6502,6 +6580,9 @@
         "earlier_many": "Poprzednie PR-y ({{count}})",
         "earlier_other": "Poprzednie PR-y ({{count}})"
       },
+      "uncommitted": {
+        "unnamed": "Nie można pokazać, które to pliki."
+      },
       "head": {
         "target": "Do {{target}}",
         "fetched": "Do {{target}} · ostatni fetch {{time}}",
@@ -6520,7 +6601,8 @@
         "openPullAt": {
           "github": "Otwórz PR {{reference}} na GitHubie",
           "gitlab": "Otwórz PR {{reference}} w GitLabie"
-        }
+        },
+        "closePull": "Zamknij PR…"
       },
       "showAll": "Pokaż wszystkie ({{count}})",
       "allChanges": "Wszystkie zmiany",
@@ -6548,6 +6630,8 @@
       "remoteUnread": "Nie udało się sprawdzić remote'a.",
       "cause": {
         "access": "Możesz tylko przeglądać. Uprawnienia do zmian nadaje właściciel projektu.",
+        "access-merge": "Możesz tylko zmergować PR. Uprawnienia do innych zmian nadaje właściciel projektu.",
+        "access-merge-close": "Możesz tylko zmergować lub zamknąć PR. Uprawnienia do innych zmian nadaje właściciel projektu.",
         "operation": "{{operation}}. {{will}}, gdy zakończysz to w Gicie.",
         "operation-alone": "{{operation}}. Zakończ to w Gicie.",
         "agent": "Agent pracuje. {{will}}, gdy skończy.",
@@ -6557,6 +6641,13 @@
         "specflow": "Trwa inna operacja SpecFlow. {{will}} po jej zakończeniu.",
         "specflow-alone": "Trwa inna operacja SpecFlow.",
         "closing": "Trwa zamykanie specyfikacji.",
+        "in-use": "Folder tego brancha jest zajęty przez agenta albo inną operację. {{will}}, gdy się zwolni.",
+        "in-use-alone": "Folder tego brancha jest zajęty przez agenta albo inną operację.",
+        "protected": "Ustawienia projektu chronią ten branch. Push, pull i aktualizację zrób w Gicie.",
+        "specification-branch": "Ten branch należy do specyfikacji. Push, pull i aktualizację zrób w Gicie.",
+        "branch-name-refused": "SpecFlow nie obsługuje takiej nazwy brancha. Push, pull i aktualizację zrób w Gicie.",
+        "specifications-unknown": "Nie da się sprawdzić, czy branch należy do specyfikacji. Push, pull i aktualizację zrób w Gicie.",
+        "folder-missing": "{{will}}, gdy przywrócisz folder worktree albo usuniesz ten worktree w Gicie.",
         "closing-stopped": "Zamykanie wymaga uwagi."
       },
       "will": {
@@ -6603,7 +6694,8 @@
         "view": "Nie masz dostępu do zmian",
         "viewText": "Dostęp do repozytorium nadaje właściciel projektu.",
         "worktree": "Nie masz dostępu do treści niezacommitowanych plików",
-        "worktreeText": "Nadaje go właściciel projektu."
+        "worktreeText": "Nadaje go właściciel projektu.",
+        "files": "Nie można pokazać niezacommitowanych plików"
       },
       "needsRemote": {
         "push": "Nie skonfigurowano remote. Dodasz go w Gicie: git remote add.",
@@ -6613,6 +6705,8 @@
       "pullFirst": "Najpierw zrób pull: {{remote}} ma {{commits}}.",
       "commitFirst": "Najpierw zacommituj {{files}} albo zrób stash.",
       "updateFirst": "Najpierw zaktualizuj branch.",
+      "updateFirstInGit": "Najpierw zaktualizuj branch w Gicie.",
+      "divergedInGit": "Branch i {{remote}} mają różne commity. Połącz je w Gicie.",
       "protected": "Ustawienia projektu chronią branch {{branch}}. Zrób push w Gicie.",
       "otherPushTarget": "Push trafiłby do innego repozytorium niż fetch. Sprawdź adresy {{remote}}: git remote -v.",
       "noTarget": "Ustaw branch docelowy w ustawieniach projektu.",
@@ -6653,7 +6747,11 @@
         "bothSides_one": "{{count}} plik zmieniony po obu stronach",
         "bothSides_few": "{{count}} pliki zmienione po obu stronach",
         "bothSides_many": "{{count}} plików zmienionych po obu stronach",
-        "bothSides_other": "{{count}} pliku zmienionego po obu stronach"
+        "bothSides_other": "{{count}} pliku zmienionego po obu stronach",
+        "conflictInGit_one": "Konflikt w {{count}} pliku. Rozwiąż go w Gicie.",
+        "conflictInGit_few": "Konflikt w {{count}} plikach. Rozwiąż go w Gicie.",
+        "conflictInGit_many": "Konflikt w {{count}} plikach. Rozwiąż go w Gicie.",
+        "conflictInGit_other": "Konflikt w {{count}} pliku. Rozwiąż go w Gicie."
       },
       "origin": {
         "merges_one": "Pull zrobi merge z Twoim commitem.",
@@ -6711,6 +6809,7 @@
         "noChanges": "Branch nie zmienia plików względem {{target}}",
         "whole": "Zmiany całego brancha",
         "byTask": "Commity z zadaniami i agentami",
+        "byDay": "Commity według dni",
         "takenBack_one": "{{target}} nie ma już zmergowanych zmian w {{count}} pliku",
         "takenBack_few": "{{target}} nie ma już zmergowanych zmian w {{count}} plikach",
         "takenBack_many": "{{target}} nie ma już zmergowanych zmian w {{count}} plikach",
@@ -6746,6 +6845,10 @@
         "checkout": "Checkout",
         "mainFolder": "Główny folder projektu",
         "worktree": "Worktree tej specyfikacji",
+        "worktreeOwn": "Worktree utworzony przez SpecFlow",
+        "worktreeOther": "Worktree utworzony poza SpecFlow",
+        "worktreeMissing": "Worktree, którego folder usunięto",
+        "notCheckedOut": "Brak",
         "remote": "Remote",
         "target": "Branch docelowy",
         "targetNotSet": "Nie ustawiono",
@@ -6863,6 +6966,11 @@
       },
       "nothingYet": "Nie ma jeszcze zmian",
       "nothingYetText": "Zobaczysz je tutaj, gdy Ty albo agent zmienicie pliki.",
+      "noChanges": {
+        "title": "Nie ma zmian do pokazania",
+        "integration": "{{branch}} nie ma niewypchniętych commitów.",
+        "branch": "Branch nie ma commitów, których nie ma w {{target}}."
+      },
       "gone": {
         "files": "Nie ma niezacommitowanych plików",
         "filesText": "Wszystko jest w commitach. Wybierz commit albo zmiany całego brancha.",
@@ -6906,6 +7014,254 @@
       "upstreamUnread": "Nie udało się porównać brancha z {{remote}}.",
       "nextStep": "Następny krok: <action>{{action}}</action>",
       "openOverview": "Otwórz przegląd"
+    },
+    "project": {
+      "main": {
+        "noRemote": "To repozytorium nie ma remote'a.",
+        "notHere": "Nie ma lokalnego brancha {{branch}}.",
+        "notOnRemote": "{{remote}} nie ma brancha {{branch}}.",
+        "behind_one": "{{count}} nowy commit na {{remote}}",
+        "behind_few": "{{count}} nowe commity na {{remote}}",
+        "behind_many": "{{count}} nowych commitów na {{remote}}",
+        "behind_other": "{{count}} nowego commita na {{remote}}",
+        "diverged": "Pull nie jest możliwy, dopóki {{branch}} ma niewypchnięte commity.",
+        "ownCommits": "Niewypchnięte commity w {{branch}}"
+      },
+      "ci": {
+        "unread": "Nie wiadomo, czy CI przeszło",
+        "failed": "CI nie przeszło. Udane sprawdzenia: {{passed}} z {{total}}",
+        "running": "CI w toku. Udane sprawdzenia: {{passed}} z {{total}}",
+        "waiting_one": "CI: przeszło {{passed}} z {{total}} sprawdzeń, {{count}} czeka",
+        "waiting_few": "CI: przeszło {{passed}} z {{total}} sprawdzeń, {{count}} czekają",
+        "waiting_many": "CI: przeszło {{passed}} z {{total}} sprawdzeń, {{count}} czeka",
+        "waiting_other": "CI: przeszło {{passed}} z {{total}} sprawdzeń, {{count}} czeka"
+      },
+      "pull": {
+        "none": {
+          "pull-request": "Brak otwartych pull requestów.",
+          "merge-request": "Brak otwartych merge requestów."
+        },
+        "into": "do {{base}}",
+        "othersFailed": "Wymagane CI przeszło, inne nie",
+        "requiredPassed": "Wymagane CI przeszło",
+        "fork": "To repozytorium jest forkiem. Pull requesty są w oryginalnym.",
+        "noHost": "SpecFlow nie czyta pull requestów z {{remote}}.",
+        "switchedOff": "Pull requesty są wyłączone w ustawieniach projektu."
+      },
+      "branches": {
+        "title": "Branche",
+        "unpushed": "Branche z niewypchniętymi commitami",
+        "notOnRemote": "Branche z commitami spoza {{remote}}",
+        "none": "Nie ma innych branchy.",
+        "allPushed": "Żaden inny branch nie ma niewypchniętych commitów.",
+        "all": "Wszystkie branche ({{count}})",
+        "showLess": "Pokaż mniej",
+        "checking": "Sprawdzanie, co jest już w {{branch}}…",
+        "unchecked": "Nie udało się sprawdzić, co jest już w {{branch}}.",
+        "mayBeMerged": "Część z nich może być już w {{branch}}.",
+        "uncounted_one": "Nie udało się policzyć commitów {{count}} brancha.",
+        "uncounted_few": "Nie udało się policzyć commitów {{count}} branchy.",
+        "uncounted_many": "Nie udało się policzyć commitów {{count}} branchy.",
+        "uncounted_other": "Nie udało się policzyć commitów {{count}} brancha.",
+        "specificationsUnknown": "Nie udało się odczytać wszystkich specyfikacji. Na stronie brancha może brakować linku do specyfikacji.",
+        "search": "Szukaj brancha",
+        "cut": "Pokazane {{shown}} z {{total}} branchy, od najnowszych."
+      },
+      "detached": {
+        "title": "Commity bez brancha",
+        "unknown": "nieznana liczba commitów"
+      },
+      "fact": {
+        "unpushed_one": "{{count}} niewypchnięty commit",
+        "unpushed_few": "{{count}} niewypchnięte commity",
+        "unpushed_many": "{{count}} niewypchniętych commitów",
+        "unpushed_other": "{{count}} niewypchniętego commita",
+        "notOnRemote_one": "{{count}} commit spoza {{remote}}",
+        "notOnRemote_few": "{{count}} commity spoza {{remote}}",
+        "notOnRemote_many": "{{count}} commitów spoza {{remote}}",
+        "notOnRemote_other": "{{count}} commita spoza {{remote}}",
+        "atLeast": "co najmniej {{text}}",
+        "unknown": "nie wiadomo, czy wypchnięty",
+        "merged": "zmergowany ({{reference}})",
+        "deleted": "usunięty na {{remote}}",
+        "worktree": "worktree",
+        "worktreeMissing": "worktree bez folderu",
+        "home": "w folderze projektu",
+        "rebasing": "rebase w toku"
+      },
+      "branch": {
+        "title": "Branch",
+        "specification": "Specyfikacja „{{title}}”",
+        "archived": "{{title}} (archiwum)",
+        "deleted": "Usunięty na {{remote}}",
+        "folderMissing": "Folder worktree „{{name}}” usunięto z dysku",
+        "unknown": "Nie ma brancha {{name}}",
+        "unknownText": "Mógł zostać usunięty albo ma inną nazwę.",
+        "toList": "Zobacz wszystkie branche"
+      },
+      "move": {
+        "action": "Przenieś…",
+        "title": "Przenieś na nowy branch",
+        "moving": "Przenoszenie…",
+        "notMoved": "Przenoszenie nie zostało zakończone.",
+        "noRight": "Nie masz uprawnień do przeniesienia tych commitów.",
+        "unread": "Nie udało się sprawdzić, co można przenieść",
+        "goesBack": "Lokalny {{branch}} wróci do {{target}}",
+        "showCommits_one": "Pokaż {{count}} commit",
+        "showCommits_few": "Pokaż {{count}} commity",
+        "showCommits_many": "Pokaż {{count}} commitów",
+        "showCommits_other": "Pokaż {{count}} commita",
+        "activeAgain_one": "{{count}} zamknięta specyfikacja będzie znów aktywna, dopóki nie zmergujesz nowego brancha i nie zrobisz pull {{branch}}. Nie edytuj jej i nie zamykaj.",
+        "activeAgain_few": "{{count}} zamknięte specyfikacje będą znów aktywne, dopóki nie zmergujesz nowego brancha i nie zrobisz pull {{branch}}. Nie edytuj ich i nie zamykaj.",
+        "activeAgain_many": "{{count}} zamkniętych specyfikacji będzie znów aktywnych, dopóki nie zmergujesz nowego brancha i nie zrobisz pull {{branch}}. Nie edytuj ich i nie zamykaj.",
+        "activeAgain_other": "{{count}} zamkniętej specyfikacji będzie znów aktywne, dopóki nie zmergujesz nowego brancha i nie zrobisz pull {{branch}}. Nie edytuj ich i nie zamykaj.",
+        "name": "Nazwa brancha",
+        "nameMissing": "Wpisz nazwę brancha.",
+        "nameRefused": "Ta nazwa jest niedozwolona. Użyj liter bez polskich znaków, cyfr i znaków . _ - /",
+        "nameTaken": {
+          "local": "Ta nazwa koliduje z innym lokalnym branchem. Wpisz inną.",
+          "remote": "Ta nazwa koliduje z branchem na {{remote}}. Wpisz inną."
+        },
+        "confirm_one": "Przenieś {{count}} commit",
+        "confirm_few": "Przenieś {{count}} commity",
+        "confirm_many": "Przenieś {{count}} commitów",
+        "confirm_other": "Przenieś {{count}} commita",
+        "finish": "Dokończ",
+        "interrupted": {
+          "title": "Przenoszenie jeszcze się nie zakończyło",
+          "text": "Po dokończeniu commity będą na {{name}}, a lokalny {{branch}} wróci do {{target}}.",
+          "row": "Przenoszenie na {{name}} jeszcze się nie zakończyło."
+        },
+        "failed": "Nie udało się przenieść commitów",
+        "unknown": {
+          "title": "Nie wiadomo, czy commity zostały przeniesione",
+          "text": "Spróbuj ponownie, a SpecFlow dokończy przenoszenie albo potwierdzi, że commity są już na {{name}}."
+        },
+        "moved": {
+          "title": "Commity są na {{name}}",
+          "text": "Lokalny {{branch}} jest znów taki jak {{target}}."
+        },
+        "openBranch": "Otwórz branch",
+        "showFiles": "Pokaż pliki",
+        "showCommands": "Pokaż polecenia",
+        "obstacle": {
+          "not-on-remote": {
+            "title": "{{remote}} nie ma brancha {{branch}}",
+            "text": "Zrób fetch i sprawdź ponownie."
+          },
+          "no-local-branch": {
+            "title": "Nie ma lokalnego brancha {{branch}}",
+            "text": "Utwórz go i sprawdź ponownie."
+          },
+          "nothing-to-move": {
+            "title": "Nie ma już czego przenosić",
+            "text": "{{target}} ma wszystkie commity z lokalnego {{branch}}."
+          },
+          "name-refused": {
+            "title": "Nazwa {{name}} jest niedozwolona",
+            "text": "Zmień nazwę tego brancha i sprawdź ponownie."
+          },
+          "name-taken": {
+            "title": "Nazwa {{name}} jest już zajęta",
+            "text": "Zmień nazwę brancha, który ją ma, i sprawdź ponownie."
+          },
+          "busy": {
+            "title": "Branch {{branch}} jest teraz używany",
+            "text": "Poczekaj, aż agent, SpecFlow albo Git skończy, i sprawdź ponownie."
+          },
+          "unfinished-operation": {
+            "title": "W folderze z branchem {{branch}} jest niedokończona operacja Git",
+            "text": "Dokończ merge albo rebase lub go przerwij i sprawdź ponownie."
+          },
+          "changed-meanwhile": {
+            "title": "{{branch}} albo {{target}} właśnie się zmienił",
+            "text": "Sprawdź ponownie, co zostanie przeniesione."
+          },
+          "other-branch-set": {
+            "title": "Branch integracyjny w ustawieniach to już nie {{branch}}",
+            "text": "Ustaw z powrotem {{branch}}, aby dokończyć przenoszenie na {{name}}."
+          },
+          "no-configuration-there": {
+            "title": "{{target}} nie ma konfiguracji SpecFlow, której potrzebuje ten folder",
+            "text": "Przenieś commity w terminalu."
+          },
+          "checkout": {
+            "missing": {
+              "title": "Folder worktree z branchem {{branch}} usunięto z dysku",
+              "text": "Uruchom git worktree prune i sprawdź ponownie."
+            },
+            "locked": {
+              "title": "Folderu worktree z branchem {{branch}} nie ma, a worktree jest zablokowany",
+              "text": "Uruchom git worktree unlock, potem git worktree prune i sprawdź ponownie."
+            },
+            "several": {
+              "title": "{{branch}} jest otwarty w kilku worktree",
+              "text": "Zostaw go w jednym i sprawdź ponownie."
+            }
+          },
+          "dirty": {
+            "title_one": "{{count}} plik w folderze z branchem {{branch}} nie jest zacommitowany",
+            "title_few": "{{count}} pliki w folderze z branchem {{branch}} nie są zacommitowane",
+            "title_many": "{{count}} plików w folderze z branchem {{branch}} nie jest zacommitowanych",
+            "title_other": "{{count}} pliku w folderze z branchem {{branch}} nie jest zacommitowane",
+            "text_one": "Zrób stash, także jeśli to nowy plik, i sprawdź ponownie.",
+            "text_few": "Zrób stash, także nowych plików, i sprawdź ponownie.",
+            "text_many": "Zrób stash, także nowych plików, i sprawdź ponownie.",
+            "text_other": "Zrób stash, także nowych plików, i sprawdź ponownie.",
+            "interrupted_one": "Przenieś go w inne miejsce, przywróć w tym folderze wersję z Gita i sprawdź ponownie.",
+            "interrupted_few": "Przenieś je w inne miejsce, przywróć w tym folderze wersje z Gita i sprawdź ponownie.",
+            "interrupted_many": "Przenieś je w inne miejsce, przywróć w tym folderze wersje z Gita i sprawdź ponownie.",
+            "interrupted_other": "Przenieś je w inne miejsce, przywróć w tym folderze wersje z Gita i sprawdź ponownie."
+          },
+          "git-lock": {
+            "title": "Plik blokady Git: .git/{{file}}",
+            "text": "Jest w głównym folderze repozytorium. Usuń go tylko wtedy, gdy w repozytorium nie działa żadne polecenie Git, i sprawdź ponownie."
+          },
+          "ignored-file-in-the-way": {
+            "title_one": "{{count}} ignorowany plik jest w miejscu pliku z {{target}}",
+            "title_few": "{{count}} ignorowane pliki są w miejscu plików z {{target}}",
+            "title_many": "{{count}} ignorowanych plików jest w miejscu plików z {{target}}",
+            "title_other": "{{count}} ignorowanego pliku jest w miejscu plików z {{target}}",
+            "text_one": "Przenieś go albo zmień mu nazwę i sprawdź ponownie.",
+            "text_few": "Przenieś je albo zmień im nazwy i sprawdź ponownie.",
+            "text_many": "Przenieś je albo zmień im nazwy i sprawdź ponownie.",
+            "text_other": "Przenieś je albo zmień im nazwy i sprawdź ponownie."
+          },
+          "active-specifications": {
+            "title_one": "Commity mają pliki {{count}} aktywnej specyfikacji",
+            "title_few": "Commity mają pliki {{count}} aktywnych specyfikacji",
+            "title_many": "Commity mają pliki {{count}} aktywnych specyfikacji",
+            "title_other": "Commity mają pliki {{count}} aktywnej specyfikacji",
+            "text": "SpecFlow potrzebuje ich w tym folderze. Przenieś commity w terminalu."
+          },
+          "archived-specifications": {
+            "title_one": "{{count}} zamknięta specyfikacja jest tylko w tych commitach",
+            "title_few": "{{count}} zamknięte specyfikacje są tylko w tych commitach",
+            "title_many": "{{count}} zamkniętych specyfikacji jest tylko w tych commitach",
+            "title_other": "{{count}} zamkniętej specyfikacji jest tylko w tych commitach",
+            "text_one": "SpecFlow potrzebuje jej plików w tym folderze. Przenieś commity w terminalu.",
+            "text_few": "SpecFlow potrzebuje ich plików w tym folderze. Przenieś commity w terminalu.",
+            "text_many": "SpecFlow potrzebuje ich plików w tym folderze. Przenieś commity w terminalu.",
+            "text_other": "SpecFlow potrzebuje ich plików w tym folderze. Przenieś commity w terminalu."
+          }
+        },
+        "byHand": {
+          "before": "Skopiuj kroki, zanim zaczniesz: po kroku 2 to okno już ich nie pokaże.",
+          "copyAll": "Kopiuj wszystkie kroki",
+          "create": "W folderze z branchem {{branch}} utwórz nowy branch.",
+          "back": "Cofnij {{branch}}.",
+          "push": {
+            "github": "Wypchnij nowy branch, a PR utwórz i zmerguj na GitHubie.",
+            "gitlab": "Wypchnij nowy branch, a MR utwórz i zmerguj na GitLabie.",
+            "anywhere": "Wypchnij nowy branch i zmerguj go do {{branch}}."
+          },
+          "pull": "Zrób pull na stronie Repozytorium.",
+          "return": "Dopiero po pull wróć na {{branch}}. Wcześniej SpecFlow nie znajdzie tu potrzebnych plików.",
+          "meanwhile": "Do tego czasu nie dodawaj commitów w tym folderze, a jeśli jakieś dodasz, też je wypchnij i zmerguj.",
+          "anyName": "nowy-branch",
+          "copy": "Kopiuj polecenie: {{command}}"
+        }
+      }
     }
   },
   "agentNotes": {

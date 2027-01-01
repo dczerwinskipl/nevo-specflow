@@ -650,6 +650,126 @@ describe('filesystem workflow store: a change interrupted around its commit reco
   );
 });
 
+describe('filesystem workflow store: a read without the lock while a change is published', () => {
+  /** A Specification whose first step the returned writer finishes, up to its history entry. */
+  async function finishingWriter() {
+    const dependencies = { ...memoryDependencies(await seedExecutionCatalogue()), store: store() };
+    await startSpecificationExecution(dependencies, {
+      specId: SPEC,
+      archetype: 'feature',
+      actor: owner,
+    });
+    const beforeEntry = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const writer = storeWithPublishHook((write) => {
+      if (write.target !== 'run-entry') {
+        return Promise.resolve();
+      }
+
+      beforeEntry.resolve();
+
+      return release.promise;
+    });
+    let finished: Promise<unknown> = Promise.resolve();
+
+    return {
+      /** The new state file is there, its history entry is not. */
+      publishState: async () => {
+        finished = finishStep(
+          { ...dependencies, store: writer },
+          {
+            subject: operationSpecification,
+            step: 'requirements',
+            attempt: 1,
+            input: { feedback: 'Scope agreed.' },
+            actor: owner,
+          },
+        );
+        await Promise.race([beforeEntry.promise, finished]);
+      },
+      finish: async () => {
+        release.resolve();
+        await finished;
+      },
+    };
+  }
+
+  /** A store that runs `steps[n]` right before or after its look `n` at the journal, from 1. */
+  function reader(
+    steps: Readonly<
+      Record<number, { before?: () => Promise<unknown>; after?: () => Promise<unknown> }>
+    >,
+  ) {
+    let looks = 0;
+    const target = createFilesystemWorkflowStoreForTest(options(), () => Promise.resolve(), {
+      async aroundJournalLook(look) {
+        const step = steps[(looks += 1)];
+        await step?.before?.();
+        const text = await look();
+        await step?.after?.();
+
+        return text;
+      },
+    });
+
+    return { read: () => target.read(SPEC), looks: () => looks };
+  }
+
+  it('is the whole new state when the state file is new and its history entry is not there yet', async () => {
+    const writer = await finishingWriter();
+    const read = await reader({ 1: { after: writer.publishState } })
+      .read()
+      .finally(writer.finish);
+
+    expect(read.specification?.value.run.attempts).toHaveLength(1);
+    expect(read).toEqual(await store().read(SPEC));
+  });
+
+  it('is the whole new state when the change ends before the second look at the journal', async () => {
+    const writer = await finishingWriter();
+    const read = await reader({
+      1: { after: writer.publishState },
+      2: { before: writer.finish },
+    })
+      .read()
+      .finally(writer.finish);
+
+    expect(await exists(journalPath())).toBe(false);
+    expect(read.specification?.value.run.attempts).toHaveLength(1);
+    expect(read).toEqual(await store().read(SPEC));
+  });
+
+  it('reads an undisturbed state once, and reports a missing entry as damage', async () => {
+    const writer = await finishingWriter();
+    await writer.publishState();
+    await writer.finish();
+    const undisturbed = reader({});
+    await undisturbed.read();
+    expect(undisturbed.looks()).toBe(2);
+
+    await rm(entryPath(specificationDirectory, 1));
+    await expect(reader({}).read()).rejects.toMatchObject({
+      code: 'WORKFLOW_STATE_CORRUPT',
+      message: expect.stringContaining('misses its entry "000001.yaml"') as string,
+    });
+  });
+
+  it('ends also when every look finds another journal', async () => {
+    await seedSpecification();
+    const expected = sha256Hex(await readFile(specificationPath(), 'utf8'));
+    const next = (step: string) => () =>
+      writeJournal([{ target: 'specification', text: stateTextOf(record(step)), expected }]);
+    const looks = Array.from({ length: 20 }, (_, index) => [
+      index + 1,
+      { before: next(index % 2 === 0 ? 'solution' : 'breakdown') },
+    ]);
+    const restless = reader(Object.fromEntries(looks) as Parameters<typeof reader>[0]);
+
+    expect((await restless.read()).specification?.value.run.position.state).toBe('ready');
+    expect(restless.looks()).toBeLessThan(10);
+  });
+});
+
 describe('filesystem workflow store: identity of the stored records', () => {
   it('refuses a Task record whose id is not its file name', async () => {
     await writeTaskFile('api.yaml', stateTextOf(runRecord('web')));

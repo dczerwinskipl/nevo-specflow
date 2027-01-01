@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAnnouncer } from '../../../../shared/a11y/useAnnouncer';
-import { useChangeRequests } from '../../read-model';
+import { useChangeRequests, type BranchRef } from '../../read-model';
 import { useRemoteState } from '../../remote/queries';
 import { CreatePullRequestDialog, type UncommittedFiles } from './CreatePullRequestDialog';
 import type { CreatePullRequest as Creation } from './useCreatePullRequest';
@@ -11,19 +11,20 @@ import type { CreatePullRequest as Creation } from './useCreatePullRequest';
  * while the dialog is open: the host may stop answering, or the branch may need something first.
  */
 export function CreatePullRequest({
-  specId,
+  of,
   creation,
   uncommitted,
   onCloseAutoFocus,
 }: {
-  readonly specId: string;
+  /** Whose branch it is of. */
+  readonly of: BranchRef;
   readonly creation: Creation;
   readonly uncommitted: UncommittedFiles | undefined;
   /** Without a new pull request to go to. */
   readonly onCloseAutoFocus: (event: Event) => void;
 }) {
-  const { data: list } = useChangeRequests(specId);
-  const remote = useRemoteState(specId)?.remote.name ?? 'origin';
+  const { data: list } = useChangeRequests(of);
+  const remote = useRemoteState(of)?.remote.name ?? 'origin';
   const provider = list?.provider;
   const { t } = useTranslation();
   // The dialog announces the rest itself; this one ends it.

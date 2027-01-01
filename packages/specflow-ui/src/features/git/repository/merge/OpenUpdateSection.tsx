@@ -5,7 +5,7 @@ import { productIcons } from '../../../../shared/product-icons';
 import { Refused } from '../../branch-update/Refused';
 import type { BranchUpdateView } from '../../branch-update/statusView';
 import { UpdateProgress } from '../../branch-update/UpdateProgress';
-import type { BranchPageState } from '../page/useRepositoryPage';
+import type { RepositoryPageState } from '../page/useRepositoryPage';
 import type { BranchPart } from '../sections/BranchState';
 import { entryOf, type PageNavigation } from '../sections/navigation';
 import { LabelRow, Said } from '../sections/Row';
@@ -40,7 +40,11 @@ function Updating({
 }
 
 /** The branch update that runs or is open, or why there can be none. */
-export function OpenUpdateSection({ page, navigation, rows }: BranchPart) {
+export function OpenUpdateSection({
+  page,
+  navigation,
+  rows,
+}: BranchPart & { readonly page: RepositoryPageState }) {
   const { t } = useTranslation();
   const { model, update } = page;
   const { view, integration, target } = update;
@@ -97,7 +101,7 @@ function Recovery({
 }: {
   readonly view: RecoveryView;
   readonly target: string;
-  readonly page: BranchPageState;
+  readonly page: RepositoryPageState;
   readonly navigation: PageNavigation;
 }) {
   const { t } = useTranslation();

@@ -20,6 +20,7 @@ import {
   unreadableCauseOf,
   unreadableCauseOfSection,
   unreadableCopy,
+  isLastingCause,
 } from '../../../shared/unreadable/unreadable';
 import type { SpecificationSectionId, SpecificationWorkspaceData } from '../read-model/model';
 import {
@@ -112,6 +113,15 @@ export function SpecificationAggregatePage({
   const failedCause = unreadableCauseOf(query.error);
   const failedCopy = unreadableCopy(failedCause);
   const unavailableCopy = { title: t(failedCopy.title), message: t(failedCopy.description) };
+  const staleCopy = isLastingCause(failedCause)
+    ? {
+        title: unavailableCopy.title,
+        message: `${unavailableCopy.message} ${t('specification.staleOlderData')}`,
+      }
+    : {
+        title: t('specification.staleDataTitle'),
+        message: t('specification.staleDataDescription'),
+      };
   const sourceCopy = unreadableCopy(
     unreadableCauseOfSection(section && query.data?.sectionUnavailableReason?.[section]),
   );
@@ -136,6 +146,13 @@ export function SpecificationAggregatePage({
     availability === 'unavailable' &&
     section !== undefined &&
     query.data?.sectionUnavailableReason?.[section] === 'not_implemented';
+  const retry = (
+    <div className="mt-3">
+      <Button variant="secondary" size="sm" onClick={() => void query.refetch()}>
+        {t('common.retry')}
+      </Button>
+    </div>
+  );
 
   return (
     <AppWorkspace
@@ -192,22 +209,14 @@ export function SpecificationAggregatePage({
               ) : mustShowError ? (
                 <Alert role="alert" tone="attention" title={errorCopy.title}>
                   <Typography variant="body-sm">{errorCopy.message}</Typography>
-                  <Button variant="secondary" size="sm" onClick={() => void query.refetch()}>
-                    {t('common.retry')}
-                  </Button>
+                  {retry}
                 </Alert>
               ) : (
                 <>
                   {showingStaleData ? (
-                    <Alert role="status" tone="attention" title={t('specification.staleDataTitle')}>
-                      <Typography variant="body-sm">
-                        {failedCause === 'replaced'
-                          ? unavailableCopy.message
-                          : t('specification.staleDataDescription')}
-                      </Typography>
-                      <Button variant="secondary" size="sm" onClick={() => void query.refetch()}>
-                        {t('common.retry')}
-                      </Button>
+                    <Alert role="status" tone="attention" title={staleCopy.title}>
+                      <Typography variant="body-sm">{staleCopy.message}</Typography>
+                      {retry}
                     </Alert>
                   ) : null}
                   {sectionNotInRuntime ? (
@@ -215,11 +224,7 @@ export function SpecificationAggregatePage({
                   ) : availability && availability !== 'available' ? (
                     <Alert role="status" tone="attention" title={sectionCopy.title}>
                       <Typography variant="body-sm">{sectionCopy.message}</Typography>
-                      {sectionDenied ? null : (
-                        <Button variant="secondary" size="sm" onClick={() => void query.refetch()}>
-                          {t('common.retry')}
-                        </Button>
-                      )}
+                      {sectionDenied ? null : retry}
                     </Alert>
                   ) : query.data ? (
                     children(query.data)

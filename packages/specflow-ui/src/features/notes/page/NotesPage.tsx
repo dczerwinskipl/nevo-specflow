@@ -29,6 +29,7 @@ import {
   treePaneTextClassName,
 } from '../../../shared/document-tree/treePane';
 import { productIcons } from '../../../shared/product-icons';
+import { unreadableCopy, type UnreadableCause } from '../../../shared/unreadable/unreadable';
 import type { PostAction } from '../../tasks/execution/commitResult';
 import { CommitResultNote } from '../../tasks/execution/CommitResultNote';
 import { StartFailure } from '../../tasks/execution/decisions/StartFailure';
@@ -87,6 +88,8 @@ export interface NotesPageProps {
   readonly loading: boolean;
   /** The notes could not be read: the list says so with Retry (as the Sessions list does). */
   readonly loadFailed: boolean;
+  /** Why, when only a person can help: from the read of the Specification. */
+  readonly loadFailedCause?: UnreadableCause;
   readonly onRetry: () => void;
   /**
    * The Specification's decision facts (#328 S2: the checkpoints a return may name), from its
@@ -134,6 +137,7 @@ function NotesWorkspace({
   specEnded,
   loading,
   loadFailed,
+  loadFailedCause,
   onRetry,
   decisions,
   busy,
@@ -482,6 +486,7 @@ function NotesWorkspace({
   }
 
   const ready = !loading && !loadFailed;
+  const failedCopy = loadFailedCause && unreadableCopy(loadFailedCause);
 
   return (
     <>
@@ -539,7 +544,12 @@ function NotesWorkspace({
               ) : null}
               {loadFailed ? (
                 <div className={`${treePaneBlockClassName} py-2`}>
-                  <Alert role="alert" tone="attention" title={t('agentNotes.page.loadFailed')}>
+                  <Alert
+                    role="alert"
+                    tone="attention"
+                    title={t(failedCopy?.title ?? 'agentNotes.page.loadFailed')}
+                  >
+                    {failedCopy ? <p className="mb-3">{t(failedCopy.description)}</p> : null}
                     <Button variant="secondary" size="sm" onClick={onRetry}>
                       {t('common.retry')}
                     </Button>

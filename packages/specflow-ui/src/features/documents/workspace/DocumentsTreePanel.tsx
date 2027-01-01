@@ -24,6 +24,11 @@ import {
 } from '../../../app/navigation/ApplicationLocation';
 import { useDocumentsApi } from '../useDocumentsApi';
 import { useMessage } from '../../../i18n/message';
+import {
+  isLastingCause,
+  unreadableCauseOf,
+  unreadableCopy,
+} from '../../../shared/unreadable/unreadable';
 import { SessionRecoveryNotice, useSessionReturn } from '../../sessions';
 import { useSpecificationWorkspace } from '../../specs/read-model';
 import { useSpecificationActions } from '../../tasks/read-model';
@@ -86,6 +91,11 @@ export function DocumentsTreePanel({
   const catalogue = useDocumentCatalogue();
   const dirtyIds = useDirtyDocuments(specId);
   const specification = useSpecificationWorkspace(specId);
+  const specificationCause = unreadableCauseOf(specification.error);
+  // The read of the Specification says why its documents cannot be read either.
+  const checkoutCopy = isLastingCause(specificationCause)
+    ? unreadableCopy(specificationCause)
+    : undefined;
   // How the workflow uses each document now (the shared document state label of every row).
   const workflow = useSpecificationActions(specId);
   const data = tree.data;
@@ -161,7 +171,8 @@ export function DocumentsTreePanel({
             </p>
           ) : (
             <div className={treePaneBlockClassName}>
-              <Alert tone="attention" title={t('documents.loadFailed')}>
+              <Alert tone="attention" title={t(checkoutCopy?.title ?? 'documents.loadFailed')}>
+                {checkoutCopy ? <p className="mb-3">{t(checkoutCopy.description)}</p> : null}
                 <Button onClick={() => void tree.refetch()}>{t('common.retry')}</Button>
               </Alert>
             </div>

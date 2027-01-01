@@ -397,7 +397,10 @@ describe('Engine-backed specification workspace read', () => {
       try {
         const response = await app.inject(`/api/specs/${boundSpecId}/workspace`);
         expect(response.statusCode, response.body).toBe(503);
-        expect(response.json()).toEqual({ error: 'specification_source_unavailable' });
+        expect(response.json()).toEqual({
+          error: 'specification_source_unavailable',
+          code: 'SPEC_MANIFEST_MISSING',
+        });
       } finally {
         await app.close();
       }

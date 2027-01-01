@@ -59,7 +59,10 @@ export function closingRepository(
   plan: GitClosePlan,
   request: CloseArchiveRequest,
 ): ClosingRepository {
-  const { root, head: worked } = plan.source;
+  // The archive is made and pushed in the worktree. Everything else needs only the commits and refs,
+  // which the main folder has too, so a merged Close completes after somebody deleted the worktree.
+  const { root: worktree, head: worked } = plan.source;
+  const root = engine.context.project.homeRoot;
   const { operationId, slug } = plan;
   const { archiveTree, since, startedAt, branch, activeFiles } = request;
   const archive = { slug, archiveTree };
@@ -71,8 +74,8 @@ export function closingRepository(
     onMain: (main) => readArchiveOnMain(root, archive, { main, head: worked }),
     findArchive: (main) => findArchiveOnMain(root, archive, { main, since }),
     contains: (head, commit) => containsCommit(root, head, commit),
-    prepare: (on) => commitArchive(root, archive, { operationId, startedAt, ...on }),
-    keep: (commit) => keepArchiveCommit(root, operationId, commit),
+    prepare: (on) => commitArchive(worktree, archive, { operationId, startedAt, ...on }),
+    keep: (commit) => keepArchiveCommit(worktree, operationId, commit),
     release: () => releaseArchiveCommit(root, operationId),
     holdsOnlyArchive: (heads) => holdsOnlyArchive(root, archive, heads),
     heldOnlyArchive: async (heads) => {
@@ -81,14 +84,14 @@ export function closingRepository(
       return base !== undefined && holdsOnlyArchive(root, archive, { ...heads, main: base });
     },
     push: async (commit) => {
-      const to = await remote.describe(engine.context.project.homeRoot, plan.targetBranch);
+      const to = await remote.describe(root, plan.targetBranch);
       if (to === undefined) {
         return { kind: 'failed', failure: { kind: 'other', detail: 'There is no remote.' } };
       }
 
-      return (await remote.pushesElsewhere(root, to))
+      return (await remote.pushesElsewhere(worktree, to))
         ? { kind: 'refused', by: 'other-repository' }
-        : remote.push(root, to, { commit, branch });
+        : remote.push(worktree, to, { commit, branch });
     },
   };
 

@@ -35,6 +35,7 @@ import {
 } from '../../src/testing';
 
 const CONFIG = 'runtime: {}\ngit:\n  enabled: true\n  integrationTargetBranch: main\n';
+const WITHOUT_API = { changeRequests: false, boundMerge: false, mergedHeads: false };
 const created: string[] = [];
 afterEach(async () => {
   for (const root of created.splice(0).reverse()) {
@@ -110,6 +111,12 @@ async function project() {
     root,
     work,
     there,
+    mergeByHand: (merged: string) => {
+      git(there, 'fetch', '-q', 'origin');
+      git(there, 'checkout', '-q', '-B', 'main', 'origin/main');
+      git(there, 'merge', '-q', '--no-ff', '-m', `Merge ${merged}`, `origin/${merged}`);
+      git(there, 'push', '-q', 'origin', 'main');
+    },
     bare,
     host,
     engine,
@@ -361,15 +368,8 @@ describe('a whole Close through a change request', () => {
   });
 
   it('waits at a host without an API, for the main folder, and for work in the worktree', async () => {
-    const { root, work, there, host, engine, spec, branch, request } = await project();
-    host.capabilities = { changeRequests: false, boundMerge: false, mergedHeads: false };
-    const mergeByHand = (merged: string) => {
-      git(there, 'fetch', '-q', 'origin');
-      git(there, 'checkout', '-q', '-B', 'main', 'origin/main');
-      git(there, 'merge', '-q', '--no-ff', '-m', `Merge ${merged}`, `origin/${merged}`);
-      git(there, 'push', '-q', 'origin', 'main');
-    };
-
+    const { root, work, there, host, engine, spec, branch, request, mergeByHand } = await project();
+    host.capabilities = WITHOUT_API;
     git(work, 'push', '-q', 'origin', branch);
     mergeByHand(branch);
 
@@ -459,5 +459,29 @@ describe('a whole Close through a change request', () => {
     ]);
     expect(existsSync(work)).toBe(false);
     expect(host.calls).toEqual([]);
+  });
+
+  it('completes once the archive is merged, also when somebody deleted the worktree', async () => {
+    const { root, work, host, engine, spec, branch, request, mergeByHand } = await project();
+    host.capabilities = WITHOUT_API;
+    git(work, 'push', '-q', 'origin', branch);
+    mergeByHand(branch);
+    const { journal } = await closeSpecification(engine, request());
+    mergeByHand(journal.request!.branch);
+    await writeFile(join(root, 'notes.txt'), 'mine\n');
+    await rm(work, { recursive: true, maxRetries: 6, retryDelay: 250 });
+
+    const look = () => advanceClosing(engine, journal.plan.operationId);
+    expect(await look()).toMatchObject({
+      journal: {
+        stage: 'merge-confirmed',
+        request: { standing: { kind: 'main-not-level', reason: 'dirty' } },
+      },
+    });
+    await rm(join(root, 'notes.txt'));
+    expect(await look()).toMatchObject({ status: 'completed' });
+    expect(await stateOf(engine, spec.specId)).toEqual({ isInMainFolder: true, worktrees: 0 });
+    expect(git(root, 'for-each-ref', 'refs/nevo/closing')).toBe('');
+    expect(git(root, 'worktree', 'list', '--porcelain')).not.toContain(branch);
   });
 });

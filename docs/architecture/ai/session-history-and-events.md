@@ -158,7 +158,11 @@ Only the current Session/Turn/activity/Interaction projection is sent where appl
 ### Revision, presence and payload bounds
 
 - Upserts have canonical IDs/revisions. `{interaction:null}` removes the interaction; omission means unchanged. Optional fields in ordinary JSON reads are unaffected.
-- One frame is at most 64 KiB. Large text changes reference on-demand content ranges.
+- A canonical event has a 64 KiB budget. A grouped question projection adds up to 24 KiB
+  per additional question. A grouped Work record adds up to 48 KiB per additional question
+  for the question, selected IDs and escaped answer preview. These allowances do not stack.
+  At most three additional questions keep the largest event within 208 KiB. Large text changes
+  reference on-demand content ranges.
 - Segment updates **before committing** canonical state; never emit two frames with the same `eventSeq`.
 
 ### Durable replay and backpressure

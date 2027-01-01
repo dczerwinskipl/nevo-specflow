@@ -14,7 +14,7 @@ import type {
   WorkDigest,
   TurnError,
 } from '@nevo/specflow-contracts/sessions';
-import { isWritingSessionMode } from '@nevo/specflow-contracts/sessions';
+import { isWritingSessionMode, SessionLimits } from '@nevo/specflow-contracts/sessions';
 import type { StoredSession, StoredTurn, StoreCommand, WorkerRequest } from './protocol';
 import { terminalizeTurn } from '../lifecycle/reducer';
 import {
@@ -39,9 +39,29 @@ import { createFingerprint, createSessionAssociations } from './associations';
 import { createSessionArtifacts } from './artifacts';
 import { createSessionCatalogue } from './catalogue';
 import { RUNTIME_STOPPED } from '@nevo/specflow-contracts/sessions';
+import { questionAnswerError, QUESTION_ITEM_BYTES } from '../interactions/question-answers';
 import { answeredQuestion } from './answered-question';
 import { endLimitStopsByTurn, endLimitStopsOfStoredTurns, recordedLimitStops } from './limit-stops';
 import { admitBriefDelivery, readBriefDeliveries, settleBriefDelivery } from './brief-deliveries';
+
+/** Normal frames keep the 64 KiB cap. A set reserves the previous per-item budget for
+ * each extra question. Its Work also records the selected IDs and escaped text previews. */
+function eventByteLimit(changes: SessionChange['changes']) {
+  const interaction = 'projection' in changes ? changes.projection?.interaction : undefined;
+  const incoming =
+    interaction?.kind === 'question' ? (interaction.additionalQuestions?.length ?? 0) : 0;
+  const recorded =
+    'items' in changes
+      ? Math.max(
+          0,
+          ...changes.items.map((item) =>
+            'additionalQuestions' in item ? (item.additionalQuestions?.length ?? 0) : 0,
+          ),
+        )
+      : 0;
+
+  return SessionLimits.eventBytes + Math.max(incoming, recorded * 2) * QUESTION_ITEM_BYTES;
+}
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -230,7 +250,7 @@ export async function runSessionWorker(): Promise<void> {
       changes,
     };
     const encoded = JSON.stringify(event);
-    if (Buffer.byteLength(encoded) > 65536) {
+    if (Buffer.byteLength(encoded) > eventByteLimit(changes as SessionChange['changes'])) {
       fail('SESSION_PAYLOAD_TOO_LARGE', 'Canonical event exceeds its byte budget.');
     }
 
@@ -1044,7 +1064,11 @@ export async function runSessionWorker(): Promise<void> {
         c.turnId,
       )
         .map((row) => decode<WorkSummary>(row))
-        .flatMap((work) => (work.question && work.state !== 'completed' ? [work.question] : []));
+        .flatMap((work) =>
+          work.question && work.state !== 'completed'
+            ? [work.question, ...(work.additionalQuestions ?? [])]
+            : [],
+        );
     }
 
     if (c.op === 'associate-tasks') {
@@ -1483,15 +1507,9 @@ export async function runSessionWorker(): Promise<void> {
         }
 
         if (i.kind === 'question' && c.input.kind === 'question') {
-          const answer = c.input.answer;
-          if (
-            (answer.text && !i.allowText) ||
-            (!answer.text?.trim() && !answer.optionIds.length) ||
-            (i.maxSelections !== undefined && answer.optionIds.length > i.maxSelections) ||
-            new Set(answer.optionIds).size !== answer.optionIds.length ||
-            answer.optionIds.some((id) => !i.options?.some((o) => o.id === id))
-          ) {
-            fail('INTERACTION_RESPONSE_INVALID', 'Answer does not match the question.');
+          const error = questionAnswerError(i, c.input);
+          if (error) {
+            fail('INTERACTION_RESPONSE_INVALID', error);
           }
         }
 
@@ -1516,7 +1534,13 @@ export async function runSessionWorker(): Promise<void> {
         if (c.input.kind === 'permission') {
           w.decision = c.input.decision === 'allow' ? 'allowed' : 'denied';
         } else if (i.kind === 'question') {
-          w.question = answeredQuestion(i, c.input.answer);
+          const { answer, additionalAnswers } = c.input;
+          w.question = answeredQuestion(i, answer);
+          if (i.additionalQuestions) {
+            w.additionalQuestions = i.additionalQuestions.map((item, index) =>
+              answeredQuestion(item, additionalAnswers![index]!),
+            );
+          }
         }
 
         w.revision++;

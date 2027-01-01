@@ -614,14 +614,15 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
     feature.post(
       '/api/sessions/:sessionId/interactions/:interactionId/respond',
       {
-        bodyLimit: 65536,
+        // Four 16 KiB answers plus IDs, envelope and JSON escaping.
+        bodyLimit: 512 * 1024,
         preHandler: (request) => authorizeExecution(request, true),
         config: { openApiResponses: sessionRouteErrors.respond },
         schema: {
           tags: ['Sessions'],
           summary: 'Respond to an interaction of a Turn',
           description:
-            'Respond to the current canonical answerable interaction under session.manage, with requestId replay. Question option IDs and optional free text must match the immutable interaction definition, and permission approval is for the exact command once, never blanket authorization. A stale/expired interaction conflicts; denying a permission does not automatically fail the Turn.',
+            'Respond to the current canonical answerable interaction under session.manage, with requestId replay. All answers must match the immutable question sequence (answer followed by additionalAnswers), option IDs and text policy, and permission approval is for the exact command once, never blanket authorization. A stale/expired interaction conflicts; denying a permission does not automatically fail the Turn.',
           params: params({ interactionId: InteractionIdSchema }),
           body: RespondInteractionSchema,
           response: { 202: RespondInteractionResultSchema, ...capabilityRefusal },

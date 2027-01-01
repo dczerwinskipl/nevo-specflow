@@ -463,11 +463,13 @@ export function WorkOperationsTimeline({
             onOpenActions={onOpenActions}
           />
         ) : entry.item.kind === 'interaction' && entry.item.question ? (
-          <AnsweredQuestionTimelineItem
-            key={keys[index]}
-            item={entry.item}
-            question={entry.item.question}
-          />
+          [entry.item.question, ...(entry.item.additionalQuestions ?? [])].map((question, part) => (
+            <AnsweredQuestionTimelineItem
+              key={keys[index] + ':' + part}
+              item={entry.item}
+              question={question}
+            />
+          ))
         ) : entry.item.kind === 'interaction' ? (
           <InteractionTimelineItem key={keys[index]} item={entry.item} />
         ) : (

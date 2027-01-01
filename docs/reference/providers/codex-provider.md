@@ -235,8 +235,11 @@ a malformed terminal result, and the size and capacity bounds.
   in the workspace. Approved host execution for Codex would need a separate protocol contract.
 - Patch permission can approve one fully observed bounded patch within the project. Session grants
   and persistent policy amendments are never forwarded; unsupported requests are refused.
-- Grouped answers cross the transport once all are available. Withdrawal expires every question in
-  the group, including admitted answers not yet delivered.
+- A blocking `item/tool/requestUserInput` maps to one interaction with 1–4 ordered questions.
+  Each accepts at most one option, with text allowed when the question has no options or sets
+  `isOther`. The adapter rejects secret questions. All answers are admitted together, then sent
+  as one native reply keyed by native question ID. Withdrawal expires the entire interaction,
+  including an admitted reply awaiting delivery.
 
 ### Product commands outside the sandbox
 

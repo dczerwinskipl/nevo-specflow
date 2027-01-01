@@ -657,6 +657,164 @@ describe('durable Session store', () => {
     await emit({ kind: 'action-update', key: 'a', state: 'completed' });
     expect(await read()).toMatchObject({ decision: 'allowed', subject: 'mkdir -p scratch' });
   });
+  it('projects and delivers a large four-question set beyond the single-event budget', async () => {
+    const { sessionId } = await create();
+    const start = await store!.call<StartAdmission>({
+      op: 'start',
+      actor: 'user',
+      sessionId,
+      input: { requestId: randomUUID(), message: 'Ask me' },
+    });
+    const emit = (driverSeq: number, fact: DriverFact) =>
+      store!.call({ op: 'fact', sessionId, ...start, driverSeq, fact });
+    await emit(1, { kind: 'work-open', key: 'q', workKind: 'interaction', title: 'Question' });
+    const before = (await snap(sessionId)).eventSeq;
+    const item = {
+      prompt: 'Choose',
+      allowText: true,
+      options: Array.from({ length: 20 }, (_, index) => ({
+        id: String(index),
+        label: 'x'.repeat(510) + index,
+        description: 'y'.repeat(550),
+      })),
+    };
+    const fact: DriverFact = {
+      kind: 'interaction',
+      key: 'q',
+      interaction: { kind: 'question', ...item, additionalQuestions: [item, item, item] },
+    };
+    validateDriverFact(fact);
+    expect(Buffer.byteLength(JSON.stringify(fact))).toBeGreaterThan(SessionLimits.eventBytes);
+    await emit(2, fact);
+    const snapshot = await snap(sessionId);
+    expect(sessionValidators.snapshot(snapshot)).toBe(true);
+    const { events } = await store!.call<{ events: unknown[] }>({
+      op: 'events',
+      sessionId,
+      after: before,
+    });
+    expect(events.at(-1)).toMatchObject({
+      changes: { projection: { interaction: snapshot.interaction } },
+    });
+    const answer = { optionIds: ['0'], text: '\0'.repeat(16384) };
+    await store!.call({
+      op: 'respond',
+      actor: 'user',
+      sessionId,
+      interactionId: snapshot.interaction!.interactionId,
+      input: {
+        requestId: randomUUID(),
+        kind: 'question',
+        answer,
+        additionalAnswers: [answer, answer, answer],
+      },
+    });
+    await store!.call({
+      op: 'response-delivered',
+      sessionId,
+      turnId: start.turnId,
+      invocationId: start.invocationId,
+      nativeKeys: ['q'],
+    });
+    const work = await store!.call<WorkPage>({
+      op: 'work',
+      sessionId,
+      turnId: start.turnId,
+      actor: 'user',
+      limit: 40,
+    });
+    expect(work.items[0]?.state).toBe('completed');
+    expect(work.items[0]?.additionalQuestions).toHaveLength(3);
+  });
+  it('admits a question set exactly once with ordered snapshot, event and Work history', async () => {
+    const { sessionId } = await create();
+    const start = await store!.call<StartAdmission>({
+      op: 'start',
+      actor: 'user',
+      sessionId,
+      input: { requestId: randomUUID(), message: 'Ask me' },
+    });
+    const emit = (driverSeq: number, fact: DriverFact) =>
+      store!.call({ op: 'fact', sessionId, ...start, driverSeq, fact });
+    await emit(1, { kind: 'work-open', key: 'q', workKind: 'interaction', title: 'Question' });
+    const before = (await snap(sessionId)).eventSeq;
+    const additionalQuestions = [
+      {
+        prompt: 'Scope?',
+        allowText: false,
+        options: [
+          { id: 'a', label: 'One' },
+          { id: 'b', label: 'Two' },
+        ],
+        maxSelections: 2,
+      },
+      { prompt: 'Reason?', allowText: true },
+      { prompt: 'Notes?', allowText: true },
+    ];
+    await emit(2, {
+      kind: 'interaction',
+      key: 'q',
+      interaction: { kind: 'question', prompt: 'Plan?', allowText: true, additionalQuestions },
+    });
+    const snapshot = await snap(sessionId);
+    expect(sessionValidators.snapshot(snapshot)).toBe(true);
+    expect(snapshot.interaction).toMatchObject({ additionalQuestions });
+    const { events } = await store!.call<{ events: unknown[] }>({
+      op: 'events',
+      sessionId,
+      after: before,
+    });
+    expect(events.every((event) => sessionValidators.event(event))).toBe(true);
+    expect(events.at(-1)).toMatchObject({
+      changes: { projection: { interaction: snapshot.interaction } },
+    });
+    const command = {
+      op: 'respond' as const,
+      actor: 'user',
+      sessionId,
+      interactionId: snapshot.interaction!.interactionId,
+    };
+    const first = {
+      requestId: randomUUID(),
+      kind: 'question' as const,
+      answer: { optionIds: [], text: 'Start' },
+    };
+    const more = [
+      { optionIds: ['b', 'a'] },
+      { optionIds: [], text: 'Safe' },
+      { optionIds: [], text: 'Done' },
+    ];
+    for (const input of [
+      first,
+      { ...first, additionalAnswers: more.slice(1) },
+      { ...first, additionalAnswers: [{ optionIds: ['a'], text: 'No' }, ...more.slice(1)] },
+    ]) {
+      await expect(store!.call({ ...command, input })).rejects.toMatchObject({
+        code: 'INTERACTION_RESPONSE_INVALID',
+      });
+      expect((await snap(sessionId)).interaction).toEqual(snapshot.interaction);
+    }
+
+    const input = { ...first, additionalAnswers: more };
+    await expect(store!.call({ ...command, input })).resolves.toMatchObject({ fresh: true });
+    await expect(store!.call({ ...command, input })).resolves.toMatchObject({ fresh: false });
+    await expect(
+      store!.call({ ...command, input: { ...input, additionalAnswers: more.slice(1) } }),
+    ).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+    expect((await snap(sessionId)).interaction).toBeUndefined();
+    const work = await store!.call<WorkPage>({
+      op: 'work',
+      sessionId,
+      turnId: start.turnId,
+      actor: 'user',
+      limit: 40,
+    });
+    expect(sessionValidators.work(work)).toBe(true);
+    expect(work.items[0]?.additionalQuestions?.map((q) => q.answer)).toEqual(more);
+    await expect(
+      store!.call({ op: 'undelivered-answers', sessionId, turnId: start.turnId }),
+    ).resolves.toEqual([work.items[0]!.question, ...work.items[0]!.additionalQuestions!]);
+  });
   it('records the answered question with the chosen option and the free text on its Work', async () => {
     const { sessionId } = await create();
     const start = await store!.call<StartAdmission>({

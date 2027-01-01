@@ -5,20 +5,29 @@ import { prepareCodexPermission } from './permissions';
 
 const choice = { label: 'One', description: 'First choice' };
 const question = { id: 'native-question', header: 'Header', question: 'Choose', options: [choice] };
-it('retains partial grouped answers and emits one complete native response', () => {
+it('requires all grouped answers and emits one complete native response', () => {
   const group = prepareCodexQuestions(
     { isBlocking: true, questions: [question, { ...question, id: 'second', isOther: true }] },
     1,
   );
+  expect(group.questions).toHaveLength(1);
+  expect(group.questions[0]?.interaction.additionalQuestions).toMatchObject([
+    { prompt: 'Choose', header: 'Header', allowText: true },
+  ]);
+  const first = {
+    requestId: randomUUID(),
+    kind: 'question' as const,
+    answer: { optionIds: ['0'] },
+  };
+  expect(() => group.respond(0, first)).toThrow('Answer every question');
+  expect(() => group.respond(0, { ...first, additionalAnswers: [{ optionIds: ['bad'] }] })).toThrow(
+    'Unknown',
+  );
+  expect(() =>
+    group.respond(0, { ...first, additionalAnswers: [{ optionIds: [], text: 'ż'.repeat(8193) }] }),
+  ).toThrow('byte budget');
   expect(
-    group.respond(0, { requestId: randomUUID(), kind: 'question', answer: { optionIds: ['0'] } }),
-  ).toBeUndefined();
-  expect(
-    group.respond(1, {
-      requestId: randomUUID(),
-      kind: 'question',
-      answer: { optionIds: [], text: 'Custom' },
-    }),
+    group.respond(0, { ...first, additionalAnswers: [{ optionIds: [], text: 'Custom' }] }),
   ).toEqual({
     answers: { 'native-question': { answers: ['One'] }, second: { answers: ['Custom'] } },
   });

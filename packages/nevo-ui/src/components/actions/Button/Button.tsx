@@ -57,6 +57,8 @@ export const buttonLabelOverflowClasses = {
 
 export interface ButtonProps
   extends ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
+  /** Opt into optical padding for a single navigation chevron on a medium button. */
+  iconLayout?: 'default' | 'chevron';
   leadingIcon?: IconGlyph;
   labelOverflow?: ButtonLabelOverflow;
   trailingIcon?: IconGlyph;
@@ -68,6 +70,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     className,
     disabled,
     labelOverflow = 'wrap',
+    iconLayout = 'default',
     leadingIcon,
     size = buttonDefaults.size,
     trailingIcon,
@@ -78,6 +81,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   },
   ref,
 ) {
+  const chevron =
+    iconLayout === 'chevron' && size === 'md' && Boolean(leadingIcon) !== Boolean(trailingIcon);
+  const iconClassName = chevron ? 'size-4' : undefined;
   const capture = useDesignMetadata('Button', {
     variant,
     size,
@@ -91,6 +97,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       className={cn(
         buttonVariants({ variant, size, width }),
         buttonLabelOverflowClasses[labelOverflow].button,
+        chevron && 'gap-1.5',
+        chevron && (leadingIcon ? 'ps-2' : 'pe-2'),
         className,
       )}
       disabled={disabled}
@@ -103,7 +111,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
           className="inline-flex shrink-0 items-center justify-center text-current"
           {...designSlot('Button', 'leadingIcon')}
         >
-          <Icon name={leadingIcon} size={size} />
+          <Icon name={leadingIcon} size={size} className={iconClassName} />
         </span>
       ) : null}
       <Typography
@@ -118,7 +126,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
           className="inline-flex shrink-0 items-center justify-center text-current"
           {...designSlot('Button', 'trailingIcon')}
         >
-          <Icon name={trailingIcon} size={size} />
+          <Icon name={trailingIcon} size={size} className={iconClassName} />
         </span>
       ) : null}
     </button>

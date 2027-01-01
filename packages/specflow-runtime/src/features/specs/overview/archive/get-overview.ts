@@ -47,10 +47,11 @@ function toOverviewItem(
     ...(spec.key === undefined ? {} : { key: spec.key }),
     ...(spec.pullRequests === undefined ? {} : { pullRequests: [...spec.pullRequests] }),
     ...(spec.tags === undefined ? {} : { tags: [...spec.tags] }),
-    updatedAt: spec.updatedAt,
+    ...(spec.updatedAt === undefined ? {} : { updatedAt: spec.updatedAt }),
     ...(spec.closing && showClosing ? { closing: showClosing(spec.closing) } : {}),
     progress: spec.progress,
     ...(spec.completedAt === undefined ? {} : { completedAt: spec.completedAt }),
     ...(spec.archivedAt === undefined ? {} : { archivedAt: spec.archivedAt }),
+    ...(spec.unreadable ? { unreadable: { reason: spec.unreadable.reason } } : {}),
   };
 }

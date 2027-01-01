@@ -53,6 +53,14 @@ describe('getCurrentOverview', () => {
         },
       }),
       record({ id: 'broken', workflow: null, signals: null, unreadable: { reason: 'invalid' } }),
+      record({
+        id: 'gone',
+        updatedAt: undefined,
+        workflow: null,
+        signals: null,
+        currentExecutions: null,
+        unreadable: { reason: 'worktree-missing' },
+      }),
     ];
     const overview = await getCurrentOverview({
       authorization: everyone,
@@ -72,6 +80,11 @@ describe('getCurrentOverview', () => {
       classification: { section: 'unknown' },
       unreadable: { reason: 'invalid' },
     });
+    expect(overview.items[2]).toMatchObject({
+      classification: { section: 'unknown' },
+      unreadable: { reason: 'worktree-missing' },
+    });
+    expect(overview.items[2]).not.toHaveProperty('updatedAt');
     expect(Value.Check(CurrentSpecsOverviewSchema, overview)).toBe(true);
   });
 

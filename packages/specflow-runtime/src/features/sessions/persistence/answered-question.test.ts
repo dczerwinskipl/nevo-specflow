@@ -39,6 +39,12 @@ describe('answeredQuestion', () => {
     expect(recorded.answer.text!.endsWith('…')).toBe(true);
   });
 
+  it('bounds escaped answer previews for a four-question Work event', () => {
+    const { answer } = answeredQuestion(interaction, { optionIds: [], text: '\0'.repeat(2048) });
+    expect(Buffer.byteLength(JSON.stringify(answer.text))).toBeLessThanOrEqual(6144);
+    expect(answer.text?.endsWith('…')).toBe(true);
+  });
+
   it('bounds a long question and works without a header or options', () => {
     const { header: _header, options: _options, ...plain } = interaction;
     const recorded = answeredQuestion(

@@ -3,6 +3,20 @@ import type { DriverFact } from '../persistence/protocol';
 import { validateDriverFact } from './facts';
 
 describe('provider fact boundary', () => {
+  it('checks size and option identities on every item of a question set', () => {
+    const option = { id: 'x', label: 'X', description: 'y'.repeat(2048) };
+    const item = { prompt: 'Pick', allowText: true };
+    const check = (options: (typeof option)[]) =>
+      validateDriverFact({
+        kind: 'interaction',
+        key: 'q',
+        interaction: { kind: 'question', ...item, additionalQuestions: [{ ...item, options }] },
+      });
+    expect(() => check([option, option])).toThrow('Duplicate');
+    expect(() =>
+      check(Array.from({ length: 12 }, (_, i) => ({ ...option, id: String(i) }))),
+    ).toThrow('byte budget');
+  });
   it('accepts only a closed canonical operation on action-open', () => {
     const open: DriverFact = { kind: 'action-open', key: 'a', parentKey: 'w', title: 'Read' };
     expect(() => validateDriverFact(open)).not.toThrow();

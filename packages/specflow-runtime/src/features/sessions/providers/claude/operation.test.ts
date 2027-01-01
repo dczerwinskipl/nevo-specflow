@@ -1380,10 +1380,14 @@ describe("Claude's echo of SpecFlow's own control responses (--replay-user-messa
     });
     f.push(frame);
     await vi.waitFor(() =>
-      expect(f.facts.filter((fact) => fact.kind === 'interaction')).toHaveLength(2),
+      expect(f.facts.filter((fact) => fact.kind === 'interaction')).toHaveLength(1),
     );
-    await f.operation.respond('question:request_1:0', answer());
-    await f.operation.respond('question:request_1:1', answer());
+    await expect(
+      f.operation.respond('question:request_1:0', {
+        ...answer(),
+        additionalAnswers: [answer().answer],
+      }),
+    ).resolves.toEqual({ deliveredKeys: ['question:request_1:0'] });
     const response = f.sent.find((sent) => sent.type === 'control_response')!;
     f.push(echoOf(response));
     f.result();

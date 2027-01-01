@@ -94,8 +94,18 @@ describe('Claude control requests', () => {
       label: 'SQLite',
       description: 'Local storage',
     });
-    expect(prepared.respond(1, answer(['0', '1'], 'Staging'))).toBeUndefined();
-    const response = prepared.respond(0, answer(['0']));
+    expect(prepared.questions).toHaveLength(1);
+    expect(asked.additionalQuestions).toMatchObject([
+      { prompt: 'Which environments?', maxSelections: 2 },
+    ]);
+    expect(() => prepared.respond(0, answer(['0']))).toThrow('Answer every question');
+    expect(() =>
+      prepared.respond(0, { ...answer(['0']), additionalAnswers: [{ optionIds: ['0', '0'] }] }),
+    ).toThrow('Duplicate');
+    const response = prepared.respond(0, {
+      ...answer(['0']),
+      additionalAnswers: [answer(['0', '1'], 'Staging').answer],
+    });
     expect(response?.response.response.updatedInput.answers).toEqual({
       'Which database?': 'SQLite',
       'Which environments?': 'Dev, Prod, Staging',

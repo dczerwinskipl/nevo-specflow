@@ -213,9 +213,11 @@ binding are not exposed.
 
 ## Questions and permissions
 
-- The reader continues while questions wait. One native AskUserQuestion maps to 1–4 canonical
-  questions (request ≤24 KiB); the whole group is acknowledged after its single native write, and
-  partial answers stay admitted. `maxSelections` is checked before durable response admission.
+- The reader continues while questions wait. One native AskUserQuestion (request ≤24 KiB)
+  maps to one interaction containing 1–4 questions in order. All answers must pass validation,
+  including each question's `maxSelections`, before a single durable admission. The adapter joins
+  selected labels and any custom text per question, then acknowledges the entire set after the
+  single native write. An incomplete set leaves the interaction pending.
 - Native cancellation expires the interaction without sending a stale answer.
 - Read-only rejects writable permissions. Writer modes support bounded one-operation Edit/Write/Bash
   decisions; Bash approvals are [approved host execution](../../architecture/ai/provider-boundary.md#execution-authorities).

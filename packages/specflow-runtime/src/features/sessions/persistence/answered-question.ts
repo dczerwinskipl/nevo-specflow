@@ -1,11 +1,17 @@
-import type {
-  Interaction,
-  RespondInteraction,
-  WorkSummary,
-} from '@nevo/specflow-contracts/sessions';
+import type { RespondInteraction, WorkSummary } from '@nevo/specflow-contracts/sessions';
+
+import type { QuestionItem } from '../interactions/question-answers';
 
 const QUESTION_MAX = 1024;
 const ANSWER_TEXT_MAX = 2048;
+
+// Each answer preview shares its Work event with option IDs and up to 24 KiB of question data.
+// Control characters may occupy six bytes each. Keep the usual preview unless escaping expands it.
+function answerPreview(text: string) {
+  const preview = bounded(text, ANSWER_TEXT_MAX);
+
+  return Buffer.byteLength(JSON.stringify(preview)) <= 6144 ? preview : bounded(text, 1024);
+}
 
 /**
  * At most `max` UTF-16 units (the contract's `maxLength`), never splitting a surrogate pair; an
@@ -32,7 +38,7 @@ function bounded(text: string, max: number): string {
  * question; the prompt continues with option details), its option labels, the free text.
  */
 export function answeredQuestion(
-  interaction: Extract<Interaction, { kind: 'question' }>,
+  interaction: QuestionItem,
   answer: Extract<RespondInteraction, { kind: 'question' }>['answer'],
 ): NonNullable<WorkSummary['question']> {
   const question = interaction.prompt.split('\n\n')[0]?.trim() ?? '';
@@ -46,7 +52,7 @@ export function answeredQuestion(
       : {}),
     answer: {
       optionIds: [...answer.optionIds],
-      ...(text ? { text: bounded(text, ANSWER_TEXT_MAX) } : {}),
+      ...(text ? { text: answerPreview(text) } : {}),
     },
   };
 }

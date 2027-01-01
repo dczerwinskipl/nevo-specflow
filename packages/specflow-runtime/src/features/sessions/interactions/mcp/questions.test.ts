@@ -48,6 +48,14 @@ describe('MCP question mapping', () => {
       allowText: false,
       options: [{ id: 'a', label: 'A' }],
     });
+    expect(() =>
+      mcpQuestionAnswer(question, {
+        requestId: randomUUID(),
+        kind: 'question',
+        answer: { optionIds: ['a'] },
+        additionalAnswers: [{ optionIds: ['a'] }],
+      }),
+    ).toThrow();
     for (const answer of [
       { optionIds: [] },
       { optionIds: ['missing'] },

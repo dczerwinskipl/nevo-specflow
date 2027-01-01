@@ -1,7 +1,6 @@
 import type { RespondInteraction } from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../../errors';
-import { validateDriverFact } from '../facts';
-import type { DriverFact } from '../../persistence/protocol';
+import { prepareQuestionRequest } from '../question-request';
 import { CodexRpcError, rpcObject } from './rpc';
 
 function bounded(value: unknown, bytes: number): string {
@@ -26,7 +25,7 @@ export function prepareCodexQuestions(params: Record<string, unknown>, sequence:
   }
 
   const nativeIds = new Set<string>();
-  const questions = params.questions.map((value, index) => {
+  const questions = params.questions.map((value) => {
     const native = rpcObject(value);
     // Secret collection is not part of ordinary durable conversation. Reject before
     // allocating any Work/interaction; never turn secrets into canonical answer text.
@@ -62,73 +61,34 @@ export function prepareCodexQuestions(params: Record<string, unknown>, sequence:
       throw new CodexRpcError('protocol');
     }
 
-    const interaction: Extract<DriverFact, { kind: 'interaction' }>['interaction'] = {
-      kind: 'question',
-      prompt,
-      allowText: !choices.length || native.isOther === true,
-      maxSelections: 1,
-      // Each choice's description travels with it (shown under that option), not in the prompt.
-      ...(choices.length
-        ? {
-            options: choices.map(({ id, label, description }) => ({
-              id,
-              label,
-              ...(description ? { description } : {}),
-            })),
-          }
-        : {}),
+    return {
+      nativeId,
+      interaction: {
+        prompt,
+        ...(typeof native.header === 'string' &&
+        native.header.trim() &&
+        Buffer.byteLength(native.header) <= 128
+          ? { header: native.header }
+          : {}),
+        allowText: !choices.length || native.isOther === true,
+        maxSelections: 1,
+        ...(choices.length ? { options: choices } : {}),
+      },
     };
-    const key = 'codex-question:' + sequence + ':' + index;
-    validateDriverFact({ kind: 'interaction', key, interaction });
-
-    return { nativeId, key, interaction, choices };
   });
-  const answered = new Map<number, string[]>();
+  const group = prepareQuestionRequest(
+    'codex-question:' + sequence + ':0',
+    questions.map((q) => q.interaction),
+  );
 
   return {
-    questions: questions.map(({ key, interaction }) => ({ key, interaction })),
+    questions: group.questions,
     respond(index: number, response: RespondInteraction) {
-      const question = questions[index];
-      if (!question || answered.has(index)) {
-        throw new SessionError('INTERACTION_EXPIRED', 'The native question is no longer pending.');
-      }
-
-      if (response.kind !== 'question' || response.answer.optionIds.length > 1) {
-        throw new SessionError('INTERACTION_RESPONSE_INVALID', 'Select one question option.');
-      }
-
-      const labels = response.answer.optionIds.map((id) => {
-        const choice = question.choices.find((choice) => choice.id === id);
-        if (!choice) {
-          throw new SessionError('INTERACTION_RESPONSE_INVALID', 'Unknown question option.');
-        }
-
-        return choice.label;
-      });
-      const custom = response.answer.text ?? '';
-      if (Buffer.byteLength(custom) > 16384 || (custom && !question.interaction.allowText)) {
-        throw new SessionError(
-          'INTERACTION_RESPONSE_INVALID',
-          'Question text answer is unsupported or oversized.',
-        );
-      }
-
-      if (custom.trim()) {
-        labels.push(custom);
-      }
-
-      if (!labels.length) {
-        throw new SessionError('INTERACTION_RESPONSE_INVALID', 'An answer is required.');
-      }
-
-      answered.set(index, labels);
-      if (answered.size !== questions.length) {
-        return undefined;
-      }
+      const answers = group.takeAnswers(index, response);
 
       return {
         answers: Object.fromEntries(
-          questions.map((question, at) => [question.nativeId, { answers: answered.get(at)! }]),
+          questions.map((question, at) => [question.nativeId, { answers: answers[at]! }]),
         ),
       };
     },

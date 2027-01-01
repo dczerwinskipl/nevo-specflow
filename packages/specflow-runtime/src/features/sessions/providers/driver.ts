@@ -145,7 +145,7 @@ export interface ProviderOperation {
    * (`TURN_CONFLICT`, reason `turn-input-closed`) once the Turn takes no more input (it is ending, or ended).
    */
   input?(message: { readonly messageId: string; readonly text: string }): Promise<void>;
-  /** Keys whose answers crossed the native transport, possibly an entire question group. */
+  /** Keys whose answers crossed the native transport. One question set has one key. */
   respond(key: string, response: RespondInteraction): Promise<{ deliveredKeys: readonly string[] }>;
 }
 /** What an agent is told that tries to finish a step in a Turn that only plans (`plansOnly`). */

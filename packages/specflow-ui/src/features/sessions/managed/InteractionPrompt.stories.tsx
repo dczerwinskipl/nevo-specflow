@@ -99,7 +99,7 @@ export const QuestionWithExplainedOptions: Story = {
     await expect(canvas.queryByText(/All batches A–E \(Recommended\): Full/)).toBeNull();
     await userEvent.click(canvas.getByRole('radio', { name: 'Default only' }));
     await expect(args.onRespond).not.toHaveBeenCalled();
-    await userEvent.click(canvas.getByRole('button', { name: 'Respond' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Send answer' }));
     await expect(args.onRespond).toHaveBeenCalledWith({
       kind: 'question',
       answer: { optionIds: ['2'] },

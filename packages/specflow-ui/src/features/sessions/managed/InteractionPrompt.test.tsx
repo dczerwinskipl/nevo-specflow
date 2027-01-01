@@ -86,7 +86,7 @@ describe('single-select question', () => {
     (maxSelections) => {
       const onRespond = renderPrompt(question(maxSelections ? { maxSelections } : {}));
       expect(screen.queryByRole('checkbox')).toBeNull();
-      const respond = screen.getByRole('button', { name: 'Respond' });
+      const respond = screen.getByRole('button', { name: 'Send answer' });
       expect(respond).toHaveProperty('disabled', true);
 
       fireEvent.click(screen.getByRole('radio', { name: 'Beta' }));
@@ -103,23 +103,40 @@ describe('single-select question', () => {
 
   it('preserves typed text when selecting an option and sends both together', () => {
     const onRespond = renderPrompt(question({ allowText: true }));
-    const textarea = screen.getByLabelText<HTMLTextAreaElement>(/comment|answer/i);
+    const textarea = screen.getByRole<HTMLTextAreaElement>('textbox');
     fireEvent.change(textarea, { target: { value: 'Keep this comment' } });
     fireEvent.click(screen.getByRole('radio', { name: 'Alpha' }));
     expect(textarea.value).toBe('Keep this comment');
     expect(onRespond).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Respond' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send answer' }));
     expect(onRespond).toHaveBeenCalledExactlyOnceWith({
       kind: 'question',
       answer: { optionIds: ['a'], text: 'Keep this comment' },
     });
   });
 
+  it('enforces the provider text limit on UTF-8 bytes after trimming', () => {
+    const onRespond = renderPrompt(question({ allowText: true, options: [] }));
+    const text = screen.getByRole('textbox');
+    const button = screen.getByRole('button', { name: 'Send answer' });
+    const limit = 'ą'.repeat(8192);
+    fireEvent.change(text, { target: { value: limit + 'a' } });
+    expect(screen.getByRole('alert').textContent).toBe('Shorten your text to 16 KB.');
+    expect(button).toHaveProperty('disabled', true);
+    fireEvent.change(text, { target: { value: ' ' + limit + ' ' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(button);
+    expect(onRespond).toHaveBeenCalledExactlyOnceWith({
+      kind: 'question',
+      answer: { optionIds: [], text: limit },
+    });
+  });
+
   it('sends free text without options', () => {
     const onRespond = renderPrompt(question({ allowText: true, options: [] }));
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'Other' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Respond' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send answer' }));
     expect(onRespond).toHaveBeenCalledExactlyOnceWith({
       kind: 'question',
       answer: { optionIds: [], text: 'Other' },
@@ -130,7 +147,7 @@ describe('single-select question', () => {
 describe('multi-select question', () => {
   it('caps the selection at maxSelections and sends option IDs once, in declared order', () => {
     const onRespond = renderPrompt(question({ maxSelections: 2 }));
-    const respond = screen.getByRole('button', { name: 'Respond' });
+    const respond = screen.getByRole('button', { name: 'Send answer' });
     expect(respond).toHaveProperty('disabled', true);
     expect(screen.getByRole('group', { name: 'Which areas?' })).toBeTruthy();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Gamma' }));
@@ -156,8 +173,8 @@ describe('multi-select question', () => {
 
   it('includes optional text with the selected options, and accepts text alone', () => {
     const onRespond = renderPrompt(question({ maxSelections: 3, allowText: true }));
-    const respond = screen.getByRole('button', { name: 'Respond' });
-    fireEvent.change(screen.getByLabelText(/comment|answer/i), { target: { value: 'Also docs' } });
+    const respond = screen.getByRole('button', { name: 'Send answer' });
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Also docs' } });
     expect(respond).toHaveProperty('disabled', false);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Beta' }));
     fireEvent.click(respond);
@@ -169,8 +186,8 @@ describe('multi-select question', () => {
 
   it('keeps Respond disabled for blank text and while busy', () => {
     renderPrompt(question({ maxSelections: 2, allowText: true }));
-    fireEvent.change(screen.getByLabelText(/comment|answer/i), { target: { value: '   ' } });
-    expect(screen.getByRole('button', { name: 'Respond' })).toHaveProperty('disabled', true);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '   ' } });
+    expect(screen.getByRole('button', { name: 'Send answer' })).toHaveProperty('disabled', true);
     cleanup();
     renderPrompt(question({ maxSelections: 2 }), true);
     expect(screen.getByRole('checkbox', { name: 'Alpha' })).toHaveProperty('disabled', true);
@@ -191,11 +208,9 @@ describe('a card with more than it shows', () => {
       },
     );
     renderPrompt(question());
-    const area = screen
-      .getByRole('heading', { name: 'Agent question' })
-      .closest('[data-interaction-prompt]')?.firstElementChild as HTMLElement;
+    const area = screen.getByRole('group', { name: 'Agent question' });
     act(() => resized());
-    expect(area.hasAttribute('tabindex')).toBe(false);
+    expect(area.tabIndex).toBe(-1);
 
     Object.defineProperty(area, 'scrollHeight', { value: 500 });
     act(() => resized());
@@ -205,7 +220,7 @@ describe('a card with more than it shows', () => {
   });
 });
 
-describe('mobile banner and bottom sheet', () => {
+describe('mobile questions and permission sheet', () => {
   const stubResizeObserver = () => {
     vi.stubGlobal(
       'ResizeObserver',
@@ -216,7 +231,7 @@ describe('mobile banner and bottom sheet', () => {
     );
   };
 
-  it('answers inline without opening a drawer, preserves draft when expanding/closing, and shows sendError', () => {
+  it('resumes a failed draft, edits it inline, and returns from full screen without sending', () => {
     stubResizeObserver();
     const onRespond = vi.fn();
     const onDraftChange = vi.fn();
@@ -235,18 +250,100 @@ describe('mobile banner and bottom sheet', () => {
     );
 
     expect(screen.queryByRole('dialog')).toBeNull();
-    const inlineTextarea = screen.getByLabelText<HTMLTextAreaElement>(/comment|answer/i);
-    expect(inlineTextarea.value).toBe('Saved note');
-    expect(
-      screen.getByText('Could not send your response. Your draft was kept — try again.'),
-    ).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Could not send your response. Your draft was kept — try again.',
+    );
+    expect(screen.getByRole('radio', { name: 'Alpha' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit comment' }));
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox');
+    expect(input.value).toBe('Saved note');
+    fireEvent.change(input, { target: { value: 'More detail' } });
+    expect(onDraftChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ optionIds: ['a'], text: 'More detail' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
     expect(screen.getByRole('dialog')).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByText('More detail')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse to conversation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    expect(screen.getByText('More detail')).toBeTruthy();
     expect(onRespond).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['- Which module?\n- Which tests?', 'Which module?'],
+    ['| Module | Risk |\n| --- | --- |\n| UI | Low |', 'Module'],
+    ['> Which package?', 'Which package?'],
+    ['~~~ts\nconst scope = 1;\n~~~', 'const scope = 1;'],
+  ])(
+    'keeps a preview of a headerless Markdown block while commenting on %s',
+    (prompt, expected) => {
+      stubResizeObserver();
+      render(
+        <StoryLocalization locale="en">
+          <InteractionPrompt
+            interaction={question({ prompt, allowText: true })}
+            busy={false}
+            presentation="mobile"
+            onRespond={vi.fn()}
+          />
+        </StoryLocalization>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Answer' }));
+      fireEvent.click(screen.getByRole('radio', { name: 'Alpha' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add a comment' }));
+      expect(screen.getByRole('heading').textContent).toContain(expected);
+      expect(screen.getByRole('textbox')).toBeTruthy();
+    },
+  );
+
+  it('offers disclosure only when the rendered Markdown overflows, keeping the title outside the scroll area', () => {
+    const callbacks = new Set<() => void>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly callback: () => void) {
+          callbacks.add(callback);
+        }
+        observe = vi.fn();
+        disconnect = () => callbacks.delete(this.callback);
+      },
+    );
+    try {
+      render(
+        <StoryLocalization locale="en">
+          <InteractionPrompt
+            interaction={question({ prompt: '**Which areas?**\n\nInclude the `tests` folder.' })}
+            busy={false}
+            presentation="mobile"
+            onRespond={vi.fn()}
+          />
+        </StoryLocalization>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Answer' }));
+      const title = screen.getByRole('heading', { name: 'Which areas?' });
+      const body = screen.getByRole('group', { name: 'Agent question' });
+      expect(body.contains(title)).toBe(false);
+      const description = screen.getByText('tests').closest('[id]')!;
+      expect(screen.queryByRole('button', { name: 'Expand description' })).toBeNull();
+      Object.defineProperty(description, 'scrollHeight', { value: 120 });
+      Object.defineProperty(description, 'clientHeight', { value: 48 });
+      act(() => callbacks.forEach((callback) => callback()));
+      fireEvent.click(screen.getByRole('button', { name: 'Expand description' }));
+      expect(screen.getByText('tests').tagName).toBe('CODE');
+      fireEvent.click(screen.getByRole('button', { name: 'Collapse description' }));
+      expect(
+        screen.getByRole('button', { name: 'Expand description' }).getAttribute('aria-expanded'),
+      ).toBe('false');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('closes mobile permission sheet without deciding', () => {
@@ -288,7 +385,9 @@ describe('mobile banner and bottom sheet', () => {
       </StoryLocalization>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Answer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Write an answer' }));
     const ids = [...document.querySelectorAll('[id]')].map((el) => el.id);
     expect(new Set(ids).size).toBe(ids.length);
 

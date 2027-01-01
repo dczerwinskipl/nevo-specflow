@@ -37,6 +37,7 @@ import {
   useWorkspacePrimaryScroll,
   useWorkspacePrimarySheet,
   cn,
+  useVisualViewportInset,
   type WorkspaceHeaderAction,
 } from '@nevo/ui';
 import {
@@ -568,6 +569,9 @@ function ManagedSessionConversation({
   }
 
   const snapshot = state.snapshot;
+  const questionViewport = useVisualViewportInset(
+    !localScroll && snapshot?.interaction?.kind === 'question',
+  );
   // The work-mode picker lists the provider's own `providerModes` (the Runtime is the source of
   // truth), usable ones only plus the Session's current mode. Shown: an explicit pick, else the
   // Session's current provider mode (what the next Turn inherits), else the catalogue default. A
@@ -1205,10 +1209,15 @@ function ManagedSessionConversation({
                           // The same breathing room `pb-4` gave before, now stacked on top of the
                           // safe-area clearance instead of replacing it — see the className comment
                           // above for why this moved from a `bottom` offset to `padding-bottom`.
-                          paddingBottom: 'calc(1rem + var(--workspace-overlay-bottom, 0.75rem))',
+                          bottom: questionViewport?.inset,
+                          paddingBottom: questionViewport
+                            ? 0
+                            : 'calc(1rem + var(--workspace-overlay-bottom, 0.75rem))',
+                          paddingTop: questionViewport ? 0 : undefined,
                           maxHeight:
+                            questionViewport?.height ??
                             'calc(var(--mobile-workspace-viewport-height, 100dvh) - ' +
-                            'var(--mobile-workspace-header-height, 3.5rem) - 1rem)',
+                              'var(--mobile-workspace-header-height, 3.5rem) - 1rem)',
                         }
                   }
                 >
@@ -1422,12 +1431,6 @@ function ManagedSessionConversation({
                           onRespond={(response) =>
                             void feed.respond(snapshot.interaction!.interactionId, response)
                           }
-                          {...(canCancel
-                            ? {
-                                onCancelTurn: () => void feed.cancel(),
-                                cancelBusy: state.commandBusy,
-                              }
-                            : {})}
                         />
                       ) : (
                         <div className="grid gap-3">
@@ -2127,7 +2130,23 @@ export function ManagedSession({
     },
   });
   // Gated by the Session's own capabilities, so only once its projection is known.
+  const stopAction: WorkspaceHeaderAction | undefined =
+    snapshot?.interaction?.kind === 'question' &&
+    snapshot.activeTurn &&
+    snapshot.activeTurn.state !== 'unknown' &&
+    snapshot.session.capabilities.cancel &&
+    !snapshot.session.archivedAt
+      ? {
+          id: 'cancel-turn',
+          label: t('managedSession.cancel'),
+          icon: Square,
+          direct: 'never',
+          disabled: state.commandBusy,
+          onPress: () => void feed.cancel(),
+        }
+      : undefined;
   const headerActions = [
+    stopAction,
     contextAction,
     retryConnectionAction,
     ...(snapshot ? sessionActions.actions : []),

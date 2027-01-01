@@ -161,9 +161,25 @@ const INTERACTION_DRAFT_SUFFIX = ':interactionDraft';
 const sessionStorageKey = (owner: string, sessionId: string) =>
   SESSION_STORAGE_PREFIX + owner + ':' + sessionId;
 
-export interface InteractionDraft {
+interface StoredAnswer {
   readonly optionIds: readonly string[];
   readonly text: string;
+}
+
+export interface InteractionDraft extends StoredAnswer {
+  readonly activeIndex?: number;
+  readonly additionalAnswers?: readonly StoredAnswer[];
+}
+
+function readStoredAnswer(value: unknown): StoredAnswer {
+  const item = value as { optionIds?: unknown; text?: unknown } | null;
+
+  return {
+    optionIds: Array.isArray(item?.optionIds)
+      ? item.optionIds.filter((id): id is string => typeof id === 'string')
+      : [],
+    text: typeof item?.text === 'string' ? item.text : '',
+  };
 }
 
 export const EMPTY_INTERACTION_DRAFT: InteractionDraft = {
@@ -362,6 +378,24 @@ export function createSessionFeed(
     }
   };
 
+  function clearDraftIf(matches: (id: unknown) => boolean) {
+    const raw = read(INTERACTION_DRAFT_SUFFIX);
+    if (!raw) {
+      return;
+    }
+
+    try {
+      const parsed = JSON.parse(raw) as { interactionId?: unknown };
+      if (!matches(parsed.interactionId)) {
+        return;
+      }
+    } catch {
+      // The record cannot be restored.
+    }
+
+    save(INTERACTION_DRAFT_SUFFIX, '');
+  }
+
   // A burst of streamed changes reaches the listeners at most twice (`notifyStreamed`).
   let burst: ReturnType<typeof setTimeout> | undefined,
     unpublished = false;
@@ -378,16 +412,8 @@ export function createSessionFeed(
         next = { ...next, respondError: false };
       }
 
-      const rawDraft = read(INTERACTION_DRAFT_SUFFIX);
-      if (rawDraft) {
-        try {
-          const parsed = JSON.parse(rawDraft) as { interactionId?: unknown };
-          if (parsed.interactionId !== next.snapshot?.interaction?.interactionId) {
-            save(INTERACTION_DRAFT_SUFFIX, '');
-          }
-        } catch {
-          save(INTERACTION_DRAFT_SUFFIX, '');
-        }
+      if (next.snapshot !== state.snapshot) {
+        clearDraftIf((id) => id !== next.snapshot?.interaction?.interactionId);
       }
     }
 
@@ -1389,31 +1415,47 @@ export function createSessionFeed(
       try {
         const parsed = JSON.parse(raw) as {
           interactionId?: unknown;
-          optionIds?: unknown;
-          text?: unknown;
+          activeIndex?: unknown;
+          additionalAnswers?: unknown;
         };
         if (parsed.interactionId !== interactionId) {
           return EMPTY_INTERACTION_DRAFT;
         }
 
-        const optionIds = Array.isArray(parsed.optionIds)
-          ? parsed.optionIds.filter((id): id is string => typeof id === 'string')
+        const rest = Array.isArray(parsed.additionalAnswers)
+          ? parsed.additionalAnswers.slice(0, 3).map(readStoredAnswer)
           : [];
-        const text = typeof parsed.text === 'string' ? parsed.text : '';
+        const index = parsed.activeIndex;
 
-        return { optionIds, text };
+        return {
+          ...readStoredAnswer(parsed),
+          ...(rest.length
+            ? {
+                additionalAnswers: rest,
+                activeIndex:
+                  typeof index === 'number' &&
+                  Number.isInteger(index) &&
+                  index >= 0 &&
+                  index <= rest.length
+                    ? index
+                    : 0,
+              }
+            : {}),
+        };
       } catch {
         return EMPTY_INTERACTION_DRAFT;
       }
     },
     setInteractionDraft(interactionId: string, draft: InteractionDraft) {
-      if (draft.optionIds.length === 0 && draft.text === '') {
+      if (
+        !draft.activeIndex &&
+        [draft, ...(draft.additionalAnswers ?? [])].every(
+          (item) => item.optionIds.length === 0 && !item.text,
+        )
+      ) {
         save(INTERACTION_DRAFT_SUFFIX, '');
       } else {
-        save(
-          INTERACTION_DRAFT_SUFFIX,
-          JSON.stringify({ interactionId, optionIds: draft.optionIds, text: draft.text }),
-        );
+        save(INTERACTION_DRAFT_SUFFIX, JSON.stringify({ interactionId, ...draft }));
       }
     },
     /**
@@ -1439,7 +1481,8 @@ export function createSessionFeed(
           'requestId',
           (error) => !writeOutcomeUnknown(error),
         );
-        save(INTERACTION_DRAFT_SUFFIX, '');
+        // A reopened feed can already own a different draft by the time the HTTP reply arrives.
+        clearDraftIf((id) => id === interactionId);
         notify({ ...state, commandBusy: false, respondError: false });
       } catch (error) {
         const archived = sessionErrorCode(error) === 'SESSION_ARCHIVED';

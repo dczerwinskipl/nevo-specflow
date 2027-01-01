@@ -67,7 +67,11 @@ export function prepareMcpQuestion(input: unknown): Question {
 /** Called only after canonical response admission; rechecks the native mapping
  * without creating another admission journal or interpreting an answer as permission. */
 export function mcpQuestionAnswer(question: Question, response: RespondInteraction) {
-  if (!Value.Check(RespondInteractionSchema, response) || response.kind !== 'question') {
+  if (
+    !Value.Check(RespondInteractionSchema, response) ||
+    response.kind !== 'question' ||
+    response.additionalAnswers !== undefined
+  ) {
     throw new SessionError('INTERACTION_RESPONSE_INVALID', 'Expected a question answer.');
   }
 

@@ -1,3 +1,4 @@
+import { ChevronLeft, ChevronRight, Download, Save } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { getVariantValues, objectKeys, variantCombinations } from '@nevo/figma-core/authoring';
@@ -34,6 +35,7 @@ const meta = {
     variant: { control: 'select', options: variants },
     size: { control: 'inline-radio', options: sizes },
     width: { control: 'inline-radio', options: widths },
+    iconLayout: { control: 'inline-radio', options: ['default', 'chevron'] },
     leadingIcon: {
       control: 'select',
       description: 'Optional icon displayed before the label.',
@@ -239,5 +241,48 @@ export const VariantCaptureContract: Story = {
     for (const expectedId of expectedIds) {
       assert(sourceIds.includes(expectedId), `Button capture is missing '${expectedId}'.`);
     }
+  },
+};
+
+export const ChevronSpacing: Story = {
+  tags: ['contract', '!autodocs'],
+  render: () => (
+    <div className="flex flex-wrap gap-2">
+      <Button variant="ghost" iconLayout="chevron" leadingIcon={ChevronLeft}>
+        Back
+      </Button>
+      <Button iconLayout="chevron" trailingIcon={ChevronRight}>
+        Next
+      </Button>
+      <Button leadingIcon={Save}>Save</Button>
+      <Button trailingIcon={Download}>Download</Button>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const buttons = canvasElement.querySelectorAll('button');
+    const expected = [
+      [8, 12, 6, 16],
+      [12, 8, 6, 16],
+      [12, 12, 8, 18],
+      [12, 12, 8, 18],
+    ];
+    assert(buttons.length === expected.length, 'Expected both chevrons and both default icons');
+    buttons.forEach((button, index) => {
+      const style = getComputedStyle(button);
+      const actual = [
+        parseFloat(style.paddingInlineStart),
+        parseFloat(style.paddingInlineEnd),
+        parseFloat(style.columnGap),
+        button.querySelector('svg')?.getBoundingClientRect().width,
+      ];
+      assert(
+        actual.join() === expected[index]?.join(),
+        'Unexpected padding, gap or icon width in ' +
+          button.textContent +
+          ' (' +
+          actual.join() +
+          ')',
+      );
+    });
   },
 };

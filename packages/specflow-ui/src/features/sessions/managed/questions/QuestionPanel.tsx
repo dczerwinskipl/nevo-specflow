@@ -28,7 +28,15 @@ import {
   Pencil,
   Send,
 } from 'lucide-react';
-import { answered, copyText, tooLong, type Answer, type Draft, type Question } from './draft';
+import { copyText } from '../../../../shared/clipboard/copyText';
+import {
+  answered,
+  formatQuestions,
+  tooLong,
+  type Answer,
+  type Draft,
+  type Question,
+} from './draft';
 import { QuestionChoices } from './QuestionChoices';
 import { QuestionSteps } from './QuestionSteps';
 import { QuestionTitle, QuestionDescription, questionParts, preview } from './QuestionText';
@@ -98,6 +106,10 @@ export function QuestionPanel({
   const last = index === questions.length - 1;
   const full = compact && mode === 'full';
   const editing = compact && writing;
+  // Keep the text field mounted when the keyboard opens, even if Done must move alongside it.
+  const inlineDone = editing && keyboard && keyboard.height < 224;
+  const inlineTitle = inlineDone && landscape && keyboard.height < 172;
+  const nearNavigation = !full && keyboard && keyboard.height < 288;
   const [moreBelow, setMoreBelow] = useState(false);
   const [scrollable, setScrollable] = useState(false);
   const docked = compact && mode === 'dock';
@@ -142,7 +154,7 @@ export function QuestionPanel({
   });
   const heading = many ? current : t('managedSession.agentQuestion');
   const invalid = tooLong(answer) || (validate && !answered(answer));
-  const parts = questionParts(question);
+  const parts = questionParts(question, editing);
 
   useEffect(() => {
     if (!feedback) {
@@ -195,12 +207,8 @@ export function QuestionPanel({
   };
 
   const copy = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setFeedback(t('managedSession.copy.copied'));
-    } catch {
-      setFeedback(t('managedSession.copy.failed'));
-    }
+    const copied = await copyText(text);
+    setFeedback(t(copied ? 'managedSession.copy.copied' : 'managedSession.copy.failed'));
   };
 
   const title = (
@@ -261,13 +269,24 @@ export function QuestionPanel({
   );
   const contents = (
     <>
-      <div className="flex shrink-0 items-center gap-1 px-3 pt-1">
+      <div
+        className={
+          nearNavigation
+            ? 'flex shrink-0 items-center gap-1 px-10'
+            : 'flex shrink-0 items-center gap-1 px-3 pt-1'
+        }
+      >
         {many ? (
           <Typography variant="label-sm" aria-live="polite" className="whitespace-nowrap">
             {current}
           </Typography>
         ) : (
           title
+        )}
+        {inlineTitle && parts.title && (
+          <Typography as="h2" variant="title-sm" className="min-w-0 truncate ps-2">
+            {preview(parts.title)}
+          </Typography>
         )}
         {landscape && steps && <div className="min-w-0 flex-1">{steps}</div>}
         <div className="ms-auto -me-3 flex shrink-0 items-center [&_button]:size-target-touch">
@@ -281,15 +300,15 @@ export function QuestionPanel({
               />
             </MenuTrigger>
             <MenuContent align="end">
-              <MenuItem onSelect={() => void copy(copyText([question]))}>
+              <MenuItem onSelect={() => void copy(formatQuestions([question]))}>
                 {t('managedSession.questions.copyOne')}
               </MenuItem>
               {many && (
-                <MenuItem onSelect={() => void copy(copyText(questions))}>
+                <MenuItem onSelect={() => void copy(formatQuestions(questions))}>
                   {t('managedSession.questions.copyAll')}
                 </MenuItem>
               )}
-              <MenuItem onSelect={() => void copy(copyText(questions, answers))}>
+              <MenuItem onSelect={() => void copy(formatQuestions(questions, answers))}>
                 {t('managedSession.questions.copyAnswers')}
               </MenuItem>
             </MenuContent>
@@ -318,7 +337,7 @@ export function QuestionPanel({
         </div>
       </div>
       {!landscape && steps}
-      {parts.title && (
+      {parts.title && !inlineTitle && (
         <QuestionTitle
           key={question.id}
           text={parts.title}
@@ -332,7 +351,7 @@ export function QuestionPanel({
           {t('managedSession.sendErrorDraftKept')}
         </div>
       )}
-      {feedback && (
+      {feedback && !editing && (
         <div role="status" className="px-3 pb-2 text-body-sm text-content-secondary">
           {feedback}
         </div>
@@ -346,6 +365,11 @@ export function QuestionPanel({
         className="scrollbar-subtle min-h-0 overflow-y-auto overscroll-contain px-3 py-0.5 wrap-anywhere"
       >
         <div className="grid min-w-0 grid-cols-1 gap-1.5">
+          {feedback && editing && (
+            <div role="status" className="text-body-sm text-content-secondary">
+              {feedback}
+            </div>
+          )}
           {parts.description && !editing && (
             <QuestionDescription text={parts.description} compact={compact} />
           )}
@@ -422,7 +446,7 @@ export function QuestionPanel({
           />
         </div>
       )}
-      {editing && <div className="shrink-0 px-3 pt-1">{field}</div>}
+
       {invalid && !editing && (
         <div role="alert" className="px-3 pt-1 text-body-sm text-status-danger">
           {tooLong(answer)
@@ -432,13 +456,20 @@ export function QuestionPanel({
       )}
       <div
         className={
-          cramped
-            ? 'mt-auto flex shrink-0 items-center justify-end gap-2 px-3 py-1'
-            : 'mt-auto flex shrink-0 items-center justify-end gap-2 px-3 pt-2 pb-3'
+          editing
+            ? inlineDone
+              ? 'flex shrink-0 items-center gap-2 px-3 pb-0.5'
+              : 'flex shrink-0 flex-col items-end gap-2 px-3 pt-1 pb-2'
+            : cramped
+              ? 'mt-auto flex shrink-0 items-center justify-end gap-2 px-3 py-1'
+              : 'mt-auto flex shrink-0 items-center justify-end gap-2 px-3 pt-2 pb-3'
         }
       >
         {editing ? (
-          <Button onClick={finishWriting}>{t('managedSession.questions.done')}</Button>
+          <>
+            <div className={inlineDone ? 'min-w-0 flex-1' : 'w-full'}>{field}</div>
+            <Button onClick={finishWriting}>{t('managedSession.questions.done')}</Button>
+          </>
         ) : (
           <>
             {index > 0 && (
@@ -510,7 +541,11 @@ export function QuestionPanel({
           ? 'max-h-[calc(100dvh-5.5rem)]'
           : 'max-h-[60dvh] md:max-h-[56dvh]')
       }
-      style={keyboard ? { maxHeight: keyboard.height - 88 } : undefined}
+      style={
+        keyboard
+          ? { maxHeight: editing ? keyboard.height : Math.max(0, keyboard.height - 88) }
+          : undefined
+      }
     >
       {contents}
     </Surface>

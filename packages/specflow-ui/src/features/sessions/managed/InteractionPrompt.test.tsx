@@ -276,6 +276,33 @@ describe('mobile questions and permission sheet', () => {
     vi.unstubAllGlobals();
   });
 
+  it.each([
+    ['- Which module?\n- Which tests?', 'Which module?'],
+    ['| Module | Risk |\n| --- | --- |\n| UI | Low |', 'Module'],
+    ['> Which package?', 'Which package?'],
+    ['~~~ts\nconst scope = 1;\n~~~', 'const scope = 1;'],
+  ])(
+    'keeps a preview of a headerless Markdown block while commenting on %s',
+    (prompt, expected) => {
+      stubResizeObserver();
+      render(
+        <StoryLocalization locale="en">
+          <InteractionPrompt
+            interaction={question({ prompt, allowText: true })}
+            busy={false}
+            presentation="mobile"
+            onRespond={vi.fn()}
+          />
+        </StoryLocalization>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Answer' }));
+      fireEvent.click(screen.getByRole('radio', { name: 'Alpha' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add a comment' }));
+      expect(screen.getByRole('heading').textContent).toContain(expected);
+      expect(screen.getByRole('textbox')).toBeTruthy();
+    },
+  );
+
   it('offers disclosure only when the rendered Markdown overflows, keeping the title outside the scroll area', () => {
     const callbacks = new Set<() => void>();
     vi.stubGlobal(

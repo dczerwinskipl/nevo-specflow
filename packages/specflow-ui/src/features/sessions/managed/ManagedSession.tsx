@@ -1213,9 +1213,11 @@ function ManagedSessionConversation({
                           paddingBottom: questionViewport
                             ? 0
                             : 'calc(1rem + var(--workspace-overlay-bottom, 0.75rem))',
+                          paddingTop: questionViewport ? 0 : undefined,
                           maxHeight:
+                            questionViewport?.height ??
                             'calc(var(--mobile-workspace-viewport-height, 100dvh) - ' +
-                            'var(--mobile-workspace-header-height, 3.5rem) - 1rem)',
+                              'var(--mobile-workspace-header-height, 3.5rem) - 1rem)',
                         }
                   }
                 >

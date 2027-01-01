@@ -13,13 +13,32 @@ export function preview(text: string) {
     .trim();
 }
 
+function blockPreview(text: string) {
+  return (
+    text
+      .split(/\r?\n/)
+      .filter((line) => !/^\s*(?:\x60{3}|~~~)/.test(line))
+      .map((line) =>
+        line
+          .replace(/^\s*(?:[-*+>] |\d+\. )/, '')
+          .replaceAll('|', ' ')
+          .trim(),
+      )
+      .find(Boolean) ?? text
+  );
+}
+
 /** Preserve a Markdown block intact when there is no separate title. */
-export function questionParts(question: Question) {
+export function questionParts(question: Question, editing: boolean) {
   const text = question.text.trim();
   const first = text.split(/\r?\n/, 1)[0]!;
   const rest = text.slice(first.length).trim();
-  if (/^(?:\x60{3}|~~~|[-*>] |\d+\. |\|)/.test(first)) {
-    return { title: question.header, description: text };
+  if (/^(?:\x60{3}|~~~|[-*+>] |\d+\. |\|)/.test(first)) {
+    // The full Markdown block stays in the scrolling body outside the editor.
+    const header = question.header?.trim();
+    const title = editing && !header ? blockPreview(text) : header;
+
+    return { title, description: text };
   }
 
   return { title: first, description: rest };
@@ -57,7 +76,7 @@ export function QuestionTitle({
             : 'scrollbar-subtle max-h-[16dvh] overflow-y-auto'
         }
       >
-        {/[\x60_]|\]\(|~~|(?:^|\s)\*[^*]/.test(text) ? (
+        {!editing && /[\x60_]|\]\(|~~|(?:^|\s)\*[^*]/.test(text) ? (
           <MarkdownDocument
             source={'### ' + text}
             labels={labels}

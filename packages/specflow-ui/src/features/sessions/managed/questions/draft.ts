@@ -25,7 +25,7 @@ export function tooLong(answer: Answer) {
   return new TextEncoder().encode(answer.text.trim()).length > 16384;
 }
 
-export function copyText(questions: readonly Question[], answers?: readonly Answer[]) {
+export function formatQuestions(questions: readonly Question[], answers?: readonly Answer[]) {
   return questions
     .map((question, index) => {
       const answer = answers?.[index];

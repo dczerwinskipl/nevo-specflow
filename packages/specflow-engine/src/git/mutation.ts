@@ -7,7 +7,7 @@ import {
   spawnLocalGit,
   terminateGitProcessTree,
 } from './process-shared';
-import { spawnFailureReason, type GitCommandResult } from './process';
+import { spawnFailureReason, invalidateInFlightGitReads, type GitCommandResult } from './process';
 
 const MAX_OUTPUT_BYTES = 1024 * 1024;
 const TIMEOUT_MS = 30000;
@@ -49,6 +49,7 @@ export async function executeGitMutation(
 ): Promise<GitCommandResult> {
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
   const graceMs = options.terminationGraceMs ?? TERMINATION_GRACE_MS;
+  invalidateInFlightGitReads();
 
   return new Promise<GitCommandResult>((resolve, reject) => {
     const child = spawnLocalGit(cwd, args, options);
@@ -160,5 +161,8 @@ export async function executeGitMutation(
         settle({ exitCode: code ?? -1, ...output.finish() });
       }
     });
-  }).finally(forgetGitAnswers);
+  }).finally(() => {
+    forgetGitAnswers();
+    invalidateInFlightGitReads();
+  });
 }

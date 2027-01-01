@@ -45,7 +45,11 @@ export interface RemotePort {
    * The remote of the repository at `root`: the one the local branch `integration` tracks, else
    * `origin`, else the only one. `undefined` when none of these names a remote.
    */
-  describe(root: string, integration?: string): Promise<GitRemote | undefined>;
+  describe(
+    root: string,
+    integration?: string,
+    options?: { readonly coalesce?: boolean },
+  ): Promise<GitRemote | undefined>;
   /** Whether a push from `root` would reach another repository than `remote` is fetched from. */
   pushesElsewhere(root: string, remote: GitRemote): Promise<boolean>;
   /**

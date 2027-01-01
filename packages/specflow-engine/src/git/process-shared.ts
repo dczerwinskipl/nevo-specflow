@@ -9,6 +9,7 @@ import { GitOutputDecoder } from './output-decoder';
 import { assertSameRepository } from './repository-pin';
 
 const gitProcessChannel = channel('nevo.specflow.engine.git-process');
+const gitProcessEndChannel = channel('nevo.specflow.engine.git-process-end');
 
 const processes = new WorkTally();
 
@@ -149,9 +150,29 @@ export function spawnLocalGit(
     detached: process.platform !== 'win32' || input.outlivesSpecFlow === true,
     stdio: [input.stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
   }) as ChildProcessByStdio<Writable | null, Readable, Readable>;
+  const startedAt = performance.now();
   const ended = processes.start();
+  let recordedEnd = false;
+  const finish = (code: number | null): void => {
+    ended();
+    if (!recordedEnd && gitProcessEndChannel.hasSubscribers) {
+      recordedEnd = true;
+      try {
+        gitProcessEndChannel.publish({
+          cwd,
+          args: [...args],
+          pid: child.pid,
+          durationMs: performance.now() - startedAt,
+          code,
+        });
+      } catch {
+        // Profiling subscribers must never change Git process execution.
+      }
+    }
+  };
+
   // A process that could not be started has an `error` and no `exit`.
-  child.once('exit', ended).once('error', ended);
+  child.once('exit', (code) => finish(code)).once('error', () => finish(null));
   if (input.stdin !== undefined && child.stdin) {
     // A process that exits before reading all of it closes the pipe; its exit code tells.
     child.stdin.on('error', () => undefined);

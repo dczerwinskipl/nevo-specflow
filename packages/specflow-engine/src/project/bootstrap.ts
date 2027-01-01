@@ -187,21 +187,14 @@ async function inspectPrimaryGitCheckout(
 ): Promise<{ root: string; physicalCommonDir: string }> {
   const layout = await resolveGitCheckoutLayout(cwd);
   const root = layout.root;
-  const [gitDir, commonDir] = await Promise.all([
-    runGit(root, ['rev-parse', '--git-dir']),
-    runGit(root, ['rev-parse', '--git-common-dir']),
-  ]);
-  if (
-    gitDir.code !== 0 ||
-    commonDir.code !== 0 ||
-    !gitDir.stdout.trim() ||
-    !commonDir.stdout.trim()
-  ) {
+  const dirs = await runGit(root, ['rev-parse', '--git-dir', '--git-common-dir']);
+  const [gitDirLine = '', commonDirLine = '', ...extraLines] = dirs.stdout.trim().split(/\r?\n/u);
+  if (dirs.code !== 0 || !gitDirLine || !commonDirLine || extraLines.length > 0) {
     throw new ProjectHomeError('PROJECT_HOME_INVALID', 'Cannot verify primary Git checkout.');
   }
 
-  const physicalGitDir = await realpath(resolve(root, gitDir.stdout.trim()));
-  const physicalCommonDir = await realpath(resolve(root, commonDir.stdout.trim()));
+  const physicalGitDir = await realpath(resolve(root, gitDirLine));
+  const physicalCommonDir = await realpath(resolve(root, commonDirLine));
   if (physicalGitDir !== physicalCommonDir) {
     throw new ProjectHomeError(
       'PROJECT_HOME_INVALID',

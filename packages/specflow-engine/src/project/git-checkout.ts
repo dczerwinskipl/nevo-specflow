@@ -1,7 +1,7 @@
 import { realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
-import { executeGit } from '../git/process';
+import { executeGit, type GitReadOptions } from '../git/process';
 
 // This is a checkout-local bootstrap layout, NOT the canonical Project Home.
 // Linked Git worktrees intentionally return different roots until the T03 resolver lands.
@@ -61,25 +61,16 @@ function notInRepository(result: GitResult): Error {
 }
 
 export async function isGitIgnored(root: string, relativePath: string): Promise<boolean> {
-  const result = await runGit(root, ['check-ignore', '-q', '--', relativePath]);
-  if (result.code === 0) {
-    return true;
-  }
+  const [ignored = false] = await areGitIgnored(root, [relativePath]);
 
-  if (result.code === 1) {
-    return false;
-  }
-
-  throw new Error(
-    `Unable to verify Git ignore rules for ${relativePath}: ${result.stderr.trim() || `git check-ignore exited ${String(result.code)}`}`,
-  );
+  return ignored;
 }
 
 /**
- * Batched equivalent of {@link isGitIgnored}: one `git check-ignore` process for
- * every path. Non-quiet output lists exactly the ignored pathspecs, so a path
- * re-exposed by a negation rule is reported as not ignored. Returns the same
- * boolean per input path, in input order; exit >1 fails like the single form.
+ * Batched equivalent of {@link isGitIgnored}: one `git check-ignore --stdin -z` process for
+ * every path. Using `--stdin -z` avoids Windows CLI length limits and C-quoting of unusual
+ * characters while preserving exact Git ignore semantics (nested `.gitignore`, negations,
+ * `info/exclude`, global excludes, tracked files, and linked worktrees).
  */
 export async function areGitIgnored(
   root: string,
@@ -89,20 +80,20 @@ export async function areGitIgnored(
     return [];
   }
 
-  // Git C-quotes unusual path characters in line output; delegate those to the
-  // single form so matching stays exact (Engine-owned paths never need this).
-  if (relativePaths.some((path) => !/^[A-Za-z0-9_./ -]+$/u.test(path))) {
-    return Promise.all(relativePaths.map((path) => isGitIgnored(root, path)));
+  if (relativePaths.some((path) => path.includes('\0'))) {
+    throw new Error('Unable to verify Git ignore rules for paths containing NUL bytes.');
   }
 
-  const result = await runGit(root, ['check-ignore', '--', ...relativePaths]);
+  const result = await runGit(root, ['check-ignore', '--stdin', '-z'], {
+    stdin: `${relativePaths.join('\0')}\0`,
+  });
   if (result.code !== 0 && result.code !== 1) {
     throw new Error(
       `Unable to verify Git ignore rules for ${relativePaths.join(', ')}: ${result.stderr.trim() || `git check-ignore exited ${String(result.code)}`}`,
     );
   }
 
-  const ignored = new Set(result.stdout.split(/\r?\n/u).filter((entry) => entry.length > 0));
+  const ignored = new Set(result.stdout.split('\0').filter((entry) => entry.length > 0));
 
   return relativePaths.map((path) => ignored.has(path));
 }
@@ -114,8 +105,12 @@ interface GitResult {
 }
 
 /** Bootstrap and discovery are read-only callers of the bounded Git adapter. */
-export async function runGit(cwd: string, args: readonly string[]): Promise<GitResult> {
-  const result = await executeGit(cwd, args);
+export async function runGit(
+  cwd: string,
+  args: readonly string[],
+  options: GitReadOptions = {},
+): Promise<GitResult> {
+  const result = await executeGit(cwd, args, options);
 
   return { code: result.exitCode, stdout: result.stdout, stderr: result.stderr };
 }

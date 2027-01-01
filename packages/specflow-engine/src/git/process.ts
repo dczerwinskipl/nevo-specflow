@@ -7,8 +7,9 @@ import {
 } from './process-shared';
 
 import { answerOnce } from './ask-once';
-import { ClientLeftError, currentClientRead } from './client-read';
+import { ClientLeftError, SharedRead, currentClientRead } from './client-read';
 import { GitCapabilityError } from './errors';
+import { assertSameRepository } from './repository-pin';
 import { currentScratchObjects } from './scratch-objects';
 
 const MAX_OUTPUT_BYTES = 1024 * 1024;
@@ -48,6 +49,11 @@ export interface GitReadOptions extends GitProcessInput {
    * they do, as an operation needs.
    */
   readonly makesObjects?: true;
+  /**
+   * Explicit opt-in for sharing an identical in-flight read across concurrent callers (for
+   * presentation/overview reads, never critical validations).
+   */
+  readonly coalesce?: boolean;
 }
 
 /**
@@ -59,21 +65,73 @@ export interface GitReadOptions extends GitProcessInput {
  * client it reads for (`runClientRead`), and answers a question asked before in the same read
  * (`askGitOnce`).
  */
+interface InFlightRead {
+  readonly epoch: number;
+  readonly shared: SharedRead<GitCommandResult>;
+}
+
+let readEpoch = 0;
+const inFlightReads = new Map<string, InFlightRead>();
+
+/**
+ * Invalidates in-flight read coalescing so no read started after a Git mutation begins can join a
+ * process that started before the mutation.
+ */
+export function invalidateInFlightGitReads(): void {
+  readEpoch += 1;
+  inFlightReads.clear();
+}
+
+function coalesceInFlightRead(
+  key: string,
+  start: () => Promise<GitCommandResult>,
+): Promise<GitCommandResult> {
+  const epoch = readEpoch;
+  let entry = inFlightReads.get(key);
+  if (entry?.epoch !== epoch || entry.shared.isAbandoned) {
+    const shared = new SharedRead(start);
+    const created: InFlightRead = { epoch, shared };
+    inFlightReads.set(key, created);
+    const cleanup = (): void => {
+      if (inFlightReads.get(key) === created) {
+        inFlightReads.delete(key);
+      }
+    };
+
+    void shared.settled.then(cleanup, cleanup);
+    entry = created;
+  }
+
+  const read = currentClientRead();
+  const done = read?.git.start();
+
+  return entry.shared.result().finally(() => done?.());
+}
+
 export async function executeGit(
   cwd: string,
   args: readonly string[],
   options: GitReadOptions = {},
 ): Promise<GitCommandResult> {
   currentClientRead()?.throwIfLeft();
-  const { env, stdin, hooks, timeoutMs, maxOutputBytes, makesObjects } = options;
+  assertSameRepository(cwd);
+  const { env, stdin, hooks, timeoutMs, maxOutputBytes, makesObjects, coalesce } = options;
   // What it made is gone with the scratch objects, so its answer is not for the next ones.
   const madeIn = makesObjects && currentScratchObjects()?.id;
 
-  return env === undefined && stdin === undefined && hooks === undefined
-    ? answerOnce(JSON.stringify([cwd, args, timeoutMs, maxOutputBytes, madeIn]), () =>
-        runWithObjects(cwd, args, options),
-      )
-    : runWithObjects(cwd, args, options);
+  if (env === undefined && stdin === undefined && hooks === undefined) {
+    const key = JSON.stringify([cwd, args, timeoutMs, maxOutputBytes, madeIn]);
+    const canCoalesce =
+      coalesce === true && makesObjects !== true && currentScratchObjects() === undefined;
+
+    return answerOnce(key, () =>
+      canCoalesce
+        ? coalesceInFlightRead(key, () => runWithObjects(cwd, args, options))
+        : runWithObjects(cwd, args, options),
+    );
+  }
+
+  return runWithObjects(cwd, args, options);
 }
 
 async function runWithObjects(
@@ -139,17 +197,20 @@ function runGitRead(
       }
     };
 
-    const ended = read?.startGit(() => {
+    const timeout = setTimeout(() => {
+      fail(new GitCapabilityError('GIT_UNAVAILABLE', 'Git command timed out.', 'timeout'));
+    }, options.timeoutMs ?? TIMEOUT_MS);
+    timeout.unref();
+
+    const abortRead = (): void => {
       if (settle()) {
         const late = setTimeout(terminate, LEFT_GRACE_MS).unref();
         child.once('exit', () => clearTimeout(late));
         reject(new ClientLeftError());
       }
-    });
-    const timeout = setTimeout(() => {
-      fail(new GitCapabilityError('GIT_UNAVAILABLE', 'Git command timed out.', 'timeout'));
-    }, options.timeoutMs ?? TIMEOUT_MS);
-    timeout.unref();
+    };
+
+    const ended = read?.startGit(abortRead);
 
     const collect = (channel: 'stdout' | 'stderr', data: Buffer): void => {
       if (!output.write(channel, data)) {

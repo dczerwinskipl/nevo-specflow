@@ -64,17 +64,19 @@ export async function inspectDetachedIntegrationCheckout(input: {
   readonly requireClean: boolean;
 }): Promise<void> {
   const { root, expectedGitCommonDir, expectedCommit, requireClean } = input;
-  const [toplevel, common, symbolic, head] = await Promise.all([
-    executeGit(root, ['rev-parse', '--show-toplevel']),
-    executeGit(root, ['rev-parse', '--git-common-dir']),
+  const [dirs, symbolic, head] = await Promise.all([
+    executeGit(root, ['rev-parse', '--show-toplevel', '--git-common-dir']),
     executeGit(root, ['symbolic-ref', '--quiet', 'HEAD']),
     gitValue(root, ['rev-parse', '--verify', 'HEAD']),
   ]);
+  const [toplevel = '', common = '', ...extraDirs] = dirs.stdout.trim().split(/\r?\n/u);
   if (
-    toplevel.exitCode !== 0 ||
-    (await realpath(toplevel.stdout.trim())) !== root ||
-    common.exitCode !== 0 ||
-    (await realpath(resolve(root, common.stdout.trim()))) !== expectedGitCommonDir ||
+    dirs.exitCode !== 0 ||
+    !toplevel ||
+    !common ||
+    extraDirs.length > 0 ||
+    (await realpath(toplevel)) !== root ||
+    (await realpath(resolve(root, common))) !== expectedGitCommonDir ||
     symbolic.exitCode !== 1 ||
     head !== expectedCommit
   ) {

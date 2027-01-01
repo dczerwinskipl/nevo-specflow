@@ -20,7 +20,7 @@ export interface ProjectBranchHeads {
 export async function readProjectBranchHeads(engine: SpecFlowEngine): Promise<ProjectBranchHeads> {
   const policy = await enabledGitPolicy(engine);
   const [remote, { branches, published }] = await Promise.all([
-    projectRemote(engine, policy),
+    projectRemote(engine, policy, { coalesce: true }),
     readRepositoryRefs(engine.context.project.homeRoot),
   ]);
   const branch = policy.integrationTargetBranch;

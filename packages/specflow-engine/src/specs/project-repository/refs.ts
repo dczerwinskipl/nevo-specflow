@@ -77,7 +77,7 @@ async function listRefs(
   const listed = await gitRead(
     root,
     ['for-each-ref', '--sort=-committerdate', `--format=${fields.join('%00')}`, prefix],
-    { maxOutputBytes: REFS_MAX_OUTPUT_BYTES },
+    { maxOutputBytes: REFS_MAX_OUTPUT_BYTES, coalesce: true },
   );
 
   return listed

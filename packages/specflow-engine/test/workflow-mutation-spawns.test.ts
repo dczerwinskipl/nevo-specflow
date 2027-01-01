@@ -301,7 +301,16 @@ describe('verification reused within one lookup or operation', () => {
     git(root, 'config', '--local', 'core.excludesFile', excludesFile);
     await writeFile(join(root, '.gitignore'), '');
     git(root, 'add', '.gitignore');
-    git(root, 'commit', '-m', 'rely on external excludesFile');
+    git(
+      root,
+      '-c',
+      'user.name=SpecFlow Test',
+      '-c',
+      'user.email=specflow@example.invalid',
+      'commit',
+      '-qm',
+      'rely on external excludesFile',
+    );
 
     const engine = await bootstrapProjectHome(root);
 

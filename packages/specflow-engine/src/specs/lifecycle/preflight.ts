@@ -171,12 +171,18 @@ async function requireNoGitOperation(root: string, role?: CloseCheckoutRole): Pr
     }
   }
 
-  for (const name of ['rebase-merge', 'rebase-apply', 'sequencer']) {
-    const path = await gitValue(
-      root,
-      ['rev-parse', '--git-path', name],
-      'Cannot resolve Git sequencer directory.',
-    );
+  const sequencerNames = ['rebase-merge', 'rebase-apply', 'sequencer'] as const;
+  const rawPaths = await gitValue(
+    root,
+    ['rev-parse', ...sequencerNames.flatMap((name) => ['--git-path', name])],
+    'Cannot resolve Git sequencer directory.',
+  );
+  const paths = rawPaths.split(/\r?\n/u).filter(Boolean);
+  if (paths.length !== sequencerNames.length) {
+    throw invalid('Cannot resolve Git sequencer directory.');
+  }
+
+  for (const path of paths) {
     try {
       await lstat(resolve(root, path));
 

@@ -105,7 +105,7 @@ export function readProjectRepository(engine: SpecFlowEngine): Promise<ProjectRe
     const registry = await engine.readRegistry();
     const { unusable } = await verifyWorkspacesForRead(engine, registry);
     const [remote, refs, checkouts] = await Promise.all([
-      projectRemote(engine, policy),
+      projectRemote(engine, policy, { coalesce: true }),
       readRepositoryRefs(root),
       readRepositoryWorktrees(engine, registry, unusable),
     ]);

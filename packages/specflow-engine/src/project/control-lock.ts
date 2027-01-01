@@ -9,11 +9,16 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { currentClientRead } from '../git/client-read';
 import { verifyCheckoutOnDisk, verifyProjectHomeOnDisk } from './disk-verification';
-import { resolveProjectHome, type ResolvedProjectHome } from './home/home';
+import {
+  resolveProjectHome,
+  verifyProjectHomeIgnoreRules,
+  type ResolvedProjectHome,
+} from './home/home';
 import { unlinkWindowsSafe, readFileWindowsSafe } from './fs/windows-safe-fs';
 import {
   forgetOperationVerification,
   isReadRequest,
+  mustVerifySecurityOnAdmission,
   provenInOperation,
   rememberProvenInOperation,
 } from './request-verification-memo';
@@ -811,6 +816,17 @@ async function proveProjectHome(context: ResolvedProjectHome): Promise<HomeProof
   if (proven !== undefined) {
     const current = await pinProjectHome(context);
     if (isDeepStrictEqual(current, proven)) {
+      if (mustVerifySecurityOnAdmission()) {
+        try {
+          await verifyProjectHomeIgnoreRules(context.project.homeRoot);
+        } catch {
+          throw new ProjectControlLockError(
+            'CONTROL_LOCK_INVALID_HOME',
+            'Project Home cannot be revalidated before a coordinated mutation.',
+          );
+        }
+      }
+
       // Same home evidence: its Git answers hold, but every checkout is verified again (a checkout's
       // identity marker or ignore rules can change without changing this evidence).
       forgetOperationVerification({ keepHome: true });

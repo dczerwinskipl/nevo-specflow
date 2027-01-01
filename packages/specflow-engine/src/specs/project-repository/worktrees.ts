@@ -46,7 +46,7 @@ export async function readRepositoryWorktrees(
   const { homeRoot, stateRoot } = engine.context.project;
   const scratch = integrationScratchRoot(stateRoot);
 
-  return (await readCheckouts(homeRoot))
+  return (await readCheckouts(homeRoot, { coalesce: true }))
     .filter(({ root }) => !isBelow(root, scratch))
     .map(({ root, head, branch, detached, missing, rebasing }): CheckedOut => {
       const registered = registry.workspaces.find(

@@ -1,5 +1,5 @@
 import { forgetGitAnswers } from '../../git/ask-once';
-import type { GitCommandResult } from '../../git/process';
+import { invalidateInFlightGitReads, type GitCommandResult } from '../../git/process';
 import {
   onGitProcessEnd,
   spawnLocalGit,
@@ -56,6 +56,8 @@ export async function runRemoteGit(
     return { exitCode: -1, stdout: '', stderr: NOT_STARTED, timedOut: false };
   }
 
+  invalidateInFlightGitReads();
+
   return new Promise<RemoteGitResult>((resolve) => {
     const child = spawnLocalGit(cwd, args, { ...options, env });
     const output = { stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
@@ -99,5 +101,8 @@ export async function runRemoteGit(
       }
     });
     onGitProcessEnd(child, OUTPUT_GRACE_MS, (code) => settle(code ?? -1));
-  }).finally(forgetGitAnswers);
+  }).finally(() => {
+    forgetGitAnswers();
+    invalidateInFlightGitReads();
+  });
 }

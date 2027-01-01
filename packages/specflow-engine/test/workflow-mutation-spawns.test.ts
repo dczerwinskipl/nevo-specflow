@@ -1,6 +1,6 @@
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { randomUUID } from 'node:crypto';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -286,5 +286,52 @@ describe('verification reused within one lookup or operation', () => {
     // The checkout stays refused by a later lookup (a continuation that outlives the operation is
     // covered by request-verification-memo.test.ts).
     await expect(resolveSpecification(engine, spec.specId)).rejects.toThrow(/ignore rules/u);
+  }, 240_000);
+
+  it('refuses Create when an external excludes file stops ignoring .nevo/local/ between journal steps (HomeProof unchanged)', async () => {
+    const root = await createGitTestProject(
+      'specflow-create-excludes-',
+      'runtime: {}\ngit:\n  enabled: true\n',
+    );
+    const excludesDir = root + '-excludes';
+    roots.push(root, root + '-worktrees', excludesDir);
+    await mkdir(excludesDir, { recursive: true });
+    const excludesFile = join(excludesDir, 'external-excludes.gitignore');
+    await writeFile(excludesFile, '.nevo/local/\n');
+    git(root, 'config', '--local', 'core.excludesFile', excludesFile);
+    await writeFile(join(root, '.gitignore'), '');
+    git(root, 'add', '.gitignore');
+    git(
+      root,
+      '-c',
+      'user.name=SpecFlow Test',
+      '-c',
+      'user.email=specflow@example.invalid',
+      'commit',
+      '-qm',
+      'rely on external excludesFile',
+    );
+
+    const engine = await bootstrapProjectHome(root);
+
+    await expect(
+      createSpecificationForTesting(
+        engine,
+        {
+          operationId: randomUUID(),
+          title: 'ExternalExcludesChanged',
+          created: '2026-10-20',
+          archetype: { id: 'minimal', version: 1 },
+          target: { kind: 'new-worktree', baseRef: 'HEAD' },
+        },
+        {
+          afterEffect: async (stage) => {
+            if (stage === 'manifest') {
+              await writeFile(excludesFile, '');
+            }
+          },
+        },
+      ),
+    ).rejects.toThrow(/revalidated|CONTROL_LOCK_INVALID_HOME|not Git-ignored/u);
   }, 240_000);
 });

@@ -16,6 +16,7 @@ import {
   classifyAutomationStandingNotification,
   classifyInteractionNotification,
   classifyManualStepFinishedNotification,
+  classifyManualTurnAwaitingReplyNotification,
   classifyTaskChangeNotification,
   createNotificationsFeature,
   createNotificationStore,
@@ -161,6 +162,45 @@ describe('Notification policy', () => {
     });
     expect(manual?.category).toBe('manual-step-finished');
     expect(manual?.payload.url).toBe('/specs/SPEC-1');
+
+    // Manual completed turn without proposal (e.g. agent asked in plain text) notifies awaiting reply
+    const awaiting = classifyManualTurnAwaitingReplyNotification({
+      sessionId: 's1',
+      turnId: 't2',
+      specId: 'SPEC-1',
+      specTitle: 'Booking',
+      agentName: 'Claude',
+      outcome: 'completed',
+      executionOrigin: 'manual',
+      hasProposal: false,
+    });
+    expect(awaiting?.category).toBe('agent-attention');
+    expect(awaiting?.payload.title).toBe('Claude is waiting for a reply');
+    expect(awaiting?.payload.url).toBe('/sessions/s1');
+    expect(renderNotificationMessage(awaiting!.meta, 'pl')).toEqual({
+      title: 'Claude czeka na odpowiedź',
+      body: 'Booking\nOdpowiedz, aby agent mógł kontynuować.',
+    });
+
+    // Held proposal (commit pending) or automated turn must not emit awaiting-reply
+    expect(
+      classifyManualTurnAwaitingReplyNotification({
+        sessionId: 's1',
+        turnId: 't2',
+        outcome: 'completed',
+        executionOrigin: 'manual',
+        hasProposal: true,
+      }),
+    ).toBeUndefined();
+    expect(
+      classifyManualTurnAwaitingReplyNotification({
+        sessionId: 's1',
+        turnId: 't2',
+        outcome: 'completed',
+        executionOrigin: 'automation',
+        hasProposal: false,
+      }),
+    ).toBeUndefined();
   });
 
   it('handles automation standings, suppression, redaction, and finished state', () => {

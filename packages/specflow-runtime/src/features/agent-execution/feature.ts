@@ -140,6 +140,7 @@ export function createAgentExecutionFeature(
   readonly notificationAttemptState: (attemptId: string) => Promise<
     | {
         readonly openTaskChangeId?: string;
+        readonly hasProposal: boolean;
         readonly hasSettledResult: boolean;
       }
     | undefined
@@ -499,6 +500,7 @@ export function createAgentExecutionFeature(
 
       return {
         ...(taskChange ? { openTaskChangeId: taskChange.proposalId } : {}),
+        hasProposal: journal.proposal !== undefined,
         hasSettledResult: journal.proposal !== undefined && journal.proposal.state !== 'held',
       };
     },

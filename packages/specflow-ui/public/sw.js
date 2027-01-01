@@ -52,7 +52,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: '/icon-192.png?v=3',
+      icon: '/icon-192.png?v=4',
       badge: '/badge-96.png',
       tag,
       data: { url: targetUrl },

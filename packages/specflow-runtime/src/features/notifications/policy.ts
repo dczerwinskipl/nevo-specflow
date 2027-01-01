@@ -202,6 +202,59 @@ export function classifyManualStepFinishedNotification(input: {
   };
 }
 
+/**
+ * Notify when a manually initiated Turn finishes without producing a workflow proposal (for example
+ * when the agent asks a question in plain text instead of an interactive prompt).
+ */
+export function classifyManualTurnAwaitingReplyNotification(input: {
+  readonly sessionId: string;
+  readonly turnId: string;
+  readonly specId?: string;
+  readonly specTitle?: string;
+  readonly taskTitle?: string;
+  readonly agentName?: string;
+  readonly outcome: TurnOutcome | 'unknown';
+  readonly executionOrigin?: 'manual' | 'automation';
+  readonly hasProposal: boolean;
+}): NotificationDecision | undefined {
+  if (input.outcome !== 'completed' || input.executionOrigin !== 'manual' || input.hasProposal) {
+    return undefined;
+  }
+
+  const rawTag = `awaiting-reply:${input.sessionId}:${input.turnId}`;
+  const tag =
+    rawTag.length <= 120
+      ? rawTag
+      : `awaiting-reply:${createHash('sha256').update(rawTag).digest('hex')}`;
+  const meta: NotificationRenderMeta = {
+    kind: 'awaiting-reply',
+    ...(input.specTitle ? { specTitle: input.specTitle } : {}),
+    ...(input.taskTitle ? { taskTitle: input.taskTitle } : {}),
+    ...(input.agentName ? { agentName: input.agentName } : {}),
+  };
+  const rendered = renderNotificationMessage(meta, 'en');
+
+  return {
+    logicalId: `awaiting-reply:${input.sessionId}:${input.turnId}`,
+    category: 'agent-attention',
+    ttlSeconds: 3600,
+    urgency: 'high',
+    context: {
+      sessionId: input.sessionId,
+      ...(input.specId ? { specId: input.specId } : {}),
+    },
+    meta,
+    payload: {
+      v: 1,
+      category: 'agent-attention',
+      title: rendered.title,
+      body: rendered.body,
+      tag,
+      url: `/sessions/${encodeURIComponent(input.sessionId)}`,
+    },
+  };
+}
+
 export function classifyAutomationNeedNotification(input: {
   readonly specId: string;
   readonly taskId: string;

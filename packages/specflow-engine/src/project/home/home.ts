@@ -258,16 +258,6 @@ async function readDesignatedHome(
 
   // The identity probe and ignore audit are independent read-only Git calls.
   // Start both, but evaluate in the original order so errors keep precedence.
-  const localPaths = [
-    LOCAL_IGNORE_ENTRY,
-    LOCAL_CONFIG_RELATIVE_PATH,
-    PROJECT_STATE_RELATIVE_PATH + '/',
-    PROJECT_HOME_MARKER_RELATIVE_PATH,
-    PROJECT_STATE_RELATIVE_PATH + '/workspaces.json',
-    PROJECT_STATE_RELATIVE_PATH + '/engine/operations/probe.json',
-    PROJECT_STATE_RELATIVE_PATH + '/engine/claims/probe.json',
-    PROJECT_STATE_RELATIVE_PATH + '/runtime/sessions/probe.json',
-  ];
   const [checkoutResult, ignoredResult] = await Promise.allSettled([
     // The caller's own checkout was just inspected by this resolution: reuse that answer.
     root === caller.root
@@ -277,7 +267,7 @@ async function readDesignatedHome(
           () => inspectCheckout(root),
           remember,
         ),
-    areGitIgnored(root, localPaths),
+    areGitIgnored(root, PROJECT_HOME_LOCAL_PATHS),
   ]);
   if (checkoutResult.status === 'rejected') {
     throw checkoutResult.reason;
@@ -308,15 +298,39 @@ async function readDesignatedHome(
   }
 
   const ignored = ignoredResult.value;
-  const firstExposed = localPaths.find((_, index) => !ignored[index]);
+  assertAllLocalPathsIgnored(ignored);
+
+  return { checkout, marker: parsed };
+}
+
+const PROJECT_HOME_LOCAL_PATHS = [
+  LOCAL_IGNORE_ENTRY,
+  LOCAL_CONFIG_RELATIVE_PATH,
+  PROJECT_STATE_RELATIVE_PATH + '/',
+  PROJECT_HOME_MARKER_RELATIVE_PATH,
+  PROJECT_STATE_RELATIVE_PATH + '/workspaces.json',
+  PROJECT_STATE_RELATIVE_PATH + '/engine/operations/probe.json',
+  PROJECT_STATE_RELATIVE_PATH + '/engine/claims/probe.json',
+  PROJECT_STATE_RELATIVE_PATH + '/runtime/sessions/probe.json',
+] as const;
+
+function assertAllLocalPathsIgnored(ignored: readonly boolean[]): void {
+  const firstExposed = PROJECT_HOME_LOCAL_PATHS.find((_, index) => !ignored[index]);
   if (firstExposed !== undefined) {
     throw new ProjectHomeError(
       'PROJECT_HOME_INVALID',
       `Workstation-local SpecFlow path is not Git-ignored: ${firstExposed}.`,
     );
   }
+}
 
-  return { checkout, marker: parsed };
+/**
+ * Re-verifies only the mutable Git ignore rules for `homeRoot`'s local namespace (covering
+ * global `core.excludesFile`, `info/exclude`, nested `.gitignore`, and index state) without
+ * re-running full worktree discovery.
+ */
+export async function verifyProjectHomeIgnoreRules(homeRoot: string): Promise<void> {
+  assertAllLocalPathsIgnored(await areGitIgnored(homeRoot, PROJECT_HOME_LOCAL_PATHS));
 }
 
 function isHomeMarker(value: unknown): value is HomeMarker {

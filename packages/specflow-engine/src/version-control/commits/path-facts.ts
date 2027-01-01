@@ -14,7 +14,7 @@ export const READ_CHUNK_CHARS = 12_000;
 export type GitReader = (
   root: string,
   args: readonly string[],
-  options?: Pick<GitReadOptions, 'maxOutputBytes'>,
+  options?: Pick<GitReadOptions, 'maxOutputBytes' | 'stdin'>,
 ) => Promise<GitCommandResult>;
 
 /**

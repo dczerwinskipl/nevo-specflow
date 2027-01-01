@@ -33,6 +33,8 @@ interface VerificationScope {
   readonly memo?: Map<string, Promise<unknown>>;
   /** A workflow mutation: verification uses Git (once per operation), not the disk-only checks. */
   readonly gitBacked?: true;
+  /** Durable multi-step Create: reuses unchanged physical HomeProof, but re-checks mutable ignore rules at each admission. */
+  readonly verifySecurityOnAdmission?: true;
   /** Evidence a workflow mutation proved with Git, by kind (the control-lock home proof). */
   readonly proven?: Map<string, unknown>;
   /**
@@ -86,6 +88,46 @@ export function runVerifiedMutation<T>(work: () => Promise<T>): Promise<T> {
   }
 
   return runFreshVerification(work);
+}
+
+/**
+ * Durable multi-step Create scope: reuses physical HomeProof when unchanged on disk, while
+ * requiring mutable security checks (e.g. `check-ignore` covering global excludes & index)
+ * to re-run at each control-lock admission.
+ */
+export function runVerifiedCreate<T>(work: () => Promise<T>): Promise<T> {
+  const current = scope.getStore();
+  if (current && current.ended === undefined && current.verifySecurityOnAdmission) {
+    return work();
+  }
+
+  const operation: VerificationScope = {
+    memo: new Map(),
+    gitBacked: true,
+    verifySecurityOnAdmission: true,
+    proven: new Map(),
+  };
+
+  return scope.run(operation, async () => {
+    try {
+      return await work();
+    } finally {
+      operation.ended = true;
+      operation.memo?.clear();
+      operation.proven?.clear();
+    }
+  });
+}
+
+/** True when a scope reuses HomeProof only for identity and must re-verify mutable ignore rules at admission. */
+export function mustVerifySecurityOnAdmission(): boolean {
+  const current = scope.getStore();
+
+  return (
+    current !== undefined &&
+    current.ended === undefined &&
+    current.verifySecurityOnAdmission === true
+  );
 }
 
 /**

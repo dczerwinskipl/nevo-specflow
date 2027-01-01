@@ -27,8 +27,9 @@ export interface RemoteBranch {
 export async function readProjectRemote(
   root: string,
   integration: string | undefined,
+  options?: { readonly coalesce?: boolean },
 ): Promise<GitRemote | undefined> {
-  const remote = await projectRemoteUrl(root, integration);
+  const remote = await projectRemoteUrl(root, integration, options);
   if (remote === undefined) {
     return undefined;
   }
@@ -64,12 +65,15 @@ export async function readProjectRemoteRepository(
 async function projectRemoteUrl(
   root: string,
   integration: string | undefined,
+  options?: { readonly coalesce?: boolean },
 ): Promise<{ readonly name: string; readonly url: string } | undefined> {
   const [listed, tracked] = await Promise.all([
-    listRemotes(root),
+    listRemotes(root, options),
     integration === undefined
       ? undefined
-      : executeGit(root, ['config', '--get', `branch.${integration}.remote`]),
+      : executeGit(root, ['config', '--get', `branch.${integration}.remote`], {
+          ...(options?.coalesce ? { coalesce: true } : {}),
+        }),
   ]);
   const urls = remoteUrlsOf(listed);
   const name = chooseRemote([...urls.keys()], tracked?.stdout.trim());
@@ -82,8 +86,13 @@ export async function pushesOutsideRemote(root: string, remote: string): Promise
   return pushesElsewhere(await listRemotes(root), remote);
 }
 
-async function listRemotes(root: string): Promise<string> {
-  const listed = await executeGit(root, ['remote', '-v']);
+async function listRemotes(
+  root: string,
+  options?: { readonly coalesce?: boolean },
+): Promise<string> {
+  const listed = await executeGit(root, ['remote', '-v'], {
+    ...(options?.coalesce ? { coalesce: true } : {}),
+  });
   if (listed.exitCode !== 0) {
     throw new GitCapabilityError('GIT_OPERATION_FAILED', 'Unable to list Git remotes.');
   }

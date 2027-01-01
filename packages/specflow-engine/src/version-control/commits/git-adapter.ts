@@ -27,7 +27,7 @@ import { exists, indexUnlocked } from './checkout-locks';
 import { gitMessageOf } from './git-message';
 import { COMMIT_SUBJECT_MAX, commitBodyForGit, commitSubjectForGit } from './commit-message';
 import { commitExactly, moveBranch, tidyMessage } from './exact-commit';
-import { chunkPaths, PathFactsError, readPathFacts, type GitReader } from './path-facts';
+import { PathFactsError, readPathFacts, type GitReader } from './path-facts';
 import {
   COMMIT_DEADLINE_MS,
   type CommitAdmissionRequest,
@@ -213,10 +213,11 @@ export function createGitCommitPort(
         throw blocked('no-commits');
       }
 
-      // One process per chunk of paths; it lists the ignored ones (exit 0) or nothing (exit 1).
-      for (const chunk of chunkPaths(request.paths)) {
-        const ignored = await run(root, ['check-ignore', '--no-index', '--', ...chunk]);
-        if (ignored.exitCode === 0 && ignored.stdout.trim().length > 0) {
+      if (request.paths.length > 0) {
+        const ignored = await run(root, ['check-ignore', '--no-index', '--stdin', '-z'], {
+          stdin: `${request.paths.join('\0')}\0`,
+        });
+        if (ignored.exitCode === 0 && ignored.stdout.length > 0) {
           throw blocked('path-ignored');
         }
 

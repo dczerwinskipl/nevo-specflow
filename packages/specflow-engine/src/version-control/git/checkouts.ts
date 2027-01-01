@@ -32,8 +32,11 @@ export const samePath = (left: string, right: string): boolean =>
  * Every worktree of the repository of `root`. Git names no branch for one in the middle of a rebase or
  * a bisect, so that is read from its files: such a branch is in use, and moving it breaks the work.
  */
-export async function readCheckouts(root: string): Promise<readonly GitCheckout[]> {
-  const listed = await createLocalGitClient(root).listWorktrees();
+export async function readCheckouts(
+  root: string,
+  options?: { readonly coalesce?: boolean },
+): Promise<readonly GitCheckout[]> {
+  const listed = await createLocalGitClient(root).listWorktrees(options);
 
   return Promise.all(
     listed.map(async ({ branch: attached, prunable, ...entry }): Promise<GitCheckout> => {

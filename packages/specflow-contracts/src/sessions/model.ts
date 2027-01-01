@@ -525,6 +525,8 @@ export const TurnErrorSchema = Type.Object(
  * `content` reference reads all of it): the full brief, or an incremental one (`omittedSections`); a client shows a short line naming the step and the attempt
  * and opens the brief on demand. `handoff` is what the previous step handed over, as data.
  */
+export const SESSION_HANDOFF_FEEDBACK_MAX_CHARS = 16384;
+
 export const RequestOriginSchema = Type.Object(
   {
     kind: Type.Literal('specflow-step-brief'),
@@ -572,7 +574,7 @@ export const RequestOriginSchema = Type.Object(
           /** The transition's display label in the definition, when it gives one. */
           label: Type.Optional(text(256)),
           result: Type.Optional(text(128)),
-          feedback: Type.Optional(text(8192)),
+          feedback: Type.Optional(text(SESSION_HANDOFF_FEEDBACK_MAX_CHARS)),
           artifacts: Type.Optional(Type.Array(text(1024), { maxItems: 64 })),
         },
         closed,

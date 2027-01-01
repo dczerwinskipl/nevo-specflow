@@ -72917,7 +72917,7 @@
                                       },
                                       "feedback": {
                                         "type": "string",
-                                        "maxLength": 8192
+                                        "maxLength": 16384
                                       },
                                       "artifacts": {
                                         "type": "array",
@@ -75889,7 +75889,7 @@
                                       },
                                       "feedback": {
                                         "type": "string",
-                                        "maxLength": 8192
+                                        "maxLength": 16384
                                       },
                                       "artifacts": {
                                         "type": "array",

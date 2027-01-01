@@ -466,6 +466,14 @@ export const GENERIC_AGENT_SESSION_TITLE = 'Agent step execution';
 
 const titled = (title: string | undefined) => (title !== undefined ? { title } : {});
 
+function boundedFeedback(feedback: string | undefined): string | undefined {
+  if (feedback === undefined || feedback.length <= 16384) {
+    return feedback;
+  }
+
+  return feedback.slice(0, 16383) + '…';
+}
+
 /**
  * The marker of a Turn's request that is SpecFlow's brief of the step (sessions `RequestOrigin`);
  * `continuation` when the Turn continues the attempt instead of starting it.
@@ -498,12 +506,16 @@ export function requestOriginOf(
                   transition: handoff.transition,
                   ...(names?.label !== undefined ? { label: names.label } : {}),
                   ...(handoff.result !== undefined ? { result: handoff.result } : {}),
-                  ...(handoff.feedback !== undefined ? { feedback: handoff.feedback } : {}),
+                  ...(handoff.feedback !== undefined
+                    ? { feedback: boundedFeedback(handoff.feedback) }
+                    : {}),
                   artifacts: [...handoff.artifacts],
                 }
               : {
                   kind: 'return' as const,
-                  ...(handoff.feedback !== undefined ? { feedback: handoff.feedback } : {}),
+                  ...(handoff.feedback !== undefined
+                    ? { feedback: boundedFeedback(handoff.feedback) }
+                    : {}),
                 },
         }
       : {}),

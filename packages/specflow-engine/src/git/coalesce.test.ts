@@ -1,6 +1,6 @@
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -139,7 +139,8 @@ describe('in-flight Git read coalescing (#615)', () => {
     const r1 = executeGit(dir, ['status', '--porcelain=v1', '-z'], { coalesce: true });
     await spawned;
 
-    rmSync(join(dir, '.git'), { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
+    // Rename instead of deleting so the original .git inode stays occupied on Linux tmpfs/ext4.
+    renameSync(join(dir, '.git'), join(dir, '.git-replaced'));
     execFileSync('git', ['init', '-b', 'main'], { cwd: dir });
 
     await expect(

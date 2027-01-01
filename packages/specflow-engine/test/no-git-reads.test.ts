@@ -345,7 +345,7 @@ describe('verification split between reads and mutations', () => {
     expect(spawns.map((args) => args.slice(0, 3))).toEqual([
       ['rev-parse', '--show-toplevel', '--git-common-dir'],
       ['worktree', 'list', '--porcelain'],
-      ['check-ignore', '--', '.nevo/local/'],
+      ['check-ignore', '--stdin', '-z'],
     ]);
   }, 240000);
 

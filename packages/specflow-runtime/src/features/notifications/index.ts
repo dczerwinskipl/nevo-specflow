@@ -3,6 +3,7 @@ export {
   classifyAutomationStandingNotification,
   classifyInteractionNotification,
   classifyManualStepFinishedNotification,
+  classifyManualTurnAwaitingReplyNotification,
   classifyTaskChangeNotification,
 } from './policy';
 export {

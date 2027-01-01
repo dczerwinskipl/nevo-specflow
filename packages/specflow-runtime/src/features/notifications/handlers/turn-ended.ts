@@ -6,7 +6,10 @@ import {
   type NotificationDisplayNames,
   type ReadNotificationDisplayNames,
 } from '../messages';
-import { classifyManualStepFinishedNotification } from '../policy';
+import {
+  classifyManualStepFinishedNotification,
+  classifyManualTurnAwaitingReplyNotification,
+} from '../policy';
 import {
   canPrincipalViewSession,
   resolveNotificationPrincipals,
@@ -50,18 +53,30 @@ export function onTurnEnded(deps: {
             .catch((): NotificationDisplayNames => ({}))
         : {};
 
-    const decision = classifyManualStepFinishedNotification({
-      sessionId: event.sessionId,
-      turnId: event.turnId,
-      ...(event.attemptId ? { attemptId: event.attemptId } : {}),
-      ...(specId ? { specId } : {}),
-      ...(names.specTitle ? { specTitle: names.specTitle } : {}),
-      ...(names.taskTitle ? { taskTitle: names.taskTitle } : {}),
-      ...(agentName ? { agentName } : {}),
-      outcome: event.outcome,
-      ...(ctx.turn.execution?.origin ? { executionOrigin: ctx.turn.execution.origin } : {}),
-      hasSettledResult: attemptState?.hasSettledResult === true,
-    });
+    const decision =
+      classifyManualStepFinishedNotification({
+        sessionId: event.sessionId,
+        turnId: event.turnId,
+        ...(event.attemptId ? { attemptId: event.attemptId } : {}),
+        ...(specId ? { specId } : {}),
+        ...(names.specTitle ? { specTitle: names.specTitle } : {}),
+        ...(names.taskTitle ? { taskTitle: names.taskTitle } : {}),
+        ...(agentName ? { agentName } : {}),
+        outcome: event.outcome,
+        ...(ctx.turn.execution?.origin ? { executionOrigin: ctx.turn.execution.origin } : {}),
+        hasSettledResult: attemptState?.hasSettledResult === true,
+      }) ??
+      classifyManualTurnAwaitingReplyNotification({
+        sessionId: event.sessionId,
+        turnId: event.turnId,
+        ...(specId ? { specId } : {}),
+        ...(names.specTitle ? { specTitle: names.specTitle } : {}),
+        ...(names.taskTitle ? { taskTitle: names.taskTitle } : {}),
+        ...(agentName ? { agentName } : {}),
+        outcome: event.outcome,
+        ...(ctx.turn.execution?.origin ? { executionOrigin: ctx.turn.execution.origin } : {}),
+        hasProposal: attemptState?.hasProposal === true,
+      });
     if (!decision) {
       return;
     }

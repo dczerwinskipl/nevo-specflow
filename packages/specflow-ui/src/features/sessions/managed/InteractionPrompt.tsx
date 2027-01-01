@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import {
   Alert,
   Button,
-  ChoiceList,
   Drawer,
   DrawerBody,
   DrawerContent,
@@ -11,11 +10,12 @@ import {
   DrawerHeader,
   DrawerTitle,
   Icon,
-  TextArea,
   Typography,
 } from '@nevo/ui';
 import type { Interaction } from '@nevo/specflow-contracts/sessions';
 import { EMPTY_INTERACTION_DRAFT, type InteractionDraft, type RespondAnswer } from './feed';
+import { QuestionPanel } from './questions/QuestionPanel';
+import type { Draft, Question as PanelQuestion } from './questions/draft';
 import { InteractionCard } from './InteractionCard';
 
 type Question = Extract<Interaction, { kind: 'question' }>;
@@ -55,8 +55,6 @@ export function InteractionPrompt({
   onDraftChange,
   sendError = false,
   presentation: presentationOverride,
-  onCancelTurn,
-  cancelBusy = false,
 }: {
   interaction: Interaction;
   busy: boolean;
@@ -65,139 +63,45 @@ export function InteractionPrompt({
   onDraftChange?: (draft: InteractionDraft) => void;
   sendError?: boolean;
   presentation?: 'desktop' | 'mobile';
-  onCancelTurn?: () => void;
-  cancelBusy?: boolean;
 }) {
   const { t } = useTranslation();
   const presentation = useInteractionPresentation(presentationOverride);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [draft, setDraft] = useState<InteractionDraft>(
-    () => initialDraft ?? EMPTY_INTERACTION_DRAFT,
-  );
 
-  const updateDraft = (next: InteractionDraft) => {
-    setDraft(next);
-    onDraftChange?.(next);
-  };
-
-  const submitQuestion = () => {
-    if (interaction.kind !== 'question') {
-      return;
-    }
-
-    const options = interaction.options ?? [];
-    const selectedSet = new Set(draft.optionIds);
-    const orderedIds =
-      options.length > 0
-        ? options.filter((option) => selectedSet.has(option.id)).map((option) => option.id)
-        : [...draft.optionIds];
-    const trimmed = interaction.allowText ? draft.text.trim() : '';
-    onRespond({
-      kind: 'question',
-      answer: {
-        optionIds: orderedIds,
-        ...(trimmed ? { text: trimmed } : {}),
-      },
-    });
-  };
-
-  const canSendQuestion =
-    interaction.kind === 'question' &&
-    !busy &&
-    (draft.optionIds.length > 0 || (interaction.allowText && draft.text.trim().length > 0));
+  if (interaction.kind === 'question') {
+    return (
+      <QuestionInteraction
+        key={interaction.interactionId}
+        interaction={interaction}
+        busy={busy}
+        initialDraft={initialDraft ?? EMPTY_INTERACTION_DRAFT}
+        onDraftChange={onDraftChange}
+        sendError={sendError}
+        presentation={presentation}
+        onRespond={onRespond}
+      />
+    );
+  }
 
   const errorBanner = sendError ? (
     <Alert tone="danger" title={t('managedSession.sendErrorDraftKept')} />
   ) : null;
 
-  const renderBody = () =>
-    interaction.kind === 'permission' ? (
-      <PermissionBody interaction={interaction} errorBanner={errorBanner} />
-    ) : (
-      <QuestionBody
-        interaction={interaction}
-        draft={draft}
-        busy={busy}
-        onDraftChange={updateDraft}
-        errorBanner={errorBanner}
-      />
-    );
-
-  const questionFooter = (
-    <div className="flex items-center justify-between gap-2">
-      <div>
-        {onCancelTurn ? (
-          <Button size="sm" variant="secondary" disabled={cancelBusy} onClick={onCancelTurn}>
-            {t('managedSession.cancel')}
-          </Button>
-        ) : null}
-      </div>
-      <Button disabled={!canSendQuestion} onClick={submitQuestion}>
-        {t('managedSession.respond')}
+  const renderBody = () => <PermissionBody interaction={interaction} errorBanner={errorBanner} />;
+  const footerActions = (
+    <div className="flex flex-wrap gap-2">
+      <Button disabled={busy} onClick={() => onRespond({ kind: 'permission', decision: 'allow' })}>
+        {t('managedSession.allow')}
+      </Button>
+      <Button
+        disabled={busy}
+        variant="secondary"
+        onClick={() => onRespond({ kind: 'permission', decision: 'deny' })}
+      >
+        {t('managedSession.deny')}
       </Button>
     </div>
   );
-
-  const footerActions =
-    interaction.kind === 'permission' ? (
-      <div className="flex flex-wrap gap-2">
-        <Button
-          disabled={busy}
-          onClick={() => onRespond({ kind: 'permission', decision: 'allow' })}
-        >
-          {t('managedSession.allow')}
-        </Button>
-        <Button
-          disabled={busy}
-          variant="secondary"
-          onClick={() => onRespond({ kind: 'permission', decision: 'deny' })}
-        >
-          {t('managedSession.deny')}
-        </Button>
-      </div>
-    ) : (
-      <div className="flex justify-end">
-        <Button disabled={!canSendQuestion} onClick={submitQuestion}>
-          {t('managedSession.respond')}
-        </Button>
-      </div>
-    );
-
-  if (interaction.kind === 'question') {
-    return (
-      <>
-        <InteractionCard
-          title={t('managedSession.agentQuestion')}
-          className="rounded-surface bg-surface-raised shadow-lg"
-          headerAction={
-            <Button size="sm" variant="ghost" onClick={() => setSheetOpen(true)}>
-              {t('managedSession.expandQuestion')}
-            </Button>
-          }
-          footer={questionFooter}
-        >
-          {renderBody()}
-        </InteractionCard>
-
-        <Drawer open={sheetOpen} onOpenChange={setSheetOpen}>
-          <DrawerContent
-            side="bottom"
-            closeLabel={t('common.close')}
-            onOpenAutoFocus={(event) => {
-              // Keep the on-screen keyboard closed until the user explicitly focuses the text area.
-              event.preventDefault();
-            }}
-          >
-            <DrawerHeader>
-              <DrawerTitle>{t('managedSession.agentQuestion')}</DrawerTitle>
-            </DrawerHeader>
-            <DrawerBody className="grid gap-4">{renderBody()}</DrawerBody>
-            <DrawerFooter>{footerActions}</DrawerFooter>
-          </DrawerContent>
-        </Drawer>
-      </>
-    );
-  }
 
   if (presentation === 'mobile') {
     const previewText = interaction.action?.command ?? interaction.actionSummary;
@@ -294,97 +198,76 @@ function PermissionBody({
   );
 }
 
-function QuestionBody({
+function QuestionInteraction({
   interaction,
-  draft,
   busy,
+  initialDraft,
   onDraftChange,
-  errorBanner,
+  sendError,
+  presentation,
+  onRespond,
 }: {
   interaction: Question;
-  draft: InteractionDraft;
   busy: boolean;
-  onDraftChange: (next: InteractionDraft) => void;
-  errorBanner: React.ReactNode;
+  initialDraft: InteractionDraft;
+  onDraftChange: ((draft: InteractionDraft) => void) | undefined;
+  sendError: boolean;
+  presentation: 'desktop' | 'mobile';
+  onRespond: (response: RespondAnswer) => void;
 }) {
-  const { t } = useTranslation();
-  const promptId = useId();
-  const answerId = useId();
-  const options = interaction.options ?? [];
-  const max = interaction.maxSelections ?? 1;
-  const isMulti = max > 1;
-  const selected = new Set(draft.optionIds);
-  const countId = useId();
-  const full = selected.size >= max;
+  const questions: PanelQuestion[] = [interaction, ...(interaction.additionalQuestions ?? [])].map(
+    ({ prompt, ...item }, index) => ({ ...item, id: String(index), text: prompt }),
+  );
+  const [draft, setDraft] = useState<Draft>(() => {
+    const saved = [initialDraft, ...(initialDraft.additionalAnswers ?? [])];
+
+    return {
+      index: Math.min(initialDraft.activeIndex ?? 0, questions.length - 1),
+      answers: questions.map((question, index) => ({
+        optionIds: (question.options ?? [])
+          .filter((option) => saved[index]?.optionIds.includes(option.id))
+          .slice(0, question.maxSelections ?? 1)
+          .map((option) => option.id),
+        text: question.allowText ? (saved[index]?.text ?? '') : '',
+      })),
+    };
+  });
+  function update(next: Draft) {
+    setDraft(next);
+    const [first, ...rest] = next.answers;
+    onDraftChange?.({
+      ...first!,
+      ...(rest.length ? { activeIndex: next.index, additionalAnswers: rest } : {}),
+    });
+  }
+
+  function submit() {
+    const [first, ...rest] = draft.answers.map(({ optionIds, text }, index) => {
+      const trimmed = questions[index]!.allowText ? text.trim() : '';
+
+      return {
+        optionIds: (questions[index]!.options ?? [])
+          .filter((option) => optionIds.includes(option.id))
+          .map((option) => option.id),
+        ...(trimmed ? { text: trimmed } : {}),
+      };
+    });
+    onRespond({
+      kind: 'question',
+      answer: first!,
+      ...(rest.length ? { additionalAnswers: rest } : {}),
+    });
+  }
 
   return (
-    <>
-      <p id={promptId} className="whitespace-pre-wrap break-words text-body-sm">
-        {interaction.prompt}
-      </p>
-      {isMulti ? (
-        <>
-          <ChoiceList
-            mode="multiple"
-            aria-labelledby={promptId}
-            aria-describedby={countId}
-            disabled={busy}
-            value={draft.optionIds}
-            onValueChange={(nextIds) => onDraftChange({ ...draft, optionIds: nextIds })}
-            options={options.map((option) => {
-              const checked = selected.has(option.id);
-
-              return {
-                value: option.id,
-                label: option.label,
-                ...(option.description ? { description: option.description } : {}),
-                ariaDisabled: full && !checked,
-              };
-            })}
-          />
-          <p id={countId} aria-live="polite" className="text-body-sm text-content-muted">
-            {t('managedSession.selectionCount', { count: selected.size, max })}
-          </p>
-        </>
-      ) : options.length > 0 ? (
-        <ChoiceList
-          mode="single"
-          aria-labelledby={promptId}
-          disabled={busy}
-          value={draft.optionIds[0]}
-          onValueChange={(id) => onDraftChange({ ...draft, optionIds: [id] })}
-          options={options.map((option) => ({
-            value: option.id,
-            label: option.label,
-            ...(option.description ? { description: option.description } : {}),
-          }))}
-        />
-      ) : null}
-      {interaction.allowText && (
-        <div className="grid gap-1.5">
-          <label htmlFor={answerId} className="text-body-sm text-content-secondary">
-            {options.length > 0
-              ? t('managedSession.customAnswerOptional')
-              : t('managedSession.answer')}
-          </label>
-          <TextArea
-            id={answerId}
-            autoGrow
-            disabled={busy}
-            minRows={options.length > 0 ? 1 : 2}
-            maxRows={6}
-            placeholder={
-              options.length > 0
-                ? t('managedSession.addCommentPlaceholder')
-                : t('managedSession.answerPlaceholder')
-            }
-            spellCheck={false}
-            value={draft.text}
-            onChange={(event) => onDraftChange({ ...draft, text: event.target.value })}
-          />
-        </div>
-      )}
-      {errorBanner}
-    </>
+    <QuestionPanel
+      questions={questions}
+      draft={draft}
+      busy={busy}
+      sendError={sendError}
+      presentation={presentation}
+      onDraftChange={update}
+      onSubmit={submit}
+    />
   );
 }

@@ -57,8 +57,13 @@ Associations are not reassigned through this endpoint.
 `rename`, `archive`, `unarchive` and `DELETE` operations.
 `POST /api/sessions/{sessionId}/turns` starts a Turn;
 `.../turns/{turnId}/cancel` and `.../turns/{turnId}/reconcile` handle cancellation
-and uncertain outcomes. Interactive approvals use
+and uncertain outcomes. Questions and permissions use
 `POST /api/sessions/{sessionId}/interactions/{interactionId}/respond`.
+
+A question interaction may include up to three `additionalQuestions` after the first question.
+Submit the first `answer` and any `additionalAnswers` in the same order with one requestId.
+The Runtime rejects incomplete sets. The Work read model records the first answered question in
+`question` and the remaining bounded question and answer summaries in `additionalQuestions`.
 
 See [Session commands and lifecycle](../../architecture/ai/session-commands.md)
 for idempotency, recovery, ownership and allowed state changes.

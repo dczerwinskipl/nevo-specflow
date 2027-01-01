@@ -15,6 +15,7 @@ import {
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import type { ManagedSessionsApi } from './api';
 import { createSessionFeed } from './feed';
+import { readHistoryAnchor, restoreHistoryAnchor } from './pagedHistoryAnchor';
 import { createWorkInspector } from './WorkInspector';
 import { resetWorkHistoryView } from './workHistoryViewPreference';
 import { availablePaged } from './usePagedHistory';
@@ -276,6 +277,36 @@ describe('WorkInspector compact and detailed views', () => {
 });
 
 describe('WorkInspector answered questions', () => {
+  it('keeps the first of four grouped answers anchored when older history appears', async () => {
+    const questions = ['First', 'Second', 'Third', 'Fourth'].map((text) => ({
+      text,
+      answer: { optionIds: [], text: 'Yes' },
+    }));
+    const item = work({
+      kind: 'interaction',
+      question: questions[0]!,
+      additionalQuestions: questions.slice(1),
+    });
+    await openWork(fixtureApi([item]).api);
+    const scroller = workScroller(await screen.findByText('First → Yes'));
+    const rows = [...scroller.querySelectorAll<HTMLElement>('[data-history-entry]')];
+    expect(rows).toHaveLength(4);
+    expect(new Set(rows.map((row) => row.dataset.historyEntry)).size).toBe(4);
+    const start = scroller.scrollTop;
+    let inserted = 0;
+    rows.forEach((row, index) =>
+      vi
+        .spyOn(row, 'getBoundingClientRect')
+        .mockImplementation(
+          () => new DOMRect(0, start + inserted + index * 60 - scroller.scrollTop, 200, 60),
+        ),
+    );
+    const anchor = readHistoryAnchor(scroller)!;
+    inserted = 125;
+    restoreHistoryAnchor(scroller, anchor);
+    expect(scroller.scrollTop).toBe(start + inserted);
+    expect(rows[0]!.getBoundingClientRect().top).toBe(0);
+  });
   it('names the question and its answer, and opens to every option with the chosen one marked', async () => {
     const items = [
       work({ kind: 'commentary', title: { text: 'Asking about the scope.', complete: true } }),

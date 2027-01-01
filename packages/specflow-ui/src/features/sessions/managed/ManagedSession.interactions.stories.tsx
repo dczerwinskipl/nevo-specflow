@@ -277,7 +277,7 @@ export const AnswerQuestion: Story = {
       await canvas.findByRole('radio', { name: 'Wczytywanie starszych wiadomości' }),
     );
     await expect(answerApi.respond).not.toHaveBeenCalled();
-    await userEvent.click(await canvas.findByRole('button', { name: 'Odpowiedz' }));
+    await userEvent.click(await canvas.findByRole('button', { name: 'Wyślij odpowiedź' }));
     await waitFor(() => expect(answerApi.respond).toHaveBeenCalledOnce());
     await expect(answerApi.respond.mock.calls[0]?.[2]).toMatchObject({
       kind: 'question',
@@ -295,7 +295,10 @@ export const CancelTurn: Story = {
     await settleViewport(390, 844);
     cancelApi.cancel.mockClear();
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole('button', { name: 'Zatrzymaj' }));
+    await userEvent.click(await canvas.findByRole('button', { name: 'Więcej akcji' }));
+    await userEvent.click(
+      await within(canvasElement.ownerDocument.body).findByRole('menuitem', { name: 'Zatrzymaj' }),
+    );
     await waitFor(() => expect(cancelApi.cancel).toHaveBeenCalledOnce());
     // Item 1 regression: at 390px, the large auto-stitching answer must never end up rendered
     // behind the pending-interaction card/composer overlay.

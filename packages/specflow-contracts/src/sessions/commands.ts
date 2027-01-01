@@ -43,17 +43,21 @@ export const StartTurnSchema = Type.Object(
   closed,
 );
 export const CancelTurnSchema = Type.Object({ requestId: SessionUuidSchema }, closed);
+const QuestionAnswerSchema = Type.Object(
+  {
+    optionIds: Type.Array(choice(128), { maxItems: 20, uniqueItems: true }),
+    text: Type.Optional(Type.String({ maxLength: 16 * 1024 })),
+  },
+  closed,
+);
 export const RespondInteractionSchema = Type.Union([
   Type.Object(
     {
       requestId: SessionUuidSchema,
       kind: Type.Literal('question'),
-      answer: Type.Object(
-        {
-          optionIds: Type.Array(choice(128), { maxItems: 20, uniqueItems: true }),
-          text: Type.Optional(Type.String({ maxLength: 16 * 1024 })),
-        },
-        closed,
+      answer: QuestionAnswerSchema,
+      additionalAnswers: Type.Optional(
+        Type.Array(QuestionAnswerSchema, { minItems: 1, maxItems: 3 }),
       ),
     },
     closed,

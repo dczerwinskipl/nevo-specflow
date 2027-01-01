@@ -46,6 +46,7 @@ import type {
 import type { SessionDriver, ProviderOperation, Invocation } from '../providers/driver';
 import { ProviderTimeouts } from '../providers/driver';
 import type { BriefDeliveries } from '../persistence/brief-deliveries';
+import { QUESTION_ITEM_BYTES } from '../interactions/question-answers';
 import { validateDriverFact } from '../providers/facts';
 import { nativeStopEvidence } from '../providers/process';
 import { stoppedOutcome } from '../providers/stop';
@@ -1188,7 +1189,14 @@ export function createSessionCoordinator(
             );
           }
 
-          if (utf8Bytes(JSON.stringify(fact)) > SessionLimits.eventBytes) {
+          const extraQuestions =
+            fact.kind === 'interaction' && fact.interaction.kind === 'question'
+              ? (fact.interaction.additionalQuestions?.length ?? 0)
+              : 0;
+          if (
+            utf8Bytes(JSON.stringify(fact)) >
+            SessionLimits.eventBytes + extraQuestions * QUESTION_ITEM_BYTES
+          ) {
             throw new SessionError('SESSION_PAYLOAD_TOO_LARGE', 'Driver fact exceeds budget.');
           }
 
@@ -1592,7 +1600,12 @@ export function createSessionCoordinator(
       input: RespondInteraction,
     ) {
       accepting();
-      if (input.kind === 'question' && utf8Bytes(input.answer.text ?? '') > 16384) {
+      if (
+        input.kind === 'question' &&
+        [input.answer, ...(input.additionalAnswers ?? [])].some(
+          (answer) => utf8Bytes(answer.text ?? '') > 16384,
+        )
+      ) {
         throw new SessionError('INTERACTION_RESPONSE_INVALID', 'Answer exceeds byte budget.');
       }
 

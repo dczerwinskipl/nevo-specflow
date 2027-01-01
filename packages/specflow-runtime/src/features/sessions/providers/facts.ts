@@ -1,6 +1,7 @@
 import { Type } from 'typebox';
 import { Value } from 'typebox/value';
 import {
+  QuestionItemSchema,
   WorkKindSchema,
   WorkStateSchema,
   TurnOutcomeSchema,
@@ -16,6 +17,7 @@ import {
   ToolSubjectSchema,
 } from '@nevo/specflow-contracts/sessions';
 import { AGENT_OWNER_NOTE_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
+import { QUESTION_ITEM_BYTES } from '../interactions/question-answers';
 import { SessionError } from '../errors';
 import type { DriverFact } from '../persistence/protocol';
 
@@ -36,22 +38,9 @@ const counters = Type.Object(
 const question = Type.Object(
   {
     kind: Type.Literal('question'),
-    header: Type.Optional(text(128)),
-    prompt: text(8192),
-    allowText: Type.Boolean(),
-    maxSelections: Type.Optional(Type.Integer({ minimum: 1, maximum: 20 })),
-    options: Type.Optional(
-      Type.Array(
-        Type.Object(
-          {
-            id: Type.String({ minLength: 1, maxLength: 128 }),
-            label: text(512),
-            description: Type.Optional(text(2048)),
-          },
-          closed,
-        ),
-        { maxItems: 20 },
-      ),
+    ...QuestionItemSchema.properties,
+    additionalQuestions: Type.Optional(
+      Type.Array(QuestionItemSchema, { minItems: 1, maxItems: 3 }),
     ),
   },
   closed,
@@ -306,24 +295,34 @@ export function validateDriverFact(fact: DriverFact): void {
 
   if (fact.kind === 'interaction') {
     const i = fact.interaction;
-    bounded(i.prompt, 8192);
-    bounded(JSON.stringify(i), 24576);
     if (i.kind === 'permission') {
+      bounded(JSON.stringify(i), 24576);
+      bounded(i.prompt, 8192);
       bounded(i.actionSummary, 8192);
       if (i.action) {
         bounded(i.action.command, 7000);
         bounded(i.action.cwd, 1024);
       }
     } else {
-      for (const option of i.options ?? []) {
-        bounded(option.label, 512);
-        if (option.description !== undefined) {
-          bounded(option.description, 2048);
-        }
-      }
+      // Preserve the per-question budget even when one native request contains four items.
+      const { additionalQuestions, ...first } = i;
+      for (const item of [first, ...(additionalQuestions ?? [])]) {
+        bounded(JSON.stringify({ kind: 'question', ...item }), QUESTION_ITEM_BYTES);
+        bounded(item.prompt, 8192);
+        for (const option of item.options ?? []) {
+          if (!option.id) {
+            throw new SessionError('SESSION_INPUT_INVALID', 'Expected an interaction option ID.');
+          }
 
-      if (new Set(i.options?.map((o) => o.id)).size !== (i.options?.length ?? 0)) {
-        throw new SessionError('SESSION_INPUT_INVALID', 'Duplicate interaction option.');
+          bounded(option.label, 512);
+          if (option.description !== undefined) {
+            bounded(option.description, 2048);
+          }
+        }
+
+        if (new Set(item.options?.map((o) => o.id)).size !== (item.options?.length ?? 0)) {
+          throw new SessionError('SESSION_INPUT_INVALID', 'Duplicate interaction option.');
+        }
       }
     }
   }

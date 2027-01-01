@@ -45,8 +45,8 @@ Conversation entries reference this canonical data; they do not become another l
 
 Interaction is a discriminated union:
 
-- {interactionId, turnId, workId, revision, kind:'question', prompt, options?: [{id,label}],
-  allowText:boolean, maxSelections?:integer};
+- {interactionId, turnId, workId, revision, kind:'question', prompt, header?, options?: [{id,label,description?}],
+  allowText:boolean, maxSelections?:integer, additionalQuestions?: QuestionItem[]}
 - {interactionId, turnId, workId, revision, kind:'permission', prompt, actionSummary, action?}.
 
 - Command approvals may include an `action` with `operation: 'command'`, the exact `command`, workspace-relative `cwd` using slash separators (`.` for the root), `authority: 'workspace-write' | 'host-execution'`, and `approval: 'once'`.
@@ -57,8 +57,14 @@ Interaction is a discriminated union:
 - `actionSummary` remains a human-readable fallback.
 - The command text can itself contain paths as part of what the user is asked to approve.
 
-At most one answerable interaction per Turn. prompt/actionSummary <=8 KiB each, <=20 options,
-each ID <=128 characters and label <=512 bytes; entire Interaction <=24 KiB. The driver must
+One native request of one to four questions creates one interaction and one Work. The first
+question is inline. Each remaining `QuestionItem` carries the same question fields in native order,
+without identity, kind or nested questions. Independent requests and permissions stay separate.
+Snapshot and live projection carry the same complete, immutable set under `interaction`.
+
+At most one answerable interaction per Turn. prompt/actionSummary <=8 KiB each, <=20 options per question,
+each ID <=128 characters and label <=512 bytes. Each canonical question or permission has a
+24 KiB JSON budget, including option descriptions. The driver must
 reject/map unsupported oversize interaction input explicitly; never silently hide required choices.
 Only an active, reconstructable interaction is included. Expired interactions remain historical Work.
 Question/permission content and options are immutable while answerable. Replacing a question
@@ -75,7 +81,11 @@ Disabled Session capability gives 503 SESSION_DISABLED for these routes.
 
 ### Interaction answers and Turn overrides
 
-- **Answer:** text up to 16 KiB; only declared, unique option IDs. Text requires `allowText`. `maxSelections` is 1–20, default 1. Reject an empty answer unless an explicit empty option was offered.
+- **Answer.** A single requestId covers `answer` and, for a set, exactly one entry in
+  `additionalAnswers` for each additional question, in order. Validate all answers before admission.
+  Each must supply at least one declared, unique option ID or nonblank text. Text requires
+  `allowText` and is limited to 16 KiB of UTF-8 per answer. `maxSelections` is 1–20, default 1.
+  Admission records all answers together. A single native reply delivers the entire set.
 - **Permission:** denial resolves the interaction without automatically failing the Turn.
 - **Start override:** mode, native `providerModeId`, model and effort may override Session defaults for **this Turn only**. Provider identity is fixed; unspecified values inherit defaults.
 - **Read-only fallback:** while another writer holds the checkout, or a Git operation in it (a merge, rebase, cherry-pick or revert) is unfinished, a conversation Turn of a writing Session runs read-only when the provider offers it, else it is refused. Never a workflow agent's Turn, nor the one that resolves the conflicts of SpecFlow's own branch update. The provider then receives a note from SpecFlow ahead of the message: the Turn is read-only, why, which tools are missing, and to answer or describe the change instead. A writing Turn that resumes a conversation holding that note says writing is available again, until one such Turn completes. SpecFlow remembers the note by the id of that native conversation, so a new one in the same Session starts without it. The note does not count against the message limit. The stored message stays the owner's own words; the note is shown in the Turn as SpecFlow's notice.
@@ -98,7 +108,7 @@ Acknowledgements use closed `CreateSessionResult`, `StartTurnResult`, `CancelTur
 
 ### Request bounds and idempotency
 
-- **Bodies:** Create/Start up to 256 KiB; respond/cancel/reconcile/rename/archive/unarchive up to 64 KiB. Exceeding the route limit returns `413 SESSION_PAYLOAD_TOO_LARGE`.
+- **Bodies:** Create/Start up to 256 KiB, respond up to 512 KiB including JSON escaping, cancel/reconcile/rename/archive/unarchive up to 64 KiB. Exceeding the route limit returns `413 SESSION_PAYLOAD_TOO_LARGE`.
 - **Allocation:** creating a Session never launches its provider.
 - **Retry:** honor `requestId` on Create, Cancel, Rename, Archive and Unarchive. A repeated Cancel of an already terminal Turn is a no-op **for that Turn only**. A duplicate accepted response replays its result; a new answer to a resolved interaction conflicts.
 

@@ -73,50 +73,48 @@ export const MobileQuestionPreservesTextAndDraft: Story = {
   },
   play: async ({ canvas, userEvent }) => {
     const host = canvas.getByTestId('interaction-host');
-    const inlineTextarea = host.querySelector<HTMLTextAreaElement>('textarea');
-    assert(inlineTextarea, 'Inline comment textarea is rendered without opening a drawer');
-
-    await userEvent.type(inlineTextarea, 'Keep existing routes');
-    const optionRow = [...host.querySelectorAll<HTMLLabelElement>('label')].find((l) =>
-      l.textContent?.includes('Mobile bottom sheet'),
+    assert(
+      !host.querySelector('textarea, [role=radio]'),
+      'Dock keeps choices and keyboard closed.',
     );
-    assert(optionRow, 'Option label is rendered');
-    await userEvent.click(optionRow);
-
-    assert(inlineTextarea.value === 'Keep existing routes', 'Selecting option keeps typed text.');
-    assert(host.getAttribute('data-submitted') === '', 'Selecting option does not auto-send.');
-
-    await userEvent.click(canvas.getByRole('button', { name: 'Expand' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Answer' }));
+    assert(
+      !document.querySelector('[role=dialog]'),
+      'The inline panel leaves the conversation accessible.',
+    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Write an answer' }));
+    await userEvent.type(canvas.getByRole('textbox'), 'Keep existing routes');
+    await userEvent.click(canvas.getByRole('button', { name: 'Done' }));
+    await userEvent.click(canvas.getByRole('radio', { name: 'Mobile bottom sheet' }));
+    assert(canvas.getByText('Keep existing routes'), 'Selecting an option preserves the text.');
+    assert(host.getAttribute('data-submitted') === '', 'Done and selecting an option do not send.');
+    await userEvent.click(canvas.getByRole('button', { name: 'Full screen' }));
     const dialog = await until(
       () => document.querySelector<HTMLElement>('[role=dialog]'),
       'Expanded question drawer opens',
     );
-    const dialogTextarea = dialog.querySelector<HTMLTextAreaElement>('textarea');
-    assert(dialogTextarea, 'Expanded comment textarea is rendered');
+    assert(!dialog.querySelector('textarea'), 'Opening full screen keeps the keyboard closed.');
     assert(
-      document.activeElement !== dialogTextarea,
-      'Textarea is not auto-focused on open so keyboard stays closed.',
+      dialog.textContent?.includes('Keep existing routes'),
+      'Draft is visible in full screen.',
     );
-    assert(
-      dialogTextarea.value === 'Keep existing routes',
-      'Draft text is preserved in expanded view.',
+    const closeBtn = dialog.querySelector<HTMLButtonElement>(
+      'button[aria-label="Collapse to conversation"]',
     );
-
-    const closeBtn = dialog.querySelector<HTMLButtonElement>('button[aria-label="Close"]');
-    assert(closeBtn, 'Close button is rendered');
+    assert(closeBtn, 'Collapse action is available in full screen.');
     await userEvent.click(closeBtn);
-    await until(() => !document.querySelector('[role=dialog]'), 'Sheet closes');
-
+    await until(() => !document.querySelector('[role=dialog]'), 'Drawer closes');
+    await userEvent.click(canvas.getByRole('button', { name: 'Resume' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Edit comment' }));
     assert(
-      host.querySelector<HTMLTextAreaElement>('textarea')?.value === 'Keep existing routes',
-      'Draft text is preserved when returning to inline view.',
+      host.querySelector('textarea')?.value === 'Keep existing routes',
+      'Draft is preserved when returning to the panel.',
     );
-
-    await userEvent.click(canvas.getByRole('button', { name: 'Respond' }));
-
+    await userEvent.click(canvas.getByRole('button', { name: 'Done' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Send answer' }));
     await until(
       () => host.getAttribute('data-submitted') !== '',
-      'Explicit Respond submits both option and text',
+      'Explicit submit sends both option and text',
     );
     const parsed = JSON.parse(host.getAttribute('data-submitted')!) as Extract<
       RespondAnswer,

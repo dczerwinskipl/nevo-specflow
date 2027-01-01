@@ -1,8 +1,7 @@
 import type { RespondInteraction } from '@nevo/specflow-contracts/sessions';
-import type { DriverFact } from '../../persistence/protocol';
-import { SessionError } from '../../errors';
+import type { QuestionItem } from '../../interactions/question-answers';
 import { providerMessageBytes } from '../driver';
-import { validateDriverFact } from '../facts';
+import { prepareQuestionRequest } from '../question-request';
 import { ClaudeProtocolError, identifier, object } from './protocol';
 
 /** Literal caller text must not invoke slash commands or native @path/MCP expansion.
@@ -29,11 +28,8 @@ export function claudeUserMessage(message: string, sessionId: string, uuid?: str
   } as const;
 }
 
-type CanonicalQuestion = Extract<DriverFact, { kind: 'interaction' }>['interaction'];
 interface Question {
-  nativeText: string;
-  labels: string[];
-  interaction: CanonicalQuestion;
+  interaction: QuestionItem;
   native: {
     question: string;
     header?: string;
@@ -49,7 +45,7 @@ function boundedText(value: unknown, bytes: number): string {
   return value;
 }
 
-/** One native request can contain several canonical questions. This pure mapping
+/** One native request becomes one canonical interaction with all its questions. This pure mapping
  * retains only bounded question data, never a permission policy or arbitrary tool input.
  */
 export function prepareClaudeQuestion(frame: unknown) {
@@ -119,25 +115,10 @@ export function prepareClaudeQuestion(frame: unknown) {
       throw new ClaudeProtocolError();
     }
 
-    // Each option's description travels with its option (the client shows it under that option),
-    // never folded into the prompt as one block.
-    const prompt = [
-      nativeText,
-      question.multiSelect
-        ? 'Select any applicable options or enter your answer.'
-        : 'Select one option or enter your answer.',
-    ].join('\n\n');
-    if (Buffer.byteLength(prompt) > 8192) {
-      throw new ClaudeProtocolError();
-    }
-
     return {
-      nativeText,
-      labels: options.map((option) => option.label),
       interaction: {
-        kind: 'question',
         ...(question.header === undefined ? {} : { header: boundedText(question.header, 128) }),
-        prompt,
+        prompt: nativeText,
         allowText: true,
         maxSelections: question.multiSelect ? options.length : 1,
         options,
@@ -153,68 +134,22 @@ export function prepareClaudeQuestion(frame: unknown) {
       },
     };
   });
-  if (new Set(questions.map((question) => question.nativeText)).size !== questions.length) {
+  if (new Set(questions.map((question) => question.native.question)).size !== questions.length) {
     throw new ClaudeProtocolError();
   }
 
-  const canonical = questions.map((question, index) => ({
-    key: 'question:' + requestId + ':' + index,
-    interaction: question.interaction,
-  }));
-  // Preflight every generated question before the caller allocates any Work. JSON escaping
-  // and descriptions can make the canonical envelope larger than the native input.
-  for (const question of canonical) {
-    validateDriverFact({ kind: 'interaction', ...question });
-  }
-
-  const answers = new Map<number, string>();
+  const group = prepareQuestionRequest(
+    'question:' + requestId + ':0',
+    questions.map((q) => q.interaction),
+  );
 
   return {
     kind: 'questions' as const,
     requestId,
     toolId,
-    questions: canonical,
+    questions: group.questions,
     respond(index: number, response: RespondInteraction) {
-      const question = questions[index];
-      if (!question || answers.has(index)) {
-        throw new SessionError('INTERACTION_EXPIRED', 'The native question is no longer pending.');
-      }
-
-      if (response.kind !== 'question') {
-        throw new SessionError('INTERACTION_RESPONSE_INVALID', 'A question answer is required.');
-      }
-
-      const ids = response.answer.optionIds;
-      if (!question.native.multiSelect && ids.length > 1) {
-        throw new SessionError('INTERACTION_RESPONSE_INVALID', 'Select one question option.');
-      }
-
-      const labels = ids.map((id) => {
-        const option = question.labels.find((_label, at) => String(at) === id);
-        if (option === undefined) {
-          throw new SessionError('INTERACTION_RESPONSE_INVALID', 'Unknown question option.');
-        }
-
-        return option;
-      });
-      if (new Set(ids).size !== ids.length) {
-        throw new SessionError('INTERACTION_RESPONSE_INVALID', 'Duplicate question option.');
-      }
-
-      const custom = response.answer.text ?? '';
-      if (Buffer.byteLength(custom) > 16384) {
-        throw new SessionError('INTERACTION_RESPONSE_INVALID', 'Answer exceeds its byte budget.');
-      }
-
-      const answer = [...labels, ...(custom.trim() ? [custom] : [])].join(', ');
-      if (!answer) {
-        throw new SessionError('INTERACTION_RESPONSE_INVALID', 'An answer is required.');
-      }
-
-      answers.set(index, answer);
-      if (answers.size !== questions.length) {
-        return undefined;
-      }
+      const answers = group.takeAnswers(index, response);
 
       return {
         type: 'control_response',
@@ -226,7 +161,10 @@ export function prepareClaudeQuestion(frame: unknown) {
             updatedInput: {
               questions: questions.map((question) => question.native),
               answers: Object.fromEntries(
-                questions.map((question, at) => [question.nativeText, answers.get(at)!]),
+                questions.map((question, at) => [
+                  question.native.question,
+                  answers[at]!.join(', '),
+                ]),
               ),
             },
           },

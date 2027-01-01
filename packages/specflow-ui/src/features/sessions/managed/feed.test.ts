@@ -1267,6 +1267,61 @@ describe('Session feed and a deleted or archived Session', () => {
     feed.disconnect();
   });
 
+  it.each([true, false])(
+    'keeps a reopened session draft after a late response (success=%s)',
+    async (success) => {
+      const { storage, api } = setup();
+      api.snapshot = vi
+        .fn()
+        .mockResolvedValueOnce({ ...snapshot, interaction: { interactionId: 'a' } })
+        .mockResolvedValueOnce({ ...snapshot, interaction: { interactionId: 'b' } });
+      let settle!: () => void;
+      api.respond = () =>
+        new Promise((resolve, reject) => {
+          settle = () =>
+            success
+              ? resolve({ turnId: 'turn', interactionId: 'a' })
+              : reject(new Error('offline'));
+        });
+      const first = createSessionFeed(api, 'session', 'actor', storage);
+      first.connect();
+      await vi.waitFor(() =>
+        expect(first.getSnapshot().snapshot?.interaction?.interactionId).toBe('a'),
+      );
+      const pending = first.respond('a', {
+        kind: 'question',
+        answer: { optionIds: [], text: 'old' },
+      });
+      first.disconnect();
+      const second = createSessionFeed(api, 'session', 'actor', storage);
+      second.connect();
+      await vi.waitFor(() =>
+        expect(second.getSnapshot().snapshot?.interaction?.interactionId).toBe('b'),
+      );
+      const draft = { optionIds: [], text: 'new' };
+      second.setInteractionDraft('b', draft);
+      settle();
+      await pending;
+      expect(second.interactionDraft('b')).toEqual(draft);
+      second.disconnect();
+    },
+  );
+  it('restores a grouped draft even with an empty first answer', () => {
+    const { storage, api } = setup();
+    const draft = {
+      optionIds: [],
+      text: '',
+      activeIndex: 2,
+      additionalAnswers: [
+        { optionIds: ['a', 'b'], text: 'details' },
+        { optionIds: [], text: '' },
+      ],
+    };
+    createSessionFeed(api, 'session', 'actor', storage).setInteractionDraft('group', draft);
+    const reopened = createSessionFeed(api, 'session', 'actor', storage);
+    expect(reopened.interactionDraft('group')).toEqual(draft);
+    expect(reopened.interactionDraft('another')).toEqual({ optionIds: [], text: '' });
+  });
   it('persists interaction drafts per owner, session and interactionId, keeps on error, and clears on success, expiry or logout', async () => {
     const { storage, api } = setup();
     const feed = createSessionFeed(api, 'session', 'actor', storage);

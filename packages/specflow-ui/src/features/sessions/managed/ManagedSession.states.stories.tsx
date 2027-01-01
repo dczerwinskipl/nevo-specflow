@@ -224,10 +224,8 @@ export const WaitingForQuestion: Story = {
     await expect(
       await canvas.findByText('Którą część rozwiązania sprawdzić w następnej kolejności?'),
     ).toBeVisible();
-    // One adaptive Send/Stop action (not two simultaneous buttons): while the Turn is active and
-    // waiting on this interaction, the composer shows the single button as Stop, not a disabled
-    // Send — the structured response above is how the user answers.
-    await expect(canvas.getByRole('button', { name: 'Zatrzymaj' })).toBeEnabled();
+    // The question replaces the composer. Stop remains in the session menu.
+    await expect(canvas.getByRole('button', { name: 'Odpowiedz' })).toBeEnabled();
     await expect(canvas.queryByRole('button', { name: 'Wyślij' })).not.toBeInTheDocument();
     // Item 1 regression: at 390px, the large auto-stitching answer must never end up rendered
     // behind the pending-interaction card/composer overlay.
@@ -237,10 +235,9 @@ export const WaitingForQuestion: Story = {
     await verifyNoHeaderOverlapsInteractionPrompt(canvasElement);
     // Item 6 regression: the structured interaction-response field is not free prose, so native
     // spellcheck stays off (no red squiggly underlines on a structured response field).
-    await expect(canvas.getByLabelText('Dodatkowy komentarz (opcjonalnie)')).toHaveAttribute(
-      'spellcheck',
-      'false',
-    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Odpowiedz' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Napisz odpowiedź' }));
+    await expect(canvas.getByRole('textbox')).toHaveAttribute('spellcheck', 'false');
     await settleViewport(320, 568);
     await verifyNoHeaderOverlapsInteractionPrompt(canvasElement);
   },
@@ -457,7 +454,7 @@ export const MultipleChoice: Story = {
     });
     const recovery = canvas.getByRole('checkbox', { name: 'Odzyskiwanie sesji po restarcie' });
     const telemetry = canvas.getByRole('checkbox', { name: 'Telemetria dostawcy' });
-    const respond = canvas.getByRole('button', { name: 'Odpowiedz' });
+    const respond = canvas.getByRole('button', { name: 'Wyślij odpowiedź' });
     await expect(respond).toBeDisabled();
     await expect(canvas.getByText('Wybrano 0 z maksymalnie 2.')).toBeVisible();
     // Keyboard only: focus the last option, then the first, toggling each with Space.
@@ -480,7 +477,12 @@ export const MultipleChoice: Story = {
       kind: 'question',
       answer: { optionIds: ['history', 'telemetry'] },
     });
-    await expect(canvas.getByRole('button', { name: 'Zatrzymaj' })).toBeEnabled();
+    await userEvent.click(canvas.getByRole('button', { name: 'Więcej akcji' }));
+    const stop = await within(canvasElement.ownerDocument.body).findByRole('menuitem', {
+      name: 'Zatrzymaj',
+    });
+    await waitFor(() => expect(stop).toBeVisible());
+    await userEvent.keyboard('{Escape}');
     // Status-line/InteractionPrompt overlap regression (owner audit, 320-390px): the multi-select
     // prompt is the tallest interaction card.
     await settleViewport(390, 844);

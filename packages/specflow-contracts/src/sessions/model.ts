@@ -106,6 +106,30 @@ export const CommandPermissionActionSchema = Type.Object(
   },
   closed,
 );
+export const QuestionItemSchema = Type.Object(
+  {
+    /** A short label of the question the provider gave (Claude's `header`, e.g. "Scope"). */
+    header: Type.Optional(text(128)),
+    prompt: text(8192),
+    options: Type.Optional(
+      Type.Array(
+        Type.Object(
+          {
+            id: text(128),
+            label: text(512),
+            /** What choosing the option means, as the provider explains it (one per option). */
+            description: Type.Optional(text(2048)),
+          },
+          closed,
+        ),
+        { maxItems: 20 },
+      ),
+    ),
+    allowText: Type.Boolean(),
+    maxSelections: Type.Optional(Type.Integer({ minimum: 1, maximum: 20 })),
+  },
+  closed,
+);
 export const InteractionSchema = Type.Union([
   Type.Object(
     {
@@ -114,25 +138,11 @@ export const InteractionSchema = Type.Union([
       workId: WorkIdSchema,
       revision: SessionSequenceSchema,
       kind: Type.Literal('question'),
-      /** A short label of the question the provider gave (Claude's `header`, e.g. "Scope"). */
-      header: Type.Optional(text(128)),
-      prompt: text(8192),
-      options: Type.Optional(
-        Type.Array(
-          Type.Object(
-            {
-              id: text(128),
-              label: text(512),
-              /** What choosing the option means, as the provider explains it (one per option). */
-              description: Type.Optional(text(2048)),
-            },
-            closed,
-          ),
-          { maxItems: 20 },
-        ),
+      ...QuestionItemSchema.properties,
+      /** Remaining parts of the same native request, in order. */
+      additionalQuestions: Type.Optional(
+        Type.Array(QuestionItemSchema, { minItems: 1, maxItems: 3 }),
       ),
-      allowText: Type.Boolean(),
-      maxSelections: Type.Optional(Type.Integer({ minimum: 1, maximum: 20 })),
     },
     closed,
   ),
@@ -743,6 +753,23 @@ export const TurnSummarySchema = Type.Union([
     closed,
   ),
 ]);
+const AnsweredQuestionSchema = Type.Object(
+  {
+    header: Type.Optional(text(128)),
+    text: text(1024),
+    options: Type.Optional(
+      Type.Array(Type.Object({ id: text(128), label: text(512) }, closed), { maxItems: 20 }),
+    ),
+    answer: Type.Object(
+      {
+        optionIds: Type.Array(text(128), { maxItems: 20 }),
+        text: Type.Optional(text(2048)),
+      },
+      closed,
+    ),
+  },
+  closed,
+);
 export const WorkSummarySchema = Type.Object(
   {
     workId: WorkIdSchema,
@@ -777,24 +804,9 @@ export const WorkSummarySchema = Type.Object(
      * accepted (bounded: the question's first paragraph, the option labels, the free text). Absent
      * for questions answered before it was recorded; a client then never guesses the answer.
      */
-    question: Type.Optional(
-      Type.Object(
-        {
-          header: Type.Optional(text(128)),
-          text: text(1024),
-          options: Type.Optional(
-            Type.Array(Type.Object({ id: text(128), label: text(512) }, closed), { maxItems: 20 }),
-          ),
-          answer: Type.Object(
-            {
-              optionIds: Type.Array(text(128), { maxItems: 20 }),
-              text: Type.Optional(text(2048)),
-            },
-            closed,
-          ),
-        },
-        closed,
-      ),
+    question: Type.Optional(AnsweredQuestionSchema),
+    additionalQuestions: Type.Optional(
+      Type.Array(AnsweredQuestionSchema, { minItems: 1, maxItems: 3 }),
     ),
     createdAt: text(40),
     updatedAt: text(40),

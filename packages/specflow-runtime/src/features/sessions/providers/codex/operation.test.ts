@@ -539,7 +539,7 @@ it('requests native interruption and preserves its authoritative result', async 
   });
 });
 
-it('expires locally admitted grouped answers when the native question is withdrawn', async () => {
+it('expires the whole group after rejecting an incomplete answer when the request is withdrawn', async () => {
   const f = fixture();
   await f.ready();
   f.push({
@@ -557,18 +557,18 @@ it('expires locally admitted grouped answers when the native question is withdra
     },
   });
   await vi.waitFor(() =>
-    expect(f.facts.filter((fact) => fact.kind === 'interaction')).toHaveLength(2),
+    expect(f.facts.filter((fact) => fact.kind === 'interaction')).toHaveLength(1),
   );
-  expect(
-    await f.operation.respond('codex-question:1:0', {
+  await expect(
+    f.operation.respond('codex-question:1:0', {
       requestId: randomUUID(),
       kind: 'question',
       answer: { optionIds: [], text: 'First answer' },
     }),
-  ).toEqual({ deliveredKeys: [] });
+  ).rejects.toMatchObject({ code: 'INTERACTION_RESPONSE_INVALID' });
   f.push({ method: 'serverRequest/resolved', params: { requestId: 'questions' } });
   await vi.waitFor(() =>
-    expect(f.facts.filter((fact) => fact.kind === 'interaction-expired')).toHaveLength(2),
+    expect(f.facts.filter((fact) => fact.kind === 'interaction-expired')).toHaveLength(1),
   );
   expect(f.sent.some((frame) => frame.id === 'questions')).toBe(false);
   f.finish();

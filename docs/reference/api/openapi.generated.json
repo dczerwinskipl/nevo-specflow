@@ -72208,6 +72208,63 @@
                               "type": "integer",
                               "minimum": 1,
                               "maximum": 20
+                            },
+                            "additionalQuestions": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "prompt",
+                                  "allowText"
+                                ],
+                                "properties": {
+                                  "header": {
+                                    "type": "string",
+                                    "maxLength": 128
+                                  },
+                                  "prompt": {
+                                    "type": "string",
+                                    "maxLength": 8192
+                                  },
+                                  "options": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": [
+                                        "id",
+                                        "label"
+                                      ],
+                                      "properties": {
+                                        "id": {
+                                          "type": "string",
+                                          "maxLength": 128
+                                        },
+                                        "label": {
+                                          "type": "string",
+                                          "maxLength": 512
+                                        },
+                                        "description": {
+                                          "type": "string",
+                                          "maxLength": 2048
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    "maxItems": 20
+                                  },
+                                  "allowText": {
+                                    "type": "boolean"
+                                  },
+                                  "maxSelections": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 20
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "minItems": 1,
+                              "maxItems": 3
                             }
                           },
                           "additionalProperties": false
@@ -76098,7 +76155,7 @@
         "tags": [
           "Sessions"
         ],
-        "description": "Respond to the current canonical answerable interaction under session.manage, with requestId replay. Question option IDs and optional free text must match the immutable interaction definition, and permission approval is for the exact command once, never blanket authorization. A stale/expired interaction conflicts; denying a permission does not automatically fail the Turn.",
+        "description": "Respond to the current canonical answerable interaction under session.manage, with requestId replay. All answers must match the immutable question sequence (answer followed by additionalAnswers), option IDs and text policy, and permission approval is for the exact command once, never blanket authorization. A stale/expired interaction conflicts; denying a permission does not automatically fail the Turn.",
         "requestBody": {
           "required": true,
           "content": {
@@ -76145,6 +76202,34 @@
                           }
                         },
                         "additionalProperties": false
+                      },
+                      "additionalAnswers": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "optionIds"
+                          ],
+                          "properties": {
+                            "optionIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128
+                              },
+                              "maxItems": 20,
+                              "uniqueItems": true
+                            },
+                            "text": {
+                              "type": "string",
+                              "maxLength": 16384
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "minItems": 1,
+                        "maxItems": 3
                       }
                     },
                     "additionalProperties": false
@@ -82123,6 +82208,72 @@
                               }
                             },
                             "additionalProperties": false
+                          },
+                          "additionalQuestions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "text",
+                                "answer"
+                              ],
+                              "properties": {
+                                "header": {
+                                  "type": "string",
+                                  "maxLength": 128
+                                },
+                                "text": {
+                                  "type": "string",
+                                  "maxLength": 1024
+                                },
+                                "options": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "id",
+                                      "label"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "maxLength": 128
+                                      },
+                                      "label": {
+                                        "type": "string",
+                                        "maxLength": 512
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "maxItems": 20
+                                },
+                                "answer": {
+                                  "type": "object",
+                                  "required": [
+                                    "optionIds"
+                                  ],
+                                  "properties": {
+                                    "optionIds": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "maxLength": 128
+                                      },
+                                      "maxItems": 20
+                                    },
+                                    "text": {
+                                      "type": "string",
+                                      "maxLength": 2048
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "minItems": 1,
+                            "maxItems": 3
                           },
                           "createdAt": {
                             "type": "string",

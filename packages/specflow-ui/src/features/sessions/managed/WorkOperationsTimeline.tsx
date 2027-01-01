@@ -151,10 +151,12 @@ function answerText(t: TFunction, question: NonNullable<WorkSummary['question']>
  * the plain row (never an answer guessed from the transcript).
  */
 function AnsweredQuestionTimelineItem({
+  part,
   item,
   question,
 }: {
   item: WorkSummary;
+  part: number;
   question: NonNullable<WorkSummary['question']>;
 }) {
   const { t } = useTranslation();
@@ -164,7 +166,7 @@ function AnsweredQuestionTimelineItem({
   const chosen = new Set(question.answer.optionIds);
 
   return (
-    <Timeline.Item {...historyEntry(item.workId)}>
+    <Timeline.Item {...historyEntry(part === 0 ? item.workId : item.workId + ':' + part)}>
       <Timeline.Marker icon={MessageCircleQuestion} tone={workMarkerTone(item.state)} />
       <Collapsible density="inline" defaultExpanded={false}>
         <Timeline.Content
@@ -463,11 +465,14 @@ export function WorkOperationsTimeline({
             onOpenActions={onOpenActions}
           />
         ) : entry.item.kind === 'interaction' && entry.item.question ? (
-          <AnsweredQuestionTimelineItem
-            key={keys[index]}
-            item={entry.item}
-            question={entry.item.question}
-          />
+          [entry.item.question, ...(entry.item.additionalQuestions ?? [])].map((question, part) => (
+            <AnsweredQuestionTimelineItem
+              key={keys[index] + ':' + part}
+              part={part}
+              item={entry.item}
+              question={question}
+            />
+          ))
         ) : entry.item.kind === 'interaction' ? (
           <InteractionTimelineItem key={keys[index]} item={entry.item} />
         ) : (

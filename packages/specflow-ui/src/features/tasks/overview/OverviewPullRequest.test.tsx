@@ -9,6 +9,7 @@ import { changeRequestAnswers } from '../../git/change-requests/changeRequestAns
 import { fakeChangeRequestsApi } from '../../git/change-requests/changeRequests.stories-support';
 import { forgetMerge, startMerge } from '../../git/change-requests/merge/mergeRun';
 import {
+  CLOSING_CLOCK,
   closings,
   refusedAs,
   type ClosingScenario,
@@ -326,6 +327,10 @@ describe('the pull request on the Overview', () => {
     // Close is on the Overview: this only leads there.
     ['merged-now', 'Next step: Close specification'],
   ] as const)('is the same after a merge on the CI/CD page: %s', async (pullRequest, expected) => {
+    if (pullRequest === 'merged-now') {
+      vi.setSystemTime(new Date(Date.parse(CLOSING_CLOCK) + 3 * 24 * 60 * 60_000));
+    }
+
     const source = overviewPullRequestSource({ phase: 'closing', pullRequest });
     const comparison = vi.spyOn(source.branchUpdate!, 'comparison');
     render(
@@ -334,7 +339,7 @@ describe('the pull request on the Overview', () => {
 
     const line = () => document.querySelector('[data-next-after-merge]');
     await waitFor(() => expect(comparison).toHaveBeenCalled());
-    await screen.findByText(/^Merged (today|yesterday)/);
+    await screen.findByRole('heading', { name: 'Merge', description: /^Merged / });
     await waitFor(() => expect(line()?.textContent?.replaceAll('\u00a0', ' ')).toBe(expected));
   });
 

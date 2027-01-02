@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { dogfoodInstall } from '../../packaging/dogfood';
+import { dogfoodInstall, formatDogfoodVersion } from '../../packaging/dogfood';
 import type { run } from '../../packaging/exec';
 import type { packProduct } from '../../packaging/pack';
 
@@ -54,5 +54,11 @@ describe('dogfoodInstall', () => {
       command: 'nevo-specflow',
       args: ['start'],
     });
+  });
+
+  it('formats dogfood versions with an alpha.YYYYMMDDHHmmss prerelease tag', () => {
+    const stamp = formatDogfoodVersion('0.1.0-alpha.0', new Date(2027, 0, 1, 19, 1, 6));
+
+    expect(stamp).toBe('0.1.0-alpha.20270101190106');
   });
 });

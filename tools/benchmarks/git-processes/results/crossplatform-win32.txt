@@ -1,0 +1,11 @@
+Platform: win32 (x64) | Node: v24.20.0 | git version 2.44.0.windows.1
+Repo: d:\repos\git\nevo
+
+rev-parse --show-toplevel --git-common-dir   | cold=  38.97ms | med= 38.73ms | p90= 44.91ms | p95= 49.17ms
+status --porcelain=v2 --branch (fsmon=OFF)   | cold=  79.14ms | med= 71.39ms | p90= 77.48ms | p95= 77.48ms
+for-each-ref refs/heads                      | cold=   45.3ms | med= 42.66ms | p90= 49.77ms | p95= 49.77ms
+worktree list --porcelain                    | cold=  42.28ms | med= 32.73ms | p90= 39.73ms | p95= 39.73ms
+log -n 20 --oneline                          | cold=  37.37ms | med= 34.67ms | p90=  37.7ms | p95=  37.7ms
+check-ignore --stdin -z (30 paths)           | cold=   43.4ms | med= 33.49ms | p90= 36.48ms | p95= 36.48ms
+cat-file blob (30 sequential procs)          | cold=1320.31ms | med=1068.31ms | p90=1280.38ms | p95=1280.38ms
+cat-file --batch-command (30 objs, 1 proc)   | cold=  34.75ms | med=   1.3ms | p90=  1.33ms | p95=  1.33ms

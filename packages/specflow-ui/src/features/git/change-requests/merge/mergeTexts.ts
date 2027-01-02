@@ -12,41 +12,38 @@ import { hostRefusalText } from '../hostFailure';
 import { failureOf, type MergeRefusal } from './mergeRun';
 import type { StatusTone } from './StatusLine';
 
-/** `update`: Update branch, on the Repository page; `link`: a link to the host with this text. */
-type Action = 'update' | 'merge' | 'ready' | { readonly link: MessageKey };
+/** What helps against a reason: Update branch or Mark as ready here, or a page of the host. */
+export type Remedy = 'update' | 'ready' | { readonly onHost: MessageKey };
 
-export interface Fact {
+export interface Reason {
   readonly tone: StatusTone;
   readonly title: Message;
   readonly detail?: Message | undefined;
-  readonly action?: Action;
-  /** What is missing for the merge, a line each. */
-  readonly missing?: readonly MergeBlocker[];
+  readonly remedy?: Remedy;
 }
 
-/** One reason of the host against the merge, as the line itself or one of several under it. */
-export function reasonOf(blocker: MergeBlocker, base: string, provider: string): Fact {
+/** One reason of the host against the merge. */
+export function reasonOf(blocker: MergeBlocker, base: string, provider: string): Reason {
   switch (blocker.kind) {
     case 'draft':
-      return { tone: 'draft', title: message('git.changeRequests.draft'), action: 'ready' };
+      return { tone: 'draft', title: message('git.changeRequests.draft'), remedy: 'ready' };
     case 'conflict':
       return {
         tone: 'attention',
         title: message('git.changeRequests.headline.conflict', { base }),
-        action: 'update',
+        remedy: 'update',
       };
     case 'changes-requested':
       return {
         tone: 'attention',
         title: message('git.changeRequests.headline.changes-requested'),
-        action: { link: 'git.changeRequests.merge.viewReview' },
+        remedy: { onHost: 'git.changeRequests.merge.viewReview' },
       };
     case 'behind':
       return {
         tone: 'attention',
         title: message('git.changeRequests.merge.behind', { base }),
-        detail: message('git.changeRequests.merge.behindRule', { provider }),
-        action: 'update',
+        remedy: 'update',
       };
     case 'review':
       return {
@@ -63,13 +60,13 @@ export function reasonOf(blocker: MergeBlocker, base: string, provider: string):
       return {
         tone: 'attention',
         title: message('git.changeRequests.merge.conversations', { count: blocker.unresolved }),
-        action: { link: 'git.changeRequests.merge.viewConversations' },
+        remedy: { onHost: 'git.changeRequests.merge.viewConversations' },
       };
     case 'other':
       return {
         tone: 'attention',
         title: message('git.changeRequests.headline.blocked', { provider }),
-        action: { link: 'git.changeRequests.merge.view' },
+        remedy: { onHost: 'git.changeRequests.merge.view' },
       };
   }
 }
@@ -91,7 +88,7 @@ function ciMissing(missing: MergeState['ci'], ci: CiSummary | undefined) {
 }
 
 /** Said under "GitHub allows the merge". The result above can have said already what CI lacks. */
-function allowedWithout(missing: MergeState['ci'], ci: CiSummary | undefined) {
+export function allowedWithout(missing: MergeState['ci'], ci: CiSummary | undefined) {
   return missing !== undefined && ci && !ci.required && ci.result !== 'passed'
     ? {
         tone: 'info' as const,
@@ -106,83 +103,6 @@ function allowedWithout(missing: MergeState['ci'], ci: CiSummary | undefined) {
 /** The same as the title of the dialog that asks whether to merge anyway. */
 export const withoutCiTitle = ({ ci: missing }: MergeState, ci: CiSummary | undefined): Message =>
   message(`git.changeRequests.mergeDialog.withoutCi.${ciMissing(missing, ci)}`);
-
-export function factOf(
-  { state, ci, blockers, base, position, account }: MergeState,
-  { id, name: provider }: HostingProvider,
-  result: CiSummary | undefined,
-): Fact {
-  switch (state) {
-    case 'ready':
-      return {
-        tone: 'success',
-        title: message('git.changeRequests.headline.ready'),
-        action: 'merge',
-      };
-    case 'allowed-without-ci':
-      return {
-        ...allowedWithout(ci, result),
-        title: message('git.changeRequests.merge.allowed', { provider }),
-        action: 'merge',
-      };
-    case 'blocked': {
-      const [first] = blockers;
-
-      return first && blockers.length === 1
-        ? reasonOf(first, base, provider)
-        : {
-            tone: 'attention',
-            title: message('git.changeRequests.merge.blocked'),
-            missing: blockers,
-          };
-    }
-
-    case 'checking':
-      return {
-        tone: 'busy',
-        title: message('git.changeRequests.merge.checking', { provider }),
-        missing: blockers,
-      };
-    case 'queued':
-      return {
-        tone: 'waits',
-        title: message('git.changeRequests.headline.queued'),
-        detail:
-          position === undefined
-            ? undefined
-            : message('git.changeRequests.merge.position', { position }),
-        missing: blockers,
-      };
-    case 'auto':
-      return {
-        tone: 'waits',
-        title: message('git.changeRequests.merge.auto'),
-        // With other things missing, CI alone would not be enough.
-        detail:
-          blockers.length > 0 || result?.result === 'passed'
-            ? undefined
-            : message('git.changeRequests.merge.autoAfterCi', { provider }),
-        missing: blockers,
-      };
-    case 'not-permitted':
-      return {
-        tone: 'info',
-        title:
-          account === undefined
-            ? message('git.changeRequests.merge.notPermittedUnnamed')
-            : message('git.changeRequests.merge.notPermitted', { account }),
-        missing: blockers,
-      };
-    case 'stacked':
-      return {
-        tone: 'info',
-        title: message('git.changeRequests.merge.stacked'),
-        detail: message(`git.changeRequests.merge.stackedMerge.${id}`),
-        action: { link: 'git.changeRequests.merge.viewStack' },
-        missing: blockers,
-      };
-  }
-}
 
 const CHANGED = {
   'new-commits': 'newCommits',

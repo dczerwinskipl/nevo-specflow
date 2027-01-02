@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type {
   ChangeRequest,
@@ -16,8 +16,10 @@ import { isOffered } from './mergeRequest';
 import {
   endMerge,
   forgetMerge,
+  isChangedSinceRefusal,
   isShown,
   progressOf,
+  settleRefusal,
   startMerge,
   useMergeRun,
   type LastRead,
@@ -83,19 +85,44 @@ export function usePullRequestMerge({
   // Another `opening` starts from the default method again; closed, the dialog keeps what it says.
   const [dialog, setDialog] = useState<Dialog>({ open: false, opening: 0, shown: changeRequest });
   const closedItself = useRef(false);
+  const mergeButton = useRef<HTMLButtonElement>(null);
   const [reading, setReading] = useState(false);
   /** Why the last "Check again" brought nothing. */
   const [unread, setUnread] = useState<Message>();
 
+  // A refusal stays on the page after its dialog, until the pull request changes. Only in this tab:
+  // another one can still show it in a dialog. Once it is over, no later change brings it back. Before
+  // the first read the pull request is the one of the list, which can be older.
+  const [settled, setSettled] = useState<number>();
+  const startedAt = run?.run.startedAt;
+  if (
+    run &&
+    !run.sending &&
+    settled !== startedAt &&
+    read.at > 0 &&
+    isChangedSinceRefusal(run.run, changeRequest)
+  ) {
+    setSettled(startedAt);
+  }
+
+  const isRefusalOver =
+    !dialog.open && run?.run.refusal !== undefined && !run.sending && settled === startedAt;
   const isRunShown = run !== undefined && isShown(run.run, changeRequest, read);
   const progress: MergeProgress | undefined =
-    run && !isRunShown ? progressOf(run, read) : undefined;
+    run && !isRunShown && !isRefusalOver ? progressOf(run, read) : undefined;
   const isRunOver = isRunShown && !run.sending;
   useEffect(() => {
     if (isRunOver) {
       endMerge(ref, number);
     }
   }, [isRunOver, ref, number]);
+
+  const isRead = read.at > 0;
+  useEffect(() => {
+    if (isRead) {
+      settleRefusal(ref, number, changeRequest);
+    }
+  }, [isRead, ref, number, changeRequest]);
 
   const show = (next: ChangeRequest | undefined) => {
     setUnread(undefined);
@@ -170,8 +197,19 @@ export function usePullRequestMerge({
     dialog,
     unread,
     rebasing,
-    /** Whether what opened the dialog may be gone. */
-    isOver: () => isEnded || closedItself.current,
+    /** Of the button that opens the dialog, where the page has one. */
+    mergeButton,
+    /**
+     * After the dialog closed, back to that button; to `heading`, which names the place, when it is
+     * gone or cannot be pressed.
+     */
+    returnFocus: (event: Event, heading: RefObject<HTMLElement | null>) => {
+      event.preventDefault();
+      const button = mergeButton.current;
+      const isThere =
+        !isEnded && !closedItself.current && button?.isConnected === true && !button.disabled;
+      (isThere ? button : heading.current)?.focus();
+    },
     open: () => {
       forgetMerge(ref, number);
       closedItself.current = false;
@@ -208,12 +246,6 @@ export function usePullRequestMerge({
 
       return next ? undefined : failure;
     },
-    close: () => {
-      show(undefined);
-      // Read in the dialog: the page need not repeat it.
-      if (progress?.kind === 'refused') {
-        forgetMerge(ref, number);
-      }
-    },
+    close: () => show(undefined),
   };
 }

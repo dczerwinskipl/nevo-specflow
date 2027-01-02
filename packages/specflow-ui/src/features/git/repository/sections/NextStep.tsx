@@ -1,8 +1,8 @@
 import type { ChangeRequest } from '@nevo/specflow-contracts/specs';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import { message, type Message, type MessageKey } from '../../../../i18n/message';
-import { TextAction } from '../../../../shared/actions';
 import type { BranchStep } from '../../next-action/action';
+import { NamedStep } from '../../next-action/NamedStep';
 import { isNamed } from '../../read-model';
 import { leftOutOf, type LeftOut } from '../../remote/leftOut';
 import type { ActionId } from '../model/actions';
@@ -138,34 +138,5 @@ export function NextStepLink({
           ?.focus({ focusVisible: true })
       }
     />
-  );
-}
-
-function NamedStep({
-  step,
-  label,
-  onClick,
-}: {
-  readonly step: BranchStep | 'fetch';
-  readonly label: string;
-  readonly onClick: (button: HTMLElement) => void;
-}) {
-  return (
-    <TextAction
-      // What to press has the colour of an action; the words before it only name it.
-      className="group font-normal text-content-primary hover:text-content-primary"
-      data-next-step={step}
-      onClick={({ currentTarget }) => onClick(currentTarget)}
-    >
-      <Trans
-        i18nKey="git.page.nextStep"
-        values={{ action: label }}
-        components={{
-          action: (
-            <span className="font-medium text-content-link group-hover:text-content-link-hover" />
-          ),
-        }}
-      />
-    </TextAction>
   );
 }

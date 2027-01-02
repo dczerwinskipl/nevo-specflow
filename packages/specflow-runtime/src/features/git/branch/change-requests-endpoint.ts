@@ -43,7 +43,7 @@ export const branchChangeRequestsEndpoint: FastifyPluginCallback<
         tags,
         summary: 'Read the pull requests of a branch',
         description:
-          'The list of `/api/specs/{specId}/change-requests` for a branch by its name, also for the integration branch and a protected one. `can` and `create` say what the caller may do with the rights they have at the project scope (`spec.push-branch`, `spec.merge-change-request`). `can` offers nothing for a branch of an active Specification of this computer whose files can be read, in a folder that is there and on the branch or rebasing it, because its own page does that, and while a Close of it has still something to do. `can.push` is then for the end of a draft; whether a new one can be created is for `create` alone, which is absent for every branch SpecFlow does not write to (`blockers` of `/api/repository/branch/remote`). An open pull request has `integrated` when the integration branch, as of the last fetch, has all of its work: a merge of its newest commit at the host changes nothing, or the integration branch has the commit and every file as the commit has it, and none of the work was merged and taken back. It is left out when that is not certain, and it is worked out here, without a further request to the host. A `range` is for `/api/repository/branch/compare/{base}/{head}/changes`. Without a supported host the name is not looked at; the refusals of `branch` are those of `/api/repository/branch/remote`. Needs `repository.view` at the project scope `{projectId}`.',
+          'The list of `/api/specs/{specId}/change-requests` for a branch by its name, also for the integration branch and a protected one. `can` and `create` say what the caller may do with the rights they have at the project scope (`spec.push-branch`, `spec.merge-change-request`). `can` offers nothing for a branch of an active Specification of this computer whose files can be read, in a folder that is there and on the branch or rebasing it, because its own page does that, and while a Close of it has still something to do; `can.withheld` is then `specification`. `can.push` is then for the end of a draft; whether a new one can be created is for `create` alone, which is absent for every branch SpecFlow does not write to (`blockers` of `/api/repository/branch/remote`). An open pull request has `integrated` when the integration branch, as of the last fetch, has all of its work: a merge of its newest commit at the host changes nothing, or the integration branch has the commit and every file as the commit has it, and none of the work was merged and taken back. It is left out when that is not certain, and it is worked out here, without a further request to the host. A `range` is for `/api/repository/branch/compare/{base}/{head}/changes`. Without a supported host the name is not looked at; the refusals of `branch` are those of `/api/repository/branch/remote`. Needs `repository.view` at the project scope `{projectId}`.',
         querystring: RepositoryBranchQuerySchema,
         response: { 200: SpecChangeRequestsSchema, ...HOST_ERRORS_OF_BRANCH },
       },
@@ -61,11 +61,11 @@ export const branchChangeRequestsEndpoint: FastifyPluginCallback<
           push: rights.can(request, 'PushBranch'),
           merge: rights.can(request, 'MergeChangeRequest'),
         };
-        const [read, isOffering] = await Promise.all([
+        const [read, isWithheld] = await Promise.all([
           host.ofBranch(branch),
-          (may.push || may.merge) && isForHost(current, ref),
+          (may.push || may.merge) && isForHost(current, ref).then((isOffered) => !isOffered),
         ]);
-        const free = isOffering && may.push ? withoutOpenChange(read) : undefined;
+        const free = !isWithheld && may.push ? withoutOpenChange(read) : undefined;
         const [create, behind, ranges, integrated] = await Promise.all([
           free && current.creatable(ref, mergedOf(free)),
           current.behind(ref),
@@ -76,7 +76,7 @@ export const branchChangeRequestsEndpoint: FastifyPluginCallback<
         return {
           ...listOfBranch(host, read, { integration, behind, ranges, integrated }),
           ...(create !== undefined ? { create } : {}),
-          can: { push: isOffering && may.push, merge: isOffering && may.merge },
+          can: isWithheld ? { push: false, merge: false, withheld: 'specification' as const } : may,
         };
       }),
   );

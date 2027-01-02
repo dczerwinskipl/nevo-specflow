@@ -12,6 +12,8 @@ import { changeRequestScenarios, fakeChangeRequestsApi } from '../changeRequests
 import {
   endMerge,
   forgetMerge,
+  isChangedSinceRefusal,
+  settleRefusal,
   isShown,
   mayStillCome,
   progressOf,
@@ -192,6 +194,60 @@ describe('a merge that was asked for', () => {
     read!();
     await act(() => merge);
     expect(progressAt(NOW)).toMatchObject({ kind: 'refused' });
+    client.clear();
+  });
+
+  it('was refused for the pull request as it was read then, until that one changes', async () => {
+    const client = new QueryClient();
+    const { merge, ci } = open;
+    const as = { headCommit: 'a1'.repeat(20), merge: merge!, ci: ci! };
+    client.setQueryData(changeRequestKeys.details('nevo-6', 82), {
+      status: 'available',
+      changeRequest: { ...open, ...as },
+    });
+    await act(() => start('merge-refused', client));
+    const { run } = current()!;
+
+    expect(isChangedSinceRefusal(run, { ...as })).toBe(false);
+    // The host only looks at it again.
+    expect(isChangedSinceRefusal(run, { ...as, merge: { ...merge!, state: 'checking' } })).toBe(
+      false,
+    );
+    for (const change of [
+      { headCommit: 'b2'.repeat(20) },
+      { merge: { ...merge!, state: 'blocked' as const } },
+      { ci: { ...ci!, result: 'failed' as const } },
+    ]) {
+      expect(isChangedSinceRefusal(run, { ...as, ...change })).toBe(true);
+    }
+
+    client.clear();
+  });
+
+  it('was refused while the host still looked at it: its first answer is the one to compare', async () => {
+    const client = new QueryClient();
+    const merge = { ...open.merge!, state: 'checking' as const };
+    const as = { headCommit: 'a1'.repeat(20), merge, ci: open.ci! };
+    client.setQueryData(changeRequestKeys.details('nevo-6', 82), {
+      status: 'available',
+      changeRequest: { ...open, ...as },
+    });
+    await act(() => start('merge-refused', client));
+    const ready = { ...as, merge: { ...merge, state: 'ready' as const } };
+    const isChanged = (now: Parameters<typeof isChangedSinceRefusal>[1]) =>
+      isChangedSinceRefusal(current()!.run, now);
+
+    expect(isChanged(ready)).toBe(false);
+    expect(isChanged({ ...ready, headCommit: 'b2'.repeat(20) })).toBe(true);
+    expect(isChanged({ ...ready, ci: { ...as.ci, result: 'failed' } })).toBe(true);
+
+    act(() => settleRefusal('nevo-6', 82, ready));
+    expect(isChanged(as)).toBe(false);
+    expect(isChanged(ready)).toBe(false);
+    expect(isChanged({ ...as, merge: { ...merge, state: 'blocked' } })).toBe(true);
+    // Only the first one counts.
+    act(() => settleRefusal('nevo-6', 82, { ...as, merge: { ...merge, state: 'blocked' } }));
+    expect(isChanged(ready)).toBe(false);
     client.clear();
   });
 

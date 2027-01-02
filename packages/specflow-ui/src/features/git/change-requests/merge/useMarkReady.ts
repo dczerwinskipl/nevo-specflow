@@ -12,7 +12,14 @@ import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { readAfterOperation, readChangeRequestsAgain, type BranchRef } from '../../read-model';
 import { isLeftToSpecification, isRefusedByClosing } from '../../remote/outcomes';
 import { hostRefusalText } from '../hostFailure';
-import type { ReadyAction } from './MergeLine';
+
+/** Ends a draft, from the line that says it is one. */
+export interface ReadyAction {
+  readonly start: () => void;
+  readonly pending: boolean;
+  /** Why it is still a draft after the last try. */
+  readonly failure?: string | undefined;
+}
 
 /** Why it is still a draft: nothing after `ready`, as the pull request, read again, says it. */
 function failureText(
@@ -54,7 +61,7 @@ function failureText(
 export function useMarkReady(
   ref: BranchRef,
   provider: HostingProvider,
-  { number }: ChangeRequest,
+  { number }: Pick<ChangeRequest, 'number'>,
 ): ReadyAction {
   const { changeRequestsApi } = useAppServices();
   const queryClient = useQueryClient();

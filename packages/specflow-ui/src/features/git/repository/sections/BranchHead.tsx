@@ -26,9 +26,10 @@ const CAUSE_ICONS = {
   unmanaged: { icon: 'info', tone: 'text-content-muted' },
   operation: { icon: 'triangle-alert', tone: 'text-status-attention' },
   specflow: { icon: 'info', tone: 'text-content-muted' },
-  closing: { icon: 'info', tone: 'text-content-muted' },
-  'closing-stopped': { icon: 'triangle-alert', tone: 'text-status-attention' },
-} as const satisfies Record<PageCause['kind'], { icon: IconGlyph; tone: string }>;
+  closing: { icon: 'busy', tone: 'text-status-info' },
+  'closing-waits': { icon: 'triangle-alert', tone: 'text-status-attention' },
+  'closing-failed': { icon: 'circle-alert', tone: 'text-status-danger' },
+} as const satisfies Record<PageCause['kind'], { icon: IconGlyph | 'busy'; tone: string }>;
 
 /** In line with the branch's name, after its icon. */
 const FACTS =
@@ -143,13 +144,20 @@ export function BranchHead({
   const say = useMessage();
   const { model, actions } = page;
   const { cause } = actions;
+  const why = cause && say(cause.text);
+  const isClosing = cause?.kind.startsWith('closing') === true;
 
   return (
     <div className="grid min-w-0 gap-4 outline-none" tabIndex={-1} data-branch-line="">
       {cause ? (
         <div id={PAGE_CAUSE_ID} data-page-cause={cause.kind}>
           <Said {...CAUSE_ICONS[cause.kind]}>
-            {say(cause.text)} <WayOutLink to={cause.wayOut} page={page} />
+            {isClosing ? (
+              <span className="block font-medium">{t('git.next.closing.title')} </span>
+            ) : null}
+            {/* What a closing waits for is a title elsewhere, without the period. */}
+            {why?.endsWith('.') ? why : t('git.page.sentence', { text: why })}{' '}
+            <WayOutLink to={cause.wayOut} page={page} />
           </Said>
         </div>
       ) : null}

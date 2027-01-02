@@ -17,7 +17,6 @@ import { remoteRow, type RemoteState } from './remoteView';
 export interface SentCommits {
   readonly head: string;
   readonly count: number;
-  readonly at: number;
 }
 
 /** The project's local integration branch, behind the remote's or with commits of its own. */
@@ -114,7 +113,7 @@ export function useRemoteActions(
     push.mutate(
       { ...seen, ...(publish ? { publish: true } : {}) },
       {
-        onSuccess: () => setSent({ head: seen.head, count, at: Date.now() }),
+        onSuccess: () => setSent({ head: seen.head, count }),
         onError: (error) => setPublishing(needsPublish(error)),
       },
     );

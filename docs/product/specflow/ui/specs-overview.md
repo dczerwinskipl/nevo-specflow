@@ -222,7 +222,8 @@ before that it belongs to earlier work, and the Branch page has it. All come fro
 whole list ([`GET /api/change-requests`](../../../reference/api/change-requests.md)), never one per
 row. The words and icons are the
 [Branch page](specification-repository.md#pull-requests)'s, so an open one can also say "Waiting
-for review" or "Ready to merge"; a draft says only "Draft". The list does not wait for this read, and
+for review" or "Ready to merge"; a draft says only "Draft". Ready is the word of the host here: the list
+reads no branch, so what is only on this computer is said on the Overview. The list does not wait for this read, and
 nothing is said in the list when it gives nothing: without a Git host, without a sign-in or without an answer
 the rows stay as they are, and the CI/CD page says why. After a failed read the rows keep the pull
 requests read before and leave out the state ("Open"), which may be old.
@@ -241,6 +242,12 @@ above the list says so), with `archivedAt`, or `completedAt` where only that is 
 date. When something of a Close is left that needs a person, such as the worktree or the local integration
 branch, a line with the warning icon says it under the date. The UI never takes that date from another
 field. Archive has no sections and no disclosure.
+
+A Specification that was closed through a pull request links the one that brought its archive, as the
+Details of its Overview do. Like there, it needs `repository.view`. The place stays empty for one that was
+closed without a pull request or in another clone. The list never asks the Git host for it. One
+whose files were moved back by hand and that was then closed without a pull request keeps the earlier
+link.
 
 ## Search, counts and disclosure
 

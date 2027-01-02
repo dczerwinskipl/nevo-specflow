@@ -3,10 +3,10 @@ import { isOffered } from '../../change-requests/merge/mergeRequest';
 
 /**
  * What an open pull request waits for. The first four are operations of the branch, `ci` and `host`
- * are things to look at, and `merge` ends it.
+ * are things to look at, `ready` ends a draft, and `merge` ends it.
  */
 export type OpenRequestStep =
-  'commit' | 'pull-and-merge' | 'push' | 'update' | 'ci' | 'host' | 'merge';
+  'commit' | 'pull-and-merge' | 'push' | 'update' | 'ci' | 'host' | 'ready' | 'merge';
 
 /** Everything the next step follows from, as plain values: no reads, no page and no React. */
 export interface NextStepFacts {
@@ -25,6 +25,8 @@ export interface NextStepFacts {
     Pick<ChangeRequest, 'state' | 'base' | 'draft' | 'ci' | 'merge' | 'headline'> | undefined;
   /** The caller may merge in SpecFlow. */
   readonly canMerge: boolean;
+  /** They may end a draft there. */
+  readonly canMarkReady: boolean;
 }
 
 /** Results that somebody looks into, or waits for. */
@@ -45,9 +47,13 @@ const ON_HOST: ReadonlySet<ChangeRequest['headline']> = new Set([
   'blocked',
 ]);
 
+/** Nobody reviews a draft: what else it misses comes after it is marked as ready. */
+const isDraftFirst = ({ draft, merge }: NonNullable<NextStepFacts['pull']>) =>
+  draft && (merge?.blockers ?? []).every(({ kind }) => kind === 'draft' || kind === 'review');
+
 function stepAtHost(
   pull: NonNullable<NextStepFacts['pull']>,
-  { target, canMerge }: NextStepFacts,
+  { target, canMerge, canMarkReady }: NextStepFacts,
 ): OpenRequestStep | undefined {
   const { base, draft, ci, merge, headline } = pull;
   const reasons = new Set<string | undefined>([
@@ -60,6 +66,10 @@ function stepAtHost(
 
   if (ci && OPEN_CI.has(ci.result)) {
     return 'ci';
+  }
+
+  if (canMarkReady && isDraftFirst(pull)) {
+    return 'ready';
   }
 
   const isOnHost =

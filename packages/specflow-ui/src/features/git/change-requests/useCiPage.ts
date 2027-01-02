@@ -8,6 +8,7 @@ import {
 } from '@nevo/specflow-contracts/specs';
 import { isApiError } from '../../../api';
 import { useChangeRequests } from '../read-model';
+import { usePullFacts } from '../repository/reads/usePullFacts';
 import { usePullRequestRead } from './usePullRequestRead';
 
 type AvailableList = Extract<SpecChangeRequests, { status: 'available' }>;
@@ -40,6 +41,8 @@ export type CiPageContent =
       readonly failure: HostingFailure | undefined;
       /** The Runtime itself did not answer for this one. */
       readonly unread: boolean;
+      /** The Specification's current one, not an older one chosen in the select. */
+      readonly isCurrent: boolean;
       /** What the caller may do in SpecFlow. */
       readonly can: AvailableList['can'];
       /** What is next once the Specification's current one is merged; absent for any other. */
@@ -107,6 +110,7 @@ function contentOf(
     readAt: read?.changeRequest ? read.readAt : list.readAt,
     failure: read ? read.failure : failure,
     unread: detailsFailed,
+    isCurrent,
     can,
     next:
       isCurrent && selected.state === 'merged' && selected.base === integration
@@ -120,10 +124,25 @@ export function useCiPage(specId: string, number: number | undefined) {
   const listed =
     list.data?.status === 'available' ? selectedOf(list.data.changeRequests, number) : undefined;
   const { read, details } = usePullRequestRead(specId, listed);
+  const content = contentOf(list.data, list.error, listed, details.data, details.isError);
 
   return {
     read,
-    content: contentOf(list.data, list.error, listed, details.data, details.isError),
+    content,
+    /** What the branch here adds to what the host says of the chosen one; absent without one. */
+    facts: usePullFacts(
+      specId,
+      content.kind === 'change-request'
+        ? {
+            changeRequest: content.selected,
+            provider: content.provider,
+            integration: content.integration,
+            can: content.can,
+            isOld: content.failure !== undefined || content.unread,
+            isCurrent: content.isCurrent,
+          }
+        : undefined,
+    ),
     refresh: () => {
       void list.refetch();
       if (listed) {

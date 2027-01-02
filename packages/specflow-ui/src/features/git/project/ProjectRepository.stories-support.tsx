@@ -81,8 +81,8 @@ export interface ProjectRepositoryStoryProps {
   readonly move?: MoveStateName | { name: MoveStateName };
   /** Receives every request to move them. */
   readonly moved?: CommitsMoveRequest[];
-  /** How long a Fetch, a Pull, a move and a read of Git take, in ms. */
-  readonly latency?: number;
+  /** How long a Fetch, a Pull, a move and a read of Git take: in ms, or until a test lets them answer. */
+  readonly latency?: number | (() => Promise<void>);
   /** What a fetch brings: the answers after it. */
   readonly onFetch?: (answers: { current: ProjectState }) => RepositoryRemoteState;
 }
@@ -149,8 +149,13 @@ function createApplication({
     });
   }
 
-  const wait = () =>
-    latency > 0 ? new Promise((resolve) => setTimeout(resolve, latency)) : Promise.resolve();
+  const wait = (): Promise<void> => {
+    if (typeof latency === 'function') {
+      return latency();
+    }
+
+    return latency > 0 ? new Promise((resolve) => setTimeout(resolve, latency)) : Promise.resolve();
+  };
 
   /** The fetch that the page shows: nothing new. */
   const lastFetch = (): RepositoryRemoteState => {

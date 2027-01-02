@@ -5471,27 +5471,14 @@
       "requiredChecks_many": "{{passed}} of {{count}} required checks",
       "requiredChecks_other": "{{passed}} of {{count}} required checks",
       "runningFor": "running for {{duration}}",
-      "folded": {
-        "passed_one": "{{count}} passed",
-        "passed_few": "{{count}} passed",
-        "passed_many": "{{count}} passed",
-        "passed_other": "{{count}} passed",
-        "skipped_one": "{{count}} skipped",
-        "skipped_few": "{{count}} skipped",
-        "skipped_many": "{{count}} skipped",
-        "skipped_other": "{{count}} skipped",
-        "waiting_one": "{{count}} waiting",
-        "waiting_few": "{{count}} waiting",
-        "waiting_many": "{{count}} waiting",
-        "waiting_other": "{{count}} waiting"
-      },
       "check": {
         "notStarted": "not started",
-        "optional": "optional",
         "skipped": "skipped",
-        "waiting": "waiting",
+        "waiting": "waiting for another service",
         "cancelled": "cancelled",
-        "cancelledOptional": "cancelled, optional"
+        "passed": "passed",
+        "failed": "failed",
+        "running": "running"
       },
       "log": "Log",
       "openPage": "Open",
@@ -5499,10 +5486,6 @@
         "github": "Open on GitHub",
         "gitlab": "Open in GitLab"
       },
-      "unpushed_one": "{{count}} commit with code is waiting for a push.",
-      "unpushed_few": "{{count}} commits with code are waiting for a push.",
-      "unpushed_many": "{{count}} commits with code are waiting for a push.",
-      "unpushed_other": "{{count}} commits with code are waiting for a push.",
       "skipHint": {
         "text": "Only files in specs/ changed, and CI ran for {{duration}}",
         "required": "Skip required checks with a condition on the job:",
@@ -5527,8 +5510,8 @@
       },
       "unread": "The data could not be read.",
       "none": {
-        "pull-request": "No pull requests.",
-        "merge-request": "No merge requests."
+        "pull-request": "No pull requests",
+        "merge-request": "No merge requests"
       },
       "headline": {
         "queued": "In the merge queue",
@@ -5556,15 +5539,12 @@
         "position": "Position {{position}}",
         "auto": "Auto-merge is on",
         "autoAfterCi": "{{provider}} merges once CI passes.",
-        "notPermitted": "The account {{account}} cannot merge",
-        "notPermittedUnnamed": "This account cannot merge",
         "stacked": "Part of a stack",
         "stackedMerge": {
           "github": "Merge it on GitHub.",
           "gitlab": "Merge it in GitLab."
         },
         "behind": "The branch is behind {{base}}",
-        "behindRule": "{{provider}} requires an up-to-date branch.",
         "approvals_one": "{{given}} of {{count}} approval",
         "approvals_few": "{{given}} of {{count}} approvals",
         "approvals_many": "{{given}} of {{count}} approvals",
@@ -5576,8 +5556,7 @@
         "viewReview": "View review",
         "viewConversations": "View conversations",
         "viewStack": "View stack",
-        "view": "View",
-        "noPermission": "You do not have permission to merge in SpecFlow"
+        "view": "View"
       },
       "create": {
         "update-first": {
@@ -5623,18 +5602,18 @@
           "commits": "The push updates the branch"
         },
         "uncommitted": {
-          "pull-request_one": "Not in the PR: {{count}} uncommitted file",
-          "pull-request_few": "Not in the PR: {{count}} uncommitted files",
-          "pull-request_many": "Not in the PR: {{count}} uncommitted files",
-          "pull-request_other": "Not in the PR: {{count}} uncommitted files",
-          "merge-request_one": "Not in the MR: {{count}} uncommitted file",
-          "merge-request_few": "Not in the MR: {{count}} uncommitted files",
-          "merge-request_many": "Not in the MR: {{count}} uncommitted files",
-          "merge-request_other": "Not in the MR: {{count}} uncommitted files"
+          "pull-request_one": "The PR leaves out {{count}} uncommitted file",
+          "pull-request_few": "The PR leaves out {{count}} uncommitted files",
+          "pull-request_many": "The PR leaves out {{count}} uncommitted files",
+          "pull-request_other": "The PR leaves out {{count}} uncommitted files",
+          "merge-request_one": "The MR leaves out {{count}} uncommitted file",
+          "merge-request_few": "The MR leaves out {{count}} uncommitted files",
+          "merge-request_many": "The MR leaves out {{count}} uncommitted files",
+          "merge-request_other": "The MR leaves out {{count}} uncommitted files"
         },
         "uncommittedMany": {
-          "pull-request": "Not in the PR: uncommitted files",
-          "merge-request": "Not in the MR: uncommitted files"
+          "pull-request": "The PR leaves out uncommitted files",
+          "merge-request": "The MR leaves out uncommitted files"
         },
         "create": {
           "pull-request": "Create PR",
@@ -5762,7 +5741,6 @@
         "newWork": "The branch has new changes"
       },
       "mergeDialog": {
-        "title": "Merge {{reference}}",
         "queueTitle": "Add {{reference}} to the queue",
         "merge": "Merge",
         "queue": "Add to queue",
@@ -5829,11 +5807,9 @@
           "github": "A local rebase is in progress. The merge takes the commits on GitHub, not the local changes.",
           "gitlab": "A local rebase is in progress. The merge takes the commits in GitLab, not the local changes."
         },
-        "leftOut_one": "{{count}} commit with code will not go into {{base}}",
-        "leftOut_few": "{{count}} commits with code will not go into {{base}}",
-        "leftOut_many": "{{count}} commits with code will not go into {{base}}",
-        "leftOut_other": "{{count}} commits with code will not go into {{base}}",
-        "leftOutUnknown": "Can't tell whether all commits will go into {{base}}"
+        "leftOutReading": "Checking whether all changes will go into {{base}}…",
+        "leftOutUnknown": "Can't tell whether all changes will go into {{base}}",
+        "titleInto": "Merge {{reference}} into {{base}}"
       },
       "mergeRun": {
         "merged": "{{reference}} is merged",
@@ -5887,6 +5863,93 @@
         "refused": "{{provider}} did not close the PR.",
         "busy": "Another SpecFlow operation is running. Try again in a moment.",
         "noPermission": "You don't have the right to close the PR. The project owner grants it."
+      },
+      "page": {
+        "into": {
+          "pull-request": "PR into {{base}}",
+          "merge-request": "MR into {{base}}"
+        },
+        "mergeTitle": "Merge",
+        "newestCommit": {
+          "pull-request": "For the newest commit in the PR: <code>{{commit}}</code>",
+          "merge-request": "For the newest commit in the MR: <code>{{commit}}</code>"
+        },
+        "ofCommit": "For commit <code>{{commit}}</code>",
+        "contains": {
+          "pull-request_one": "The PR has {{count}} commit",
+          "pull-request_few": "The PR has {{count}} commits",
+          "pull-request_many": "The PR has {{count}} commits",
+          "pull-request_other": "The PR has {{count}} commits",
+          "merge-request_one": "The MR has {{count}} commit",
+          "merge-request_few": "The MR has {{count}} commits",
+          "merge-request_many": "The MR has {{count}} commits",
+          "merge-request_other": "The MR has {{count}} commits"
+        },
+        "contained": {
+          "pull-request_one": "The PR had {{count}} commit",
+          "pull-request_few": "The PR had {{count}} commits",
+          "pull-request_many": "The PR had {{count}} commits",
+          "pull-request_other": "The PR had {{count}} commits",
+          "merge-request_one": "The MR had {{count}} commit",
+          "merge-request_few": "The MR had {{count}} commits",
+          "merge-request_many": "The MR had {{count}} commits",
+          "merge-request_other": "The MR had {{count}} commits"
+        },
+        "merged_one": "Merged {{count}} commit",
+        "merged_few": "Merged {{count}} commits",
+        "merged_many": "Merged {{count}} commits",
+        "merged_other": "Merged {{count}} commits",
+        "cannotMerge": {
+          "no-permission": "Can't merge: you don't have permission in SpecFlow. The project owner grants it.",
+          "changes-requested": "Can't merge: the review requests changes",
+          "conversations": "Can't merge: unresolved conversations",
+          "behind": "Can't merge: the branch is behind {{base}}",
+          "other": "Can't merge: {{provider}} blocks it",
+          "draft": "Can't merge yet: this is a draft",
+          "review": "Can't merge yet: waiting for review",
+          "ci-failed": "Can't merge: required CI failed",
+          "ci-running": "Can't merge yet: required CI is running",
+          "ci-not-started": "Can't merge yet: required CI has not started",
+          "ci-waiting": "Can't merge yet: required CI is waiting for another service"
+        },
+        "accountCannot": {
+          "github": "Can't merge: the account {{account}} has no permission on GitHub",
+          "gitlab": "Can't merge: the account {{account}} has no permission on GitLab"
+        },
+        "thisAccountCannot": {
+          "github": "Can't merge: this account has no permission on GitHub",
+          "gitlab": "Can't merge: this account has no permission on GitLab"
+        },
+        "mergeUnknown": {
+          "pull-request": "It is not known whether the PR can be merged now",
+          "merge-request": "It is not known whether the MR can be merged now"
+        },
+        "checks": {
+          "required": "Required checks",
+          "other": "Other checks",
+          "all": "Checks"
+        },
+        "moreChecks": "Show {{count}} more",
+        "fewerChecks": "Show less",
+        "allPassed": "all passed",
+        "details": {
+          "title": "Check details",
+          "gone": "This check is no longer here",
+          "goneText": "The newest commit does not have it yet.",
+          "workflow": "Workflow",
+          "required": "Required to merge",
+          "yes": "Yes",
+          "no": "No",
+          "start": "Started",
+          "end": "Ended"
+        },
+        "leftOut": {
+          "commits": "Unpushed commits",
+          "files": "Uncommitted files",
+          "more": "and {{count}} more",
+          "hide": "Hide",
+          "open": "Show all on the Branch page"
+        }
       }
     },
     "operation": {
@@ -5905,7 +5968,6 @@
       "leavesOut_few": "{{request}} {{reference}} leaves out {{count}} commits",
       "leavesOut_many": "{{request}} {{reference}} leaves out {{count}} commits",
       "leavesOut_other": "{{request}} {{reference}} leaves out {{count}} commits",
-      "otherCommit": "{{provider}} has another commit",
       "commitsMissing_one": "{{count}} commit is not in {{target}}",
       "commitsMissing_few": "{{count}} commits are not in {{target}}",
       "commitsMissing_many": "{{count}} commits are not in {{target}}",
@@ -5919,7 +5981,6 @@
       "unpushed_many": "{{count}} unpushed commits",
       "unpushed_other": "{{count}} unpushed commits",
       "step": {
-        "merge": "Merge…",
         "open-ci": "Open CI/CD",
         "open-request": "Open PR #{{number}}",
         "cancel-closing": "Cancel closing",
@@ -6628,7 +6689,6 @@
         "update": "Update branch",
         "create": "Create PR",
         "ci": "Open CI/CD",
-        "merge": "Merge…",
         "openPull": "Open PR",
         "openPullAt": {
           "github": "Open PR {{reference}} on GitHub",
@@ -6679,8 +6739,7 @@
         "specification-branch": "This branch belongs to a specification. Push, pull and update it in Git.",
         "branch-name-refused": "SpecFlow does not support this branch name. Push, pull and update the branch in Git.",
         "specifications-unknown": "Can't check whether the branch belongs to a specification. Push, pull and update it in Git.",
-        "folder-missing": "{{will}} after you bring the worktree folder back or remove the worktree in Git.",
-        "closing-stopped": "The closing needs attention."
+        "folder-missing": "{{will}} after you bring the worktree folder back or remove the worktree in Git."
       },
       "will": {
         "commit": "You can commit",
@@ -6821,16 +6880,37 @@
         "beside": "{{first}} · {{second}}",
         "failedChecks": "{{failed}} of {{total}} checks failed",
         "failedRequired": "{{failed}} of {{total}} required checks failed",
-        "leavesOut": "The PR leaves out {{parts}}.",
+        "leavesOut": {
+          "pull-request": "The PR leaves out {{parts}}.",
+          "merge-request": "The MR leaves out {{parts}}."
+        },
         "onlyRecords": "{{commits}} (SpecFlow files only)",
-        "reading": "Checking the PR…",
-        "beforePush": "This is the PR before the push.",
+        "reading": {
+          "pull-request": "Checking the PR…",
+          "merge-request": "Checking the MR…"
+        },
+        "beforePush": {
+          "pull-request": "This is the PR before the push.",
+          "merge-request": "This is the MR before the push."
+        },
         "conflict": "Can't merge: conflict with {{base}}",
         "conflictThere": "The version on {{provider}} still conflicts with {{base}}",
-        "ready": "PR ready to merge",
+        "ready": {
+          "pull-request": "PR ready to merge",
+          "merge-request": "MR ready to merge"
+        },
         "readyThere": "The version on {{provider}} is ready to merge",
-        "otherCommit": "The PR status is for another commit than the one on {{remote}}.",
-        "otherCommitFetch": "The PR status is about another commit than {{remote}}. Fetch to read it again."
+        "otherCommit": {
+          "pull-request": "The PR status is for another commit than the one on {{remote}}.",
+          "merge-request": "The MR status is for another commit than the one on {{remote}}."
+        },
+        "otherCommitFetch": {
+          "pull-request": "The PR status is about another commit than {{remote}}. Fetch to read it again.",
+          "merge-request": "The MR status is about another commit than {{remote}}. Fetch to read it again."
+        },
+        "awaitedCi": "Waiting for CI of the new commit",
+        "earlierCi": "Previous commit {{commit}}: {{result}}",
+        "commitCi": "Commit {{commit}}: {{result}}"
       },
       "branch": {
         "historyMerged_one": "{{commits}}, {{count}} of them merged with {{references}}",

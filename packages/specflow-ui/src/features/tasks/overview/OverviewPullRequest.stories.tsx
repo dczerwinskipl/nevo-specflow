@@ -86,6 +86,21 @@ export const BranchClosingStopped: Story = {
   ...visual,
   args: { pullRequest: 'merged-behind', closing: 'ci-failed', page: 'repository' },
 };
+/** Without a pull request CI/CD has the step of Now, and after the merge of all work the Close. */
+export const ChecksToCreate: Story = {
+  ...visual,
+  args: { pullRequest: 'first-available', page: 'ci' },
+};
+export const ChecksUncommitted: Story = {
+  args: { pullRequest: 'first-available', checkout: 'uncommitted', page: 'ci' },
+};
+export const ChecksInMain: Story = {
+  ...visual,
+  args: { pullRequest: 'merged-behind', inMain: true, page: 'ci' },
+};
+export const ChecksClosingStopped: Story = {
+  args: { pullRequest: 'merged-behind', closing: 'ci-failed', page: 'ci' },
+};
 /** The project has no pull requests: the Close merges the branch. */
 export const ClosingHere: Story = { args: { pullRequest: 'no-host', checkout: 'closes-here' } };
 /** The host cannot be reached: the result it gave before is not repeated as if it were current. */

@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installWorkspaceWidth } from '../../../test-support/workspaceWidth.test-support';
 import { openSpecificationStore } from '../../../app/navigation/specification-context/openSpecificationStore';
+import { heldAnswers } from './heldAnswers.test-support';
 import { projectState, type ProjectState } from './projectReads.stories-support';
 import {
   ProjectRepositoryStory,
@@ -55,6 +56,16 @@ const main = () =>
 /** A number and its noun never stand on two lines. */
 const textOf = (element: HTMLElement) => element.textContent.replaceAll('\u00a0', ' ');
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+const pressFocused = async (name: string) => {
+  const button = await screen.findByRole('button', { name });
+  button.focus();
+  fireEvent.click(button);
+
+  return button;
+};
+
+const expectFocusOnBranch = () =>
+  expect(document.activeElement?.hasAttribute('data-branch-line')).toBe(true);
 
 describe('the Repository of the project', () => {
   it('shows main, the pull requests, the newest unpushed branches and both links', async () => {
@@ -192,21 +203,35 @@ describe('the Repository of the project', () => {
   });
 
   it('keeps the focus on the branch after Fetch and Pull', async () => {
-    const isOnBranch = () =>
-      expect(document.activeElement?.hasAttribute('data-branch-line')).toBe(true);
-    const press = async (name: string) => {
-      const button = await screen.findByRole('button', { name });
-      button.focus();
-      fireEvent.click(button);
-    };
-
-    open({ state: 'main-behind', latency: 20 });
-    await press('Fetch');
-    await waitFor(isOnBranch);
+    const { latency, hold, release } = heldAnswers();
+    open({ state: 'main-behind', latency });
     await screen.findByRole('button', { name: 'Fetch' });
-    await press('Pull');
+
+    hold();
+    await pressFocused('Fetch');
+    await screen.findByText('Fetching…');
+    expectFocusOnBranch();
+    release();
+    await screen.findByRole('button', { name: 'Fetch' });
+    expectFocusOnBranch();
+
+    hold();
+    await pressFocused('Pull');
+    await screen.findByText('Pulling…');
+    release();
     await waitFor(async () => expect(textOf(await main())).toContain('In sync with'));
-    isOnBranch();
+    expectFocusOnBranch();
+  });
+
+  it('leaves the focus on Fetch when the answer comes before the progress shows', async () => {
+    const requests: string[] = [];
+    open({ state: 'main-behind', requests });
+    const button = await pressFocused('Fetch');
+    // The page's own fetch, and the one that was pressed.
+    await waitFor(() => expect(requests.filter((one) => one === 'fetch')).toHaveLength(2));
+    await settle();
+    expect(button.isConnected).toBe(true);
+    expect(document.activeElement).toBe(button);
   });
 
   it('pulls main when it is only behind, and says why it could not', async () => {
@@ -295,15 +320,14 @@ describe('the way to it', () => {
     await screen.findByText(/Some specifications could not be read/);
     cleanup();
 
-    open({ state: 'git-old', screen: 'branches', latency: 20 });
+    const { latency, hold } = heldAnswers();
+    open({ state: 'git-old', screen: 'branches', latency });
     await screen.findByText(/^Couldn.t refresh|^Could not refresh/);
     expect(page()).toContain('fix/slot-picker-keyboard');
-    const refresh = screen.getByRole('button', { name: 'Refresh' });
-    refresh.focus();
-    fireEvent.click(refresh);
-    await waitFor(() =>
-      expect(document.activeElement?.hasAttribute('data-branch-line')).toBe(true),
-    );
+    hold();
+    await pressFocused('Refresh');
+    await screen.findByText('Refreshing data…');
+    expectFocusOnBranch();
   });
 
   it('says what may be merged only of the branches that are listed', async () => {

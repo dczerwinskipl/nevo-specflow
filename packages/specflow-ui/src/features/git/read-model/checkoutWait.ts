@@ -19,3 +19,7 @@ export function isCommitAsked(state: Pick<On, 'waits'>): boolean {
 
   return OWNER_COMMIT_WAIT_REASONS.some((reason) => reason === wait);
 }
+
+/** An agent can still change the files, and commits them itself. */
+export const isAgentWorking = (state: Partial<Pick<On, 'holder' | 'waits'>> | undefined): boolean =>
+  state?.waits?.commit === 'agent-working' || state?.holder === 'agent';

@@ -22,7 +22,10 @@ describe('Update branch on the CI/CD page', () => {
     );
     const { unmount } = render(page);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Update branch' }));
+    const update = await screen.findByRole('button', { name: 'Update branch' });
+    // How the update stands is read for the conflict.
+    await waitFor(() => expect(update).toHaveProperty('disabled', false));
+    fireEvent.click(update);
     const dialog = await screen.findByRole('dialog', { name: 'Update branch?' });
     expect(arrived).toEqual([['/specs/nevo-6/repository', true]]);
     await waitFor(() => expect(history.location.state.specflowUpdateBranch).toBeUndefined());

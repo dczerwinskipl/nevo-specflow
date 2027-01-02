@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type {
   ChangeRequest,
+  ChangeRequestDetails,
   HostingFailure,
   MergeChangeRequestRequest,
   MergeChangeRequestResult,
@@ -49,6 +50,10 @@ export interface MergeRun {
   readonly other?: { readonly method?: MergeMethod };
   /** It surely did not happen. */
   readonly refusal?: MergeRefusal;
+  /** The pull request as it was read with the refusal. */
+  readonly refusedAs?: RefusedState;
+  /** When this browser stopped waiting for the answer, whichever it was, or for a lost one. */
+  readonly answeredAt?: number;
   /** With `done`: merged with this commit in place of the confirmed one. */
   readonly mergedCommit?: string;
   /** When a tab read how it ended. It is over in another tab only once that one has read it too. */
@@ -180,6 +185,52 @@ export function isShown(
   );
 }
 
+type MergeInput = Pick<ChangeRequest, 'headCommit' | 'merge' | 'ci'>;
+
+/** What a merge depends on: with another one a refusal is about how the pull request was before. */
+interface RefusedState {
+  /** The commit and the result of its CI. */
+  readonly version: string;
+  /** Absent while the host still looked at it: the first answer after that is the one to compare. */
+  readonly merge?: string;
+}
+
+const stateOf = ({ headCommit, merge, ci }: MergeInput): RefusedState => ({
+  version: [headCommit, ci?.result].join(' '),
+  ...(merge?.state === 'checking' ? {} : { merge: String(merge?.state) }),
+});
+
+/** Whether the pull request changed since a merge of it was refused. */
+export const isChangedSinceRefusal = (
+  { refusal, refusedAs }: MergeRun,
+  changeRequest: MergeInput,
+): boolean => {
+  const { version, merge } = stateOf(changeRequest);
+
+  return (
+    refusal !== undefined &&
+    refusedAs !== undefined &&
+    // The host looks at it again now and then, and mostly comes to the same.
+    merge !== undefined &&
+    (version !== refusedAs.version || (refusedAs.merge !== undefined && merge !== refusedAs.merge))
+  );
+};
+
+/** The host has looked at what it had not yet when the merge was refused: that is what it is about. */
+export function settleRefusal(ref: BranchRef, number: number, changeRequest: MergeInput): void {
+  const key = keyOf(ref, number);
+  const run = runs.read()[key];
+  const now = stateOf(changeRequest);
+  if (
+    run?.refusedAs &&
+    run.refusedAs.merge === undefined &&
+    now.merge !== undefined &&
+    now.version === run.refusedAs.version
+  ) {
+    keep(key, { ...run, refusedAs: now });
+  }
+}
+
 /** Whether the page reads the pull request again by itself because of a run. */
 export const mayStillCome = (
   ref: BranchRef,
@@ -307,8 +358,17 @@ export async function startMerge({
   keep(key, run);
   const outcome = await api.merge(ref, number, request).then(outcomeOf, outcomeOfError);
   const answered = () => {
+    const details = queryClient.getQueryData<ChangeRequestDetails>(
+      changeRequestKeys.details(ref, number),
+    );
+    const read = details?.status === 'available' ? details.changeRequest : undefined;
     sending.delete(key);
-    keep(key, { ...run, ...outcome });
+    keep(key, {
+      ...run,
+      ...outcome,
+      ...(outcome.refusal && read ? { refusedAs: stateOf(read) } : {}),
+      answeredAt: Date.now(),
+    });
   };
 
   // Known at once, whatever the reads bring. Another answer is shown with the pull request as it is then.

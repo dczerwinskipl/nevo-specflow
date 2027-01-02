@@ -25,8 +25,13 @@ export const RepositoryContent = ({
       update: (part) => <OpenUpdateSection page={page} {...part} />,
       details: <Details page={page} registered={registered} />,
     }}
-    dialogs={(onCloseAutoFocus) => (
-      <PageDialogs page={page} title={title} onCloseAutoFocus={onCloseAutoFocus} />
+    dialogs={(onCloseAutoFocus, navigation) => (
+      <PageDialogs
+        page={page}
+        title={title}
+        navigation={navigation}
+        onCloseAutoFocus={onCloseAutoFocus}
+      />
     )}
   />
 );

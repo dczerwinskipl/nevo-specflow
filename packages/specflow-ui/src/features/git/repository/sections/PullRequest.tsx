@@ -1,4 +1,4 @@
-import { Icon, InlineNote, Skeleton, Spinner, type IconGlyph } from '@nevo/ui';
+import { InlineNote, Skeleton } from '@nevo/ui';
 import type { ChangeRequest } from '@nevo/specflow-contracts/specs';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../i18n/message';
@@ -10,24 +10,27 @@ import { HostNotice } from '../../change-requests/HostNotice';
 import { isOffered } from '../../change-requests/merge/mergeRequest';
 import { useMarkReady } from '../../change-requests/merge/useMarkReady';
 import { MergeRunDialog, MergeRunLine } from '../../change-requests/merge/RequestedMerge';
+import { StatusLine, toneOf } from '../../change-requests/merge/StatusLine';
 import {
   usePullRequestMerge,
   type PullRequestMerge,
 } from '../../change-requests/merge/usePullRequestMerge';
 import { ChangeRequestIcon, CiStateIcon } from '../../change-requests/stateIcons';
 import { usePullRequestRead } from '../../change-requests/usePullRequestRead';
+import { isAgentWorking } from '../../read-model';
 import { GitNotice } from '../../remote/GitNotice';
 import { currentPullOf, openPullOf, type PullRequestList } from '../model/model';
 import {
   endedSummary,
   isIntegrated,
+  mergeFacts,
   openPullState,
   type OpenPullState,
   type PullContext,
   type PullSummary,
 } from '../model/pulls';
 import type { BranchPageState } from '../page/branchPageState';
-import { entryOf, type PageNavigation } from './navigation';
+import { entryOf, openerOf, type PageNavigation } from './navigation';
 import { allInText, knownLeftOut, NextStepLink, stepOf } from './NextStep';
 import { Row } from './Row';
 import { LINKS, Note, Section } from './Section';
@@ -44,17 +47,6 @@ export interface PullRequestProps extends Props {
 
 const LINE = 'flex min-w-0 items-start gap-2 text-body-sm pointer-coarse:text-body-md';
 
-const ICONS = {
-  ready: { name: 'circle-check', className: 'text-status-success' },
-  passed: { name: 'check', className: 'text-content-muted' },
-  attention: { name: 'triangle-alert', className: 'text-status-attention' },
-  waits: { name: 'clock', className: 'text-content-muted' },
-  info: { name: 'info', className: 'text-content-muted' },
-} as const satisfies Record<
-  Exclude<PullSummary['icon'], 'reading' | 'state'>,
-  { name: IconGlyph; className: string }
->;
-
 /** One thing that is said, in at most two lines: the icon belongs to the first, more important one. */
 function Said({
   said: { icon, first, second },
@@ -66,20 +58,17 @@ function Said({
   const say = useMessage();
 
   return (
-    <div className={LINE} data-pull-summary={icon}>
-      <span className="flex h-[1lh] shrink-0 items-center">
-        {icon === 'reading' ? (
-          <Spinner size="sm" />
-        ) : icon === 'state' ? (
-          <ChangeRequestIcon changeRequest={pull} size="sm" />
-        ) : (
-          <Icon size="sm" {...ICONS[icon]} />
-        )}
-      </span>
-      <span className="grid min-w-0" {...(icon === 'reading' ? { role: 'status' as const } : {})}>
-        <span className="text-content-primary">{say(first)}</span>
-        {second ? <span className="text-content-secondary">{say(second)}</span> : null}
-      </span>
+    <div data-pull-summary={icon}>
+      <StatusLine
+        tone={
+          icon === 'state'
+            ? { icon: <ChangeRequestIcon changeRequest={pull} size="sm" /> }
+            : toneOf(icon)
+        }
+        title={say(first)}
+        detail={second && say(second)}
+        isQuiet={icon !== 'reading'}
+      />
     </div>
   );
 }
@@ -135,12 +124,7 @@ function QuickSummary({
   return ci ? (
     <div className={LINE} data-pull-ci={ci.result}>
       <span className="flex h-[1lh] shrink-0 items-center">
-        {/* Green is only for one that can be merged. */}
-        {ci.result === 'passed' ? (
-          <Icon size="sm" {...ICONS.passed} />
-        ) : (
-          <CiStateIcon state={ci.result} />
-        )}
+        <CiStateIcon state={ci.result} />
       </span>
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-4">
         <span className="text-content-primary">{say(ci.text)}</span>
@@ -152,7 +136,10 @@ function QuickSummary({
   );
 }
 
-function usePullContext({ after, remote }: BranchPageState, list: PullRequestList): PullContext {
+function usePullContext(
+  { after, remote, reads }: BranchPageState,
+  list: PullRequestList,
+): PullContext {
   const { i18n } = useTranslation();
   const now = useNow();
 
@@ -161,6 +148,8 @@ function usePullContext({ after, remote }: BranchPageState, list: PullRequestLis
     now,
     locale: i18n.language,
     pushed: after.pushed,
+    hasPushed: after.hasPushed,
+    isClosing: reads.close !== undefined,
     fetch:
       remote?.fetch.isRunning || remote?.fetch.isRefreshing
         ? 'running'
@@ -221,12 +210,14 @@ function OwnPull({
   pull: listed,
   ...part
 }: OpenPullProps & Pick<PullRequestProps, 'onCloseAutoFocus'>) {
-  const { page, list } = part;
+  const { page, list, navigation } = part;
   const { ref } = page.model;
   // The list is enough to show it. A merge that was asked for is followed closer.
   const { read, shown } = usePullRequestRead(ref, listed, { onlyForMerge: true });
   const pull = shown ?? listed;
-  const { isStale } = useOpenPullState({ page, list, pull });
+  const { isStale, context } = useOpenPullState({ page, list, pull });
+  // After an operation the counts are of before it, until the branch is read again.
+  const isAwaited = knownLeftOut(page, pull) === undefined;
   const merge = usePullRequestMerge({
     of: ref,
     provider: list.provider,
@@ -242,7 +233,19 @@ function OwnPull({
       <OpenPull {...part} pull={pull} merge={merge} />
       <MergeRunDialog
         merge={merge}
-        leftOut={knownLeftOut(page, pull)}
+        staysOut={{
+          facts: {
+            ofMerge: (now) =>
+              mergeFacts(
+                isAwaited ? { ...page.model, isRemoteKnown: false, isPushed: false } : page.model,
+                { shown: now, pull },
+                context,
+                page.isReading ? 'reading' : 'unknown',
+              ),
+            isAgentWorking: isAgentWorking(page.reads.git),
+          },
+          onOpenList: openerOf(navigation),
+        }}
         onCloseAutoFocus={onCloseAutoFocus}
       />
     </>
@@ -275,20 +278,17 @@ function OpenPull({
   const step = mergeLine || isEnded ? undefined : stepOf(page);
   const mayMerge = isOffered(pull) && actions.mayMerge && !isStale && !mergeLine && !isIn;
   const mergeLabel = t(
-    pull.merge?.via === 'queue' ? 'git.changeRequests.mergeDialog.queue' : 'git.page.action.merge',
+    pull.merge?.via === 'queue'
+      ? 'git.changeRequests.mergeDialog.queue'
+      : 'git.changeRequests.mergeDialog.merge',
   );
   const isHeld = page.isHostAwaited || page.isNextHeld;
   const openCi = () => links?.onOpenPullRequest(pull.number);
   const name = `${t(`git.changeRequests.one.${provider.term}`)} ${pull.reference}`;
   const aboutHost = t(`git.page.action.openPullAt.${provider.id}`, { reference: pull.reference });
-  // The CI/CD page is a Specification's, and has this action. Of a branch by its name it is here.
-  const mayMarkReady =
-    !links && !isEnded && pull.draft && list.can.push && !isStale && !mergeLine && !isIn;
-  const isReadyNext =
-    mayMarkReady &&
-    step === 'host' &&
-    (pull.merge?.blockers ?? []).every(({ kind }) => kind === 'draft');
-  const isAtHost = !isReadyNext && (step === 'host' || (step === 'ci' && !links));
+  const mayMarkReady = !isEnded && pull.draft && list.can.push && !isStale && !mergeLine && !isIn;
+  const isReadyNext = mayMarkReady && step === 'ready';
+  const isAtHost = step === 'host' || (step === 'ci' && !links);
 
   return (
     <Section
@@ -387,7 +387,8 @@ function OpenPull({
                 {mergeLabel}
               </TextAction>
             ) : null}
-            {mayMarkReady && !isReadyNext ? (
+            {/* Before it is next, a Specification has it on its CI/CD page. */}
+            {mayMarkReady && !isReadyNext && !links ? (
               <TextAction disabled={isHeld || ready.pending} onClick={ready.start}>
                 {t('git.changeRequests.ready.mark')}
               </TextAction>

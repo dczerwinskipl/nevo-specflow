@@ -75,9 +75,15 @@ function useReadOnReturn(ref: BranchRef) {
  * The branch's status: the preview, or the open update. Read again on focus; polled only while
  * the update is active and the tab is visible (TanStack Query skips background intervals).
  */
-export function useBranchUpdateStatus(specId: string): UseQueryResult<BranchUpdateStatusView>;
+export function useBranchUpdateStatus(
+  specId: string,
+  options?: { readonly enabled?: boolean },
+): UseQueryResult<BranchUpdateStatusView>;
 export function useBranchUpdateStatus(ref: BranchRef): UseQueryResult<BranchStatus>;
-export function useBranchUpdateStatus(ref: BranchRef) {
+export function useBranchUpdateStatus(
+  ref: BranchRef,
+  { enabled = true }: { readonly enabled?: boolean } = {},
+) {
   const api = useBranchUpdateApi();
   const readOnReturn = useReadOnReturn(ref);
 
@@ -100,6 +106,7 @@ export function useBranchUpdateStatus(ref: BranchRef) {
 
       return status;
     },
+    enabled,
     retry: false,
     refetchOnWindowFocus: readOnReturn,
     refetchInterval: (query) => (isActive(query.state.data) ? ACTIVE_REFRESH_MS : false),

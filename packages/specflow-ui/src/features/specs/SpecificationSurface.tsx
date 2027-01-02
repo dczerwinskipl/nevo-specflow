@@ -20,6 +20,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { specificationActionsKey } from '../tasks/read-model';
 import { invalidateSpecificationWorkspace, specificationKeys } from './read-model/queries';
+import { useRuntimeMode } from '../../app/useRuntimeMode';
 import { unreadableCauseOf, unreadableCopy } from '../../shared/unreadable/unreadable';
 
 import type { SpecificationWorkspaceData } from './read-model/model';
@@ -88,6 +89,9 @@ function SpecificationSurfaceConnected({
     dataUpdatedAt,
     errorUpdateCount,
   } = useSpecificationWorkspace(specId);
+  // Asked with the data: when the mode comes later, the workflow mounts the page under it again and
+  // most of it is read twice.
+  useRuntimeMode();
   // Only a Refresh the owner asked for says "Refreshing"; the Overview's background re-reads
   // (every 10 s) land quietly.
   const [refreshing, setRefreshing] = useState(false);

@@ -1,8 +1,10 @@
 import { Button } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../i18n/message';
-import type { LeftOut } from '../../remote/leftOut';
+import type { MergeJudge } from '../../repository/model/pulls';
 import { ExternalLink } from '../ExternalLink';
+import type { OutsideList } from '../LeftOutList';
+import { useListFromDialog } from '../useListFromDialog';
 import { MergeDialog } from './MergeDialog';
 import { nextAfter } from './mergeTexts';
 import { StatusLine } from './StatusLine';
@@ -19,7 +21,7 @@ function RunLine({
   const { t } = useTranslation();
   const { reference } = changeRequest;
   const again = (label: string, onClick: () => void) => (
-    <Button variant="secondary" disabled={reading} aria-busy={reading} onClick={onClick}>
+    <Button size="sm" variant="secondary" disabled={reading} aria-busy={reading} onClick={onClick}>
       {label}
     </Button>
   );
@@ -101,6 +103,7 @@ function RefusalLine({
       }
       end={
         <Button
+          size="sm"
           variant="secondary"
           disabled={reading}
           aria-busy={reading}
@@ -117,15 +120,28 @@ function RefusalLine({
 export const MergeRunLine = ({ merge }: Props) =>
   merge.line === 'run' ? <RunLine merge={merge} /> : <RefusalLine merge={merge} />;
 
+/** What a merge does not take, by the rules of the page that has the dialog. */
+export interface StaysOut {
+  /** Absent until the page has them. */
+  readonly facts: MergeJudge | undefined;
+  /** To the whole list on the Branch page; absent where it cannot be opened. */
+  readonly onOpenList: ((list: OutsideList) => void) | undefined;
+}
+
 export function MergeRunDialog({
   merge,
-  leftOut,
+  staysOut,
   onCloseAutoFocus,
 }: Props & {
-  readonly leftOut: LeftOut | undefined;
+  readonly staysOut: StaysOut;
   readonly onCloseAutoFocus: (event: Event) => void;
 }) {
   const { dialog } = merge;
+  const leaving = useListFromDialog({
+    onOpenList: staysOut.onOpenList,
+    close: merge.close,
+    onCloseAutoFocus,
+  });
 
   return (
     <MergeDialog
@@ -135,7 +151,15 @@ export function MergeRunDialog({
       provider={merge.provider}
       shown={dialog.shown}
       progress={merge.progress}
-      leftOut={leftOut}
+      facts={
+        staysOut.facts?.ofMerge(dialog.shown) ?? {
+          leftOut: 'reading',
+          outdated: undefined,
+          readiness: undefined,
+        }
+      }
+      isAgentWorking={staysOut.facts?.isAgentWorking === true}
+      onOpenList={leaving.openList}
       rebasing={merge.rebasing}
       reading={merge.reading}
       unread={merge.unread}
@@ -145,7 +169,7 @@ export function MergeRunDialog({
       onCheck={merge.check}
       onAnew={() => void merge.decideAnew()}
       onClose={merge.close}
-      onCloseAutoFocus={onCloseAutoFocus}
+      onCloseAutoFocus={leaving.onCloseAutoFocus}
     />
   );
 }

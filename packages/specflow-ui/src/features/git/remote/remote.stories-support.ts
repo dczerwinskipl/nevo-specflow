@@ -104,6 +104,28 @@ export const remoteScenarios = {
         outgoing: { code: 1, records: 0, commits: OUTGOING.slice(0, 1) },
       }),
     }),
+  /** Commits with nothing but the files of SpecFlow. */
+  'records-to-push': () =>
+    remoteOf('to-push', {
+      branch: remoteBranchOf('to-push', {
+        ahead: 2,
+        outgoing: { code: 0, records: 2, commits: OUTGOING.slice(3) },
+      }),
+    }),
+  /** More than one read names. */
+  'many-to-push': () =>
+    remoteOf('to-push', {
+      branch: remoteBranchOf('to-push', {
+        ahead: 24,
+        outgoing: {
+          code: 21,
+          records: 3,
+          commits: Array.from({ length: 20 }, (_, index) =>
+            commit(index + 10, `feat(booking): step ${index + 1} of the week view`),
+          ),
+        },
+      }),
+    }),
   'first-push': () => remoteOf('unpublished'),
   /** The host deleted the branch after its pull request was merged, and nothing is new. */
   'deleted-after-merge': () =>

@@ -448,7 +448,9 @@ describe('the pull requests of a branch by its name', () => {
       new BranchRemoteError('BRANCH_BLOCKED', ''),
     );
     const blocked = (await app.inject(at('change-requests'))).json<object>();
-    expect(blocked).toMatchObject({ can: { push: false, merge: false } });
+    expect(blocked).toMatchObject({
+      can: { push: false, merge: false, withheld: 'specification' },
+    });
     expect(blocked).not.toHaveProperty('create');
   });
 

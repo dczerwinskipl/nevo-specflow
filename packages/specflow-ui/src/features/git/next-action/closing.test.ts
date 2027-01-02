@@ -179,6 +179,21 @@ describe('what a closing waits for', () => {
     expect(statuses(closing({ standing: { kind: 'review', at: ago(1) } }))[1]).toBe('running');
   });
 
+  it('waits for a person where Git has to sign in, and fails for any other reason of a fetch', () => {
+    const of = (reason?: 'auth' | 'no-remote') => {
+      const one = closing({
+        standing: { kind: 'not-fetched', at: ago(1), ...(reason ? { reason } : {}) },
+      });
+
+      return closingAction(one, { host: 'GitHub', target: 'main', now: NOW, locale: 'pl' }).tone;
+    };
+
+    expect([of('auth'), of('no-remote'), of()]).toEqual(['waits', 'failed', 'failed']);
+    expect(closingAction(closing(), { host: '', target: '', now: NOW, locale: 'pl' }).tone).toBe(
+      'going-on',
+    );
+  });
+
   it.each([
     ['files-in-use', 'Worktree jest używany przez inny program'],
     ['files-need-decision', 'Pozostało usunięcie worktree'],

@@ -202,14 +202,22 @@ describe('the order of the page', () => {
   });
 });
 
+it('ends a draft here, and sends nobody to the host for it', async () => {
+  open('pull-draft');
+  const pulls = await section('pulls');
+
+  expect(await pulls.findByRole('button', { name: 'Mark as ready' })).toBeTruthy();
+  expect(pulls.queryByRole('link', { name: /^Open PR/ })).toBeNull();
+});
+
 describe('the pull request while it is read again', () => {
-  const action = async () => (await section('pulls')).queryByRole('button', { name: 'Merge…' });
+  const action = async () => (await section('pulls')).queryByRole('button', { name: 'Merge' });
 
   it('says nothing of the version before a push of this page', async () => {
     open('pull-before-push');
     fireEvent.click(await screen.findByRole('button', { name: 'Push' }));
 
-    expect(await screen.findByText('Checking the PR…')).toBeTruthy();
+    expect(await screen.findByText('Waiting for CI of the new commit')).toBeTruthy();
     expect(screen.queryByText(/^CI passed/)).toBeNull();
     expect(await action()).toBeNull();
   });
@@ -226,17 +234,20 @@ describe('the pull request while it is read again', () => {
 
   it('does not merge while nobody knows what it leaves out', async () => {
     const { fails } = open('local-work');
-    fireEvent.click(await screen.findByRole('button', { name: 'Merge…' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge' }));
     const dialog = within(await screen.findByRole('dialog'));
-    expect(dialog.queryByText("Can't tell whether all commits will go into main")).toBeNull();
+    expect(dialog.queryByText("Can't tell whether all changes will go into main")).toBeNull();
     fails.add('remote');
     fireEvent.click(screen.getByRole('button', { name: 'Fetch', hidden: true }));
 
     // An open confirmation says it, and no other can be opened.
     expect(
-      await dialog.findByText("Can't tell whether all commits will go into main"),
+      await dialog.findByText("Can't tell whether all changes will go into main"),
     ).toBeTruthy();
-    const merge = screen.getByRole<HTMLButtonElement>('button', { name: 'Merge…', hidden: true });
+    const merge = (await section('pulls')).getByRole<HTMLButtonElement>('button', {
+      name: 'Merge',
+      hidden: true,
+    });
     expect(merge.disabled).toBe(true);
   });
 

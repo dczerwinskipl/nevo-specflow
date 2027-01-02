@@ -9,6 +9,7 @@ import {
   ProjectRepositoryStory,
   type ProjectRepositoryStoryProps,
 } from '../ProjectRepository.stories-support';
+import { heldAnswers } from '../heldAnswers.test-support';
 import { projectState } from '../projectReads.stories-support';
 import { moveStateNames, type MoveStateName } from './moves.stories-support';
 
@@ -338,9 +339,11 @@ describe('moving the unpushed commits of main', () => {
   });
 
   it('goes on without its window, and says on the page and in it what came of it', async () => {
-    open({ move: 'changed-meanwhile', latency: 40 });
+    const { latency, hold, release } = heldAnswers();
+    open({ move: 'changed-meanwhile', latency });
     const dialog = await start();
     await nameOf(dialog);
+    hold();
     press(dialog, 'Move 2 commits');
     await within(dialog).findByRole('button', { name: 'Moving…' });
     press(dialog, 'Close window');
@@ -348,18 +351,22 @@ describe('moving the unpushed commits of main', () => {
       '[data-repository-section="project-own-commits"]',
     )!;
     await within(section).findByText('Moving…');
+    release();
     await within(section).findByText('The move did not finish.');
 
     within(await start()).getByText('main or origin/main has just changed');
   });
 
   it('does not say on the page that nothing moved when nobody knows', async () => {
-    open({ move: 'unknown', latency: 40 });
+    const { latency, hold, release } = heldAnswers();
+    open({ move: 'unknown', latency });
     const dialog = await start();
     await nameOf(dialog);
+    hold();
     press(dialog, 'Move 2 commits');
     await within(dialog).findByRole('button', { name: 'Moving…' });
     press(dialog, 'Close window');
+    release();
 
     await screen.findByText('It is not known whether the commits were moved.');
     expect(screen.queryByText('The move did not finish.')).toBeNull();

@@ -9,6 +9,7 @@ import {
 } from '../../change-requests/ChangeRequestPage.stories-support';
 import { changeRequestAnswers } from '../../change-requests/changeRequestAnswers.stories-support';
 import { knownLeftOut } from './NextStep';
+import { CiStateIcon } from '../../change-requests/stateIcons';
 import { forgetMerge } from '../../change-requests/merge/mergeRun';
 
 beforeEach(() => {
@@ -36,7 +37,9 @@ const ci = () => section()!.querySelector('[data-pull-ci]')?.textContent.replace
 /** What stands under it: at most two lines. */
 const said = () =>
   [
-    ...(section()!.querySelector('[data-pull-summary]')?.querySelectorAll('.grid > span') ?? []),
+    ...(section()!
+      .querySelector('[data-pull-summary]')
+      ?.querySelectorAll('[data-status-text] > div') ?? []),
   ].map((line) => line.textContent.replaceAll('\u00a0', ' '));
 
 it('leaves out what the last read says, and nothing is said of it until there is one', () => {
@@ -128,14 +131,24 @@ describe('the pull request of the Branch page', () => {
 
     expect(said()).toEqual([
       expect.stringMatching(/^The PR leaves out 5 commits.* and 2 files\.$/),
-      'The version on GitHub is ready to merge.',
+      'The version on GitHub is ready to merge',
     ]);
+  });
+
+  it('has the same tick beside passed CI as the CI/CD page', async () => {
+    show({ scenario: 'passed' });
+    await rows();
+    const { container } = render(<CiStateIcon state="passed" />);
+
+    expect(section()!.querySelector('[data-pull-ci="passed"] svg')?.outerHTML).toBe(
+      container.querySelector('svg')!.outerHTML,
+    );
   });
 
   const action = () => section()!.querySelector('[data-section-action]')?.textContent;
 
   it.each([
-    ['passed', 'Merge…', false],
+    ['passed', 'Merge', false],
     ['ready-queue', 'Add to queue', false],
     ['running', 'Open CI/CD', false],
     ['ci-failed-allowed', 'Open CI/CD', true],
@@ -147,8 +160,8 @@ describe('the pull request of the Branch page', () => {
     await rows();
     await waitFor(() => expect(action()).toBe(name));
     // Where the button leads elsewhere, a merge that the host allows is still one press away.
-    expect(screen.queryAllByRole('button', { name: 'Merge…' })).toHaveLength(
-      name === 'Merge…' || mergesAnyway ? 1 : 0,
+    expect(screen.queryAllByRole('button', { name: 'Merge' })).toHaveLength(
+      name === 'Merge' || mergesAnyway ? 1 : 0,
     );
     expect(screen.queryAllByRole('button', { name: 'Open CI/CD' })).toHaveLength(1);
   });
@@ -172,7 +185,7 @@ describe('the pull request of the Branch page', () => {
   it('merges from here, and says how it ended', async () => {
     const merge = vi.spyOn(changeRequestAnswers.merged, 'merge');
     show({ scenario: 'passed', answer: 'merged' });
-    fireEvent.click(await screen.findByRole('button', { name: 'Merge…' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge' }));
     const dialog = within(await screen.findByRole('dialog'));
     await waitFor(() => expect(document.querySelector('[data-description-loading]')).toBeNull());
     fireEvent.click(dialog.getByRole('button', { name: 'Merge' }));
@@ -180,12 +193,12 @@ describe('the pull request of the Branch page', () => {
     await waitFor(() => expect(merge).toHaveBeenCalledOnce());
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(said()).toEqual([expect.stringMatching(/^Merged /)]));
-    expect(screen.queryByRole('button', { name: 'Merge…' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Merge' })).toBeNull();
   });
 
   it('follows a merge whose answer did not come', async () => {
     show({ scenario: 'passed', answer: 'merging' });
-    fireEvent.click(await screen.findByRole('button', { name: 'Merge…' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge' }));
     const dialog = within(await screen.findByRole('dialog'));
     await waitFor(() => expect(document.querySelector('[data-description-loading]')).toBeNull());
     fireEvent.click(dialog.getByRole('button', { name: 'Merge' }));

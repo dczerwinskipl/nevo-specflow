@@ -334,13 +334,31 @@ describe('the page after its own operation, before the reads that follow it', ()
     expect(button('Update branch')).toBeNull();
   });
 
-  it('keeps a draft from being marked as ready twice', async () => {
-    const page = open({ page: 'ci', scenario: 'draft', answer: 'ready' });
-    await press('Mark as ready');
-    await waitFor(() => expect(button('Mark as ready')!.getAttribute('aria-busy')).toBe('false'));
-    expect(button('Mark as ready')!.disabled).toBe(true);
+  // In Now: `OverviewPullRequest.test.tsx`.
+  it.each(['ci', 'repository'] as const)(
+    'keeps a draft from being marked as ready twice on the page %s',
+    async (at) => {
+      const page = open({
+        page: at,
+        scenario: 'draft',
+        answer: 'ready',
+        remote: 'in-sync',
+        update: 'up-to-date',
+      });
+      await waitFor(() => expect(button('Mark as ready')!.disabled).toBe(false));
+      await press('Mark as ready');
+      // Answered, and only the pull requests are read after it: the reads of the opened page are gone.
+      await waitFor(() => {
+        expect(page.asked()).toContain('pulls.list');
+        expect(page.asked()).not.toContain('checkout.state');
+      });
+      for (let turn = 0; turn < 3; turn += 1) {
+        await act(() => new Promise((next) => setTimeout(next)));
+        expect(button('Mark as ready')!.disabled).toBe(true);
+      }
 
-    await page.arrive();
-    await waitFor(() => expect(button('Mark as ready')).toBeNull());
-  });
+      await page.arrive();
+      await waitFor(() => expect(button('Mark as ready')).toBeNull());
+    },
+  );
 });

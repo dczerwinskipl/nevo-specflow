@@ -1702,6 +1702,60 @@ export const ArchiveLifecycleMobile: Story = {
   globals: { viewport: { value: 'mobile1', isRotated: false } },
 };
 
+/** The pull request stands beside the date; without one its place is empty. */
+export const ArchivePullRequests: Story = {
+  tags: ['contract'],
+  args: {
+    locale: 'pl',
+    state: {
+      ...loaded,
+      collection: 'archive',
+      projection: {
+        revision: 'closed-through-a-request',
+        collection: 'archive',
+        items: [
+          createArchiveItem({
+            id: 'with',
+            key: 'shop-4',
+            title: 'Checkout with saved cards',
+            tags: [],
+            archivedAt: '2026-12-30T09:00:00Z',
+            pullRequests: [{ number: 83, url: 'https://example.test/pull/83' }],
+          }),
+          createArchiveItem({
+            id: 'without',
+            key: 'shop-3',
+            title: 'Order history',
+            tags: [],
+            archivedAt: undefined,
+            pullRequests: undefined,
+          }),
+          createArchiveItem({
+            id: 'unusable',
+            key: 'shop-2',
+            title: 'Payments by bank transfer',
+            tags: [],
+            archivedAt: '2026-12-28T09:00:00Z',
+            pullRequests: [{ number: 71, url: 'https://example.test/pull/71' }],
+            unreadable: { reason: 'worktree-missing' },
+          }),
+        ],
+      },
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      (await canvas.findAllByRole('link', { name: /^PR #/ })).map((link) =>
+        link.getAttribute('href'),
+      ),
+    ).toEqual(['https://example.test/pull/83', 'https://example.test/pull/71']);
+  },
+};
+export const ArchivePullRequestsOnPhone: Story = {
+  ...ArchivePullRequests,
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+};
+
 export const Dense: Story = {
   tags: ['contract'],
   args: {

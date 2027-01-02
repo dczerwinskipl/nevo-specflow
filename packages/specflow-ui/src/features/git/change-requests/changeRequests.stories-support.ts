@@ -66,6 +66,7 @@ const CI_HEADLINE = {
 
 /** As the branch of the remote has it (`remote.stories-support`). */
 const HEAD = 'a1'.repeat(20);
+const EARLIER_HEAD = 'c3'.repeat(20);
 
 export const changeRequest = (
   number: number,
@@ -81,6 +82,7 @@ export const changeRequest = (
   base: 'main',
   headCommit: HEAD,
   openedAt: daysAgo(5),
+  commits: 5,
   ...(overrides.ci && (overrides.state ?? 'open') === 'open'
     ? { headline: CI_HEADLINE[overrides.ci.result] }
     : {}),
@@ -178,6 +180,18 @@ const FINISHED: readonly ChangeRequestCheck[] = [
   check('product smoke', 'skipped', optional),
   check('engine adapters Windows', 'skipped', optional),
 ];
+/** The Runtime names the workflow of a check that GitHub Actions runs, once the check exists. */
+const WORKFLOWS: Readonly<Record<string, string>> = {
+  codeql: 'CodeQL',
+  'dependency review': 'Dependency review',
+  'pr-title': 'PR title',
+};
+const inWorkflows = (checks: readonly ChangeRequestCheck[]) =>
+  checks.map((one) =>
+    one.state === 'expected' || one.state === 'waiting'
+      ? one
+      : { group: WORKFLOWS[one.name] ?? 'CI', ...one },
+  );
 const UI_TESTS = check('UI Tests', 'waiting', optional);
 const passedRequired = (...names: string[]) =>
   names.map((name) => check(name, 'passed', { took: 5 * MIN }));
@@ -230,15 +244,15 @@ const CI_PASSED = summary('passed', 7, 7, { seconds: 10 * MIN });
 const READY = { merge: mergeOf('ready'), headline: 'ready' } as const;
 const PASSED: Scenario = {
   changeRequests: [open(CI_PASSED, READY), ...EARLIER],
-  checks: [
+  checks: inWorkflows([
     ...FINISHED,
     ...passedRequired('lint', 'quality', 'test (@nevo/specflow-ui)', 'verify'),
     UI_TESTS,
-  ],
+  ]),
 };
 const RUNNING: Scenario = {
   changeRequests: [open(summary('running', 4, 7, { seconds: 5 * MIN })), ...EARLIER],
-  checks: [
+  checks: inWorkflows([
     ...FINISHED,
     ...passedRequired('verify'),
     check('test (@nevo/specflow-ui)', 'running', { ran: 2 * MIN }),
@@ -246,18 +260,62 @@ const RUNNING: Scenario = {
     check('test (tool/storybook 3/3)', 'running', { ran: MIN, ...optional }),
     check('verify tests', 'expected'),
     UI_TESTS,
-  ],
+  ]),
 };
 const FAILED: Scenario = {
   changeRequests: [open(summary('failed', 5, 7, { seconds: 10 * MIN })), ...EARLIER],
-  checks: [
+  checks: inWorkflows([
     ...FINISHED,
     ...passedRequired('quality', 'verify'),
     check('verify tests', 'failed', { took: 2 }),
     check('test (@nevo/specflow-ui)', 'failed', { took: 5 * MIN, notes: ASSERTION }),
     UI_TESTS,
-  ],
+  ]),
 };
+
+/** `count` checks of one kind, `of`: their name and workflow from their number. */
+const manyChecks = (
+  count: number,
+  state: ChangeRequestCheck['state'],
+  overrides: Parameters<typeof check>[2],
+  of: (index: number) => readonly [string, string],
+) =>
+  Array.from({ length: count }, (_, index) => {
+    const [name, group] = of(index);
+
+    return check(name, state, { ...overrides, group });
+  });
+const PROJECTS = [
+  'Nevo.Booking.Application.IntegrationTests',
+  'Nevo.Booking.Infrastructure.PostgreSql.IntegrationTests',
+  'Nevo.Identity.Administration.Web.IntegrationTests',
+  'Nevo.Notifications.Outbox.IntegrationTests',
+  'Nevo.Calendar.Domain.UnitTests',
+];
+const testOf = (index: number) =>
+  [
+    `test (${PROJECTS[index % PROJECTS.length]!}, ubuntu-latest, shard ${index + 1}/15)`,
+    'CI',
+  ] as const;
+const smokeOf = (index: number) =>
+  [`smoke (${index % 2 ? 'windows-2025' : 'macos-15'}, node ${24 + index})`, 'Nightly'] as const;
+const MANY_CHECKS: readonly ChangeRequestCheck[] = [
+  ...manyChecks(15, 'passed', { took: 7 * MIN }, testOf),
+  ...manyChecks(4, 'failed', { took: 9 * MIN, notes: ASSERTION }, (index) => [
+    `build (${PROJECTS[index]!}, Release)`,
+    'Build',
+  ]),
+  ...manyChecks(5, 'running', { ran: 3 * MIN }, (index) => [`storybook ${index + 1}/5`, 'CI']),
+  check('verify', 'expected'),
+  ...manyChecks(2, 'failed', { took: 2 * MIN, ...optional }, smokeOf),
+  ...manyChecks(4, 'running', { ran: 12 * MIN, ...optional }, (index) => smokeOf(index + 2)),
+  UI_TESTS,
+  ...manyChecks(2, 'skipped', optional, (index) => [`deploy preview ${index + 1}`, 'Preview']),
+  ...manyChecks(26, 'passed', { took: 40, ...optional }, (index) => [
+    `analyze (project ${index + 1})`,
+    'CodeQL',
+  ]),
+];
 
 /** CI passed, and this is what the host says about the merge. */
 const mergeScenario = (
@@ -586,6 +644,19 @@ export const changeRequestScenarios = {
       check('verify', 'cancelled'),
       ...FINISHED,
     ],
+  },
+  /** 60 checks: 25 are required, 6 failed and 9 run. */
+  'many-checks': {
+    changeRequests: [
+      open(summary('failed', 15, 25, { seconds: 42 * MIN }), { commits: 148 }),
+      ...EARLIER,
+    ],
+    checks: MANY_CHECKS,
+  },
+  /** GitHub does not have the last push yet: the pull request is of the commit before it. */
+  'before-push': {
+    ...PASSED,
+    changeRequests: [open(CI_PASSED, { ...READY, headCommit: EARLIER_HEAD }), ...EARLIER],
   },
 } satisfies Record<string, Scenario>;
 export type ChangeRequestScenario = keyof typeof changeRequestScenarios;

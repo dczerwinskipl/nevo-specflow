@@ -8119,9 +8119,11 @@
         "changing how a pull request is merged or marked as ready, or what a merge that got no answer says",
         "changing what the CI/CD page offers after a merge",
         "changing which checks are shown or folded, or how a failed check names its error",
+        "changing the panel or the phone screen with the details of a check",
+        "changing what the CI/CD page says right after a push, or without a pull request",
         "changing when the UI reads pull requests or checks from the Git host again"
       ],
-      "summary": "The CI/CD page of one Specification: when it is in the navigation, the select for the pull request, the result with its bar, the line that says whether it can be merged, the merge with its confirmation and results, what is next after it, the checks that always show and the folded ones, the error of a failed check, the note about unpushed code, what an unreachable host, a limit or a missing sign-in look like, the hint about CI runs for specs/ alone, and when the page reads again.",
+      "summary": "The CI/CD page of one Specification: when it is in the navigation, the select for the pull request, what stands there without one, the CI section with its bar and the commit it is about, what it says after a push, the Merge section with the order of its lines and when it has a button, the merge with its confirmation and results, what is next after it, the two groups of checks and how they fold, the panel with the details of a check, what an unreachable host, a limit or a missing sign-in look like, the hint about CI runs for specs/ alone, and when the page reads again.",
       "related": [
         "adr.0046-pull-requests-of-the-git-host",
         "adr.0048-what-the-git-host-merges",

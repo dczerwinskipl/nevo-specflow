@@ -28,9 +28,8 @@ export function SkipHint({ hint }: { readonly hint: Hint }) {
   }
 
   return (
-    // The rows are taller than their one line: they give the difference back to the page's rhythm.
     <div
-      className="-my-2 flex min-w-0 items-start gap-2 pointer-coarse:-my-3.5"
+      className="flex min-w-0 items-start gap-2 border-t border-divider-section py-1"
       data-ci-skip-hint=""
     >
       <div className="min-w-0 flex-1">
@@ -42,7 +41,6 @@ export function SkipHint({ hint }: { readonly hint: Hint }) {
               })}
             </span>
           }
-          chevron="start"
           className="text-body-sm text-content-secondary"
         >
           <div className="grid min-w-0 gap-1 pb-2 pl-5.5 text-body-sm pointer-coarse:pb-4 text-content-secondary">

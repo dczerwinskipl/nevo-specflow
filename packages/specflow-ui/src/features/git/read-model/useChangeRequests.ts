@@ -19,6 +19,11 @@ import type {
 } from '@nevo/specflow-contracts/specs';
 import { useAppServices } from '../../../app/useAppServices';
 import {
+  invalidateSpecificationWorkspace,
+  specificationKeys,
+  type SpecificationWorkspaceData,
+} from '../../specs/read-model';
+import {
   detailsActivity,
   FOLLOW_MS,
   listActivity,
@@ -28,7 +33,7 @@ import {
   projectActivity,
   type CiActivity,
 } from './changeRequestRefresh';
-import { refKey, type BranchRef } from './branchRef';
+import { isNamed, refKey, type BranchRef } from './branchRef';
 import { changeRequestKeys, projectRepositoryKeys } from './keys';
 import { readAfterOperation } from './ownOperation';
 import { readCheckoutAndHostAgain } from './readAgain';
@@ -74,8 +79,8 @@ export function followCreated(
   queryClient: QueryClient,
   ref: BranchRef,
   created: ChangeRequest,
-  /** Commits were pushed for it. */
-  isPushed: boolean,
+  /** The commit that was pushed for it. */
+  pushed: string | undefined,
 ): void {
   queryClient.setQueryData(pushedAtKey(ref), Date.now());
   queryClient.setQueryData(createdKey(ref), created);
@@ -87,7 +92,8 @@ export function followCreated(
     queryClient,
     ref,
     () => readCheckoutAndHostAgain(queryClient, ref),
-    isPushed ? 'push' : undefined,
+    pushed === undefined ? undefined : 'push',
+    pushed,
   );
 }
 
@@ -154,6 +160,26 @@ function useFollowing<T extends Answer>(
   };
 }
 
+const isWithheldByClosing = (list: SpecChangeRequests | undefined): boolean =>
+  list?.status === 'available' && list.can.withheld === 'closing';
+
+/**
+ * The list is the first to tell of a closing that somebody started elsewhere: the workspace, which
+ * has the closing itself, is read again. Once, when the list begins to say it, whatever comes of it.
+ */
+function followClosing(client: QueryClient, ref: BranchRef, list: SpecChangeRequests): void {
+  if (
+    isNamed(ref) ||
+    !isWithheldByClosing(list) ||
+    isWithheldByClosing(client.getQueryData(changeRequestKeys.list(ref))) ||
+    client.getQueryData<SpecificationWorkspaceData>(specificationKeys.detail(ref))?.closing
+  ) {
+    return;
+  }
+
+  void invalidateSpecificationWorkspace(client, ref);
+}
+
 export interface UseChangeRequestsOptions {
   readonly enabled?: boolean;
   /** Reads again while checks run: a screen that shows their result. */
@@ -174,6 +200,7 @@ export function useChangeRequests(
       const list = await changeRequestsApi.list(ref, signal);
       const created = client.getQueryData<ChangeRequest>(createdKey(ref));
       client.removeQueries({ queryKey: createdKey(ref) });
+      followClosing(client, ref, list);
 
       return withCreated(list, created);
     },

@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import type { RepositoryBranchWorktree } from '@nevo/specflow-contracts/specs';
 import {
   useBranchCommits,
@@ -9,7 +8,6 @@ import {
 import {
   branchUpdateKeys,
   changeRequestKeys,
-  ofBranch,
   useAwaitedRead,
   useLastAnswer,
   useChangeRequests,
@@ -20,9 +18,7 @@ import {
   type BranchRef,
   type NamedBranch,
 } from '../../read-model';
-import { isClosingStopped } from '../../next-action/closing';
 import { useRemoteRead } from '../../remote/queries';
-import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
 import type { ActionId } from '../model/actions';
 import type {
@@ -33,7 +29,7 @@ import type {
   RepositoryReads,
 } from '../model/model';
 import type { SelectionReads, Unread } from '../model/selection';
-import { inTreeOrder, useSourceFiles } from './sourceFiles';
+import { useCheckoutFiles } from './useCheckoutFiles';
 
 /**
  * What the page could not read, the one thing it says of it: `repository`, nothing of it is known;
@@ -88,17 +84,13 @@ type CheckoutRead<Checkout extends BranchCheckout = BranchCheckout> = Pick<
 /** Everything the Repository page reads of a Specification's checkout, branch and pull requests. */
 export function useRepositoryReads(specId: string): PageReads {
   const page = useReads(specId, useCheckoutGitState(specId));
-  const now = useNow();
   const { closedAt, closing } = useSpecificationWorkspace(specId).data ?? {};
 
   return {
     ...page,
     reads: {
       ...page.reads,
-      close:
-        (closedAt ?? closing?.closedAt)
-          ? 'done'
-          : closing && (isClosingStopped(closing, now) ? 'stopped' : 'going-on'),
+      close: (closedAt ?? closing?.closedAt) ? 'done' : closing && 'going-on',
     },
   };
 }
@@ -175,16 +167,7 @@ function useReads(ref: BranchRef, git: CheckoutRead): PageReads<BranchReads> {
     (hasNoRemote && ahead > 0) || status.data?.kind === 'operation',
   );
   const checkout = git.state;
-  // The list that names every file also says what they hold: it takes the right to read them.
-  const isListRead =
-    checkout?.canViewWorktree === true &&
-    (checkout.incompleteCause !== undefined || (checkout.unnamedFiles ?? 0) > 0);
-  const worktree = useSourceFiles(
-    ref,
-    isListRead ? { kind: 'worktree', ...ofBranch(ref) } : undefined,
-  );
-  const listed = worktree.files ?? checkout?.files;
-  const files = useMemo(() => listed && inTreeOrder(listed), [listed]);
+  const worktree = useCheckoutFiles(ref, git);
 
   const afterUpdate = useAwaitedRead(ref, branchUpdateKeys.status(ref));
   const afterRemote = useAwaitedRead(ref, branchUpdateKeys.remote(ref));
@@ -203,7 +186,7 @@ function useReads(ref: BranchRef, git: CheckoutRead): PageReads<BranchReads> {
     unread.add('checkout');
   }
 
-  if (!git.isFetched || (isListRead && !worktree.files && !worktree.isFailed)) {
+  if (worktree.isUnread) {
     unread.add('files');
   }
 
@@ -237,11 +220,7 @@ function useReads(ref: BranchRef, git: CheckoutRead): PageReads<BranchReads> {
     waiting.add('create');
   }
 
-  const areFilesFailed =
-    git.isFailed ||
-    // Git named none of them, and could not say that there are none.
-    (checkout?.incompleteCause !== undefined && !worktree.files && checkout.files.length === 0);
-  const areFilesUnread = areFilesFailed && !unread.has('files');
+  const areFilesUnread = worktree.isFailed && !unread.has('files');
   // Without data a read that failed is pending again with its next one, and is still unread.
   const arePullsFailed = requests.isError || (requests.isFetched && requests.data === undefined);
   const isRemoteUnread = remote.isError || (remote.isFetched && remote.data === undefined);
@@ -262,12 +241,12 @@ function useReads(ref: BranchRef, git: CheckoutRead): PageReads<BranchReads> {
   const reads: BranchReads = {
     ref,
     // The list is what is there; the number is of the read before it.
-    git: checkout && worktree.files ? { ...checkout, unnamedFiles: undefined } : checkout,
+    git: checkout && worktree.isOfList ? { ...checkout, unnamedFiles: undefined } : checkout,
     noFolder: git.noFolder,
     listed: git.listed,
-    areFilesRead: !areFilesFailed,
+    areFilesRead: !worktree.isFailed,
     // Without the whole list the page has the first ones, as the checkout's state names them.
-    worktree: checkout?.incompleteCause && !worktree.files ? undefined : files,
+    worktree: checkout?.incompleteCause && !worktree.isOfList ? undefined : worktree.files,
     status: status.data,
     remote: remote.data,
     isRemoteRead: !isRemoteUnread,
@@ -293,9 +272,7 @@ function useReads(ref: BranchRef, git: CheckoutRead): PageReads<BranchReads> {
         void read.refetch();
       }
 
-      if (isListRead) {
-        worktree.readAgain();
-      }
+      worktree.readListAgain?.();
 
       if (comparison.isError) {
         void comparison.refetch();

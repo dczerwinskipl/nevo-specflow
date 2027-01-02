@@ -21,6 +21,7 @@ const step = ({
     leftOut: 0,
     target: 'main',
     canMerge: true,
+    canMarkReady: true,
     pull: pull === null ? undefined : pullOf({ ...READY, ...pull }),
     ...facts,
   });
@@ -43,7 +44,18 @@ describe('the next step of an open pull request', () => {
       'ci',
     ],
     ['a review', { pull: { ...blocked('review'), headline: 'review' } }, 'host'],
-    ['a draft', { pull: { draft: true, merge: undefined, headline: 'ci-passed' } }, 'host'],
+    ['a draft', { pull: { draft: true, merge: undefined, headline: 'ci-passed' } }, 'ready'],
+    ['a draft without a review', { pull: { draft: true, ...blocked('draft', 'review') } }, 'ready'],
+    [
+      'a draft that the host blocks',
+      { pull: { draft: true, ...blocked('draft', 'other') } },
+      'host',
+    ],
+    [
+      'a draft, no right in SpecFlow',
+      { pull: { draft: true, ...blocked('draft') }, canMarkReady: false },
+      'host',
+    ],
     ['the host blocks it', { pull: blocked('other') }, 'host'],
     ['a stack', { pull: { merge: mergeOf('stacked'), headline: undefined } }, 'host'],
     ['no right on the host', { pull: { merge: mergeOf('not-permitted') } }, 'host'],

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { appI18n, LocalizationProvider } from '../../i18n';
 import { createSpecFlowQueryClient } from '../../app/queryClient';
+import { runtimeKeys } from '../../app/useRuntimeMode';
 import { builtInUiModuleRegistry } from '../../app/ui-modules/builtInUiModules';
 import { UiModulesProvider } from '../../app/ui-modules/UiModulesProvider';
 import { createSpecFlowAppServices } from '../../services';
@@ -22,8 +23,8 @@ describe('SpecificationSurface', () => {
   function renderWithProviders(
     component: React.ReactElement,
     servicesOverride?: Parameters<typeof createSpecFlowAppServices>[0],
+    queryClient = createSpecFlowQueryClient(),
   ) {
-    const queryClient = createSpecFlowQueryClient();
     const services = createSpecFlowAppServices(servicesOverride);
 
     return renderToStaticMarkup(
@@ -55,6 +56,15 @@ describe('SpecificationSurface', () => {
     // Initial query state is loading, not fixture domain data
     expect(markup).not.toContain('Odświeżanie sesji i zachowanie kontekstu użytkownika');
     expect(markup).toContain('Ładowanie specyfikacji spec-missing');
+  });
+
+  it('asks for the Runtime mode with the data, not after it', () => {
+    const queryClient = createSpecFlowQueryClient();
+    renderWithProviders(<SpecificationSurface specId="spec-missing" />, undefined, queryClient);
+
+    // Later, the page would mount again under the workflow and read everything twice.
+    expect(queryClient.getQueryState(specificationKeys.detail('spec-missing'))).toBeDefined();
+    expect(queryClient.getQueryState(runtimeKeys.info)).toBeDefined();
   });
 
   it('shows honest unavailable state when specification API fails / capability is missing', () => {

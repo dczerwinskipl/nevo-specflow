@@ -39,6 +39,10 @@ the Runtime with the Specification). The Runtime reads the rows one Specificatio
 under its own short project control lock section (its snapshot read only), so writes interleave
 with a list refresh.
 
+An Archive item of a Specification that was closed through a pull request has `archivedAt` and, for a
+caller with `repository.view`, `pullRequests` with the one that brought the archive. Both come from the
+record of the Close in this clone, not from the Git host.
+
 The Overview response does not contain the separate operation list. Use
 [`GET /api/specs/operations`](specs-operations-list.md) for background Create operations.
 

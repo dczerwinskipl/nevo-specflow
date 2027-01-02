@@ -338,7 +338,20 @@ describe('the next action of finished work', () => {
           ...open({ headline: 'ready', headCommit: BASE }),
         },
       ],
-      ['request-open', 'Pull request #80 · Gotowy do merge ›CI 80', 'merge'],
+      [
+        'request-open',
+        'Pull request #80 · Wersja na GitHubie jest gotowa do merge ›CI 80',
+        'merge',
+      ],
+    ],
+    [
+      'one that is ready has a commit that was not pulled',
+      [{ remote: theirs, ...open({ headline: 'ready', headCommit: 'f'.repeat(40) }) }],
+      [
+        'request-open',
+        'Pull request #80 · Wersja na GitHubie jest gotowa do merge ›CI 80',
+        'merge',
+      ],
     ],
     // 13–16
     [
@@ -379,7 +392,7 @@ describe('the next action of finished work', () => {
     [
       'a draft',
       [open({ ...blocked({ kind: 'draft' }), draft: true })],
-      ['request-open', expect.stringContaining('Draft'), 'open-request'],
+      ['request-open', expect.stringContaining('Draft'), 'mark-ready'],
     ],
     [
       'ready, and this person may not merge',
@@ -390,12 +403,22 @@ describe('the next action of finished work', () => {
           }),
         },
       ],
-      ['request-open', 'Pull request #80 · Gotowy do merge ›CI 80', '–'],
+      ['request-open', 'Pull request #80 · Wersja na GitHubie jest gotowa do merge ›CI 80', '–'],
+    ],
+    [
+      'the host has not seen the push yet',
+      [open({ headCommit: shaOf('older'), ...ci('passed') }), { afterPush: { pushed: 'reading' } }],
+      ['request-open', 'Pull request #80 · Oczekiwanie na CI nowego commita ›CI 80', 'open-ci'],
+    ],
+    [
+      'no check of the push has started',
+      [open(ci('not-started')), { afterPush: { hasPushed: true } }],
+      ['request-open', 'Pull request #80 · Oczekiwanie na CI nowego commita ›CI 80', 'open-ci'],
     ],
     [
       'the host speaks about another commit',
       [open({ headline: 'ready', headCommit: BASE })],
-      ['request-open', 'Pull request #80 · GitHub ma inny commit ›CI 80', 'open-branch'],
+      ['request-open', 'Stan PR dotyczy innego commita niż ten na origin. ›CI 80', 'open-branch'],
     ],
     // 17, 18
     [
@@ -521,6 +544,43 @@ describe('the next action of finished work', () => {
 
     expect(decide(limited(new Date(Date.now() + 60_000).toISOString())).action).toBeUndefined();
     expect(decide(limited(minutesAgo(1))).action).toEqual({ do: 'read-again' });
+  });
+
+  describe('after a merge that was asked for here', () => {
+    type Run = NonNullable<NextFacts['mergeRun']>;
+    const after = (progress: Run['progress'], isOverdue = false) =>
+      said(open({}), { mergeRun: { progress, isOverdue } }).slice(1);
+
+    it.each<[string, Run['progress'], string]>([
+      [
+        'the host did not confirm',
+        { kind: 'not-confirmed' },
+        'Pull request #80 · GitHub nie potwierdził merge',
+      ],
+      [
+        'nobody could say',
+        { kind: 'unknown', silent: 'specflow' },
+        'Pull request #80 · Nie wiadomo, czy zmergowano',
+      ],
+      ['the list does not show', { kind: 'merged' }, '#80 jest zmergowany'],
+    ])('looks again, and sends nothing, at one that %s', (_, progress, line) => {
+      expect(after(progress)).toEqual([`${line} ›CI 80`, 'read-again']);
+    });
+
+    it('asks for nothing while it goes on, until it takes too long', () => {
+      const checking = 'Sprawdzanie, czy #80 jest zmergowany… ›CI 80';
+
+      expect(after({ kind: 'sending' })).toEqual(['Pull request #80 · Trwa merge… ›CI 80', '–']);
+      expect(after({ kind: 'queued' })[1]).toBe('–');
+      expect(after({ kind: 'checking' })).toEqual([checking, '–']);
+      expect(after({ kind: 'checking' }, true)).toEqual([checking, 'read-again']);
+    });
+
+    it('is what the pull request waits for when it was refused', () => {
+      expect(after({ kind: 'refused', refusal: { reason: 'changed' } })).toEqual(
+        said(open({})).slice(1),
+      );
+    });
   });
 
   it.each(['in progress', 'being cancelled'])('names a closing that is %s', (state) => {

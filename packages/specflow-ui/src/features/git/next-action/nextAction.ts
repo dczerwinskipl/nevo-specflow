@@ -6,13 +6,20 @@ import type {
 import { message, type Message } from '../../../i18n/message';
 import { stateText } from '../change-requests/changeRequestView';
 import { hostRefusalText } from '../change-requests/hostFailure';
+import type { MergeProgress } from '../change-requests/merge/mergeRun';
 import { gitOperationKey, isNamed } from '../read-model';
 import { leftOutOf } from '../remote/leftOut';
 import type { ActionId, ActionState } from '../repository/model/actions';
 import { branchState, unknownText } from '../repository/model/integration';
 import type { ActionReads, BranchModel, PullRequestList } from '../repository/model/model';
 import { nextStepOf } from '../repository/model/nextStep';
-import { isIntegrated, isOfOtherCommit } from '../repository/model/pulls';
+import {
+  awaitedCi,
+  isIntegrated,
+  openStateText,
+  outdatedOf,
+  type AfterPush,
+} from '../repository/model/pulls';
 import type { NextAction, NextLine, NextStep } from './action';
 import { closingAction } from './closing';
 
@@ -40,6 +47,13 @@ export interface NextFacts {
    * finished work still needs one into the integration branch.
    */
   readonly about?: ChangeRequest | undefined;
+  /**
+   * A merge of that pull request which was asked for in this browser and does not show yet.
+   * `isOverdue`: it should by now, and only another read can tell.
+   */
+  readonly mergeRun?: { readonly progress: MergeProgress; readonly isOverdue: boolean } | undefined;
+  /** Of that pull request too: what the host says of it can be of before a push. */
+  readonly afterPush?: AfterPush | undefined;
   /** What the Branch page offers, and what it holds (`pageActions`). */
   readonly states: Partial<Record<ActionId, ActionState>>;
   readonly now: number;
@@ -334,6 +348,51 @@ function pullFirst(
   };
 }
 
+/**
+ * A merge that was asked for says more than the pull request, which still looks open. Looking again
+ * only reads: the merge is sent once more only from CI/CD, by somebody who saw how it stands. One
+ * that was refused did not happen, so the pull request says what is next.
+ */
+function mergeAction(
+  { mergeRun }: NextFacts,
+  { number, reference }: ChangeRequest,
+  provider: HostingProvider,
+): NextAction | undefined {
+  if (!mergeRun || mergeRun.progress.kind === 'refused') {
+    return undefined;
+  }
+
+  const { progress, isOverdue } = mergeRun;
+  const said = (text: Message, looksAgain: boolean): NextAction => ({
+    kind: 'request-open',
+    line: { text, to: { ci: number } },
+    ...(looksAgain ? { action: { do: 'read-again' } } : {}),
+  });
+  const ofRequest = (state: Message) => requestText(provider, { reference }, state);
+
+  switch (progress.kind) {
+    case 'sending':
+      return said(ofRequest(message('git.changeRequests.mergeDialog.merging')), false);
+    case 'queued':
+      return said(ofRequest(message('git.changeRequests.headline.queued')), false);
+    case 'checking':
+    case 'other':
+      return said(
+        message(`git.changeRequests.mergeRun.${progress.kind}`, { reference }),
+        isOverdue,
+      );
+    case 'merged':
+      return said(message('git.changeRequests.mergeRun.merged', { reference }), true);
+    case 'not-confirmed':
+      return said(
+        ofRequest(message('git.changeRequests.mergeRun.notConfirmed', { provider: provider.name })),
+        true,
+      );
+    case 'unknown':
+      return said(ofRequest(message('git.changeRequests.mergeRun.unknown')), true);
+  }
+}
+
 /** What the open pull request waits for (`nextStepOf`). */
 function openAction(facts: NextFacts): NextAction | undefined {
   const { model, reads, states, now, locale } = facts;
@@ -348,9 +407,16 @@ function openAction(facts: NextFacts): NextAction | undefined {
   }
 
   const { provider, integration, can } = reads.requests;
+  const asked = mergeAction(facts, pull, provider);
+  if (asked) {
+    return asked;
+  }
+
   const { number, url, base, merge, headline } = pull;
   const leftOut = leftOutOf(model.remoteBranch, pull);
-  const isOutdated = isOfOtherCommit(model, pull);
+  const version = { list: { provider }, ...facts.afterPush };
+  const isOutdated = outdatedOf(model, pull, version) !== undefined;
+  const awaited = awaitedCi(model, pull, version);
   const step = nextStepOf({
     // What works in the checkout has had its answer already.
     isBusy: false,
@@ -361,12 +427,17 @@ function openAction(facts: NextFacts): NextAction | undefined {
     target: model.target ?? integration,
     pull: isOutdated ? undefined : pull,
     canMerge: can.merge,
+    canMarkReady: can.push,
   });
   const line = (state: Message) => ({
     text: requestText(provider, pull, state),
     to: { ci: number },
   });
-  const said = line(stateText({ changeRequest: pull, provider, integration }, now, locale));
+  const said = !awaited
+    ? line(openStateText(model, pull, { list: reads.requests, now, locale }))
+    : awaited.isOfCi
+      ? line(awaited.text)
+      : { text: awaited.text, to: { ci: number } };
   const request = (action?: NextStep, text = said): NextAction => ({
     kind: 'request-open',
     line: text,
@@ -409,6 +480,8 @@ function openAction(facts: NextFacts): NextAction | undefined {
       return request({ do: 'open-ci', number });
     case 'host':
       return request({ do: 'open-request', number, url });
+    case 'ready':
+      return request({ do: 'mark-ready', number });
     case 'merge':
       return request({ do: 'merge', number });
     case undefined:
@@ -416,7 +489,7 @@ function openAction(facts: NextFacts): NextAction | undefined {
         ? UNREAD
         : isOutdated
           ? // Nothing it says of checks and conflicts is about the branch as it is.
-            request(OPEN_BRANCH, line(message('git.next.otherCommit', { provider: provider.name })))
+            request(awaited?.isOfCi ? { do: 'open-ci', number } : OPEN_BRANCH)
           : // It waits for the host, or for somebody who may merge.
             request();
   }

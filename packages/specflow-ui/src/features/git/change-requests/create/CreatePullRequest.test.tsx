@@ -126,8 +126,27 @@ describe('the form of a new pull request', () => {
     await openForm('form-push', { uncommitted: true });
     expect(await inDialog().findByText('The push sends 5 commits')).toBeTruthy();
     expect(inDialog().getByText('feature/nevo-3-single-sign-on → main')).toBeTruthy();
-    expect(await inDialog().findByText('Not in the PR: 2 uncommitted files')).toBeTruthy();
+    expect(await inDialog().findByText('The PR leaves out 2 uncommitted files')).toBeTruthy();
     expect(inDialog().getByRole('button', { name: 'Push and create PR' })).toBeTruthy();
+  });
+
+  it('lists the first of many files that stay out, then twenty, then leads to all of them', async () => {
+    await openForm('form-push', { uncommitted: 34 });
+    const line = await inDialog().findByText('The PR leaves out 34 uncommitted files');
+    const row = within(line.closest<HTMLElement>('[data-dialog-row]')!);
+    fireEvent.click(row.getByRole('button', { name: 'Show' }));
+    expect(row.getByRole('button', { name: 'Hide' })).toBeTruthy();
+    const files = () => document.querySelectorAll('[role="dialog"] [data-full-path]');
+    expect(files()).toHaveLength(5);
+    // As the row of a file on the Branch page has it.
+    const [first] = files();
+    expect(first!.textContent).toBe(first!.getAttribute('title'));
+    fireEvent.click(row.getByRole('button', { name: 'Show 15 more' }));
+    expect(files()).toHaveLength(20);
+    expect(row.getByText('and 14 more')).toBeTruthy();
+    // The page needs a layout to open the list: the story `AllFiles` goes on.
+    fireEvent.click(row.getByRole('button', { name: 'Show all on the Branch page' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('asks for a title', async () => {
@@ -860,7 +879,7 @@ describe('the description', () => {
     await openForm('form-push', { uncommitted: true });
     await inDialog().findByRole('textbox', { name: 'Description' });
     pressInDialog('Show preview');
-    expect(inDialog().getByText('Not in the PR: 2 uncommitted files')).toBeTruthy();
+    expect(inDialog().getByText('The PR leaves out 2 uncommitted files')).toBeTruthy();
   });
 
   it('is rendered on request, and what was typed stays', async () => {

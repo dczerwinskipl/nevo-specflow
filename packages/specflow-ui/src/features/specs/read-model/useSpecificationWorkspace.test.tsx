@@ -146,15 +146,15 @@ describe('while the Specification is being closed', () => {
     expect(await readsInAMinute(going, () => useSpecificationOverviewRefresh(SPEC))).toBe(6);
   });
 
-  it('is read at once on a return to the page, and what is not being closed is not', async () => {
+  it('is read at once on a return to the page, and one that is not being closed when it is stale', async () => {
     onTestFinished(() => focusManager.setFocused(undefined));
-    const readsOnReturn = (closing: SpecificationClosing | undefined) =>
+    const readsOnReturn = (closing: SpecificationClosing | undefined, away = 5_000) =>
       readsInAMinute(
         closing,
         () => undefined,
         async (read) => {
           focusManager.setFocused(false);
-          await vi.advanceTimersByTimeAsync(5_000);
+          await vi.advanceTimersByTimeAsync(away);
           read.mockClear();
           focusManager.setFocused(true);
           await vi.advanceTimersByTimeAsync(0);
@@ -166,6 +166,8 @@ describe('while the Specification is being closed', () => {
     // SpecFlow removes the worktree later.
     expect(await readsOnReturn(closings['worktree-in-use']())).toBe(1);
     expect(await readsOnReturn(undefined)).toBe(0);
+    // Somebody can have started to close it elsewhere.
+    expect(await readsOnReturn(undefined, 40_000)).toBe(1);
   });
 
   it('has the lists and the worktrees read again when it ended in the background', async () => {

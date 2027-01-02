@@ -88,12 +88,16 @@ export function useSpecificationWorkspace(
   };
 }
 
+/**
+ * On a return to the page it is read again also without a closing, once it is stale: somebody can
+ * have started one elsewhere. A closing that can have moved on is read at once.
+ */
 const refreshOf = (data: SpecificationWorkspaceData | undefined) => {
   const isUnderWay = isClosingUnderWay(data?.closing);
 
   return {
     interval: closingRefresh(isUnderWay).interval,
-    onReturn: closingRefresh(isUnderWay || isRemovedLater(data?.closing)).onReturn,
+    onReturn: closingRefresh(isUnderWay || isRemovedLater(data?.closing)).onReturn || true,
   };
 };
 

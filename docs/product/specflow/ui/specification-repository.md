@@ -236,9 +236,11 @@ outside SpecFlow, another operation of SpecFlow, an agent whose outcome is not k
 only view. While a merge or an update has its own part of the page, that line is not there, and the row says
 what it waits for: "You can push after the merge." A read that is on its way holds the button without a text.
 
-While the Specification is being closed the line is "The specification is being closed." with **Open Overview**,
-and the page offers no action but Fetch, also no merge of an open pull request: its changes can still be read. A closing that waits for somebody is
-"The closing needs attention.", with the warning icon and the same link.
+While the Specification is being closed the same place says "Closing the specification" and under it what the
+closing does or waits for, in the words of [Now](specification-overview.md#actions-of-finished-work) ("PR #83
+with the archive is waiting for CI."), with **Open Overview**. It has a spinner while the closing goes on by itself, a warning icon when it waits
+for somebody, and a red one when something failed. The page offers no action but Fetch, also no merge of an
+open pull request, which is not called ready to merge then: its changes can still be read.
 
 The Engine and the Runtime decide what can start and check it again when it does; the page only says it.
 
@@ -253,8 +255,10 @@ also the push that a new pull request needed.
 Until the new state is read, commits that were just pushed, pulled or merged are not shown as if they
 still waited, and actions that depend on it are held. **Fetch** and the changes stay available; a fetch
 holds nothing back, because it changes neither the branch nor its files. After a push the host still
-answers about the version before it, so the page says "Checking the PR…" until the host knows the pushed
-commit, and after two minutes "This is the PR before the push."
+answers about the version before it, so the page says "Waiting for CI of the new commit" until the host has
+the first check of the pushed commit. After two minutes it says what the host answers, or "This is the PR
+before the push." when the host still has the old one. The Branch and CI/CD pages and Now say the same,
+whichever of them pushed.
 
 When the reader started, finished or aborted an update here, the page leaves the earlier choice and opens
 anew: at the first conflict of a merge that stopped, or at the merge commit. Nothing that happens in the
@@ -320,28 +324,30 @@ Under the title of an open one stands what can be known without opening anything
    On a phone the numbers go under CI, never one part of them alone. They are the pull request's own: the
    commits as the host counts them, the files and lines as the changes beside the page do. A number that
    nobody can say is left out. The row of the branch's history has no numbers then, so there is one set of
-   them. Passed CI is grey here.
+   them. The icon of CI is the one of the CI/CD page.
 2. **What it leaves out and what the host says**, in at most two lines with one icon, the more important one
    first:
    - "The PR leaves out 2 commits and 3 files.": the commits that its branch on the remote does not have,
      also when another branch of the remote does, and without the ones of `main`; with a note when all those
      commits have only SpecFlow's own files. That can be more than the unpushed commits of
-     [Branch status](#branch-status), whose row then says where the others are. It has a warning, and comes with nothing green;
+     [Branch status](#branch-status), whose row then says where the others are. It has a warning, for
+     commits with SpecFlow's own files alone a neutral icon;
    - the host's reason against a merge, the first one it gives, also while CI runs. A conflict, requested
      changes, open conversations and the host's rules come before what is left out; a missing review, a branch
      behind `main` and the queue after it.
 
-| The host has                                         | The page says                                                                                                          |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| failed checks                                        | "CI failed · 1 of 5 checks failed" when only one check has not passed, else "CI failed"                                |
-| running checks                                       | "CI running · 3 of 5 checks"                                                                                           |
-| a conflict                                           | "Can't merge: conflict with main"                                                                                      |
-| a conflict that is being solved here                 | "The version on GitHub still conflicts with main."                                                                     |
-| everything, ready to merge                           | "PR ready to merge", the only green one                                                                                |
-| a version ready to merge, while something is outside | "The version on GitHub is ready to merge."                                                                             |
-| no result of CI                                      | nothing about CI                                                                                                       |
-| not yet the commit that was just pushed              | "Checking the PR…", then "This is the PR before the push.", in place of CI and of the numbers                          |
-| another commit than origin, without a push from here | "The PR status is about another commit than origin. Fetch to read it again.", or "Checking the PR…" while a fetch runs |
+| The host has                                          | The page says                                                                                                          |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| failed checks                                         | "CI failed · 1 of 5 checks failed" when only one check has not passed, else "CI failed"                                |
+| running checks                                        | "CI running · 3 of 5 checks"                                                                                           |
+| a conflict                                            | "Can't merge: conflict with main"                                                                                      |
+| a conflict that is being solved here                  | "The version on GitHub still conflicts with main"                                                                      |
+| everything, ready to merge, and no closing goes on    | "PR ready to merge", in green                                                                                          |
+| a version ready to merge, while something is outside  | "The version on GitHub is ready to merge"                                                                              |
+| a commit pushed from here, none of its checks started | "Waiting for CI of the new commit" for two minutes, in place of the result                                             |
+| no result of CI                                       | nothing about CI                                                                                                       |
+| not yet the commit that was just pushed               | the same, or "Checking the PR…" for one without CI; then "This is the PR before the push."                             |
+| another commit than origin, without a push from here  | "The PR status is about another commit than origin. Fetch to read it again.", or "Checking the PR…" while a fetch runs |
 
 When all of the work is in the integration branch and the open pull request goes there, the second part is "All of
 the work is already in main", whatever the host says against a merge. One into another branch keeps its own
@@ -351,7 +357,7 @@ The read has the number of checks that passed and of all of them, not of the fai
 still run. The names of failed checks are on the CI/CD page. What it leaves out is said only when both the files and
 the remote were read: one half alone would look like all of it.
 
-The green one needs everything on the host as of now. It is not shown while a merge, an update or another Git
+That line needs everything on the host as of now. It is not shown while a merge, an update or another Git
 operation is open, nor over data of an older read. The files of an update that SpecFlow lost sight of count as
 uncommitted ones; those of an open merge do not, as its own part of the page has them.
 
@@ -374,8 +380,9 @@ It is [the next action](specification-overview.md#actions-of-finished-work) of t
 | commits with code that the pull request leaves out                                    | "Next step: Push"                |
 | a conflict with `main`, or a branch behind it                                         | "Next step: Update branch"       |
 | CI that runs, waits, has not started or failed                                        | the button **Open CI/CD**        |
-| a missing review, a draft, a stack or another thing that only the host or people end  | the button **Open PR**, to host  |
-| nothing missing, and the user may merge                                               | the button **Merge…**            |
+| a draft that misses at most a review                                                  | the button **Mark as ready**     |
+| a missing review, a stack or another thing that only the host or people end           | the button **Open PR**, to host  |
+| nothing missing, and the user may merge                                               | the button **Merge**             |
 | a merge queue, a merge set on the host, the host still checking, no right in SpecFlow | nothing                          |
 
 - "Next step: …" is a link to the button of that name in [Branch status](#branch-status). It moves the focus
@@ -388,7 +395,7 @@ It is [the next action](specification-overview.md#actions-of-finished-work) of t
 - The row of new commits in `main` is not shown when the next step is to close the Specification, nor once it
   is being closed: the branch does not need them.
 - What only the host can say does not count while it answers about another commit.
-- **Merge…** opens the same confirmation as on the [CI/CD page](specification-ci.md). When the host allows the
+- **Merge** opens the same confirmation as on the [CI/CD page](specification-ci.md). When the host allows the
   merge although something else comes first, it is a text action beside **Open CI/CD**: what the pull request
   leaves out never blocks a merge, and the confirmation names it. While that is not known, because the branch is
   read again after an operation or that read failed, the text action is held and an open confirmation says so.
@@ -443,7 +450,9 @@ as draft**. The description is Markdown: a field with highlighting, and one butt
 preview (**Show preview**) and back (**Edit the description**). The title grows with its lines: Enter
 sends the form, and pasted line breaks become spaces. A line says what the push sends ("The push sends
 5 commits" or "… a new branch, 5 commits"), with the commits on request. Files without a commit are a
-warning in one line, "Not in the PR: 2 uncommitted files", with the files on request. The button says
+warning in one line, "The PR leaves out 2 uncommitted files", with the files on request. Both open
+[the lists of the merge dialog](specification-ci.md#merging): five rows, then up to twenty, then a link to
+all of them on this page. What was typed stays when the link closes the dialog. The button says
 what it does: **Push and create PR**, or **Create PR** when nothing is left to push, also after a
 refusal.
 

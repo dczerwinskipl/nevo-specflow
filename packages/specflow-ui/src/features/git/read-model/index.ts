@@ -27,13 +27,14 @@ export {
   readAnew,
   useAwaitedRead,
   useLastAnswer,
+  useLastPush,
   type AwaitedRead,
   type OwnOperation,
 } from './ownOperation';
 export { useUnreadBranch } from './useUnreadBranch';
 export { checkoutGitQuery, useCheckoutGitState } from './useCheckoutGitState';
 export { useNamedCheckout } from './useNamedCheckout';
-export { checkoutWaitOf, isCommitAsked } from './checkoutWait';
+export { checkoutWaitOf, isAgentWorking, isCommitAsked } from './checkoutWait';
 export {
   gitOperationHolding,
   gitOperationKey,

@@ -388,6 +388,12 @@ export const CREATE_CHANGE_REQUEST_STATES = [
 ] as const;
 export type CreateChangeRequestState = (typeof CREATE_CHANGE_REQUEST_STATES)[number];
 
+/**
+ * Why SpecFlow does nothing with the change requests of a branch: the Specification is being closed, or
+ * is closed, or the branch was read by its name and an active Specification has it on its own page.
+ */
+export const CHANGE_REQUESTS_WITHHELD = ['closing', 'closed', 'specification'] as const;
+
 export const SpecChangeRequestsSchema = Type.Union([
   HostingUnavailableSchema,
   Type.Object(
@@ -414,9 +420,17 @@ export const SpecChangeRequestsSchema = Type.Union([
       behind: Type.Optional(Count),
       /**
        * What the caller may do in SpecFlow: `push` creates one, when `create` is there, and marks a draft
-       * as ready. Whether the host's account may merge is said by `merge`.
+       * as ready. Whether the host's account may merge is said by `merge`. `withheld`: both are false
+       * for everybody, whatever their rights are.
        */
-      can: Type.Object({ push: Type.Boolean(), merge: Type.Boolean() }, closed),
+      can: Type.Object(
+        {
+          push: Type.Boolean(),
+          merge: Type.Boolean(),
+          withheld: Type.Optional(closedUnion(CHANGE_REQUESTS_WITHHELD)),
+        },
+        closed,
+      ),
     },
     closed,
   ),

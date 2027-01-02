@@ -19,7 +19,14 @@ import {
   statusOf,
 } from '../reads.stories-support';
 import { modelOf, type RepositoryReads } from './model';
-import { endedSummary, openPullState, type PullContext, type PullSummary } from './pulls';
+import {
+  awaitedCi,
+  endedSummary,
+  mergeFacts,
+  openPullState,
+  type PullContext,
+  type PullSummary,
+} from './pulls';
 
 /** What the page says: `ci` and the lines, or `outdated` in place of all the host says. */
 function shown(
@@ -47,6 +54,16 @@ function shown(
 }
 
 const said = (...args: Parameters<typeof shown>) => shown(...args).said;
+
+/** What stands in place of the result of CI, and the earlier result under it. */
+function awaited(pull: ChangeRequest, context: Partial<PullContext> = {}) {
+  const { t } = createSpecFlowI18n('pl');
+  const list = requestsOf([pull]);
+  const ci = awaitedCi(modelOf(readsOf({ requests: list })), pull, { list, ...context });
+  const say = (text: Message) => translateMessage(t, text, 'pl');
+
+  return ci && [ci.icon, say(ci.text), ...(ci.earlier ? [say(ci.earlier)] : [])];
+}
 
 type Ci = NonNullable<ChangeRequest['ci']>;
 const ciOf = (result: Ci['result'], passed = 5, more: Partial<Ci> = {}): Ci => ({
@@ -153,7 +170,7 @@ describe('what the host says of an open pull request', () => {
     expect(said(pullOf(pull))).toEqual([icon, text]);
     const isBehind = { status: statusOf(previewOf({ behind: 1 })) };
     expect(said(pullOf({ ...pull, headCommit: BASE }), { ...waiting, ...isBehind })).toEqual(
-      line === 'first' ? [icon, `${text}.`, LEAVES_OUT] : ['attention', LEAVES_OUT, `${text}.`],
+      line === 'first' ? [icon, text, LEAVES_OUT] : ['attention', LEAVES_OUT, text],
     );
   });
 
@@ -162,7 +179,7 @@ describe('what the host says of an open pull request', () => {
 
     expect(said(before, { remote: remoteOf({ unpushed: chain(1, { base: BASE }) }) })).toEqual([
       'info',
-      'Wersja na GitHubie ma jeszcze konflikt z main.',
+      'Wersja na GitHubie ma jeszcze konflikt z main',
       'PR nie obejmuje 1 commita.',
     ]);
   });
@@ -212,7 +229,14 @@ describe('a pull request that can be merged', () => {
     expect(said(pullOf(), { git: gitOf({ files: filesOf('a', 'b', 'c') }), status })).toEqual([
       'attention',
       'PR nie obejmuje 3 niezacommitowanych plików.',
-      'Wersja na GitHubie jest gotowa do merge.',
+      'Wersja na GitHubie jest gotowa do merge',
+    ]);
+  });
+
+  it('is not green while the Specification is being closed', () => {
+    expect(said(pullOf(), {}, { isClosing: true })).toEqual([
+      'passed',
+      'Wersja na GitHubie jest gotowa do merge',
     ]);
   });
 
@@ -272,7 +296,7 @@ describe('a pull request at another commit', () => {
     const before = pullOf({ headCommit: shaOf('older'), ci: ciOf('passed') });
 
     expect(shown(before, waiting, { pushed: 'reading' })).toEqual({
-      outdated: ['reading', 'Sprawdzanie stanu PR…'],
+      outdated: ['reading', 'Oczekiwanie na CI nowego commita'],
     });
     expect(shown(before, {}, { pushed: 'failed' })).toEqual({
       outdated: ['info', 'To stan PR sprzed pusha.'],
@@ -282,6 +306,50 @@ describe('a pull request at another commit', () => {
     const created = pullOf({ headCommit: undefined, headline: undefined });
     expect(shown(created, {}, { pushed: 'reading' }).outdated?.[0]).toBe('reading');
     expect(shown(created, {}, { pushed: 'failed' })).toEqual({});
+  });
+});
+
+describe('CI of a commit that was just pushed', () => {
+  const older = shaOf('older');
+  const before = pullOf({ headCommit: older, ci: ciOf('passed') });
+  const EARLIER = `Poprzedni commit ${older.slice(0, 7)}: CI przeszło`;
+
+  it('is waited for while the host still has the commit before, whose result is only the earlier one', () => {
+    const waits = ['reading', 'Oczekiwanie na CI nowego commita'];
+
+    expect(awaited(before, { pushed: 'reading', hasPushed: true })).toEqual([...waits, EARLIER]);
+    // Nobody knows that there will be checks.
+    for (const ci of [undefined, ciOf('none', 0)]) {
+      expect(awaited(pullOf({ headCommit: older, ci }), { pushed: 'reading' })).toEqual([
+        'reading',
+        'Sprawdzanie stanu PR…',
+      ]);
+    }
+  });
+
+  it('is waited for when the host has the commit and none of its checks started', () => {
+    const started = (result: Ci['result']) => pullOf({ ci: ciOf(result, 0) });
+    const waits = ['reading', 'Oczekiwanie na CI nowego commita'];
+
+    expect(awaited(started('not-started'), { hasPushed: true })).toEqual(waits);
+    expect(shown(started('not-started'), {}, { hasPushed: true }).ci).toBe(waits[1]);
+    expect(awaited(started('running'), { hasPushed: true })).toBeUndefined();
+    // Of a commit that was not pushed from here it says what the host says.
+    expect(awaited(started('not-started'))).toBeUndefined();
+  });
+
+  it('is not promised after a push by somebody else, or when the host did not follow', () => {
+    expect(awaited(before)).toEqual([
+      'info',
+      'Stan PR dotyczy innego commita niż ten na origin.',
+      // It can be the newer one.
+      EARLIER.replace('Poprzedni commit', 'Commit'),
+    ]);
+    expect(awaited(before, { pushed: 'failed' })).toEqual([
+      'info',
+      'To stan PR sprzed pusha.',
+      EARLIER,
+    ]);
   });
 });
 
@@ -312,7 +380,7 @@ describe('what a merge would leave out', () => {
     expect(said(open, elsewhere(0))).toEqual([
       'attention',
       'PR nie obejmuje 5 commitów.',
-      'Wersja na GitHubie jest gotowa do merge.',
+      'Wersja na GitHubie jest gotowa do merge',
     ]);
     expect(said(open, elsewhere(0, []))?.[1]).toBe('PR nie obejmuje 5 commitów.');
     // The branch of a merged one can be gone, so only what the remote has nowhere counts.
@@ -331,9 +399,12 @@ describe('what a merge would leave out', () => {
     const [commit] = chain(1);
     const unpushed = [{ ...commit!, recordsOnly: true as const }];
 
-    expect(said(pullOf({ headCommit: BASE }), { remote: remoteOf({ unpushed }) })?.[1]).toMatch(
-      /^PR nie obejmuje 1 commita \(tylko pliki SpecFlow\)\.$/,
-    );
+    // Nothing is asked of anybody for them.
+    expect(said(pullOf({ headCommit: BASE }), { remote: remoteOf({ unpushed }) })).toEqual([
+      'info',
+      'PR nie obejmuje 1 commita (tylko pliki SpecFlow).',
+      'Wersja na GitHubie jest gotowa do merge',
+    ]);
   });
 
   it('asks all commits it counts whether they have only the files of SpecFlow', () => {
@@ -356,5 +427,49 @@ describe('what a merge would leave out', () => {
     expect(icon).toBe('state');
     expect(first).toMatch(/^Zmergowany [^.]*$/);
     expect(second).toBe('Nie obejmuje 3 commitów.');
+  });
+});
+
+describe('the confirmation of a merge', () => {
+  /** `there`: the pull request as the host has it now, where it is not the one the dialog shows. */
+  function facts(reads: Partial<RepositoryReads>, dialog: ChangeRequest, there = dialog) {
+    const { t } = createSpecFlowI18n('pl');
+    const list = requestsOf([there]);
+    const { leftOut, outdated, readiness } = mergeFacts(
+      modelOf(readsOf({ requests: list, ...reads })),
+      { shown: dialog, pull: there },
+      { list, fetch: 'allowed' },
+      'unknown',
+    );
+
+    return {
+      leftOut: typeof leftOut === 'object' ? leftOut.icon : leftOut,
+      outdated: outdated && translateMessage(t, outdated.first, 'pl').replaceAll('\u00a0', ' '),
+      readiness: readiness?.icon,
+    };
+  }
+
+  const OTHER = 'Stan PR dotyczy innego commita niż ten na origin.';
+  const theirs = shaOf('theirs');
+
+  it('is green only for everything there is', () => {
+    expect(facts({}, pullOf())).toEqual({ readiness: 'ready' });
+    expect(facts({ git: gitOf({ files: filesOf('a') }) }, pullOf())).toEqual({
+      leftOut: 'attention',
+      readiness: 'passed',
+    });
+    expect(facts({ isRemoteRead: false }, pullOf())).toEqual({
+      leftOut: 'unknown',
+      readiness: 'passed',
+    });
+  });
+
+  it('says that somebody pushed while it was open, whoever knows it first', () => {
+    const remote = remoteOf({ origin: chain(1, { head: theirs }) });
+    const updated = pullOf({ headCommit: theirs });
+    // The fetch and the host; the host alone, before a fetch; the fetch alone.
+    expect(facts({ remote }, pullOf(), updated).outdated).toBe(OTHER);
+    expect(facts({}, pullOf(), updated).outdated).toBe(OTHER);
+    expect(facts({ remote }, pullOf()).outdated).toBe(OTHER);
   });
 });

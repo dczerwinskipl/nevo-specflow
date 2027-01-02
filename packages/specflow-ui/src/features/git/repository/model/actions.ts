@@ -5,7 +5,14 @@ import type {
 } from '@nevo/specflow-contracts/specs';
 import { message, type Message } from '../../../../i18n/message';
 import { blockerText } from '../../branch-update/blockerText';
-import { gitOperationHolding, gitOperationKey, isNamed, type BranchRef } from '../../read-model';
+import type { ClosingTone, NextAction } from '../../next-action/action';
+import {
+  gitOperationHolding,
+  gitOperationKey,
+  isAgentWorking,
+  isNamed,
+  type BranchRef,
+} from '../../read-model';
 import {
   isMerged,
   openPullOf,
@@ -41,7 +48,7 @@ export type ActionState =
   | { readonly kind: 'running'; readonly label: Message };
 
 export interface PageCause {
-  readonly kind: PageCauseKind | 'off-limits' | 'closing' | 'closing-stopped';
+  readonly kind: PageCauseKind | 'off-limits' | 'closing' | 'closing-waits' | 'closing-failed';
   readonly text: Message;
   readonly wayOut?: WayOut | undefined;
 }
@@ -242,7 +249,8 @@ const isCreateShown = (model: BranchModel, requests: SpecChangeRequests | undefi
   // Nothing to propose is said by the branch's own section: no action waits for it.
   (requests.status === 'available'
     ? (requests.create !== undefined && requests.create !== 'nothing-new') ||
-      (!requests.can.push && model.ahead > 0)
+      // Only a right that is missing: during a Close nobody can.
+      (!requests.can.push && requests.can.withheld === undefined && model.ahead > 0)
     : model.ahead > 0 && CREATE_UNAVAILABLE[requests.reason] !== undefined);
 
 const CREATE_UNAVAILABLE: Partial<
@@ -553,9 +561,27 @@ function quietCause(model: BranchModel, reads: ActionReads): PageCauseKind | und
       ? 'specflow'
       : git?.waits?.commit === 'agent-outcome-unknown'
         ? 'agent-unknown'
-        : git?.waits?.commit === 'agent-working' || git?.holder === 'agent'
+        : isAgentWorking(git)
           ? 'agent'
           : undefined;
+}
+
+/** An update alone, for a page with no other action of the branch: every reason stands at its button. */
+export function updateState(model: BranchModel, reads: ActionReads): ActionState {
+  const hold = updateHold(model, reads);
+  const kind = !hold
+    ? quietCause(model, reads)
+    : !isOnPage(hold)
+      ? undefined
+      : hold.page === 'operation' && reads.git?.operation?.startedBy === 'specflow'
+        ? 'specflow'
+        : causeOf(model.ref, hold.page);
+
+  return kind
+    ? { kind: 'held', reason: causeText(kind, ['update'], reads) }
+    : typeof hold === 'object' && 'reason' in hold
+      ? { kind: 'held', reason: hold.reason, wayOut: hold.wayOut }
+      : { kind: 'ready' };
 }
 
 /**
@@ -563,6 +589,24 @@ function quietCause(model: BranchModel, reads: ActionReads): PageCauseKind | und
  * how it ends, so what waits for it is told at each action and not once more above the page.
  */
 const SAID_BY_UPDATE: ReadonlySet<PageCauseKind | undefined> = new Set(['specflow', 'agent']);
+
+const CLOSING_CAUSES = {
+  'going-on': 'closing',
+  waits: 'closing-waits',
+  failed: 'closing-failed',
+} as const satisfies Record<ClosingTone, PageCause['kind']>;
+
+/** With what a closing waits for, in the words and the colour that Now and CI/CD have for it. */
+export const withClosing = (
+  { cause, ...actions }: PageActions,
+  { line, tone }: Pick<NextAction, 'line' | 'tone'>,
+): PageActions => ({
+  ...actions,
+  cause:
+    cause?.kind === 'closing' && line && tone
+      ? { ...cause, kind: CLOSING_CAUSES[tone], text: line.text }
+      : cause,
+});
 
 /**
  * Which actions can start, and why the others wait. The Engine and the Runtime decide (`waits`,
@@ -577,13 +621,11 @@ export function pageActions(
   upstream: Upstream = { preview: undefined, isFailed: false },
 ): PageActions {
   // It holds the checkout as an operation does, but nothing goes on from here after it.
-  if (reads.close === 'going-on' || reads.close === 'stopped') {
-    const kind = reads.close === 'stopped' ? 'closing-stopped' : 'closing';
-
+  if (reads.close === 'going-on') {
     return {
       cause: {
-        kind,
-        text: message(`git.page.cause.${kind}`),
+        kind: 'closing',
+        text: message('git.page.cause.closing'),
         wayOut: { kind: 'overview' },
       },
       states: {},

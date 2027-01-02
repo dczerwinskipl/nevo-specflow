@@ -6,43 +6,63 @@ type CheckState = ChangeRequestCheck['state'];
 const isBroken = (state: CheckState) => state === 'failed' || state === 'cancelled';
 const isToCome = (state: CheckState) => state === 'expected' || state === 'queued';
 
-/** The order of what is always shown: what broke, what runs, what comes, what waits. */
-function rank({ state, required }: ChangeRequestCheck): number {
-  return isBroken(state) ? (required ? 0 : 1) : state === 'running' ? 2 : isToCome(state) ? 3 : 4;
+/** What broke, what runs, what comes, what waits, and then what needs no look. */
+function rank({ state }: ChangeRequestCheck): number {
+  return isBroken(state)
+    ? 0
+    : state === 'running'
+      ? 1
+      : isToCome(state)
+        ? 2
+        : state === 'waiting'
+          ? 3
+          : state === 'passed'
+            ? 4
+            : 5;
 }
+
+/** What tells a check from the others and stays when CI runs again; the host's id changes. */
+export const checkKey = ({ group, name }: Pick<ChangeRequestCheck, 'group' | 'name'>): string =>
+  group === undefined ? name : `${group}/${name}`;
 
 export interface CheckRow {
   readonly check: ChangeRequestCheck;
-  /** The workflow, only where another check has the same name. */
-  readonly group?: string;
+  readonly key: string;
+  /** Another check has the same name: only the workflow tells them apart. */
+  readonly isNameShared: boolean;
+  /** An optional one that was cancelled alarms nobody. */
+  readonly isQuiet: boolean;
 }
 
-export interface CheckRows {
-  /** Everything a reader may have to act on or wait for. */
-  readonly shown: readonly CheckRow[];
-  /** Passed, then skipped, then the optional ones that wait: only counted until opened. */
-  readonly folded: readonly CheckRow[];
-  readonly counts: Readonly<Record<'passed' | 'skipped' | 'waiting', number>>;
+export interface CheckGroup {
+  /** `all`: none is required, so nothing tells them apart. */
+  readonly id: 'required' | 'other' | 'all';
+  readonly rows: readonly CheckRow[];
+  /** How many of them are there before the group is opened. */
+  readonly shown: number;
 }
 
-const FOLDED = ['passed', 'skipped', 'waiting'] as const;
+const SHOWN = 5;
+const SHOWN_BROKEN = 10;
+/** Fewer than that are not worth a press. */
+const WORTH_FOLDING = 3;
 
-/** Splits the checks of a pull request into the rows that are always there and the folded ones. */
-export function checkRows(checks: readonly ChangeRequestCheck[]): CheckRows {
+/** How many rows a group starts with: five, or everything that broke up to ten. */
+function shownOf(rows: readonly CheckRow[]): number {
+  const broken = rows.filter(({ check }) => isBroken(check.state)).length;
+  const shown = Math.min(Math.max(SHOWN, broken), SHOWN_BROKEN);
+
+  return rows.length - shown < WORTH_FOLDING ? rows.length : shown;
+}
+
+/** The checks of a pull request: the ones a merge needs, then the rest, each from what broke down. */
+export function checkGroups(checks: readonly ChangeRequestCheck[]): readonly CheckGroup[] {
   const names = new Map<string, number>();
   for (const { name } of checks) {
     names.set(name, (names.get(name) ?? 0) + 1);
   }
 
-  const row = (check: ChangeRequestCheck): CheckRow =>
-    check.group !== undefined && names.get(check.name)! > 1
-      ? { check, group: check.group }
-      : { check };
-  // In a repository that requires none, a check that waits may be the one to act on.
   const requires = checks.some(({ required }) => required);
-  const folds = ({ state, required }: ChangeRequestCheck) =>
-    state === 'passed' || state === 'skipped' || (state === 'waiting' && requires && !required);
-  const folded = checks.filter(folds);
   // A check that says what broke comes before one that only repeats that something did.
   const byNotes = (a: ChangeRequestCheck, b: ChangeRequestCheck) =>
     Number(Boolean(b.notes?.length)) - Number(Boolean(a.notes?.length));
@@ -50,19 +70,44 @@ export function checkRows(checks: readonly ChangeRequestCheck[]): CheckRows {
     a.state === 'running' && b.state === 'running'
       ? (a.startedAt ?? '').localeCompare(b.startedAt ?? '')
       : 0;
-
-  return {
-    shown: checks
-      .filter((check) => !folds(check))
+  const groupOf = (id: CheckGroup['id'], of: readonly ChangeRequestCheck[]): CheckGroup => {
+    const rows = [...of]
       .sort((a, b) => rank(a) - rank(b) || byNotes(a, b) || byStart(a, b))
-      .map(row),
-    folded: FOLDED.flatMap((state) => folded.filter((check) => check.state === state).map(row)),
-    counts: {
-      passed: folded.filter(({ state }) => state === 'passed').length,
-      skipped: folded.filter(({ state }) => state === 'skipped').length,
-      waiting: folded.filter(({ state }) => state === 'waiting').length,
-    },
+      .map((check) => ({
+        check,
+        key: checkKey(check),
+        isNameShared: names.get(check.name)! > 1,
+        isQuiet: id === 'other' && check.state === 'cancelled',
+      }));
+
+    return { id, rows, shown: shownOf(rows) };
   };
+
+  return (
+    requires
+      ? [
+          groupOf(
+            'required',
+            checks.filter(({ required }) => required),
+          ),
+          groupOf(
+            'other',
+            checks.filter(({ required }) => !required),
+          ),
+        ]
+      : [groupOf('all', checks)]
+  ).filter(({ rows }) => rows.length > 0);
+}
+
+/** The row of a chosen check. One that had not started had no workflow yet, and has one now. */
+export function rowOf(
+  groups: readonly CheckGroup[],
+  chosen: string | undefined,
+): CheckRow | undefined {
+  const rows = groups.flatMap((group) => group.rows);
+  const named = rows.filter(({ check }) => check.name === chosen);
+
+  return rows.find(({ key }) => key === chosen) ?? (named.length === 1 ? named[0] : undefined);
 }
 
 /**

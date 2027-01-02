@@ -1,5 +1,5 @@
-import { useState, type MouseEvent, type ReactNode } from 'react';
-import { Button, DialogDismiss, RadioGroup, RadioGroupOption } from '@nevo/ui';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { Button, cn, DialogDismiss, RadioGroup, RadioGroupOption } from '@nevo/ui';
 import type {
   ChangeRequest,
   HostingFailure,
@@ -13,20 +13,25 @@ import { message, useMessage, type Message } from '../../../../i18n/message';
 import { Row, StatusFact, type DialogStatus } from '../../../../shared/dialog-status';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { LongDialog } from '../../branch-update/BranchUpdateDialogs';
-import { CommitLines } from '../../branch-update/CommitLines';
 import { useSquashMessage, type BranchRef, type SquashText } from '../../read-model';
-import type { LeftOut } from '../../remote/leftOut';
+import type { MergeFacts } from '../../repository/model/pulls';
 import { ExternalLink } from '../ExternalLink';
-import { hostRefusalText } from '../hostFailure';
 import { FormRows } from '../FormRows';
+import { hostRefusalText } from '../hostFailure';
+import { hasLists, LeftOutList, type OutsideList } from '../LeftOutList';
+import { AGENT_ADDS, LEFT_OUT, mergeDialogTitle } from '../pageTexts';
 import { SignInCommand } from '../SignInCommand';
 import { failureOf, type MergeProgress } from './mergeRun';
 import { mergeRequestOf } from './mergeRequest';
 import { nextAfter, refusalText, unreadText, withoutCiTitle, type Next } from './mergeTexts';
 
+/** On the text of a line with an icon: everything in the dialog stands on that edge. */
+const ON_TEXT = 'pl-5.5';
+
 /** The rest of a squash commit, closed at first; without one the commit has only its title. */
 function CommitDescription({ text }: { readonly text: SquashText | undefined }) {
   const { t } = useTranslation();
+  const say = useMessage();
   const name = t('git.changeRequests.mergeDialog.description');
   if (text?.commitBody === '') {
     return null;
@@ -35,7 +40,7 @@ function CommitDescription({ text }: { readonly text: SquashText | undefined }) 
   return (
     <FormRows>
       {text ? (
-        <Row quiet name={name} show={t('git.changeRequests.show')}>
+        <Row quiet name={name} show={t('git.changeRequests.show')} hide={say(LEFT_OUT.hide)}>
           <div
             role="region"
             aria-label={name}
@@ -94,70 +99,108 @@ function CommitText({
 /** A second click, meant for the button before, is over by then. */
 const SECOND_CLICK_MS = 600;
 
-/** What does not go in with the merge, and the method, where there is a choice. */
-function MethodAndLeftOut({
-  merge: { base, methods, via },
+/** What the merge does not take, or that nobody can say it now; in the words of the page. */
+function OutsideRow({
+  base,
+  leftOut,
+  isAgentWorking,
+  onOpenList,
+  isFirst,
+}: {
+  readonly base: string;
+  readonly leftOut: NonNullable<MergeFacts['leftOut']>;
+  readonly isAgentWorking: boolean;
+  readonly onOpenList: ((list: OutsideList) => void) | undefined;
+  /** It has the icon of the dialog. */
+  readonly isFirst: boolean;
+}) {
+  const { t } = useTranslation();
+  const say = useMessage();
+  const edge = isFirst ? ON_TEXT : undefined;
+
+  return (
+    <Row
+      attention={isFirst}
+      name={
+        typeof leftOut === 'object'
+          ? say(leftOut.first)
+          : t(
+              `git.changeRequests.mergeDialog.${leftOut === 'reading' ? 'leftOutReading' : 'leftOutUnknown'}`,
+              { base },
+            )
+      }
+      show={t('git.changeRequests.show')}
+      hide={say(LEFT_OUT.hide)}
+      outcome={
+        isAgentWorking ? (
+          <p className={cn('-mt-1 text-body-sm text-content-secondary', edge)}>{say(AGENT_ADDS)}</p>
+        ) : null
+      }
+    >
+      {typeof leftOut === 'object' && hasLists(leftOut, onOpenList !== undefined) ? (
+        <div className={edge}>
+          <LeftOutList {...leftOut} onOpen={onOpenList} />
+        </div>
+      ) : null}
+    </Row>
+  );
+}
+
+/** The facts under the status: the method, where there is a choice, and that commits change here. */
+function FactRows({
+  merge: { methods, via },
   provider,
   method,
   onMethod,
-  leftOut,
+  outside,
   rebasing,
-  disabled,
 }: {
   readonly merge: MergeState;
   readonly provider: HostingProvider;
   readonly method: MergeMethod | undefined;
   readonly onMethod: (method: MergeMethod) => void;
-  /** `undefined`: nobody knows now. */
-  readonly leftOut: LeftOut | undefined;
+  /** What stays out, where the status comes before it. */
+  readonly outside: ReactNode;
   readonly rebasing: boolean;
-  readonly disabled: boolean;
 }) {
   const { t } = useTranslation();
-  const { code, records, commits } = leftOut ?? { code: 0, records: 0, commits: [] };
   const hasChoice = via === 'merge' && methods.length > 1 && method !== undefined;
-  if (leftOut && code === 0 && !hasChoice && !rebasing) {
+  if (!hasChoice && !rebasing && !outside) {
     return null;
   }
 
   return (
-    <FormRows>
-      {hasChoice ? (
-        <Row
-          name={t('git.changeRequests.mergeDialog.method', {
-            method: t(`git.changeRequests.mergeDialog.methods.${method}.short`),
-          })}
-          show={t('git.changeRequests.mergeDialog.change')}
-        >
-          <RadioGroup
-            aria-label={t('git.changeRequests.mergeDialog.methodLabel')}
-            value={method}
-            disabled={disabled}
-            onValueChange={(value) => onMethod(value as MergeMethod)}
+    <div className={ON_TEXT}>
+      <FormRows>
+        {outside}
+        {hasChoice ? (
+          <Row
+            name={t('git.changeRequests.mergeDialog.method', {
+              method: t(`git.changeRequests.mergeDialog.methods.${method}.short`),
+            })}
+            show={t('git.changeRequests.mergeDialog.change')}
           >
-            {methods.map((one) => (
-              <RadioGroupOption
-                key={one.method}
-                value={one.method}
-                label={t(`git.changeRequests.mergeDialog.methods.${one.method}.name`)}
-                description={t(`git.changeRequests.mergeDialog.methods.${one.method}.effect`)}
-              />
-            ))}
-          </RadioGroup>
-        </Row>
-      ) : null}
-      {leftOut ? null : <Row name={t('git.changeRequests.mergeDialog.leftOutUnknown', { base })} />}
-      {code > 0 ? (
-        <Row
-          name={t('git.changeRequests.mergeDialog.leftOut', { count: code, base })}
-          show={t('git.changeRequests.show')}
-        >
-          {/* The list does not say which of the commits only record the work in SpecFlow. */}
-          {records === 0 && commits.length > 0 ? <CommitLines commits={commits} /> : null}
-        </Row>
-      ) : null}
-      {rebasing ? <Row name={t(`git.changeRequests.mergeDialog.rebasing.${provider.id}`)} /> : null}
-    </FormRows>
+            <RadioGroup
+              aria-label={t('git.changeRequests.mergeDialog.methodLabel')}
+              value={method}
+              onValueChange={(value) => onMethod(value as MergeMethod)}
+            >
+              {methods.map((one) => (
+                <RadioGroupOption
+                  key={one.method}
+                  value={one.method}
+                  label={t(`git.changeRequests.mergeDialog.methods.${one.method}.name`)}
+                  description={t(`git.changeRequests.mergeDialog.methods.${one.method}.effect`)}
+                />
+              ))}
+            </RadioGroup>
+          </Row>
+        ) : null}
+        {rebasing ? (
+          <Row name={t(`git.changeRequests.mergeDialog.rebasing.${provider.id}`)} />
+        ) : null}
+      </FormRows>
+    </div>
   );
 }
 
@@ -172,7 +215,9 @@ export function MergeDialog({
   provider,
   shown,
   progress,
-  leftOut,
+  facts: { leftOut, outdated, readiness },
+  isAgentWorking,
+  onOpenList,
   rebasing,
   reading,
   unread,
@@ -193,8 +238,11 @@ export function MergeDialog({
   readonly shown: ChangeRequest;
   /** Absent: nothing was asked for yet. */
   readonly progress: MergeProgress | undefined;
-  /** `undefined`: nobody knows now. */
-  readonly leftOut: LeftOut | undefined;
+  /** Of `shown`, by the rules of the page. */
+  readonly facts: MergeFacts;
+  readonly isAgentWorking: boolean;
+  /** To the whole list on the Branch page; absent where it cannot be opened. */
+  readonly onOpenList: ((list: OutsideList) => void) | undefined;
   /** The commits of the branch are being rebased in the checkout: the merge takes those on the host. */
   readonly rebasing: boolean;
   /** The pull request is read again because the user asked for it. */
@@ -221,9 +269,6 @@ export function MergeDialog({
     merge?.defaultMethod ??
     merge?.methods[0]?.method;
   const queue = merge?.via === 'queue';
-  // Merged or in the queue, the dialog closes as it is.
-  const sending =
-    progress?.kind === 'sending' || progress?.kind === 'merged' || progress?.kind === 'queued';
   const isSquash = !queue && method === 'squash';
   const isAsking = !progress && isSquash;
   const requestWith = (text: SquashText | undefined) =>
@@ -235,6 +280,8 @@ export function MergeDialog({
     renew: onRenew,
   });
   const [justPressed, setJustPressed] = useState(false);
+  const secondClick = useRef<number>(undefined);
+  useEffect(() => () => window.clearTimeout(secondClick.current), []);
   const isLoadingText = isAsking && (read.isPending || read.isFetching || justPressed);
   const answer =
     read.data?.status === 'available' && !isLoadingText ? read.data.message : undefined;
@@ -249,10 +296,22 @@ export function MergeDialog({
 
     switch (progress?.kind) {
       case undefined:
+        return undefined;
+      // Merged or in the queue, the dialog closes as it is.
       case 'sending':
       case 'merged':
       case 'queued':
-        return undefined;
+        return {
+          status: {
+            ...(merge ? landsStatus(merge) : {}),
+            tone: 'busy',
+            title: t(
+              queue
+                ? 'git.changeRequests.mergeDialog.queueing'
+                : 'git.changeRequests.mergeDialog.merging',
+            ),
+          },
+        };
       case 'checking':
         return {
           status: {
@@ -359,13 +418,21 @@ export function MergeDialog({
   function landsStatus(current: MergeState): DialogStatus {
     const { base, commits: count, state } = current;
     const how = queue || method === undefined ? 'queue' : method;
+    const isOutside = typeof leftOut === 'object' && leftOut.icon === 'attention';
 
     return {
-      tone: state === 'ready' ? 'success' : 'attention',
-      title:
-        state === 'ready'
-          ? t('git.changeRequests.headline.ready')
-          : say(withoutCiTitle(current, shown.ci)),
+      // Green only when the host has everything there is. The dialog has one icon: what stays out
+      // takes it, where somebody has to notice that.
+      ...(outdated
+        ? { tone: outdated.icon === 'reading' ? 'busy' : 'info', title: say(outdated.first) }
+        : state !== 'ready'
+          ? { tone: 'attention', title: say(withoutCiTitle(current, shown.ci)) }
+          : {
+              tone: readiness?.icon === 'ready' ? 'success' : isOutside ? 'plain' : 'info',
+              title: readiness
+                ? say(readiness.first)
+                : t('git.page.pulls.readyThere', { provider: provider.name }),
+            }),
       detail: (
         <>
           {t(`git.changeRequests.mergeDialog.lands.${how}`, { base, count })}
@@ -396,6 +463,20 @@ export function MergeDialog({
   const answered = statusOf();
   const withoutText = textStatus();
   const status = answered?.status ?? withoutText ?? (merge && landsStatus(merge));
+  // Over the version that is ready, what stays out is the thing to notice.
+  const isOutsideFirst = status?.tone === 'plain';
+  const outsideRow =
+    leftOut !== undefined ? (
+      <OutsideRow
+        base={shown.base}
+        leftOut={leftOut}
+        isAgentWorking={isAgentWorking}
+        onOpenList={onOpenList}
+        isFirst={isOutsideFirst}
+      />
+    ) : isAgentWorking ? (
+      <Row quiet name={say(AGENT_ADDS)} />
+    ) : null;
   const actions: Record<
     NonNullable<Next>,
     { readonly label: string; readonly start: () => void }
@@ -411,7 +492,8 @@ export function MergeDialog({
   const press = ({ currentTarget }: MouseEvent<HTMLElement>, start: () => void) => {
     currentTarget.closest<HTMLElement>('[role="dialog"]')?.focus();
     setJustPressed(true);
-    setTimeout(() => setJustPressed(false), SECOND_CLICK_MS);
+    window.clearTimeout(secondClick.current);
+    secondClick.current = window.setTimeout(() => setJustPressed(false), SECOND_CLICK_MS);
     start();
   };
 
@@ -422,7 +504,7 @@ export function MergeDialog({
         ? 'git.changeRequests.mergeDialog.queue'
         : 'git.changeRequests.mergeDialog.merge',
   );
-  const waits = sending || isLoadingText || justPressed;
+  const waits = isLoadingText || justPressed;
   const footer: ReactNode =
     answered || withoutText ? (
       <>
@@ -440,23 +522,15 @@ export function MergeDialog({
       </>
     ) : (
       <>
-        <DialogDismiss onClick={onClose}>
-          {t(sending ? 'git.changeRequests.closeWindow' : 'common.cancel')}
-        </DialogDismiss>
+        <DialogDismiss onClick={onClose}>{t('common.cancel')}</DialogDismiss>
         <Button
           key="confirm"
-          variant={waits || merge?.state !== 'ready' ? 'secondary' : 'primary'}
+          variant={waits || outdated || merge?.state !== 'ready' ? 'secondary' : 'primary'}
           disabled={waits || request === undefined}
           aria-busy={waits}
-          onClick={() => (request ? onMerge(request) : undefined)}
+          onClick={(event) => (request ? press(event, () => onMerge(request)) : undefined)}
         >
-          {sending
-            ? t(
-                queue
-                  ? 'git.changeRequests.mergeDialog.queueing'
-                  : 'git.changeRequests.mergeDialog.merging',
-              )
-            : confirm}
+          {confirm}
         </Button>
       </>
     );
@@ -465,28 +539,36 @@ export function MergeDialog({
     <LongDialog
       open={open}
       onOpenChange={(next) => (next ? undefined : onClose())}
-      title={t(
+      title={
         queue
-          ? 'git.changeRequests.mergeDialog.queueTitle'
-          : 'git.changeRequests.mergeDialog.title',
-        { reference },
-      )}
+          ? t('git.changeRequests.mergeDialog.queueTitle', { reference })
+          : say(mergeDialogTitle(reference, shown.base))
+      }
       onCloseAutoFocus={onCloseAutoFocus}
       footer={footer}
     >
       {/* 24 px between the groups of the dialog. */}
       <div className="grid min-w-0 gap-6" data-merge-dialog={progress?.kind ?? 'form'}>
+        {/* Room for the focus ring of its disclosure: the body of the dialog cuts it. */}
+        {isOutsideFirst ? (
+          <div className="pt-1">
+            <FormRows>{outsideRow}</FormRows>
+          </div>
+        ) : null}
         {/* One for all of them, so that each is announced. */}
-        {status ? <StatusFact {...status} /> : null}
+        {status ? (
+          <div className={isOutsideFirst ? ON_TEXT : undefined}>
+            <StatusFact {...status} />
+          </div>
+        ) : null}
         {merge && !answered ? (
-          <MethodAndLeftOut
+          <FactRows
             merge={merge}
             provider={provider}
             method={method}
             onMethod={(next) => setChosen({ opening, method: next })}
-            leftOut={leftOut}
+            outside={isOutsideFirst ? null : outsideRow}
             rebasing={rebasing}
-            disabled={sending}
           />
         ) : null}
       </div>

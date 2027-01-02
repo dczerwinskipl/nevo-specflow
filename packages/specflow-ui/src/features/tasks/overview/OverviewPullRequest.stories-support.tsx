@@ -65,7 +65,7 @@ export interface OverviewPullRequestProps {
   readonly inMain?: boolean;
   /** What the closing made of the open pull request of the work. */
   readonly outcome?: 'closed' | 'new-commits' | 'not-closed';
-  readonly page?: 'repository';
+  readonly page?: 'repository' | 'ci';
   /** It is closed: its Overview in the archive. */
   readonly archived?: boolean;
   /**
@@ -321,6 +321,13 @@ const withNewest = (api: ChangeRequestsApi, more: Partial<ChangeRequest>): Chang
           ),
         }
       : list;
+  },
+  details: async (specId, number, ...rest) => {
+    const details = await api.details(specId, number, ...rest);
+
+    return details.status === 'available' && number === WORK_REQUEST.number
+      ? { ...details, changeRequest: Object.assign({}, details.changeRequest, more) }
+      : details;
   },
 });
 

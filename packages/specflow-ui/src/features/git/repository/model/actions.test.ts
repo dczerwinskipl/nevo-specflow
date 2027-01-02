@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BranchUpdateBlocker, BranchUpdatePreview } from '@nevo/specflow-contracts/specs';
 import { createSpecFlowI18n } from '../../../../i18n';
-import { translateMessage, type Message } from '../../../../i18n/message';
+import { message, translateMessage, type Message } from '../../../../i18n/message';
 import {
   HEAD,
   PAGE_BRANCH,
@@ -18,6 +18,7 @@ import {
 } from '../reads.stories-support';
 import {
   pageActions,
+  withClosing,
   type ActionId,
   type PageActions,
   type PageProgress,
@@ -322,10 +323,18 @@ describe('what the page can change', () => {
     expect(cause && say(cause.text)).toBe('Trwa zamykanie specyfikacji.');
     expect(cause?.wayOut).toEqual({ kind: 'overview' });
 
-    const stopped = actionsOf({ git: dirty, close: 'stopped' });
-    expect(stopped.states).toEqual({});
-    expect(stopped.mayMerge).toBe(false);
-    expect(stopped.cause).toMatchObject({ kind: 'closing-stopped', wayOut: { kind: 'overview' } });
+    const held = actionsOf({ git: dirty, close: 'going-on' });
+    expect(held.mayMerge).toBe(false);
+    const line = { text: message('git.next.closing.review', { request: 'PR #90' }) };
+    expect(withClosing(held, { line, tone: 'waits' }).cause).toEqual({
+      kind: 'closing-waits',
+      text: line.text,
+      wayOut: { kind: 'overview' },
+    });
+    expect(withClosing(held, { line, tone: 'failed' }).cause?.kind).toBe('closing-failed');
+    // Any other cause says itself what it is.
+    const other = actionsOf({ git: { ...dirty, waits: { commit: 'agent-working' } } });
+    expect(withClosing(other, { line })).toEqual(other);
   });
 
   it('does not offer a commit to somebody who may not make one', () => {
@@ -563,6 +572,19 @@ describe('what the page of a branch by its name can change', () => {
     expect(namedOf(only(true, [inMain])).cause).toMatch(/^Możesz tylko zmergować lub zamknąć PR\./);
     // Without a pull request there is nothing to merge.
     expect(namedOf(only(true, [])).cause).toMatch(/^Możesz tylko przeglądać/);
+  });
+
+  it('says that the right to create one is missing only when it is', () => {
+    const shown = (withheld?: 'closing') =>
+      decided({
+        requests: requestsOf([], {
+          can: { push: false, merge: false, ...(withheld ? { withheld } : {}) },
+        }),
+      });
+
+    expect(shown().create).toMatch(/^Nie masz uprawnienia do tworzenia PR/);
+    // A Close was started elsewhere, and this page has not read of it yet.
+    expect(shown('closing')).toEqual({ cause: undefined });
   });
 
   it('tells a reader so only where something could start', () => {

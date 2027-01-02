@@ -62,15 +62,20 @@ const CLEAN: CheckoutGitState = {
   waits: {},
 };
 
-const DIRTY: CheckoutGitState = {
+const dirty = (count: number): CheckoutGitState => ({
   ...CLEAN,
   revision: 'dirty',
-  files: ['src/booking/SlotPicker.tsx', 'src/booking/slots.ts'].map((path) => ({
-    path,
-    kind: 'outside',
-    status: 'M',
-  })),
-};
+  files: [
+    'src/booking/SlotPicker.tsx',
+    'src/booking/slots.ts',
+    'src/booking/reservations/conference-rooms/ConferenceRoomReservationConfirmationDialog.tsx',
+    ...Array.from({ length: count }, (_, index) => `src/booking/week/WeekColumn${index + 1}.tsx`),
+  ]
+    .slice(0, count)
+    .map((path) => ({ path, kind: 'outside', status: 'M' })),
+});
+
+const AGENT = { holder: 'agent', waits: { commit: 'agent-working' } } as const;
 
 /** The checkout names the branch a rebase works on; HEAD is on none. */
 const REBASING: CheckoutGitState = {
@@ -106,9 +111,13 @@ export interface ChangeRequestPageProps {
   readonly answer?: ChangeRequestAnswer;
   /** A rebase of the branch stopped: HEAD is on no branch, and the update waits. */
   readonly rebasing?: boolean;
-  /** Files of the checkout no commit has. */
-  readonly uncommitted?: boolean;
-  /** Of the list: how the Close of one Specification stands. */
+  /** Files of the checkout no commit has: two, or as many as given. */
+  readonly uncommitted?: boolean | number;
+  /** An agent works in the checkout. */
+  readonly agent?: boolean;
+  /** The check whose details the address opens, by `checkKey`. */
+  readonly check?: string;
+  /** How the Close of the Specification stands; on the list, of one of them. */
   readonly closing?: SpecificationClosing;
   /** Keeps what the page reads after its own operation, to show it before. */
   readonly hold?: ReadHold;
@@ -168,8 +177,10 @@ function createApplication({
   number,
   answer,
   uncommitted = false,
+  agent = false,
+  check,
   rebasing = false,
-  closing: ofCalendar,
+  closing: closingNow,
   hold,
   history,
 }: ChangeRequestPageProps) {
@@ -185,6 +196,7 @@ function createApplication({
       title,
       checkout: { kind: 'linked' },
       hasCheckout: true,
+      ...(closingNow && id === OPENED.id ? { closing: closingNow } : {}),
     });
   }
 
@@ -202,13 +214,21 @@ function createApplication({
     ),
     runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
     specsOverviewApi: {
-      getOverview: () => Promise.resolve(ofCalendar ? listedWith(ofCalendar) : LISTED),
+      getOverview: () => Promise.resolve(closingNow ? listedWith(closingNow) : LISTED),
     },
     // An operation reads the Specification again too; here it stays as it is above.
     specificationApi: { getSpecificationWorkspace: () => new Promise(() => undefined) },
     workspaceApi: { list: () => Promise.resolve({ projectFolderId: 'project', workspaces: [] }) },
     checkoutGitApi: over('checkout', {
-      state: () => Promise.resolve(rebasing ? REBASING : uncommitted ? DIRTY : CLEAN),
+      state: () =>
+        Promise.resolve({
+          ...(rebasing
+            ? REBASING
+            : uncommitted
+              ? dirty(uncommitted === true ? 2 : uncommitted)
+              : CLEAN),
+          ...(agent ? AGENT : {}),
+        }),
       commit: () => Promise.reject(new Error('Nothing to commit in this story')),
     }),
     branchUpdateApi: over(
@@ -248,10 +268,12 @@ function createApplication({
       ),
     ),
   });
+  const search = new URLSearchParams({
+    ...(number === undefined ? {} : { number: String(number) }),
+    ...(check === undefined ? {} : { check }),
+  }).toString();
   const address =
-    page === 'specifications'
-      ? '/'
-      : `/specs/${OPENED.id}/${page}${number === undefined ? '' : `?number=${number}`}`;
+    page === 'specifications' ? '/' : `/specs/${OPENED.id}/${page}${search && `?${search}`}`;
 
   return {
     queryClient,

@@ -5,9 +5,9 @@ import { useTranslation } from 'react-i18next';
 import { useApplicationCollection } from '../../../app/navigation/ApplicationLocation';
 import { useMessage } from '../../../i18n/message';
 import { textActionClassName } from '../../../shared/actions';
-import { useNow } from '../../../shared/operations/panel/relativeTime';
 import { useChangeRequests } from '../read-model';
-import { ciResult, openText, stateText } from './changeRequestView';
+import { usePullStateText } from '../repository/reads/usePullStateText';
+import { ciResult, openText } from './changeRequestView';
 import { useCurrentPullRequest, type CurrentPullRequest } from './useCurrentPullRequest';
 
 /** `#82 · CI running`, the way to its checks. */
@@ -27,9 +27,8 @@ function PullRequestLink({
   readonly className: string;
   readonly chevronClassName?: string;
 }) {
-  const { i18n } = useTranslation();
   const say = useMessage();
-  const now = useNow();
+  const state = usePullStateText(specId, pullRequest);
   const collection = useApplicationCollection();
   const { changeRequest } = pullRequest;
   const text =
@@ -37,7 +36,7 @@ function PullRequestLink({
       ? changeRequest.ci
         ? ciResult(changeRequest.ci.result)
         : openText(changeRequest)
-      : stateText(pullRequest, now, i18n.language);
+      : state;
 
   return (
     <Link

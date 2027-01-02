@@ -1,6 +1,12 @@
 import { useMemo } from 'react';
 import { Navigate, Outlet, createRoute, redirect, useRouterState } from '@tanstack/react-router';
-import { AppWorkspace, AppWorkspaceProvider } from '@nevo/ui';
+import {
+  AppContent,
+  AppWorkspace,
+  AppWorkspaceBody,
+  AppWorkspaceProvider,
+  WorkspaceHeader,
+} from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { SpecificationAggregatePage } from '../specs';
 import { specificationRoute } from '../specs/routes';
@@ -8,8 +14,12 @@ import { appRoute } from '../../app/router/root';
 import { parseSpecificationCollection } from '../../app/router/search';
 
 import { CommitHistoryLinksProvider } from './branch-update/CommitHistoryPanel';
+import { CheckDetails } from './change-requests/CheckDetails';
+import { CiLoading } from './change-requests/CiLoading';
 import { CiView } from './change-requests/CiView';
+import { useCheckSelection } from './change-requests/useCheckSelection';
 import { useCiPage } from './change-requests/useCiPage';
+import { CHECK_DETAILS } from './change-requests/pageTexts';
 import {
   AllBranchesPage,
   BranchPageLoading,
@@ -23,7 +33,6 @@ import {
   useProjectRepositoryState,
   type ShownRepository,
 } from './project';
-import { useRemoteState } from './remote/queries';
 import {
   DetailBody,
   DetailHeader,
@@ -41,6 +50,7 @@ import {
   type SelectionSearch,
 } from './repository';
 import { useSpecificationWorkspace } from '../specs/read-model';
+import { useMessage } from '../../i18n/message';
 
 const formerSources = { base: 'branch', uncommitted: 'uncommitted', mr: 'pull' } as const;
 
@@ -80,18 +90,30 @@ export const changesRoute = createRoute({
     }),
 });
 
-/** One pull request of the Specification's branch with its checks; `number` names which. */
+/** The router reads a number or `true` from an address as such. */
+const textOf = (value: unknown): string | undefined => {
+  const text = typeof value === 'number' || typeof value === 'boolean' ? String(value) : value;
+
+  return typeof text === 'string' && text !== '' ? text : undefined;
+};
+
+/**
+ * One pull request of the Specification's branch with its checks; `number` names which, and `check`
+ * the one whose details are open.
+ */
 export const ciRoute = createRoute({
   getParentRoute: () => specificationRoute,
   path: 'ci',
   validateSearch: (
     search: Record<string, unknown>,
-  ): { collection: 'current' | 'archive'; number?: number } => {
+  ): { collection: 'current' | 'archive'; number?: number; check?: string } => {
     const number = Number(search.number);
+    const check = textOf(search.check);
 
     return {
       collection: parseSpecificationCollection(search),
       ...(Number.isInteger(number) && number > 0 ? { number } : {}),
+      ...(check === undefined ? {} : { check }),
     };
   },
   component: CiRouteScreen,
@@ -253,56 +275,110 @@ function RepositoryPage({ specId }: { readonly specId: string }) {
 
 function CiRouteScreen() {
   const { specId } = ciRoute.useParams();
+
+  // As the Branch page: on a phone Back returns from the details of a check to the page.
+  return (
+    <AppWorkspaceProvider browserHistory scopeKey={specId}>
+      <CiPage key={specId} specId={specId} />
+    </AppWorkspaceProvider>
+  );
+}
+
+/** The chosen pull request, and beside it the check that was opened. */
+function CiPage({ specId }: { readonly specId: string }) {
   const { t } = useTranslation();
+  const say = useMessage();
+  const { collection, number, check } = ciRoute.useSearch();
+  const navigate = ciRoute.useNavigate();
+  const { content, facts, read, refresh, refreshing } = useCiPage(specId, number);
+  // In the entry's state, as the operations of the Branch page (`useAskedOperation`).
+  const isMergeAsked = useRouterState({
+    select: ({ location: { state } }) => state.specflowMergeChangeRequest === true,
+  });
+  const openBranch = (
+    selection: SelectionSearch = {},
+    state: { specflowUpdateBranch?: true; specflowCreateChangeRequest?: true } = {},
+  ) =>
+    void navigate({
+      to: '/specs/$specId/repository',
+      params: { specId },
+      search: { collection, ...selection },
+      state,
+    });
+  const shown = content.kind === 'change-request' ? content : undefined;
+  const { choice, isSplit, close } = useCheckSelection(
+    { specId, number: shown?.selected.number },
+    check,
+    (next) =>
+      void navigate({
+        search: {
+          collection,
+          ...(number === undefined ? {} : { number }),
+          ...(next === undefined ? {} : { check: next }),
+        },
+        replace: true,
+        resetScroll: false,
+      }),
+  );
 
   return (
     <SpecificationAggregatePage
       specId={specId}
       title={t('specification.viewCi')}
       view="ci"
-      loadingShape="summary"
+      loading={<CiLoading />}
+      fills
+      secondary={
+        isSplit && shown && check !== undefined ? (
+          <AppWorkspace.Secondary
+            open
+            onOpenChange={close}
+            header={<WorkspaceHeader headingLevel={2} title={say(CHECK_DETAILS.title)} />}
+          >
+            <AppContent className="w-full">
+              <AppWorkspaceBody padding="none" scroll="area">
+                <CheckDetails
+                  key={check}
+                  checks={shown.checks}
+                  checkKey={check}
+                  read={{
+                    readAt: shown.readAt,
+                    isOld: shown.failure !== undefined || shown.unread,
+                  }}
+                  awaited={facts?.awaitedCi?.isOfCi ? facts.awaitedCi.text : undefined}
+                />
+              </AppWorkspaceBody>
+            </AppContent>
+          </AppWorkspace.Secondary>
+        ) : null
+      }
     >
-      {() => <CiScreen key={specId} specId={specId} />}
+      {() => (
+        <CiView
+          specId={specId}
+          content={content}
+          facts={facts}
+          read={read}
+          onSelect={(next) =>
+            void navigate({ search: { collection, number: next }, replace: true })
+          }
+          onRefresh={refresh}
+          refreshing={refreshing}
+          links={{
+            onOpenBranch: () => openBranch(),
+            onOpenChanges: (of) => openBranch(selectionSearch({ show: 'pull', item: String(of) })),
+            onUpdateBranch: () => openBranch({}, { specflowUpdateBranch: true }),
+            onOpenList: (list) => openBranch({ list }),
+          }}
+          onCreate={() => openBranch({}, { specflowCreateChangeRequest: true })}
+          checkChoice={choice}
+          asked={{
+            isAsked: isMergeAsked,
+            onAnswered: () => void navigate({ to: '.', search: true, replace: true }),
+          }}
+        />
+      )}
     </SpecificationAggregatePage>
-  );
-}
-
-function CiScreen({ specId }: { readonly specId: string }) {
-  const { collection, number } = ciRoute.useSearch();
-  const navigate = ciRoute.useNavigate();
-  const { content, read, refresh, refreshing } = useCiPage(specId, number);
-  const branch = useRemoteState(specId)?.branch;
-  // In the entry's state, as the operations of the Branch page (`useAskedOperation`).
-  const isMergeAsked = useRouterState({
-    select: ({ location: { state } }) => state.specflowMergeChangeRequest === true,
-  });
-  const openRepository = (
-    state: { specflowUpdateBranch?: true; specflowCreateChangeRequest?: true } = {},
-  ) =>
-    void navigate({
-      to: '/specs/$specId/repository',
-      params: { specId },
-      search: { collection },
-      state,
-    });
-
-  return (
-    <CiView
-      specId={specId}
-      content={content}
-      read={read}
-      branch={branch}
-      onSelect={(next) => void navigate({ search: { collection, number: next }, replace: true })}
-      onRefresh={refresh}
-      refreshing={refreshing}
-      onOpenRepository={() => openRepository()}
-      onUpdateBranch={() => openRepository({ specflowUpdateBranch: true })}
-      onCreate={() => openRepository({ specflowCreateChangeRequest: true })}
-      asked={{
-        isAsked: isMergeAsked,
-        onAnswered: () => void navigate({ to: '.', search: true, replace: true }),
-      }}
-    />
   );
 }
 
@@ -332,11 +408,11 @@ export const projectBranchesRoute = createRoute({
   getParentRoute: () => projectRepositoryLayoutRoute,
   // The slash makes it the index: without it the route of one branch takes this address too.
   path: '/repository/branches/',
-  // What is searched for; the router reads a number or `true` from an address as such.
+  // What is searched for.
   validateSearch: ({ q }: Record<string, unknown>): { q?: string } => {
-    const search = typeof q === 'number' || typeof q === 'boolean' ? String(q) : q;
+    const search = textOf(q);
 
-    return typeof search === 'string' && search !== '' ? { q: search } : {};
+    return search === undefined ? {} : { q: search };
   },
   component: ProjectBranchesRouteScreen,
 });

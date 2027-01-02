@@ -153,6 +153,22 @@ function unreadableReasonOf(item: UnreadableSource) {
   }
 }
 
+/** Of the Close through a pull request that archived it; of any other nothing is known. */
+function closedFacts(
+  closed: ClosedSpecification | undefined,
+): Pick<ArchivedSpecRecord, 'archivedAt' | 'pullRequests'> {
+  if (closed === undefined) {
+    return {};
+  }
+
+  const { closedAt, changeRequest } = closed;
+
+  return {
+    archivedAt: closedAt,
+    ...(changeRequest !== undefined ? { pullRequests: [changeRequest] } : {}),
+  };
+}
+
 /** Only named, by what Git still knows of it; its branch or its id when that is nothing. */
 function projectUnreadable(item: UnreadableSource, { closing, closed }: Closes) {
   const { branch, specification } = item.committed ?? {};
@@ -173,7 +189,7 @@ function projectUnreadable(item: UnreadableSource, { closing, closed }: Closes) 
   };
   const archive: ArchivedSpecRecord = {
     ...common,
-    ...(closed ? { archivedAt: closed.closedAt } : {}),
+    ...closedFacts(closed),
     unreadable,
   };
 
@@ -223,7 +239,7 @@ function project(
   };
   const archive: ArchivedSpecRecord = {
     ...common,
-    ...(closed ? { archivedAt: closed.closedAt } : {}),
+    ...closedFacts(closed),
   };
 
   return {

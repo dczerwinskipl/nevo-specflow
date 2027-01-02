@@ -264,12 +264,20 @@ dashboard configuration). The Overview renders what the reads deliver.
   | an open pull request, and newer commits with code           | "Pull request #82 leaves out 20 commits ›"                                                    | Push                                                 |
   | an open one with a conflict, or behind its base             | "Pull request #82 · Conflict with main ›"                                                     | Update branch                                        |
   | an open one whose CI runs or failed                         | "Pull request #82 · CI running ›"                                                             | Open CI/CD                                           |
+  | an open one, right after a push                             | "Pull request #82 · Waiting for CI of the new commit ›"                                       | Open CI/CD                                           |
+  | an open one whose host status is about another commit       | "The PR status is for another commit than the one on origin. ›"                               | Open branch                                          |
+  | an open draft that misses at most a review                  | "Pull request #82 · Draft, CI passed ›"                                                       | Mark as ready, here                                  |
   | an open one that waits for something on the host            | "Pull request #82 · Waiting for review ›"                                                     | Open PR #82                                          |
-  | an open one that is ready                                   | "Pull request #82 · Ready to merge ›"                                                         | Merge…, the dialog of the CI/CD page                 |
+  | an open one that is ready                                   | "Pull request #82 · Ready to merge ›"                                                         | Merge, the dialog of the CI/CD page                  |
   | the branch on the remote has newer commits                  | "The branch on origin has new commits ›"                                                      | Pull                                                 |
   | not integrated, and the branch has to be updated first      | "7 commits are not in main ›"                                                                 | Update branch                                        |
   | not integrated, and a pull request can be created           | "7 commits are not in main ›"                                                                 | Create pull request                                  |
   | a host that SpecFlow cannot ask                             | "Merge the branch into main on the Git host ›"                                                | Push first, then Check again, which fetches          |
+  - A merge that was asked for in this browser comes before what the open pull request waits for, until the
+    list shows it: "Pull request #82 · Merging…" and "Checking whether #82 is merged…" without a button, and
+    "Pull request #82 · GitHub did not confirm the merge ›" or "… · It is not known whether it was merged ›"
+    with **Check again**. Here that only reads. The merge is sent again only from the
+    [CI/CD page](specification-ci.md#merging), where the line leads; one that was refused is said there too.
   - Whether everything is integrated is the [comparison](specification-repository.md) of the branch
     with the integration branch, never the identity of a commit. When it cannot tell, the line says why
     and the button is Update branch: Close is not the next action.
@@ -288,6 +296,9 @@ dashboard configuration). The Overview renders what the reads deliver.
   - While Push is the next action the Branch block reads "20 unpushed commits" in place of "All changes
     committed", and its pull request says only how CI ended: "Ready to merge" is about the commits the
     host has. While Commit is, the Commit of the block is not primary.
+  - "Ready to merge" follows the rule of the [Branch page](specification-repository.md#pull-requests), here
+    and in the Branch block, also while Tasks are open: when something is only here, or a commit on origin was
+    not pulled, it reads "The version on GitHub is ready to merge", as on the CI/CD page.
   - Nothing moves while the reads arrive: the line and the button come from one answer.
 
   <a id="a-close-that-goes-on"></a>**A Close that goes on** (a project that merges through pull requests,
@@ -302,7 +313,9 @@ dashboard configuration). The Overview renders what the reads deliver.
     is offered: New task, New session, automation and the actions of a Task are gone, and the Task's Now reads
     "Closing the specification". They are back once the Close is cancelled: every visible page of the
     Specification reads it again every 10 s until the last step is done or held up, and at once on a return to
-    the page. When it ends, the lists of Specifications and worktrees are read again. The workflow, the Tasks
+    the page. A page that knows of no Close reads the Specification again on a return to it once what it has is
+    30 s old, so one that was started elsewhere shows. It also does so, once, when the list of pull requests is
+    the first to say that a Close goes on. When it ends, the lists of Specifications and worktrees are read again. The workflow, the Tasks
     and the documents can be read.
   - SpecFlow goes on by itself, and nobody has to keep the page open. There is a button only when somebody has
     to act. Where only that is missing (a review, CI results, a merge by hand, a sign-in, a permission) the icon of
